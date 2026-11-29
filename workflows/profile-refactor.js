@@ -1170,6 +1170,7 @@ if (runs('Refactor')) {
   const testPhases = A.need_test === false ? fromStartPhase(plan.phases || []).filter((ph) => ph.kind === 'test') : []
   if (testPhases.length) {
     result.notes.push(`need_test=false, yet Plan.md has test phase(s): ${testPhases.map((ph) => `${ph.id} ${ph.title}`).join('; ')}. Remove them from Plan.md, or set [NEED_TEST] = [true] in Task.md, then continue the task.`)
+    // gate: need-test-plan-defect
     return finish('ask_user')
   }
 
@@ -1179,6 +1180,7 @@ if (runs('Refactor')) {
     fromStartPhase(plan.phases || []),
     fixGuidance('Commit type: refactor for a structural phase, test for a test-only phase, chore for build or config only. External behaviour does not change — if a pre-existing test needs editing to pass, that is a signal you changed behaviour, so stop and say so rather than editing the test.'),
   )
+  // gate: phases-stalled
   if (!phasesDone) return finish('ask_user', { status: 'interrupted' })
   record('Refactor', { artifact_path: plan.artifact_path, summary: phasesDone })
   await writeReport('Refactor')
@@ -1217,6 +1219,7 @@ Change no production code and no tests. Return the same status you wrote on the 
 
   if (!passed(validation.validation_status)) {
     result.notes.push(`Validation returned ${validation.validation_status}; Review and Done were not run.`)
+    // gate: validation-not-passed
     return finish('ask_user', validationOut(validation))
   }
   flakeNote(validation)
@@ -1247,6 +1250,7 @@ Write it by applying the spine-toolkit:task-documents skill, its Review.md secti
 
   if (review.review_status !== 'APPROVED') {
     result.notes.push(`Review returned ${review.review_status}; Done was not run.`)
+    // gate: review-not-approved
     return finish('ask_user', { ...(validation ? validationOut(validation) : {}), review_status: review.review_status, blocking_findings: review.blocking_findings || [], done_findings: review.done_findings || [] })
   }
 }
@@ -1274,6 +1278,7 @@ if (runs('Done')) {
   const open = unclosed(review, done, w)
   if (open.length) {
     result.notes.push(`Done left ${open.length} of Review's done_findings unclosed: ${open.join('; ')}. Close them in the task's files, then run Done again.`)
+    // gate: done-findings-open
     return finish('ask_user')
   }
 }

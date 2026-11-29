@@ -293,3 +293,9 @@ PY
   rm -r "$T/skills/workflow-demo"
   expect_finding "workflow-demo/SKILL.md: missing"
 }
+
+@test "the real tree passes" {
+  run "$ROOT/scripts/lint-workflow-stops.sh"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}

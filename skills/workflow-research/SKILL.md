@@ -230,6 +230,16 @@ Field semantics:
 - `notes` — short free-form description (e.g. rendered from locale key `notes_research_only_no_code` when the workflow wants to remind the user that no code was produced).
 - `experiment` — only with `research_experiment=on`, and only when the Research stage ran: the object §2c defines. With it, `notes` carries `notes_experiment_branches` (placeholder `{branches}`) in place of `notes_research_only_no_code` when `branches` is non-empty; with no branch it carries neither.
 
+### Stops
+
+The table lists every stop the script makes, apart from a role's handback and an error with a prose reason, and `scripts/lint-workflow-stops.sh` holds it equal to `workflows/profile-research.js`.
+
+| Gate | Stage | next_recommended_action |
+| --- | --- | --- |
+| `experiment-not-restored` | Research | `stop` |
+| `experiment-not-done` | Research | `ask_user` |
+| `review-not-approved` | Review | `ask_user` |
+
 ## 6. What workflow-research does NOT do
 
 - Does NOT route — profile selection happens in the orchestrator before the call.

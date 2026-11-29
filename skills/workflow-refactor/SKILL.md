@@ -230,6 +230,18 @@ Field semantics:
 
 Based on this, the orchestrator decides: continue, abort, or ask the user.
 
+### Stops
+
+The table lists every stop the script makes, apart from a role's handback and an error with a prose reason, and `scripts/lint-workflow-stops.sh` holds it equal to `workflows/profile-refactor.js`.
+
+| Gate | Stage | next_recommended_action |
+| --- | --- | --- |
+| `need-test-plan-defect` | Refactor | `ask_user` |
+| `phases-stalled` | Refactor | `ask_user` |
+| `validation-not-passed` | Validation | `ask_user` |
+| `review-not-approved` | Review | `ask_user` |
+| `done-findings-open` | Done | `ask_user` |
+
 ## 6. What workflow-refactor does NOT do
 
 - **Does NOT change external behavior — that is the refactor invariant.** If during the work a bug is discovered whose remediation requires a change in observable behavior (logic fix, API contract fix, UX change), workflow-refactor returns `{status: error, reason: behavior_change_required}` and the user decides whether to create a separate BUG task.

@@ -263,6 +263,17 @@ Field semantics:
 
 Based on this, the orchestrator decides: continue, abort, ask the user, or dispatch the pending_steps.
 
+### Stops
+
+The table lists every stop the script makes, apart from a role's handback and an error with a prose reason, and `scripts/lint-workflow-stops.sh` holds it equal to `workflows/profile-epic.js`.
+
+| Gate | Stage | next_recommended_action |
+| --- | --- | --- |
+| `validation-not-passed` | Acceptance | `ask_user` |
+| `collective-pass-open` | Acceptance | `ask_user` |
+| `pass-marks-missing` | Done | `ask_user` |
+| `pass-writeback-failed` | Done | `ask_user` |
+
 ## 6. What workflow-epic does NOT do
 
 - Does NOT route — profile selection happens in the orchestrator before the call.

@@ -1632,6 +1632,7 @@ Change no production code, no tests and no file of a step: the marks go back int
     log(`Acceptance: ${acceptance.agent_verdicts || 0} agent verdict(s), ${(acceptance.manual_checks || []).length} case(s) for a person`)
     if (!passed(acceptance.validation_status)) {
       result.notes.push(`Acceptance returned ${acceptance.validation_status}; Done was not run.`)
+      // gate: validation-not-passed
       return finish('ask_user', { validation_status: acceptance.validation_status, branch, completed_steps, skipped_steps, failed_steps, pending_steps })
     }
     const forPerson = acceptance.manual_checks || []
@@ -1639,6 +1640,7 @@ Change no production code, no tests and no file of a step: the marks go back int
       const passFile = acceptance.manual_checks_path || PASS_FILE
       if (MANUAL_CHECKS_CHECK === 'on' && acceptance.manual_checks_changed !== false) await checkManualChecks('Acceptance', 'validator', A.agents.validator, passFile)
       result.notes.push(`The collective pass waits for a person: walk ${passFile}, fill its **Result:** line for each case — ${forPerson.join(', ')} — then continue the task.`)
+      // gate: collective-pass-open
       return finish('ask_user', { branch, completed_steps, skipped_steps, failed_steps, pending_steps })
     }
   }
@@ -1737,10 +1739,12 @@ if (runs('Done') && MANUAL_CHECKS_PASS === 'end' && branch !== 'pure_research' &
       result.notes.push(marks.pass_file
         ? `The collective pass is not finished: ${unmarked.join(', ')} carry no mark. A listed case may be missing from the pass file ${PASS_FILE} altogether, not only left at __. Mark each one by adding "<step>/MC-<n> <MARK>" to the **Result:** line of ${PASS_FILE}, or in its own file, the ManualChecks.md of its step. Then continue the task.`
         : `${unmarked.join(', ')} were never walked: there is no pass file and no verdict of the agent for them. Run the Acceptance stage, or mark them in their step files, the ManualChecks.md of each step. Then continue the task.`)
+      // gate: pass-marks-missing
       return finish('ask_user', { branch, completed_steps, skipped_steps, failed_steps, pending_steps })
     }
     if (!/^writeback: \d+ mark/.test(marks.writeback || '')) {
       result.notes.push(`The marks of the pass were not written back into the steps: ${marks.writeback || 'writeback did not run'}.`)
+      // gate: pass-writeback-failed
       return finish('ask_user', { branch, completed_steps, skipped_steps, failed_steps, pending_steps })
     }
     const fresh = (marks.fails || []).filter((f) => !f.bug_step)

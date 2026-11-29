@@ -1235,10 +1235,12 @@ Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${BUD
   // the gate's rules count as blocked.
   if (estimating() && !plan.estimation_gate) {
     result.notes.push('Plan stays open: the plan raised the scale to full but reported no estimation gate, so ## Estimation is unchecked. Redo Plan so it writes the section. Execute was not started.')
+    // gate: estimation-blocked
     return finish('ask_user', { estimation_gate: 'blocked', ...forecastOut() })
   }
   if (plan.estimation_gate && plan.estimation_gate.status === 'blocked') {
     result.notes.push(`Plan stays open: the estimation gate is blocked — ${plan.estimation_gate.reason || 'no reason given'}. Execute was not started.`)
+    // gate: estimation-blocked
     return finish('ask_user', { estimation_gate: 'blocked', ...forecastOut() })
   }
 }
@@ -1253,6 +1255,7 @@ if (runs('Execute')) {
   const testPhases = A.need_test === false ? fromStartPhase(plan.phases || []).filter((ph) => ph.kind === 'test') : []
   if (testPhases.length) {
     result.notes.push(`need_test=false, yet Plan.md has test phase(s): ${testPhases.map((ph) => `${ph.id} ${ph.title}`).join('; ')}. Remove them from Plan.md, or set [NEED_TEST] = [true] in Task.md, then continue the task.`)
+    // gate: need-test-plan-defect
     return finish('ask_user')
   }
 
@@ -1262,6 +1265,7 @@ if (runs('Execute')) {
     fromStartPhase(plan.phases || []),
     fixGuidance('Commit type: feat for a phase that adds behaviour, fix for one that repairs it, test for a test-only phase, chore for build or config only.'),
   )
+  // gate: phases-stalled
   if (!phasesDone) return finish('ask_user', { status: 'interrupted' })
   record('Execute', { artifact_path: plan.artifact_path, summary: phasesDone })
   await writeReport('Execute')
@@ -1300,6 +1304,7 @@ Change no production code and no tests. Return the same status you wrote on the 
 
   if (!passed(validation.validation_status)) {
     result.notes.push(`Validation returned ${validation.validation_status}; Review and Done were not run.`)
+    // gate: validation-not-passed
     return finish('ask_user', validationOut(validation))
   }
   flakeNote(validation)
@@ -1332,6 +1337,7 @@ Write it by applying the spine-toolkit:task-documents skill, its Review.md secti
 
   if (review.review_status !== 'APPROVED') {
     result.notes.push(`Review returned ${review.review_status}; Done was not run.`)
+    // gate: review-not-approved
     return finish('ask_user', { ...(validation ? validationOut(validation) : {}), review_status: review.review_status, blocking_findings: review.blocking_findings || [], done_findings: review.done_findings || [] })
   }
 }
@@ -1371,6 +1377,7 @@ if (runs('Done')) {
   const open = unclosed(review, done, w)
   if (open.length) {
     result.notes.push(`Done left ${open.length} of Review's done_findings unclosed: ${open.join('; ')}. Close them in the task's files, then run Done again.`)
+    // gate: done-findings-open
     return finish('ask_user')
   }
 }

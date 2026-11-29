@@ -1066,6 +1066,7 @@ Report the status you read, not the one you expected to read.`,
   // The reviewer reported one status and the mover read another off disk. One of them is wrong
   // and there is no way to tell which from here, so neither is acted on further.
   if (review && review.review_status !== moved.status_read) {
+    // gate: review-status-mismatch
     return finish('ask_user', {
       status: 'error',
       reason: `the reviewer reported ${review.review_status} but Review.md's first line reads ${moved.status_read}`,
@@ -1074,6 +1075,7 @@ Report the status you read, not the one you expected to read.`,
 
   record('Auto-move', moved)
   result.notes.push(`Auto-move: ${moved.action_taken}.`)
+  // gate: review-auto-moved
   return finish('stop', { review_status: moved.status_read, action_taken: moved.action_taken })
 }
 

@@ -1193,6 +1193,7 @@ if (runs('Write')) {
     fromStartPhase(plan.phases || []),
     fixGuidance('Commit type: test for a phase that adds test logic, chore for a test-infrastructure-only phase (fixtures and helpers with no test logic of their own). A phase whose checks were never run is not green, it is unknown.'),
   )
+  // gate: phases-stalled
   if (!phasesDone) return finish('ask_user', { status: 'interrupted' })
   record('Write', { artifact_path: plan.artifact_path, summary: phasesDone })
   await writeReport('Write')
@@ -1231,6 +1232,7 @@ Change no production code and no tests — a flaky test that you quietly stabili
 
   if (!passed(validation.validation_status)) {
     result.notes.push(`Validation returned ${validation.validation_status}; Review and Done were not run.`)
+    // gate: validation-not-passed
     return finish('ask_user', validationOut(validation))
   }
   flakeNote(validation)
@@ -1261,6 +1263,7 @@ Write it by applying the spine-toolkit:task-documents skill, its Review.md secti
 
   if (review.review_status !== 'APPROVED') {
     result.notes.push(`Review returned ${review.review_status}; Done was not run.`)
+    // gate: review-not-approved
     return finish('ask_user', { ...(validation ? validationOut(validation) : {}), review_status: review.review_status, blocking_findings: review.blocking_findings || [], done_findings: review.done_findings || [] })
   }
 }
@@ -1288,6 +1291,7 @@ if (runs('Done')) {
   const open = unclosed(review, done, w)
   if (open.length) {
     result.notes.push(`Done left ${open.length} of Review's done_findings unclosed: ${open.join('; ')}. Close them in the task's files, then run Done again.`)
+    // gate: done-findings-open
     return finish('ask_user')
   }
 }

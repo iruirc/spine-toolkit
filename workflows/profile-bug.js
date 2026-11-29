@@ -1135,6 +1135,7 @@ Set reproducible to no only when you could not make it happen at all, and record
 
   if (repro.reproducible === 'no') {
     result.notes.push('The bug could not be reproduced; Reproduce.md records what was tried.')
+    // gate: not-reproduced
     return finish('ask_user', { reproducible: 'no' })
   }
 }
@@ -1183,6 +1184,7 @@ if (runs('Diagnose') && !lite()) {
   const security = settled[lenses.length] || { risks: null, notes: null, line: 'Security lens: returned nothing' }
   const views = lenses.map((l, i) => settled[i] && { role: l.role, ...settled[i] }).filter(Boolean)
 
+  // gate: diagnose-lenses-empty
   if (!views.length) return finish('stop', { status: 'error', reason: lenses.length > 1 ? 'both Diagnose lenses returned nothing' : 'the Diagnose lens returned nothing' })
   if (views.length < lenses.length) result.notes.push('One Diagnose lens returned nothing; the synthesis used the other.')
 
@@ -1249,6 +1251,7 @@ if (runs('Fix')) {
   const testPhases = A.need_test === false ? fromStartPhase(plan.phases || []).filter((ph) => ph.kind === 'test') : []
   if (testPhases.length) {
     result.notes.push(`need_test=false, yet Plan.md has test phase(s): ${testPhases.map((ph) => `${ph.id} ${ph.title}`).join('; ')}. Remove them from Plan.md, or set [NEED_TEST] = [true] in Task.md, then continue the task.`)
+    // gate: need-test-plan-defect
     return finish('ask_user')
   }
 
@@ -1262,6 +1265,7 @@ if (runs('Fix')) {
         : 'Commit type: fix for the repair itself, test for the regression-test phase, chore for build or config only. A regression test is mandatory for this profile — it is what stops the bug coming back.',
     ),
   )
+  // gate: phases-stalled
   if (!phasesDone) return finish('ask_user', { status: 'interrupted' })
   record('Fix', { artifact_path: plan.artifact_path, summary: phasesDone })
   await writeReport('Fix')
@@ -1308,6 +1312,7 @@ Change no production code and no tests. Return the same status you wrote on the 
   const replayOk = validation.reproduction_status === 'fixed' || validation.reproduction_status === 'deferred-manual'
   if (!passed(validation.validation_status) || !replayOk) {
     result.notes.push(`Validation returned ${validation.validation_status} with reproduction_status ${validation.reproduction_status}; Review and Done were not run.`)
+    // gate: validation-not-passed
     return finish('ask_user', validationOut(validation))
   }
   flakeNote(validation)
@@ -1338,6 +1343,7 @@ Write it by applying the spine-toolkit:task-documents skill, its Review.md secti
 
   if (review.review_status !== 'APPROVED') {
     result.notes.push(`Review returned ${review.review_status}; Done was not run.`)
+    // gate: review-not-approved
     return finish('ask_user', { ...(validation ? validationOut(validation) : {}), review_status: review.review_status, blocking_findings: review.blocking_findings || [], done_findings: review.done_findings || [] })
   }
 }
@@ -1365,6 +1371,7 @@ if (runs('Done')) {
   const open = unclosed(review, done, w)
   if (open.length) {
     result.notes.push(`Done left ${open.length} of Review's done_findings unclosed: ${open.join('; ')}. Close them in the task's files, then run Done again.`)
+    // gate: done-findings-open
     return finish('ask_user')
   }
 }

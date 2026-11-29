@@ -221,6 +221,17 @@ Field semantics:
 
 Based on this, the orchestrator decides: continue, abort, or ask the user.
 
+### Stops
+
+The table lists every stop the script makes, apart from a role's handback and an error with a prose reason, and `scripts/lint-workflow-stops.sh` holds it equal to `workflows/profile-test.js`.
+
+| Gate | Stage | next_recommended_action |
+| --- | --- | --- |
+| `phases-stalled` | Write | `ask_user` |
+| `validation-not-passed` | Validation | `ask_user` |
+| `review-not-approved` | Review | `ask_user` |
+| `done-findings-open` | Done | `ask_user` |
+
 ## 6. What workflow-test does NOT do
 
 - Does NOT route — profile selection happens in the orchestrator before the call.

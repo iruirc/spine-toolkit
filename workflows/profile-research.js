@@ -1210,9 +1210,11 @@ Write it by applying the spine-toolkit:task-documents skill, its Research.md sec
     const why = experiment.reason ? ` Reason: ${experiment.reason}` : ''
     if (!experiment.restored) {
       result.notes.unshift(`Not restored: a checkout is still on the experiment branch (${where || 'unnamed'}). Switch it back before anything else.${why}`)
+      // gate: experiment-not-restored
       return finish('stop', { experiment })
     }
     result.notes.push(`Experiment ${experiment.status}${where ? `: code changed only on ${where}, left unmerged` : ''}.${experiment.status !== 'done' ? why : ''}`)
+    // gate: experiment-not-done
     if (experiment.status !== 'done') return finish('ask_user', { experiment })
   }
 }
@@ -1241,6 +1243,7 @@ Write it by applying the spine-toolkit:task-documents skill, its Review.md secti
 
   if (review.review_status !== 'APPROVED') {
     result.notes.push(`Review returned ${review.review_status}; Done was not run.`)
+    // gate: review-not-approved
     return finish('ask_user', { review_status: review.review_status, ...(experiment ? { experiment } : {}) })
   }
 }

@@ -146,6 +146,19 @@ No pauses between stages. Workflow-quick runs the stages within `stage_scope` an
 
 `validation_status`, `outside_failures`, `known_failures_cleared` — after a Validation stage: its status line, the rows of `## Outside the task`, and the IDs of its `KF-<N> no longer fails` lines. The orchestrator offers the registry from them (`spine-toolkit:orchestrator` → **Gating**). `PASSED_WITH_FLAKES` passes the gate as `PASSED` does: `continue`, with the note `Validation passed with <n> flake(s) outside the task.`, `<n>` being the items of `outside_failures` whose outcome is `flaky`.
 
+### Stops
+
+The table lists every stop the script makes, apart from a role's handback and an error with a prose reason, and `scripts/lint-workflow-stops.sh` holds it equal to `workflows/profile-quick.js`.
+
+| Gate | Stage | next_recommended_action |
+| --- | --- | --- |
+| `phases-stalled` | Edit | `ask_user` |
+| `quick-escalation` | Edit | `ask_user` |
+| `edit-stalled` | Edit | `ask_user` |
+| `validation-not-passed` | Validation | `ask_user` |
+| `review-not-approved` | Review | `ask_user` |
+| `done-findings-open` | Done | `ask_user` |
+
 ## 6. What workflow-quick does NOT do
 
 - Does NOT route, create or move tasks, or create backups — the orchestrator does.

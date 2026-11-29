@@ -1119,6 +1119,7 @@ if (runs('Edit')) {
   if (!need('Edit', 'developer')) return finish('ask_user')
   if (FIX_REVIEW) {
     const fixed = await runPhases('Edit', { code: 'developer', test: 'developer' }, FIX_PLAN.phases, fixGuidance(EDIT_COMMIT))
+    // gate: phases-stalled
     if (!fixed) return finish('ask_user', { status: 'interrupted' })
     record('Edit', { artifact_path: FIX_PLAN.artifact_path, summary: fixed })
   } else {
@@ -1149,10 +1150,12 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
     if (!edit) return finish('stop', { status: 'error', reason: 'the Edit agent returned nothing' })
     if (edit.quick_escalation) {
       result.notes.push(`Not a QUICK task: ${edit.quick_escalation.reason}. Nothing was changed. Set [TASK_TYPE] in Task.md to BUG, FEATURE or REFACTOR and run the task again.`)
+      // gate: quick-escalation
       return finish('ask_user', { quick_escalation: edit.quick_escalation })
     }
     if (!edit.ok || !edit.committed) {
       result.notes.push(`Edit stopped: ${edit.summary}`)
+      // gate: edit-stalled
       return finish('ask_user', { status: 'interrupted' })
     }
     record('Edit', { artifact_path: `${DIR}/Plan.md`, summary: edit.summary })
@@ -1189,6 +1192,7 @@ Change no production code and no tests. Return the same status you wrote on the 
   }
   if (!passed(validation.validation_status)) {
     result.notes.push(`Validation returned ${validation.validation_status}; Review and Done were not run.`)
+    // gate: validation-not-passed
     return finish('ask_user', validationOut(validation))
   }
   flakeNote(validation)
@@ -1219,6 +1223,7 @@ Write it by applying the spine-toolkit:task-documents skill, its Review.md secti
 
   if (review.review_status !== 'APPROVED') {
     result.notes.push(`Review returned ${review.review_status}; Done was not run.`)
+    // gate: review-not-approved
     return finish('ask_user', { ...(validation ? validationOut(validation) : {}), review_status: review.review_status, blocking_findings: review.blocking_findings || [], done_findings: review.done_findings || [] })
   }
 }
@@ -1246,6 +1251,7 @@ if (runs('Done')) {
   const open = unclosed(review, done, w)
   if (open.length) {
     result.notes.push(`Done left ${open.length} of Review's done_findings unclosed: ${open.join('; ')}. Close them in the task's files, then run Done again.`)
+    // gate: done-findings-open
     return finish('ask_user')
   }
 }

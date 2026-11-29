@@ -143,6 +143,15 @@ Field semantics:
 - `next_recommended_action` — **always `stop`**: REVIEW concludes its cycle and never hands control to another workflow.
 - `notes` — the actual `[REVIEW_STATUS]` value and the auto-move action taken (or the reason it was skipped), rendered from `notes_template` in the locale.
 
+### Stops
+
+The table lists every stop the script makes, apart from a role's handback and an error with a prose reason, and `scripts/lint-workflow-stops.sh` holds it equal to `workflows/profile-review.js`.
+
+| Gate | Stage | next_recommended_action |
+| --- | --- | --- |
+| `review-status-mismatch` | Auto-move | `ask_user` |
+| `review-auto-moved` | Auto-move | `stop` |
+
 ## 6. What workflow-review does NOT do
 
 - Does NOT start other workflows. If `[REVIEW_STATUS] = CHANGES_REQUESTED`, workflow-review **does not initiate** workflow-feature / workflow-bug / workflow-refactor to address the comments — that decision is the user's (e.g. through `task-new` or `action=redo` on the original task).
