@@ -439,6 +439,18 @@ I will fix them myself, then run redo Review
 ## quick_escalation_stop
 Task `{task_id}` is not a QUICK change: {reason}. Nothing was changed. Set `[TASK_TYPE]` in its `Task.md` to BUG, FEATURE or REFACTOR and run it again.
 
+## out_of_profile_stop
+Task `{task_id}` stopped at {stage}: {reason}. {notes}
+
+## out_of_profile_prompt
+What should happen with the work that stopped the run?
+
+## out_of_profile_option_new_task
+Create a {profile} task for it with task-new
+
+## out_of_profile_option_stop
+Stop and hand back control
+
 ## known_failures_outside
 Failures outside the task:
 {list}

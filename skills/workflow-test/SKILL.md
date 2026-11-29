@@ -89,7 +89,7 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
 
   If `git log` shows the project uses a different convention for similar tasks, follow that convention instead.
 
-  **A phase is not "done" (✅ in the top table) until ALL its granular checkboxes are `- [x]` AND the phase is committed.** Partial completion stays at 🔄 in the top table with the un-ticked checkboxes still `- [ ]`. Artifacts: test code in the project + test helpers/fixtures/mocks where needed + the resulting commit history. **Does NOT modify production code.** If the code under test turns out to be untestable without refactoring (tight coupling, singletons, missing protocols for mocking) — returns `{status: error, reason: refactor_required, notes: "<what specifically blocks, which component>"}` so the orchestrator/user can decide to create a separate REFACTOR task.
+  **A phase is not "done" (✅ in the top table) until ALL its granular checkboxes are `- [x]` AND the phase is committed.** Partial completion stays at 🔄 in the top table with the un-ticked checkboxes still `- [ ]`. Artifacts: test code in the project + test helpers/fixtures/mocks where needed + the resulting commit history. **Does NOT modify production code.** If the code under test turns out to be untestable without refactoring (tight coupling, singletons, missing protocols for mocking) — stops and returns `{status: error, reason: refactor_required, next_recommended_action: ask_user, notes: "<what specifically blocks, which component>"}`; the orchestrator then offers a separate REFACTOR task or a stop (`spine-toolkit:orchestrator` → **Gating**).
 
   **Comment hygiene (hard rule, enforced by the `tester` agent):** NEVER embed task/phase/EPIC references in test code comments or in assertion/failure message strings (`// §1.6 Phase 7: identity-preservation invariant`, `fail("not used in §1.5 tests")`, `// EPIC X / Phase Y — stub for …`). Assertion messages are read in test-failure output and must be self-explanatory without phase context. Provenance lives in the per-phase git commit message + the test name itself. See the `developer` agent's `## Comment Policy` — same rule applies to tests.
 
@@ -228,6 +228,7 @@ The table lists every stop the script makes, apart from a role's handback and an
 | Gate | Stage | next_recommended_action |
 | --- | --- | --- |
 | `phases-stalled` | Write | `ask_user` |
+| `refactor_required` | Write | `ask_user` |
 | `validation-not-passed` | Validation | `ask_user` |
 | `review-not-approved` | Review | `ask_user` |
 | `done-findings-open` | Done | `ask_user` |
@@ -241,5 +242,5 @@ The table lists every stop the script makes, apart from a role's handback and an
 - Does NOT create backups in `_archive/` — the orchestrator did so before handing off control; the paths are already in `archive_paths`.
 - Does NOT ask the user — the orchestrator does that between stages in `manual` mode.
 - Does NOT **ask** the user before per-phase commits — workflow-test creates them autonomously after each green phase, with no user prompt. The orchestrator handles user-facing commit confirmation only for any flow-level wrap commit it initiates (squash, merge, push). **"Does NOT confirm with user" means "does not interrupt to ask", NOT "does not commit".** Failing to commit per phase loses incremental progress on interrupt and forces a re-do of the whole Write stage.
-- Does NOT modify production code. If the code under test is not testable without refactoring — returns `{status: error, reason: refactor_required}`; does not patch on its own.
+- Does NOT modify production code. If the code under test is not testable without refactoring — returns `{status: error, reason: refactor_required, next_recommended_action: ask_user}`; does not patch on its own.
 - Does NOT decide on coverage metrics (coverage thresholds, target percentages) — that's the orchestrator's / user's domain; workflow-test only writes tests per the plan and records the actual coverage in `Done.md`.

@@ -439,6 +439,18 @@ Review требует изменений:
 ## quick_escalation_stop
 Задача `{task_id}` — не QUICK-правка: {reason}. Ничего не изменено. Поменяй `[TASK_TYPE]` в её `Task.md` на BUG, FEATURE или REFACTOR и запусти заново.
 
+## out_of_profile_stop
+Задача `{task_id}` остановилась на {stage}: {reason}. {notes}
+
+## out_of_profile_prompt
+Что делаем с работой, из-за которой остановился запуск?
+
+## out_of_profile_option_new_task
+Создать для неё задачу {profile} через task-new
+
+## out_of_profile_option_stop
+Остановить и вернуть управление
+
 ## known_failures_outside
 Падения вне задачи:
 {list}

@@ -238,13 +238,14 @@ The table lists every stop the script makes, apart from a role's handback and an
 | --- | --- | --- |
 | `need-test-plan-defect` | Refactor | `ask_user` |
 | `phases-stalled` | Refactor | `ask_user` |
+| `behavior_change_required` | Refactor | `ask_user` |
 | `validation-not-passed` | Validation | `ask_user` |
 | `review-not-approved` | Review | `ask_user` |
 | `done-findings-open` | Done | `ask_user` |
 
 ## 6. What workflow-refactor does NOT do
 
-- **Does NOT change external behavior — that is the refactor invariant.** If during the work a bug is discovered whose remediation requires a change in observable behavior (logic fix, API contract fix, UX change), workflow-refactor returns `{status: error, reason: behavior_change_required}` and the user decides whether to create a separate BUG task.
+- **Does NOT change external behavior — that is the refactor invariant.** If during the work a bug is discovered whose remediation requires a change in observable behavior (logic fix, API contract fix, UX change), workflow-refactor stops there and returns `{status: error, reason: behavior_change_required, next_recommended_action: ask_user, notes: "<what would change and where>"}`; the orchestrator then offers a separate BUG task or a stop (`spine-toolkit:orchestrator` → **Gating**). A phase that merely cannot be finished stays `status: interrupted`.
 - Does NOT route — profile selection happens in the orchestrator before the call.
 - Does NOT read `Task.md` to determine stack/mode — everything arrives in `args`.
 - Does NOT trigger `task-new` or `task-move` — that is not its scope.

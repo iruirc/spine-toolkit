@@ -344,6 +344,7 @@ const PHASE = {
     summary: { type: 'string' },
     directive_declined: DECLINED,
     unfixed: { type: 'array', items: { type: 'string' }, description: 'fix-review only: each finding left unfixed, verbatim, then " — " and why' },
+    stop_reason: { type: 'string', enum: ['behavior_change_required', 'refactor_required'], description: 'set only when the phase stopped because finishing it would cross the profile: a change of observable behaviour, or production code a test cannot reach without a refactor' },
   },
 }
 
@@ -493,6 +494,8 @@ const finish = (next, extra) => ({
 // stage failed.
 // A phase's refusal, kept under its id until the stage that ran the phases is recorded.
 const declinedIn = {}
+// Why the last runPhases stopped, when the phase named a reason that leaves the profile; null otherwise.
+let phaseStopReason = null
 // fix-review findings the phase left unfixed: the range ends before Validation and returns them.
 const fixUnfixed = []
 const record = (stage, r) => {
@@ -555,6 +558,7 @@ const runPhases = async (stage, roles, phases, guidance) => {
     return 'no outstanding phases'
   }
   log(`${stage}: ${phases.length} phase(s), sequentially`)
+  phaseStopReason = null
   for (const ph of phases) {
     const role = roles[ph.kind] || roles.code
     const done = await agent(
@@ -582,6 +586,7 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
       return false
     }
     if (!done || !done.ok || !done.committed) {
+      phaseStopReason = (done && done.stop_reason) || null
       result.notes.push(`${stage} stopped at phase ${ph.id}: ${done ? done.summary : 'the agent returned nothing'}`)
       return false
     }
@@ -1191,10 +1196,10 @@ if (runs('Write')) {
     'Write',
     { code: 'tester', test: 'tester' },
     fromStartPhase(plan.phases || []),
-    fixGuidance('Commit type: test for a phase that adds test logic, chore for a test-infrastructure-only phase (fixtures and helpers with no test logic of their own). A phase whose checks were never run is not green, it is unknown.'),
+    fixGuidance('Commit type: test for a phase that adds test logic, chore for a test-infrastructure-only phase (fixtures and helpers with no test logic of their own). A phase whose checks were never run is not green, it is unknown. Do not modify production code. When the code under test cannot be tested without changing it, stop, set stop_reason to refactor_required and name the component that blocks it.'),
   )
   // gate: phases-stalled
-  if (!phasesDone) return finish('ask_user', { status: 'interrupted' })
+  if (!phasesDone) return finish('ask_user', phaseStopReason === 'refactor_required' ? { status: 'error', reason: 'refactor_required' } : { status: 'interrupted' })
   record('Write', { artifact_path: plan.artifact_path, summary: phasesDone })
   await writeReport('Write')
   await writeWalkthrough('Write')
