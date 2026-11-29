@@ -1310,6 +1310,7 @@ const skipped_steps = []
 const failed_steps = []
 const pending_steps = []
 let cancelled = false
+let walkTotal = 0
 
 // A step's own [MODELS] and [EFFORT] keys over the epic's resolved maps: the chain
 // scripts/resolve-settings.sh walks for a step, whose vocabulary these four lines copy. A tier
@@ -1416,6 +1417,8 @@ if (runs('Execute')) {
       )
     }
 
+    walkTotal = walk.filter((s) => !SKIP_STATUS.includes(s.status)).length
+
     const stepArgs = (st) => ({
       task_id: st.task_id,
       task_dir: `${DIR}/${st.step_id}`,
@@ -1478,9 +1481,13 @@ if (runs('Execute')) {
       const wf = STEP_WORKFLOWS[st.task_type]
       // Only the orchestrator announces an experiment, pre-flights its driver and stops on its gates.
       const experimentStep = st.task_type === 'RESEARCH' && st.research_experiment === 'on'
-      if (!canPush || !wf || experimentStep) {
-        if (canPush && !wf) result.notes.push(`Step ${st.step_id} is a ${st.task_type} and cannot be pushed from inside a workflow run; it and the steps after it are pending.`)
-        if (canPush && wf && experimentStep) result.notes.push(`Step ${st.step_id} runs an experiment, which only the orchestrator announces, pre-flights and gates; it and the steps after it are pending.`)
+      // A push walk cannot pause for a person, so a step that declares its own manual mode goes back
+      // to the orchestrator, which resolves the mode from the step's folder and gates it.
+      const manualStep = st.mode === 'manual'
+      if (!canPush || !wf || experimentStep || manualStep) {
+        if (canPush && manualStep) result.notes.push(`Step ${st.step_id} declares its own [WORKFLOW_MODE] = manual, which only the orchestrator can gate; it and the steps after it are pending.`)
+        if (canPush && !manualStep && !wf) result.notes.push(`Step ${st.step_id} is a ${st.task_type} and cannot be pushed from inside a workflow run; it and the steps after it are pending.`)
+        if (canPush && !manualStep && wf && experimentStep) result.notes.push(`Step ${st.step_id} runs an experiment, which only the orchestrator announces, pre-flights and gates; it and the steps after it are pending.`)
         for (const rest of walk.slice(i)) if (!SKIP_STATUS.includes(rest.status)) pending_steps.push(toPending(rest))
         break
       }
@@ -1835,6 +1842,9 @@ Never edit ${DIR}/Walkthrough.md: its writer runs after you, so a commit of your
       "This is an epic and has no commits of its own. Build the account a layer above its steps — how they compose into one delivery, in what order and why, and what changed in the intent along the way — linking to each step's own Walkthrough.md rather than restating it. [COVERS] spans the first and last commit across the completed steps.",
     )
   }
+} else if (runs('Done') && branch !== 'pure_research') {
+  const open = [...failed_steps, ...pending_steps].map((st) => st.step_id).join(', ')
+  result.notes.push(`Done waits for the epic to finish: ${completed_steps.length} of ${walkTotal} steps complete; not finished: ${open}.`)
 }
 
 // The key artifact of a pure-research epic is the research, not the report about it.

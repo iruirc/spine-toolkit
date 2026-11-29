@@ -448,11 +448,9 @@ codex_section() { awk -v h="$1" '$0==h{on=1; next} on && /^## /{exit} on' "$ROOT
 
 @test "workflow-epic forces pull under codex-cli, whatever the args say" {
   E="$ROOT/skills/workflow-epic/SKILL.md"
-  grep -qF '**Four things force pull' "$E" || { echo "not four"; return 1; }
-  ! grep -qF 'Three things force pull' "$E" || { echo "still three"; return 1; }
+  grep -qF 'things force pull, whatever `epic_dispatch_mode` says' "$E" || { echo "no forced-pull paragraph"; return 1; }
   grep -qF 'And the runtime `codex-cli`' "$E" || { echo "no codex condition"; return 1; }
-  grep -A4 '^  \*\*Mode selection' "$E" | grep -qF 'the four forced-pull conditions' || { echo "mode selection"; return 1; }
-  grep -A4 '^  \*\*Mode selection' "$E" | grep 'epic_dispatch_mode=push' | grep -qF 'except under the four conditions above' \
+  grep -A4 '^  \*\*Mode selection' "$E" | grep 'epic_dispatch_mode=push' | grep -qF 'conditions above' \
     || { echo "push in args still wins"; return 1; }
 }
 

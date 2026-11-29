@@ -49,3 +49,34 @@ failed_first() {
   grep -qF 'If the step returned `status=ok` with `next_recommended_action=ask_user`, or with a `validation_status` other than `PASSED` or `PASSED_WITH_FLAKES`, or a `review_status` other than `APPROVED`' "$ROOT/skills/workflow-epic/SKILL.md" \
     || { echo "Method B counts an unfinished step as done"; return 1; }
 }
+
+# The steps of one test, each as [step_id, task_type, extra fields].
+steps_of() {
+  node -e 'const rows = JSON.parse(process.argv[1]); console.log("\"execute:read-steps\": " + JSON.stringify({ ok: true, branch: "decomposition", steps: rows.map(([id, type, extra], i) => ({ step_id: id, task_id: "050." + (i + 1), task_type: type, status: "PENDING", ...(extra || {}) })) }))' "$1"
+}
+
+BUG_OK='"workflow:spine-toolkit:profile-bug": {"status": "ok", "next_recommended_action": "stop", "validation_status": "PASSED", "review_status": "APPROVED"}'
+
+@test "a step that declares manual is handed back with the steps after it" {
+  STEPS="$(steps_of '[["1.step","BUG"],["2.step","BUG",{"mode":"manual"}],["3.step","REVIEW"]]')"
+  out="$(walk "$BUG_OK")"
+  node -e 'const o = JSON.parse(process.argv[1]); const r = o.result
+    const bug = o.calls.filter((c) => c.label.startsWith("workflow:spine-toolkit:profile-bug")).length
+    if (r.completed_steps.map((s) => s.step_id).join() !== "1.step" || r.pending_steps.map((s) => s.step_id).join() !== "2.step,3.step" || bug !== 1 || o.calls.some((c) => c.label === "done") || !/2\.step declares its own \[WORKFLOW_MODE\] = manual/.test(r.notes)) { console.log(JSON.stringify(o)); process.exit(1) }' "$out"
+}
+
+@test "a step that declares auto under a manual epic still goes by pull" {
+  CONTRACT="${CONTRACT/\"mode\": \"auto\"/\"mode\": \"manual\"}"
+  STEPS="$(steps_of '[["1.step","BUG",{"mode":"auto"}],["2.step","REVIEW"]]')"
+  out="$(walk "$BUG_OK")"
+  node -e 'const o = JSON.parse(process.argv[1]); const r = o.result
+    if (r.completed_steps.length || r.pending_steps.map((s) => s.step_id).join() !== "1.step,2.step" || o.calls.some((c) => c.label.startsWith("workflow:"))) { console.log(JSON.stringify(o)); process.exit(1) }' "$out"
+}
+
+@test "an unfinished walk says how far it got" {
+  CONTRACT="${CONTRACT/\"stage_scope\": \"single\"/\"stage_scope\": \"all\"}"
+  STEPS="$(steps_of '[["1.step","BUG"],["2.step","BUG"],["3.step","BUG",{"mode":"manual"}],["4.step","BUG"],["5.step","BUG"]]')"
+  out="$(walk "$BUG_OK")"
+  node -e 'const o = JSON.parse(process.argv[1]); const notes = o.result.notes
+    if (!notes.includes("2 of 5 steps complete") || !notes.includes("3.step, 4.step, 5.step") || o.calls.some((c) => c.label === "done")) { console.log(JSON.stringify(o)); process.exit(1) }' "$out"
+}

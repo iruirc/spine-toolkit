@@ -123,7 +123,7 @@ section() {
   E="$ROOT/workflows/profile-epic.js"
   grep -qF "const experimentStep = st.task_type === 'RESEARCH' && st.research_experiment === 'on'" "$E" \
     || { echo "the walk does not recognise an experiment step"; return 1; }
-  grep -qF 'if (!canPush || !wf || experimentStep) {' "$E" || { echo "an experiment step is still pushed"; return 1; }
+  grep -E '^\s+if \(!canPush \|\| .*experimentStep.*\) \{$' "$E" | grep -qF '!wf' || { echo "an experiment step is still pushed"; return 1; }
   grep -qF '[RESEARCH_EXPERIMENT] = [on]' "$ROOT/skills/workflow-epic/SKILL.md" \
     || { echo "workflow-epic does not force pull for an experiment step"; return 1; }
 }
