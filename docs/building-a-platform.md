@@ -338,6 +338,8 @@ trigger — which is exactly why the binding goes through this table instead of 
 The same applies to every other core skill name: `orchestrator`, `stack-detect`, `lang`,
 `agent-status`, `task-new`, `task-move`, `task-status`, `task-walkthrough`, `workflow-*`,
 `feature-*`, `run-forecast`, `ops-risks`, `manual-checks`, `phase-verification`, `security-lens`, `task-documents`, `artifact-reader`.
+The `workflow-*` skills and their `profile-*` Workflow scripts are named in pairs that stay stable; the
+list is in `conventions/platform-contract.md` → `## Naming core's skills`.
 
 The direction runs both ways: wherever your own files reference a core skill by name — an agent
 brief, a reference doc, a manifest row — write it namespaced, `spine-toolkit:<skill>`. A bare

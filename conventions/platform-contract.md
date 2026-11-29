@@ -342,6 +342,21 @@ A core skill is named `spine-toolkit:<skill>` wherever it appears in a platform'
 agents, skills, references, frontmatter. A bare backticked name is reserved for the platform's
 own skills.
 
+**Stable names.** Each profile has two forms, a skill and a Workflow script, and a platform may
+name either one. The eight pairs below are part of the contract:
+
+- `spine-toolkit:workflow-bug` / `spine-toolkit:profile-bug`
+- `spine-toolkit:workflow-epic` / `spine-toolkit:profile-epic`
+- `spine-toolkit:workflow-feature` / `spine-toolkit:profile-feature`
+- `spine-toolkit:workflow-quick` / `spine-toolkit:profile-quick`
+- `spine-toolkit:workflow-refactor` / `spine-toolkit:profile-refactor`
+- `spine-toolkit:workflow-research` / `spine-toolkit:profile-research`
+- `spine-toolkit:workflow-review` / `spine-toolkit:profile-review`
+- `spine-toolkit:workflow-test` / `spine-toolkit:profile-test`
+
+A pair may be removed or renamed only in a major release of core, which `## Depending on core`
+already coordinates with the platforms.
+
 `scripts/lint-core-refs.sh <plugin-dir> --core <path> [--ref <git-ref>]` checks both halves over
 `<plugin>/agents` and `<plugin>/skills`, and nothing else: every `spine-toolkit:<skill>` written
 there resolves to a skill that exists at the declared floor, and no hyphenated core skill name is
