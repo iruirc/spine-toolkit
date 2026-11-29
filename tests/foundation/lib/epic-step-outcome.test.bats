@@ -80,3 +80,11 @@ BUG_OK='"workflow:spine-toolkit:profile-bug": {"status": "ok", "next_recommended
   node -e 'const o = JSON.parse(process.argv[1]); const notes = o.result.notes
     if (!notes.includes("2 of 5 steps complete") || !notes.includes("3.step, 4.step, 5.step") || o.calls.some((c) => c.label === "done")) { console.log(JSON.stringify(o)); process.exit(1) }' "$out"
 }
+
+@test "a collective pass that makes a bug step says the bug step waits, not that Done waits for the walk" {
+  contract='{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "Done", "stage_scope": "forward", "manual_checks_pass": "end"}'
+  replies='"done:read-branch": {"branch": "decomposition"}, "done:acceptance-marks": {"pass_file": true, "unmarked": [], "fails": [{"case": "02/MC-1", "reason": "the list stays empty", "bug_step": null}], "counts": {"PASS": 3, "FAIL": 1}, "writeback": "writeback: 4 mark(s) in 2 file(s)"}, "done:bug-steps": {"ok": true, "branch": "decomposition", "steps": [{"step_id": "3.step", "task_id": "050.3", "task_type": "BUG", "status": "PENDING"}]}'
+  out="$(node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-epic.js" "$contract" "{$replies}")"
+  node -e 'const r = JSON.parse(process.argv[1]).result
+    if (/Done waits/.test(r.notes) || !/bug step\(s\) 3\.step wait to run/.test(r.notes) || r.pending_steps.map((s) => s.step_id).join() !== "3.step") { console.log(JSON.stringify(r)); process.exit(1) }' "$out"
+}

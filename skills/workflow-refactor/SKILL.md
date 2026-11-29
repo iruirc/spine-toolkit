@@ -225,12 +225,12 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
 
 Field semantics:
 - `status=ok` — the stage finished correctly.
-- `status=error` — an error occurred (including reasons such as the locale key `status_error_empty_required_field`, an invalid contract, a fatal subagent failure, or a required behavior change being detected — see section 6).
+- `status=error` — an error occurred (including reasons such as the locale key `status_error_empty_required_field`, an invalid contract, a fatal subagent failure, or `behavior_change_required` from the Refactor stage, a required behavior change being detected — see section 6).
 - `status=cancelled` — the user explicitly declined to continue (the orchestrator forwarded a `No` from its AUQ; rendered to the user via locale key `status_cancelled_user_no`). A normal outcome, not an error.
 - `status=interrupted` — execution was interrupted by a technical fault or external signal (not by user decision): subagent disconnect, timeout, tool unavailable. Requires diagnostics on the orchestrator side.
 - `last_completed_stage` — the last stage that actually finished (not the one execution stopped on with an error).
 - `artifact_path` — path to the key artifact of the last stage: `Research.md` (after Analyze), `Plan.md` (after Plan and after Refactor — Refactor has no dedicated `.md` artifact), `Validation.md`, `Review.md`, `Done.md`.
-- `next_recommended_action=continue` — the next stage may start immediately; `stop` — natural finish (Done) or a fatal error; `ask_user` — confirmation is needed before continuing (e.g. after a Validation whose `[VALIDATION_STATUS]` is `FAILED | FLAKY`, or after a Review whose `[REVIEW_STATUS]` is anything other than `APPROVED`). Each stop is a gate of `### Stops`.
+- `next_recommended_action=continue` — the next stage may start immediately; `stop` — natural finish (Done) or a fatal error; `ask_user` — confirmation is needed before continuing (e.g. after a Validation whose `[VALIDATION_STATUS]` is `FAILED | FLAKY`, after a Review whose `[REVIEW_STATUS]` is anything other than `APPROVED`, or after `behavior_change_required` from Refactor). Each stop is a gate of `### Stops`.
 - `validation_status`, `outside_failures`, `known_failures_cleared` — after a Validation stage: its status line, the rows of `## Outside the task`, and the IDs of its `KF-<N> no longer fails` lines. The orchestrator offers the registry from them (`spine-toolkit:orchestrator` → **Gating**). `PASSED_WITH_FLAKES` passes the gate as `PASSED` does: `continue`, with the note `Validation passed with <n> flake(s) outside the task.`, `<n>` being the items of `outside_failures` whose outcome is `flaky`.
 - `notes` — short free-form description (e.g. the example in locale key `notes_test_failed_example`).
 

@@ -590,7 +590,7 @@ Worked examples for BUG profile (`profile_stages = [Reproduce, Diagnose, Plan, F
 - `recommended = Plan` (i=2) → picker = `[Diagnose, Plan (R), Fix, Cancel]`
 - `recommended = Done` (i=6) → picker = `[Validation, Review, Done (R), Cancel]`
 
-See also the "Stage Management" section — it details the semantics of `run --from` / `redo` / `restart` / `restart-full` and the "what gets archived" matrix.
+See also the "Stage Management" section for the triggers; `references/restart.md` details the semantics of `redo` / `restart` / `restart-full` and the "what gets archived" matrix.
 
 ## Outbound Contract
 
@@ -1047,7 +1047,7 @@ wrote one — no verdict, no move. And the `_archive/` backups taken before disp
 place; they exist for exactly this case, and clearing them would remove the rope at the moment
 someone reaches for it.
 
-What the failed stage left running or changed is **Stage leftovers**'s, before `stage_error_prompt`.
+What the failed stage left running or changed is **Stage leftovers**'s, before `stage_error_prompt` or `out_of_profile_prompt`.
 
 **Open-questions inline (research-style stages).** In `manual` mode, before rendering `stage_done_prompt`, the orchestrator inspects the just-completed stage's primary artifact (`Research.md` in every profile — the research-style stage writes that name whatever the stage is called — plus `Reproduce.md` for BUG) for open items: run `<core root>/scripts/open-questions.sh` on those of them that exist — a BUG task has no `Research.md` before Diagnose, and none at `lite`. It prints a JSON array of `{artifact, section, id, text, recommended}` — which sections count and what an open item is are the script's; `text` is the item whole, sub-items included, and `recommended` is the sub-item marked `(recommended)` or `null`. It also writes to stderr one line per place that looks like an open question it could not read — `open-questions: <artifact>:<line>: <message>`, a section the gate does not read or a question written as a paragraph — and the orchestrator reads both streams. `{warnings}` below is the `<artifact>:<line>: <message>` of each such line, one per line.
 
@@ -1191,7 +1191,7 @@ the `dirs` row of the platform manifest's `## Build traces` names, if it has one
 `--exclude '<root>/<dir>'` and `--exclude '<root>/*/<dir>'` for each root: the build's own traces
 are not leftovers (`conventions/platform-contract.md` → `## Build traces`). After the stage
 returns — at the artifact budget's boundaries, and also after `status: error`, after
-`status: interrupted` and after a `TaskStop` of your own, before `stage_error_prompt` — run
+`status: interrupted` and after a `TaskStop` of your own, before `stage_error_prompt` or `out_of_profile_prompt` — run
 `<core root>/scripts/stage-leftovers.sh diff "${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.snap"` — the
 file is the only argument. Exit 0 says nothing.
 
@@ -1276,6 +1276,8 @@ Triggers (free-form, parsed into `action` + `stage_target`):
 | "fix review 026" | `fix-review` | null | `forward` |
 
 > Note on the semantics of "rerun": `rerun <stage>` = `redo` of a single stage (an atomic redo). Do not confuse it with `restart`, which resets `<stage>` AND every subsequent stage. The user verb "rerun" here is closer in meaning to "redo atomically" than to "reset and walk through to the end again".
+
+`run --from <stage>` archives nothing and starts from `<stage>`.
 
 → references/restart.md, **Action and archival semantics**
 

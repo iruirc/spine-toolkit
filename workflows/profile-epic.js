@@ -1731,6 +1731,7 @@ const ACCEPTANCE_MARKS = {
   },
 }
 let accepted = null
+let madeBugSteps = false
 
 if (runs('Done') && MANUAL_CHECKS_PASS === 'end' && branch !== 'pure_research' && !failed_steps.length && !cancelled && !pending_steps.length) {
   const passTool = core('scripts/manual-checks-pass.sh')
@@ -1783,6 +1784,7 @@ For each one create a bug step in ${DIR} by invoking spine-toolkit:task-new: a <
       )
       if (!made || !Array.isArray(made.steps) || !made.steps.length) return finish('stop', { status: 'error', reason: 'the writer of the bug steps returned none' })
       for (const st of made.steps) pending_steps.push(toPending(st))
+      madeBugSteps = true
       result.notes.push(`The collective pass failed ${fresh.map((f) => f.case).join(', ')}: bug step(s) ${made.steps.map((s) => s.step_id).join(', ')} wait to run, and the report waits for them.`)
     } else {
       accepted = marks
@@ -1842,7 +1844,8 @@ Never edit ${DIR}/Walkthrough.md: its writer runs after you, so a commit of your
       "This is an epic and has no commits of its own. Build the account a layer above its steps — how they compose into one delivery, in what order and why, and what changed in the intent along the way — linking to each step's own Walkthrough.md rather than restating it. [COVERS] spans the first and last commit across the completed steps.",
     )
   }
-} else if (runs('Done') && branch !== 'pure_research') {
+} else if (runs('Done') && branch !== 'pure_research' && walkTotal > 0 && !madeBugSteps) {
+  // Only a run that walked steps has a count to report; the bug steps Done made have their own note.
   const open = [...failed_steps, ...pending_steps].map((st) => st.step_id).join(', ')
   result.notes.push(`Done waits for the epic to finish: ${completed_steps.length} of ${walkTotal} steps complete; not finished: ${open}.`)
 }
