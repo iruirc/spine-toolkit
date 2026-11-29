@@ -167,7 +167,7 @@ plan_stage() { [ "$1" = quick ] && echo Edit || echo Plan; }
 # bullet. Whole-file greps do not work here: by Task 3 the Validation bullet quotes the
 # plan-side section name, and every one of these tests would pass before its own edit.
 bullet() { # $1 = SKILL.md, $2 = stage name
-  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&/^- \*\*/{exit} p' "$1"
+  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$1"
 }
 
 @test "every profile asks its Plan stage for the manual-acceptance list" {

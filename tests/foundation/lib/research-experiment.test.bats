@@ -34,6 +34,11 @@ section() {
   done
 }
 
+@test "the desk invariant still stands when the experiment is off" {
+  grep -qF 'With `research_experiment=off` the agent MUST NOT modify any source code' "$SKILL" \
+    || { echo "the off invariant is gone"; return 1; }
+}
+
 @test "Review names what the experiment left behind" {
   stages="$(section "$SKILL" '## 2. Stages')"
   review="$(grep -F -e '- **Review**' <<<"$stages")"

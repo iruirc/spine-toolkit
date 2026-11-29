@@ -212,16 +212,24 @@ landmarks() { pick "o.calls.map((c) => c.label).filter((l) => ['walkthrough', 'r
   done
 }
 
+# A stage's own bullet in a Method B skill, up to the next bullet or heading.
+bullet() { # $1 = profile, $2 = stage
+  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$ROOT/skills/workflow-$1/SKILL.md"
+}
+
 @test "the skills name walkthrough_when and where an existing file is refreshed" {
   S="$ROOT/skills/task-walkthrough/SKILL.md"
   for sec in 'When to use' 'The switch' 'EPIC'; do
     body="$(awk -v h="## $sec" '$0 == h {f=1;next} f&&/^## /{exit} f' "$S")"
     grep -qF '[WALKTHROUGH_WHEN]' <<<"$body" || { echo "task-walkthrough ## $sec does not name [WALKTHROUGH_WHEN]"; return 1; }
   done
-  for p in $WRITERS; do
-    S="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF '`walkthrough_when`' "$S" || { echo "workflow-$p: the skill never names walkthrough_when"; return 1; }
-    grep -qF '`task-walkthrough` → `## Refreshing`' "$S" || { echo "workflow-$p: Done does not send an existing file to ## Refreshing"; return 1; }
+  for pair in bug:Fix feature:Execute refactor:Refactor test:Write quick:Edit; do
+    p="${pair%%:*}"; st="${pair#*:}"
+    b="$(bullet "$p" "$st")"
+    grep -qF '`walkthrough_when`' <<<"$b" && grep -qF 'task-walkthrough' <<<"$b" \
+      || { echo "workflow-$p: the $st bullet does not name walkthrough_when and task-walkthrough"; return 1; }
+    grep -qF '`task-walkthrough` → `## Refreshing`' <<<"$(bullet "$p" Done)" \
+      || { echo "workflow-$p: the Done bullet does not send an existing file to ## Refreshing"; return 1; }
   done
 }
 

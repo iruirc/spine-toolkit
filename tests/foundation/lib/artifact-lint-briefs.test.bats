@@ -155,7 +155,7 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
 @test "the Research.md headings are named once in each of the three skills that name two" {
   for t in feature:Research:'## Requirements':'## Landscape' epic:Research:'## Requirements':'## Landscape' refactor:Analyze:'## Landscape (current)':'## Landscape (target)'; do
     IFS=: read -r p s h1 h2 <<<"$t"
-    b="$(awk -v s="- **$s**" 'index($0,s)==1{p=1;print;next} p&&/^- \*\*/{exit} p' "$ROOT/skills/workflow-$p/SKILL.md")"
+    b="$(awk -v s="- **$s**" 'index($0,s)==1{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$ROOT/skills/workflow-$p/SKILL.md")"
     for h in "$h1" "$h2"; do
       [ "$(count "\`$h\`" <<<"$b")" -eq 1 ] || { echo "workflow-$p/SKILL.md $s: $h is not named exactly once"; return 1; }
     done

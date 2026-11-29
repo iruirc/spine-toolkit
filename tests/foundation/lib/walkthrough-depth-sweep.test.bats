@@ -64,11 +64,11 @@ setup() {
   done
 }
 
-@test "every profile that writes the file names walkthrough_check and the check's protocol" {
+@test "every profile that writes the file names walkthrough_check and the check's protocol on one line" {
   for p in feature bug refactor test epic; do
     S="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF '`walkthrough_check`' "$S" || { echo "workflow-$p: the check is never named"; return 1; }
-    grep -qF '`task-walkthrough` → `## Check`' "$S" || { echo "workflow-$p: the check does not point at its protocol"; return 1; }
+    grep -F '`walkthrough_check`' "$S" | grep -qF '`task-walkthrough` → `## Check`' \
+      || { echo "workflow-$p: no line names walkthrough_check with the check protocol"; return 1; }
   done
 }
 
@@ -97,10 +97,15 @@ setup() {
   [ "$n" -eq 8 ] || { echo "scanned $n script(s), expected 8"; return 1; }
 }
 
-@test "every workflow skill with an implementing stage names the walkthrough lint for a current file" {
+# A stage's own bullet in a Method B skill, up to the next bullet or heading.
+bullet() { # $1 = profile, $2 = stage
+  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$ROOT/skills/workflow-$1/SKILL.md"
+}
+
+@test "the Done bullet of every workflow skill with an implementing stage names the walkthrough lint and task-walkthrough" {
   for p in feature bug refactor test quick; do
-    S="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF 'scripts/lint-walkthrough.sh' "$S" || { echo "workflow-$p: the skill never names the walkthrough lint"; return 1; }
-    grep -qF '`task-walkthrough`' "$S" || { echo "workflow-$p: the skill never names task-walkthrough"; return 1; }
+    d="$(bullet "$p" Done)"
+    grep -qF 'scripts/lint-walkthrough.sh' <<<"$d" || { echo "workflow-$p: the Done bullet never names the walkthrough lint"; return 1; }
+    grep -qF '`task-walkthrough`' <<<"$d" || { echo "workflow-$p: the Done bullet never names task-walkthrough"; return 1; }
   done
 }

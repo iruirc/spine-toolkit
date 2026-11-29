@@ -19,7 +19,7 @@ plan_brief() {
 }
 
 bullet() { # $1 = SKILL.md, $2 = stage name
-  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&/^- \*\*/{exit} p' "$1"
+  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$1"
 }
 
 # The Review brief's text only, stopping at the agent() options object — same

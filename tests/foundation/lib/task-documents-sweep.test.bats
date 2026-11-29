@@ -14,7 +14,7 @@ stage_brief() { # $1 = profile, $2 = stage
 
 # A stage's own bullet in a Method B skill.
 bullet() { # $1 = profile, $2 = stage
-  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&/^- \*\*/{exit} p' "$ROOT/skills/workflow-$1/SKILL.md"
+  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$ROOT/skills/workflow-$1/SKILL.md"
 }
 
 scale_section() { # $1 = profile

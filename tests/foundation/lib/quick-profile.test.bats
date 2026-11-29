@@ -94,9 +94,11 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
   prompt_of done <<<"$out" | grep -qF 'Catch-up: commits after Done' || { echo "Done lost the catch-up phase"; return 1; }
 }
 
-@test "Method B names the escalation field, the fix-review phase and the type it leaves alone" {
+@test "Method B names the escalation field and the fix-review phase in Edit, and the type it leaves alone" {
   s="$ROOT/skills/workflow-quick/SKILL.md"
-  for f in '`quick_escalation`' '`fix-review`' '`fix_findings`' '`[TASK_TYPE]`'; do
-    grep -qF -- "$f" "$s" || { echo "workflow-quick lost: $f"; return 1; }
+  edit="$(awk '/^- \*\*Edit\*\*/{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$s")"
+  for f in 'quick_escalation' '`fix-review`' '`fix_findings`'; do
+    grep -qF -- "$f" <<<"$edit" || { echo "workflow-quick Edit lost: $f"; return 1; }
   done
+  grep -F 'Does NOT' "$s" | grep -qF '`[TASK_TYPE]`' || { echo "workflow-quick: the type the profile leaves alone is not named"; return 1; }
 }

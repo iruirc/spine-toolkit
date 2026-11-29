@@ -138,7 +138,7 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
 
 # A stage's own bullet in a Method B skill, as in artifact-pointers.test.bats.
 bullet() { # $1 = profile, $2 = stage
-  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&/^- \*\*/{exit} p' "$ROOT/skills/workflow-$1/SKILL.md"
+  awk -v s="- **$2**" 'index($0,s)==1{p=1;print;next} p&&(/^- \*\*/||/^## /){exit} p' "$ROOT/skills/workflow-$1/SKILL.md"
 }
 
 @test "every Method B skill names the report at each of its stages" {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# changed: sweep skills
 # A Method A agent hears the owner's last typed message as the only user voice; a choice picked in
 # an AUQ reaches it only once typed. These hold the orchestrator to that rule.
 
@@ -82,4 +83,13 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
     || { echo "Gating: multi-select options unbounded"; return 1; }
   grep -qF 'a decision on a finding is a question of its own' <<<"$g" || { echo "Gating: decision not separated"; return 1; }
   grep -qF 'and no AUQ answer since decides on a finding' <<<"$g" || { echo "Gating: launch request still exempts a decision"; return 1; }
+}
+
+# The line a Method B Done writes under a finding with more than one way lives only in the five
+# Method B skills; the literal it writes when the directive chose the way is what these hold.
+@test "a review-fix round names the literal for a way the owner's directive chose" {
+  for p in bug feature refactor quick test; do
+    d="$(awk '/^- \*\*Done\*\*/{f=1;print;next} f&&(/^- \*\*/||/^## /){exit} f' "$ROOT/skills/workflow-$p/SKILL.md")"
+    grep -qF "\`by the owner's directive\`" <<<"$d" || { echo "workflow-$p: the Done bullet does not name the way-taken literal"; return 1; }
+  done
 }

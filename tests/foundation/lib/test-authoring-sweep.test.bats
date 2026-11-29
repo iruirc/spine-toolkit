@@ -37,7 +37,7 @@ review_brief() {
   for s in feature bug refactor test quick; do
     f="$ROOT/skills/workflow-$s/SKILL.md"
     r="$(grep -E '^- \*\*Review\*\* — `\[reviewer\]`' "$f")"
-    grep -qF '`test-authoring`' <<<"$r" && grep -qF '`## Review`' <<<"$r" \
+    grep -qE '`test-authoring`[^`]*`## Review`' <<<"$r" \
       || { echo "workflow-$s: Review does not name test-authoring and its ## Review"; return 1; }
   done
 }
