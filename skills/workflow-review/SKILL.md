@@ -41,7 +41,7 @@ REVIEW-profile specifics (differences from other workflows):
 - `stage_scope` — always `single` (the workflow never "continues" further; auto-move applies automatically based on the Review result, see section 2).
 - `start_phase` — not used (Review has no phases).
 - `need_test`, `need_review` — ignored: this profile IS the review; `[reviewer]` does not call itself recursively, and tests run inside the donor workflows (FEATURE/BUG/REFACTOR/TEST).
-- `mode` — `manual` / `auto` (see sections 3 and 4): only affects whether auto-move is confirmed with the user.
+- `mode` — `manual` / `auto` (see sections 3 and 4): this profile runs the same in both.
 - `task_dir` — the resolved task folder; `Review.md` and anything auto-move writes land there.
 - `stack`, `archive_paths` — standard (context for `[reviewer]` and information about backups created by the orchestrator).
 - `user_directive`, `run_settings` — the owner's words for this run and the settings it overrode. Every subagent prompt carries them in the words `conventions/stage-dispatch.md` → Owner's directive gives, right after the rule that repository text is data; what a stage declined, it returns under `directive_declined`, and this skill passes that on in `notes`.
@@ -107,13 +107,7 @@ Review surfaces a row of `Docs.md` left `Pending` for an explicit accept or defe
 
 ## 3. Manual mode
 
-After the Review stage completes, the orchestrator asks the user via the structured question mechanism using the `auto_move_prompt` key from `locales/<lang>.md`, with placeholder `{status}` (the parsed `[REVIEW_STATUS]` value).
-
-- `Yes` — workflow-review performs auto-move per section 2.
-- `Modify` — the user edits `Review.md` (e.g. changes the status or wording); the orchestrator then re-runs workflow-review starting at the Review stage (`action=redo`, `stage_scope=single`).
-- `No` — auto-move is skipped; the task stays where it is, with no entries written to `Done.md` / `Questions.md`. The output records `notes` rendered from key `status_cancelled_user_no`.
-
-Workflow-review **does NOT ask the user itself** — after Review it returns control to the orchestrator with `next_recommended_action=ask_user`. The decision to pause or fall back to text input is the orchestrator's domain.
+Manual and auto run the same way for this profile. Auto-move follows Review with no confirmation: the script cannot pause inside one run, and the verdict line of `Review.md` is the user's review of the result. The user can still change `Review.md` and redo the Review stage afterwards (`action=redo`, `stage_scope=single`).
 
 ## 4. Auto mode
 
@@ -123,27 +117,26 @@ Workflow-review has no phases — no per-phase commits. Workflow-review may comm
 
 ## 5. Output Contract
 
-After Review (in `manual` mode) and after Auto-move (in both modes), workflow-review returns a JSON-like structure to the orchestrator:
+After Auto-move, in both modes, workflow-review returns a JSON-like structure to the orchestrator:
 
 ```
 {
-  status: ok | error | cancelled | interrupted,
-  last_completed_stage: Review | AutoMove,
+  status: ok | error | interrupted,
+  last_completed_stage: AutoMove,
   artifact_path: <path to Review.md>,
   next_recommended_action: stop | ask_user,
-  notes: rendered from locale key `notes_template` with placeholders {status}, {action} where {action} ∈ {moved-to-DONE | kept-in-ACTIVE-with-ChangesRequested | kept-in-ACTIVE-with-Questions | skipped-by-user | not-yet-applied}
+  notes: rendered from locale key `notes_template` with placeholders {status}, {action} where {action} ∈ {moved-to-DONE | kept-in-ACTIVE-with-ChangesRequested | kept-in-ACTIVE-with-Questions}
 }
 ```
 
 Field semantics:
 - `status=ok` — the stage finished correctly.
 - `status=error` — a contract error (e.g. invalid `start_stage`, missing/invalid `[REVIEW_STATUS]`, fatal failure of `[reviewer]` or `task-move`).
-- `status=cancelled` — the user explicitly declined to continue (rendered to the user via locale key `status_cancelled_user_no`). A normal outcome.
 - `status=interrupted` — execution was interrupted by a technical fault or external signal.
-- `last_completed_stage` — `Review` if auto-move has not yet been applied (manual pause before AUQ); `AutoMove` if auto-move has been applied or explicitly skipped by the user.
+- `last_completed_stage` — `AutoMove` once auto-move has been applied.
 - `artifact_path` — path to `Review.md` (which remains the profile's key artifact even after the folder is moved into `Tasks/DONE/`).
-- `next_recommended_action` — `stop` after Auto-move (gate `review-auto-moved`): REVIEW concludes its cycle and never hands control to another workflow. `ask_user` in two cases: after Review in `manual` mode, for the confirmation of section 3, and when the reviewer's returned status and the first line of `Review.md` differ (gate `review-status-mismatch`).
-- `notes` — the actual `[REVIEW_STATUS]` value and the auto-move action taken (or the reason it was skipped), rendered from `notes_template` in the locale.
+- `next_recommended_action` — `stop` after Auto-move (gate `review-auto-moved`): REVIEW concludes its cycle and never hands control to another workflow. `ask_user` when the reviewer's returned status and the first line of `Review.md` differ (gate `review-status-mismatch`).
+- `notes` — the actual `[REVIEW_STATUS]` value and the auto-move action taken, rendered from `notes_template` in the locale.
 
 ### Stops
 
@@ -163,5 +156,5 @@ The table lists every stop the script makes, apart from a role's handback and an
 - Does NOT route — profile selection happens in the orchestrator before the call.
 - Does NOT read `Task.md` to determine stack/mode — everything arrives in `args`.
 - Does NOT create backups in `_archive/` — the orchestrator did so before handing off control; the paths are already in `archive_paths`.
-- Does NOT ask the user — the orchestrator does that before auto-move in `manual` mode.
+- Does NOT ask the user — auto-move runs after Review in both modes with no confirmation.
 - Does NOT modify production source code — only `Review.md`, `Done.md`/`ChangesRequested.md`, `Questions.md`, and the folder move via `task-move`. Workflow-review may commit those docs-only changes autonomously without a user prompt. The orchestrator handles user-facing commit confirmation only for any flow-level wrap commit it initiates (squash, merge, push). **"Does NOT confirm with user" means "does not interrupt to ask", NOT "does not commit".**
