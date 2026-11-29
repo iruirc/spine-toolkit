@@ -122,7 +122,7 @@ After Auto-move, in both modes, workflow-review returns a JSON-like structure to
 ```
 {
   status: ok | error | interrupted,
-  last_completed_stage: AutoMove,
+  last_completed_stage: Review | AutoMove,
   artifact_path: <path to Review.md>,
   next_recommended_action: stop | ask_user,
   notes: rendered from locale key `notes_template` with placeholders {status}, {action} where {action} ∈ {moved-to-DONE | kept-in-ACTIVE-with-ChangesRequested | kept-in-ACTIVE-with-Questions}
@@ -133,7 +133,7 @@ Field semantics:
 - `status=ok` — the stage finished correctly.
 - `status=error` — a contract error (e.g. invalid `start_stage`, missing/invalid `[REVIEW_STATUS]`, fatal failure of `[reviewer]` or `task-move`).
 - `status=interrupted` — execution was interrupted by a technical fault or external signal.
-- `last_completed_stage` — `AutoMove` once auto-move has been applied.
+- `last_completed_stage` — `AutoMove` after Auto-move; `Review` when the run stops at `review-status-mismatch` or on an invalid status line.
 - `artifact_path` — path to `Review.md` (which remains the profile's key artifact even after the folder is moved into `Tasks/DONE/`).
 - `next_recommended_action` — `stop` after Auto-move (gate `review-auto-moved`): REVIEW concludes its cycle and never hands control to another workflow. `ask_user` when the reviewer's returned status and the first line of `Review.md` differ (gate `review-status-mismatch`).
 - `notes` — the actual `[REVIEW_STATUS]` value and the auto-move action taken, rendered from `notes_template` in the locale.
