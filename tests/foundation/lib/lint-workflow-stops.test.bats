@@ -28,7 +28,6 @@ if (runs('Edit')) {
     return finish('ask_user', { notes: 'nothing to change' })
   }
   if (edit.broken) {
-    // gate: demo-stop
     return finish('stop', { status: 'error', reason: 'demo_code' })
   }
 }
@@ -47,7 +46,6 @@ The result carries `next_recommended_action`.
 | Gate | Stage | next_recommended_action |
 | --- | --- | --- |
 | `not-a-change` | Edit | `ask_user` |
-| `demo-stop` | Edit | `stop` |
 | `demo_code` | Done | `stop` |
 
 ## 6. What workflow-demo does NOT do
@@ -73,8 +71,7 @@ JS="workflows/profile-demo.js"
 MD="skills/workflow-demo/SKILL.md"
 MARK_NAC="    // gate: not-a-change
     return finish('ask_user', { notes: 'nothing to change' })"
-MARK_STOP="    // gate: demo-stop
-    return finish('stop', { status: 'error', reason: 'demo_code' })"
+STOP_LINE="    return finish('stop', { status: 'error', reason: 'demo_code' })"
 
 expect_finding() { # $1 = the whole line of the finding
   run "$T/scripts/lint-workflow-stops.sh"
@@ -156,10 +153,33 @@ line_of() { grep -nF -- "$1" "$T/$JS" | head -1 | cut -d: -f1; }
   expect_clean
 }
 
-@test "an error site with a reason code and no marker fails" {
-  mutate_at "$JS" "$MARK_STOP" "    return finish('stop', { status: 'error', reason: 'demo_code' })"
-  n="$(line_of "return finish('stop', { status: 'error', reason: 'demo_code' })")"
-  expect_finding "profile-demo.js:$n: stop without a // gate: marker"
+@test "a reason-code site needs no marker" {
+  mutate_at "$JS" "  const edit = await agent('edit')" "  const edit = await agent('edit')
+  if (!edit) return finish('ask_user', { status: 'blocked', reason: 'other-code' })"
+  mutate_at "$MD" '| `demo_code` | Done | `stop` |' '| `demo_code` | Done | `stop` |
+| `other-code` | Edit | `ask_user` |'
+  expect_clean
+}
+
+@test "a reason-code site is a stop the table has to hold" {
+  mutate_at "$JS" "  const edit = await agent('edit')" "  const edit = await agent('edit')
+  if (!edit) return finish('ask_user', { status: 'blocked', reason: 'other-code' })"
+  expect_finding "workflow-demo/SKILL.md: ### Stops lacks other-code (ask_user), which profile-demo.js stops on"
+}
+
+@test "a marker on a reason-code site adds its id too" {
+  mutate_at "$JS" "$STOP_LINE" "    // gate: demo-stop
+$STOP_LINE"
+  expect_finding "workflow-demo/SKILL.md: ### Stops lacks demo-stop (stop), which profile-demo.js stops on"
+  mutate_at "$MD" '| `demo_code` | Done | `stop` |' '| `demo_code` | Done | `stop` |
+| `demo-stop` | Edit | `stop` |'
+  expect_clean
+}
+
+@test "a malformed marker on a reason-code site is reported" {
+  mutate_at "$JS" "$STOP_LINE" "    // gate: Demo_Stop
+$STOP_LINE"
+  expect_finding "profile-demo.js:$(( $(line_of '// gate: Demo_Stop') + 1 )): malformed gate id \"Demo_Stop\""
 }
 
 @test "a prose reason on a stop that is not an error still needs a marker" {
@@ -191,7 +211,8 @@ line_of() { grep -nF -- "$1" "$T/$JS" | head -1 | cut -d: -f1; }
 }
 
 @test "one gate with two actions is reported" {
-  mutate_at "$JS" "// gate: demo-stop" "// gate: not-a-change"
+  mutate_at "$JS" "$STOP_LINE" "    // gate: not-a-change
+$STOP_LINE"
   expect_finding "profile-demo.js: gate not-a-change stops with both ask_user and stop"
 }
 
@@ -257,8 +278,8 @@ PY
 }
 
 @test "a stage that is no phase of the profile is reported" {
-  mutate_at "$MD" '| `demo-stop` | Edit | `stop` |' '| `demo-stop` | Nowhere | `stop` |'
-  expect_finding "workflow-demo/SKILL.md: demo-stop names stage Nowhere, which is not a phase of profile-demo.js"
+  mutate_at "$MD" '| `not-a-change` | Edit | `ask_user` |' '| `not-a-change` | Nowhere | `ask_user` |'
+  expect_finding "workflow-demo/SKILL.md: not-a-change names stage Nowhere, which is not a phase of profile-demo.js"
 }
 
 @test "a table that ends at the next heading does not take its rows" {

@@ -11,9 +11,11 @@ set -euo pipefail
 #     as one. The prelude block (as lint-workflows.sh finds it) is not read: it holds no stop
 #   - two forms of site need no marker: one whose statement has need(, a role's handback, and one
 #     that stops with status: 'error' and a reason that is prose (it has a space) or a template
+#   - a site whose finish carries a literal reason: '<code>' (^[a-z][a-z0-9_-]*$) needs no marker
+#     either: the code is its id, and the stop is named by it
 #   - every other site needs, as the nearest non-empty line above the start of its statement,
 #     exactly `// gate: <id>`, with <id> matching ^[a-z][a-z0-9-]*$
-#   - a literal reason: '<code>' (^[a-z][a-z0-9_-]*$) is a stop of its own, named by the code
+#   - a marker on a site that needs none still counts: its id is an element too
 #   - each stop is an element of the profile's set: its id and the next_recommended_action of its
 #     finish. One id with two actions is reported
 #   - the skill's `### Stops` table (| Gate | Stage | next_recommended_action |) holds the same
@@ -149,19 +151,19 @@ def stops_of(raw, name, findings):
         text = '\n'.join(code[first:last + 1])
         for site in SITE.finditer(text):
             action = site.group(2)
-            for rm in re.finditer(r'''\breason\s*:\s*(['"])([^'"]*)\1''', text):
-                if REASON_CODE.match(rm.group(2)):
-                    stops.setdefault(rm.group(2), set()).add(action)
-            if 'need(' in text:
-                continue
-            if action == 'stop' and re.search(r'''\bstatus\s*:\s*['"]error['"]''', text):
+            codes = [rm.group(2) for rm in re.finditer(r'''\breason\s*:\s*(['"])([^'"]*)\1''', text)
+                     if REASON_CODE.match(rm.group(2))]
+            for code_id in codes:
+                stops.setdefault(code_id, set()).add(action)
+            exempt = bool(codes) or 'need(' in text
+            if not exempt and action == 'stop' and re.search(r'''\bstatus\s*:\s*['"]error['"]''', text):
                 reason = re.search(r'''\breason\s*:\s*(['"`])(.*?)\1''', text, flags=re.S)
-                if reason and (reason.group(1) == '`' or ' ' in reason.group(2)):
-                    continue
+                exempt = bool(reason) and (reason.group(1) == '`' or ' ' in reason.group(2))
             above = next((lines[j] for j in range(first - 1, -1, -1) if lines[j].strip()), '')
             marker = MARKER.match(above)
             if not marker:
-                findings.append(f'{name}:{first + 1}: stop without a // gate: marker')
+                if not exempt:
+                    findings.append(f'{name}:{first + 1}: stop without a // gate: marker')
             elif not GATE_ID.match(marker.group(1)):
                 findings.append(f'{name}:{first + 1}: malformed gate id "{marker.group(1)}"')
             else:
