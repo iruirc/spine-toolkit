@@ -703,7 +703,7 @@ evtask() {
   evtask
   local d="$EVT/validation-evidence/t" nfd
   mkdir -p "$d"
-  nfd="$(python3 -c 'import unicodedata; print(unicodedata.normalize("NFD", "экран й.png"))')"
+  nfd="$(python3 -c 'import unicodedata; print(unicodedata.normalize("NFD", "\u00e9cran \u00e9.png"))')"
   printf 'png' >"$d/$nfd"
   run "$SL" foreign "$EVT"
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
