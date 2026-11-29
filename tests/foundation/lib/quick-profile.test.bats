@@ -94,11 +94,9 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
   prompt_of done <<<"$out" | grep -qF 'Catch-up: commits after Done' || { echo "Done lost the catch-up phase"; return 1; }
 }
 
-@test "Method B carries the same entry check and the same way out" {
+@test "Method B names the escalation field, the fix-review phase and the type it leaves alone" {
   s="$ROOT/skills/workflow-quick/SKILL.md"
-  for f in 'the change touches at most two production files' 'it changes no public API other code depends on' 'the security perimeter' \
-           'returns `quick_escalation: {reason}`' 'Under `fix-review` it runs the single "Review fixes <n>" phase built from `fix_findings` instead' \
-           'Does NOT change `[TASK_TYPE]` when the entry check fails'; do
+  for f in '`quick_escalation`' '`fix-review`' '`fix_findings`' '`[TASK_TYPE]`'; do
     grep -qF -- "$f" "$s" || { echo "workflow-quick lost: $f"; return 1; }
   done
 }

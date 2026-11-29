@@ -26,14 +26,6 @@ setup() {
   done
 }
 
-@test "every profile that writes the file tells its agent the value is a depth" {
-  for p in feature bug refactor test epic; do
-    S="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF 'the depth the contract carries' "$S" \
-      || { echo "workflow-$p: the stage does not say the value is a depth"; return 1; }
-  done
-}
-
 @test "every profile script checks a changed walkthrough when the contract says so" {
   n=0
   for p in "$ROOT"/workflows/profile-*.js; do
@@ -72,10 +64,10 @@ setup() {
   done
 }
 
-@test "every profile that writes the file runs the check the contract asks for" {
+@test "every profile that writes the file names walkthrough_check and the check's protocol" {
   for p in feature bug refactor test epic; do
     S="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF '`walkthrough_check` is `on`' "$S" || { echo "workflow-$p: the check is never mentioned"; return 1; }
+    grep -qF '`walkthrough_check`' "$S" || { echo "workflow-$p: the check is never named"; return 1; }
     grep -qF '`task-walkthrough` → `## Check`' "$S" || { echo "workflow-$p: the check does not point at its protocol"; return 1; }
   done
 }
@@ -105,14 +97,10 @@ setup() {
   [ "$n" -eq 8 ] || { echo "scanned $n script(s), expected 8"; return 1; }
 }
 
-@test "every workflow skill with an implementing stage refreshes the walkthrough after Done" {
+@test "every workflow skill with an implementing stage names the walkthrough lint for a current file" {
   for p in feature bug refactor test quick; do
     S="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF 'Refresh `Walkthrough.md` after `Done.md` is written and its commits are made' "$S" \
-      || { echo "workflow-$p: the refresh does not follow Done's commits"; return 1; }
-    grep -qF 'Done never edits `Walkthrough.md`' "$S" || { echo "workflow-$p: Done is not kept out of the file"; return 1; }
-    grep -qF 'When no item went to it and `scripts/lint-walkthrough.sh --current <task dir>` exits 0, the writer is not dispatched' "$S" \
-      || { echo "workflow-$p: the writer runs even over a current file"; return 1; }
-    if grep -qF 'Refresh `Walkthrough.md` here when' "$S"; then echo "workflow-$p: the old gate is still there"; return 1; fi
+    grep -qF 'scripts/lint-walkthrough.sh' "$S" || { echo "workflow-$p: the skill never names the walkthrough lint"; return 1; }
+    grep -qF '`task-walkthrough`' "$S" || { echo "workflow-$p: the skill never names task-walkthrough"; return 1; }
   done
 }

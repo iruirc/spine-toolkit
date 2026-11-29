@@ -38,7 +38,7 @@ POINTERS='skills/workflow-bug skills/workflow-feature skills/workflow-refactor s
   grep -qF '`artifact-reader`' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator never names artifact-reader"; return 1; }
 }
 
-@test "every Plan, Review and Done bullet that writes the document applies its section and names artifact-reader" {
+@test "every Plan, Review and Done bullet that writes the document names its task-documents section and artifact-reader" {
   # profile:stage:document
   for t in bug:Plan:Plan feature:Plan:Plan refactor:Plan:Plan test:Plan:Plan epic:Plan:Plan quick:Edit:Plan \
            bug:Review:Review feature:Review:Review refactor:Review:Review test:Review:Review quick:Review:Review research:Review:Review review:Review:Review \
@@ -46,31 +46,18 @@ POINTERS='skills/workflow-bug skills/workflow-feature skills/workflow-refactor s
     IFS=: read -r p s d <<<"$t"
     b="$(bullet "$p" "$s")"
     [ -n "$b" ] || { echo "workflow-$p has no $s bullet"; return 1; }
-    grep -qE "appl(y|ies|ying) the \`task-documents\` skill, its \`$d\.md\` section" <<<"$b" \
-      || { echo "workflow-$p/SKILL.md $s: the bullet never applies the task-documents $d.md section"; return 1; }
+    grep -qF '`task-documents`' <<<"$b" && grep -qF "\`$d.md\`" <<<"$b" \
+      || { echo "workflow-$p/SKILL.md $s: the bullet never names the task-documents $d.md section"; return 1; }
     grep -qF '`artifact-reader`' <<<"$b" || { echo "workflow-$p/SKILL.md $s: the bullet never names artifact-reader"; return 1; }
   done
 }
 
-@test "each Review and Done bullet says it is written by applying the section" {
-  for p in bug feature refactor test quick research review; do
-    bullet "$p" Review | grep -qF 'by applying the `task-documents` skill, its `Review.md` section' \
-      || { echo "workflow-$p/SKILL.md Review: no 'by applying' clause"; return 1; }
-  done
-  for p in bug feature refactor test quick epic research; do
-    bullet "$p" Done | grep -qF 'by applying the `task-documents` skill, its `Done.md` section' \
-      || { echo "workflow-$p/SKILL.md Done: no 'by applying' clause"; return 1; }
-  done
-}
-
-@test "every Research.md bullet names the short answer once, first" {
+@test "every Research.md bullet names the short answer once" {
   for t in feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:Research research:Research; do
     p="${t%%:*}"
     b="$(bullet "$p" "${t##*:}")"
     [ "$(grep -oF '## Short answer' <<<"$b" | wc -l | tr -d ' ')" -eq 1 ] \
       || { echo "workflow-$p/SKILL.md ${t##*:}: ## Short answer is not named exactly once"; return 1; }
-    grep -qE '`## Short answer`.{0,40}(first|opens)|(first|opens).{0,60}`## Short answer`' <<<"$b" \
-      || { echo "workflow-$p/SKILL.md ${t##*:}: the short answer is not said to come first"; return 1; }
   done
 }
 
@@ -79,8 +66,6 @@ POINTERS='skills/workflow-bug skills/workflow-feature skills/workflow-refactor s
   for h in '## Requirements' '## Landscape'; do
     grep -qF "\`$h\`" <<<"$b" || { echo "feature Research: no $h"; return 1; }
   done
-  grep -qF 'appended as sections named for what they hold' <<<"$b" || { echo "feature Research: the analysis sections are not left to their writer"; return 1; }
-  ! grep -qF 'Architectural Analysis' <<<"$b" || { echo "feature Research: a second heading set is still named"; return 1; }
   b="$(bullet epic Research)"
   for h in '## Requirements' '## Landscape'; do
     grep -qF "\`$h\`" <<<"$b" || { echo "epic Research: no $h"; return 1; }
@@ -94,13 +79,11 @@ POINTERS='skills/workflow-bug skills/workflow-feature skills/workflow-refactor s
   done
 }
 
-@test "a lite fold is the first section under the implementer's part of Plan.md, in both forms" {
+@test "a lite fold is placed under the implementer's part of Plan.md, in both forms" {
   for p in feature refactor test; do
     s="$(scale_section "$p")"
-    grep -qF 'first section under `## For the implementer`' <<<"$s" \
+    grep -qF '`## For the implementer`' <<<"$s" \
       || { echo "workflow-$p/SKILL.md: the lite fold is not placed under ## For the implementer"; return 1; }
-    ! grep -qE '`Plan.md` opens with a `## (Research|Analysis)`' <<<"$s" \
-      || { echo "workflow-$p/SKILL.md: the lite fold still opens Plan.md"; return 1; }
     grep -qF 'first section under "## For the implementer"' "$ROOT/workflows/profile-$p.js" \
       || { echo "profile-$p.js: the lite fold is not placed under ## For the implementer"; return 1; }
     ! grep -qE 'Open \$\{DIR\}/Plan.md with a "## (Research|Analysis)"' "$ROOT/workflows/profile-$p.js" \

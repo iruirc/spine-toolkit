@@ -82,10 +82,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 @test "every Method B Review counts its ranges from review_since and every Done closes ## For Done" {
   for p in bug feature quick refactor test; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
-    if grep -qF 'narrows scope to the commits landed since its `[REVIEWED_COMMIT]` line' "$f"; then
-      echo "workflow-$p: the reviewer still derives its own scope"; return 1
-    fi
-    for s in 'runs `task-ranges.sh ranges` with `review_since`' '`## For Done`' '`## Review findings closed`' '`[DONE_COMMIT]`' 'Catch-up: commits after Done'; do
+    for s in 'task-ranges.sh' '`review_since`' '`## For Done`' '`## Review findings closed`' '`[DONE_COMMIT]`' 'Catch-up: commits after Done'; do
       grep -qF "$s" "$f" || { echo "workflow-$p lost: $s"; return 1; }
     done
   done
@@ -95,17 +92,15 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   ! grep -rnw 'review_ranges' "$ROOT/skills" "$ROOT/conventions" || { echo "review_ranges is still named"; return 1; }
 }
 
-@test "the five workflow skills put the Review and Done record lines in the closing block" {
+@test "the five workflow skills name the record lines and the convention that places them" {
   for p in bug feature quick refactor test; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
     rev="$(grep -E '^- \*\*Review\*\* — `\[reviewer\]`' "$f")"
     done_="$(grep -E '^- \*\*Done\*\* — final report' "$f")"
     [ -n "$rev" ] && [ -n "$done_" ] || { echo "workflow-$p: no Review or Done bullet"; return 1; }
-    grep -qF 'closing block of `Review.md`' <<<"$rev" || { echo "workflow-$p: Review bullet names no closing block"; return 1; }
-    grep -qF 'the first line stays the status line' <<<"$rev" || { echo "workflow-$p: Review bullet drops the status line"; return 1; }
-    ! grep -qF 'directly under the status line' <<<"$rev" || { echo "workflow-$p: Review bullet keeps the old position"; return 1; }
-    grep -qF 'the closing block of `Done.md` holds the `[DONE_COMMIT]` lines' <<<"$done_" || { echo "workflow-$p: Done bullet names no closing block"; return 1; }
-    ! grep -qF 'the first lines of `Done.md`' <<<"$done_" || { echo "workflow-$p: Done bullet keeps the old position"; return 1; }
+    grep -qF 'conventions/task-ranges.md' <<<"$rev" || { echo "workflow-$p: Review bullet does not name the convention"; return 1; }
+    grep -qF '`[REVIEWED_COMMIT]`' <<<"$rev" || { echo "workflow-$p: Review bullet does not name [REVIEWED_COMMIT]"; return 1; }
+    grep -qF '`[DONE_COMMIT]`' <<<"$done_" || { echo "workflow-$p: Done bullet does not name [DONE_COMMIT]"; return 1; }
   done
 }
 

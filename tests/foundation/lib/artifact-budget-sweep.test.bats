@@ -16,9 +16,10 @@ setup() {
   [ "$n" -eq 8 ] || { echo "scanned $n script(s), expected 8"; return 1; }
 }
 
-@test "the four phased Method B skills read the ceilings from the contract" {
+@test "the four phased Method B skills name the contract's budgets in their Scale section" {
   for p in feature bug refactor test; do
-    grep -qF "Read the ceilings from the contract's \`budgets\` field" "$ROOT/skills/workflow-$p/SKILL.md" \
-      || { echo "workflow-$p/SKILL.md still reads the ceilings from the script's table"; return 1; }
+    sec="$(awk '/^## 2a\. Scale$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/workflow-$p/SKILL.md")"
+    grep -qF '`budgets`' <<<"$sec" || { echo "workflow-$p/SKILL.md: the Scale section does not name the budgets field"; return 1; }
+    grep -qF 'scripts/lint-artifact-budget.sh' <<<"$sec" || { echo "workflow-$p/SKILL.md: the Scale section does not name the budget lint"; return 1; }
   done
 }

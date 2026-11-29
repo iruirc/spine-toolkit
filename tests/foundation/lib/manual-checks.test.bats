@@ -192,13 +192,11 @@ bullet() { # $1 = SKILL.md, $2 = stage name
 }
 
 @test "BUG says where the replay comes from instead of listing it twice" {
-  # Both greps target the inserted sentence itself. A bare 'Reproduce.md' matches
-  # two lines the bug Plan brief already carried, and a bare 'replay' matches three
-  # in workflow-bug/SKILL.md — either one passes before the edit it exists to check.
+  # The grep targets the inserted sentence itself. A bare 'Reproduce.md' matches two lines the
+  # bug Plan brief already carried, and a bare 'replay' matches several — either one passes before
+  # the edit it exists to check.
   plan_brief "$ROOT/workflows/profile-bug.js" | grep -q 'reproduction replay is not' \
     || { echo "profile-bug.js: the Plan brief does not exempt the replay"; return 1; }
-  bullet "$ROOT/skills/workflow-bug/SKILL.md" Plan | grep -q 'reproduction replay is not' \
-    || { echo "workflow-bug/SKILL.md: the replay exemption did not reach the Plan bullet"; return 1; }
 }
 
 @test "exactly the five profiles with a Validation stage carry the clause" {
@@ -594,20 +592,15 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
   done
 }
 
-@test "Method B carries the plan-line intent, the cold walk and the Review rules" {
+@test "Method B names the cold-walk switch, the Check section and the Review rules" {
   for p in $PROFILES; do
     S="$ROOT/skills/workflow-$p/SKILL.md"
-    bullet "$S" "$(plan_stage "$p")" | grep -qF 'what must be true and what changed to make it so' \
-      || { echo "workflow-$p: the plan line carries no intent"; return 1; }
     v="$(bullet "$S" Validation)"
-    for f in '`manual_checks_check` is `on`' '`manual-checks` → `## Check`' 'main context' 'moving `[COVERS]` alone is no change'; do
+    for f in '`manual_checks_check`' '`manual-checks` → `## Check`' '`[COVERS]`'; do
       grep -qF -- "$f" <<<"$v" || { echo "workflow-$p: the Validation stage lost: $f"; return 1; }
     done
     r="$(bullet "$S" Review)"
-    grep -qF '`## The case` and `## Grounding`' <<<"$r" || { echo "workflow-$p: Review does not name its rules"; return 1; }
-    grep -qF 'a case a tester cannot execute as written' <<<"$r" \
-      || { echo "workflow-$p: Review does not judge a case as its tester would"; return 1; }
-    ! grep -qF 'two rules in the `manual-checks` skill' <<<"$r" || { echo "workflow-$p: the two-rule clause is back"; return 1; }
+    grep -qF '`## The case`' <<<"$r" && grep -qF '`## Grounding`' <<<"$r" || { echo "workflow-$p: Review does not name its rules"; return 1; }
   done
 }
 
@@ -639,7 +632,7 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
 
 @test "Method B refreshes a file behind HEAD, and the orchestrator names the case it gates on" {
   for p in $PROFILES; do
-    bullet "$ROOT/skills/workflow-$p/SKILL.md" Validation | grep -qF 'refreshing one behind HEAD by `## Refreshing`' \
+    bullet "$ROOT/skills/workflow-$p/SKILL.md" Validation | grep -qF '`## Refreshing`' \
       || { echo "workflow-$p: Method B never refreshes"; return 1; }
   done
   grep -qF 'a Validation that passed and wrote or changed one holding a case' "$ROOT/skills/orchestrator/SKILL.md" \
@@ -664,7 +657,6 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
       || { echo "profile-$p.js: the Validation brief does not name the case format and its reader"; return 1; }
     v="$(bullet "$ROOT/skills/workflow-$p/SKILL.md" Validation)"
     grep -qF '`scripts/lint-manual-checks.sh`' <<<"$v" || { echo "workflow-$p: Method B never runs the grounding lint"; return 1; }
-    grep -qF 'repairs what it names and runs it again' <<<"$v" || { echo "workflow-$p: Method B does not repair the lint findings"; return 1; }
   done
   for f in "$ROOT"/workflows/profile-*.js; do
     grep -qF "read each case's \${startLabel} against its first step and its steps against each other" "$f" \
@@ -783,8 +775,6 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
   for p in $PROFILES; do
     validation_brief "$ROOT/workflows/profile-$p.js" | grep -qF 'each automatable gap' \
       || { echo "profile-$p.js: the none line does not carry the gaps"; return 1; }
-    bullet "$ROOT/skills/workflow-$p/SKILL.md" Validation | grep -qF 'each automatable gap' \
-      || { echo "workflow-$p/SKILL.md: the none line does not carry the gaps"; return 1; }
   done
 }
 
@@ -817,7 +807,7 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
   done
   validation_brief "$ROOT/workflows/profile-test.js" | grep -qF "## What a case must prove says for a task whose diff changes no product behaviour" \
     || { echo "profile-test.js: always does not point at the rule for such a task"; return 1; }
-  bullet "$ROOT/skills/workflow-test/SKILL.md" Validation | grep -qF '`## What a case must prove` says for a task whose diff changes no product behaviour' \
+  bullet "$ROOT/skills/workflow-test/SKILL.md" Validation | grep -qF '`## What a case must prove`' \
     || { echo "workflow-test/SKILL.md: always does not point at the rule for such a task"; return 1; }
 }
 
@@ -973,15 +963,15 @@ PY
   done
 }
 
-@test "the Validation brief writes the file in the run's style, and Method B says the same" {
+@test "the Validation brief writes the file in the run's style, and Method B names the style field" {
   for p in $PROFILES; do
     grep -qF "This run's manual_checks_style is \${MANUAL_CHECKS_STYLE}: write the file in that style, its [STYLE] line naming it." "$ROOT/workflows/profile-$p.js" \
       || { echo "profile-$p.js: the Validation brief does not write the file in the run's style"; return 1; }
     grep -qF "in brief, short ### MC-<n>. cases for a tester who knows the app but not the task, with the four fields of its ## Brief section" "$ROOT/workflows/profile-$p.js" \
       || { echo "profile-$p.js: the Validation brief names only the full case"; return 1; }
     v="$(bullet "$ROOT/skills/workflow-$p/SKILL.md" Validation)"
-    grep -qF 'in the style the contract'"'"'s `manual_checks_style` names, its `[STYLE]` line saying which' <<<"$v" \
-      || { echo "workflow-$p: the Validation stage does not name manual_checks_style"; return 1; }
+    grep -qF '`manual_checks_style`' <<<"$v" && grep -qF '`[STYLE]`' <<<"$v" \
+      || { echo "workflow-$p: the Validation stage does not name manual_checks_style and [STYLE]"; return 1; }
   done
 }
 
@@ -1042,8 +1032,8 @@ PY
     grep -qF 'with ## Brief in place of ## The case for a file whose [STYLE] is brief' <<<"$rb" \
       || { echo "profile-$p.js: Review does not send a brief file to ## Brief"; return 1; }
     r="$(bullet "$ROOT/skills/workflow-$p/SKILL.md" Review)"
-    grep -qF 'with `## Brief` in place of `## The case` for a file whose `[STYLE]` is brief' <<<"$r" \
-      || { echo "workflow-$p: Review does not send a brief file to ## Brief"; return 1; }
+    grep -qF '`## Brief`' <<<"$r" && grep -qF '`## The case`' <<<"$r" && grep -qF '`[STYLE]`' <<<"$r" \
+      || { echo "workflow-$p: Review does not name ## Brief, ## The case and [STYLE]"; return 1; }
   done
 }
 

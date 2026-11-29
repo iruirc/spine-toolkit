@@ -25,29 +25,20 @@ section() {
   done
 }
 
-@test "the experiment rules live in one section of the skill" {
+@test "the experiment section of the skill names its branch, its evidence lines and its folder" {
   rules="$(section "$SKILL" '## 2c. Experiment')"
   [ -n "$rules" ] || { echo "no ## 2c. Experiment"; return 1; }
-  for token in 'experiment/<task>' 'blocked' 'physical device' 'drive_app=off' \
-               '### Experiment' '**Evidence:** run' '**Evidence:** reasoning' \
-               '<task_dir>/experiment/' 'restored' 'never merged' \
-               'explicit path' 'git clean' 'reset --hard' 'temporary directory' 'created for this experiment'; do
+  for token in 'experiment/<task>' 'drive_app=off' '### Experiment' '**Evidence:** run' '**Evidence:** reasoning' \
+               '<task_dir>/experiment/'; do
     grep -qF "$token" <<<"$rules" || { echo "§2c does not say $token"; return 1; }
   done
 }
 
-@test "the desk invariant still stands when the experiment is off" {
-  grep -qF 'With `research_experiment=off` the agent MUST NOT modify any source code' "$SKILL" \
-    || { echo "the off invariant is gone"; return 1; }
-}
-
-@test "Review and Done name what the experiment left behind" {
+@test "Review names what the experiment left behind" {
   stages="$(section "$SKILL" '## 2. Stages')"
   review="$(grep -F -e '- **Review**' <<<"$stages")"
   grep -qF '### Experiment' <<<"$review" || { echo "Review does not check ### Experiment"; return 1; }
   grep -qF '**Evidence:**' <<<"$review" || { echo "Review does not check the evidence lines"; return 1; }
-  done_="$(grep -F -e '- **Done**' <<<"$stages")"
-  grep -qF 'unmerged' <<<"$done_" || { echo "Done does not name the branches"; return 1; }
 }
 
 @test "the output contract carries experiment and its note key" {

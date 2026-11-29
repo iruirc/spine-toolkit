@@ -53,8 +53,6 @@ words() { grep -oE '[A-Z][A-Z_]{3,}' | grep -vE '^(STATUS|TASK_TYPE)$' | sort -u
 @test "the pre-vocabulary spellings are read, not rejected" {
   # Steps written before the vocabulary settled say TODO and ACTIVE. Neither is skipped,
   # so reading them as PENDING and IN_PROGRESS keeps every such epic walking as it did.
-  grep -qF 'TODO and ACTIVE are the pre-vocabulary spellings of PENDING and IN_PROGRESS' "$ROOT/skills/workflow-epic/SKILL.md" \
-    || { echo "workflow-epic does not say how TODO and ACTIVE are read"; return 1; }
   grep -qF 'TODO or ACTIVE is the pre-vocabulary spelling of PENDING or IN_PROGRESS' "$SCRIPT" \
     || { echo "the step reader is not told how to report TODO and ACTIVE"; return 1; }
 }

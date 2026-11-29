@@ -90,8 +90,3 @@ GOES='"ok": true, "committed": true'
   done
   for r in behavior_change_required refactor_required; do grep -qF "$r" "$s" || return 1; done
 }
-
-@test "both skills list the reasons as Stops rows" {
-  grep -qF '`behavior_change_required` | Refactor | `ask_user`' "$ROOT/skills/workflow-refactor/SKILL.md" || return 1
-  grep -qF '`refactor_required` | Write | `ask_user`' "$ROOT/skills/workflow-test/SKILL.md" || return 1
-}

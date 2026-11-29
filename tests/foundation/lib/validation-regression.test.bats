@@ -37,18 +37,17 @@ section() { # $1 file, $2 heading text: the body up to the next ## heading
 }
 
 @test "no core text asks Validation for a full test run" {
-  run grep -rn 'full test run\|full regression' "$ROOT"/skills/workflow-* "$ROOT/workflows" \
+  run grep -rn 'full test run\|full regression' "$ROOT/workflows" \
     "$ROOT/conventions/stage-dispatch.md" "$ROOT/conventions/platform-contract.md"
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
 }
 
-@test "every Method B Validation reads validation_ranges and Review reads its record" {
+@test "every Method B skill names validation_ranges, the regression set and the scope lint" {
   for p in feature bug refactor test quick; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
-    for t in '`validation_ranges`' '## Regression set' '`[VALIDATED_COMMIT]`' 'lint-validation-scope.sh' "## Validation's regression" 'module of the set that Validation did not run' '`blocking_findings`, even when the re-run is green'; do
+    for t in '`validation_ranges`' '## Regression set' '`[VALIDATED_COMMIT]`' 'lint-validation-scope.sh' "## Validation's regression"; do
       grep -qF -- "$t" "$f" || { echo "workflow-$p/SKILL.md lost: $t"; return 1; }
     done
-    ! grep -qF 'full test run' "$f" || { echo "workflow-$p/SKILL.md still asks for a full test run"; return 1; }
   done
   grep -qF 'validation_ranges.rerun' "$ROOT/conventions/stage-dispatch.md" || { echo "stage-dispatch.md does not name validation_ranges.rerun"; return 1; }
 }

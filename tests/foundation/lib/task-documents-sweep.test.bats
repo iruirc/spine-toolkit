@@ -32,7 +32,8 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
 
 @test "every investigating stage points its writer at the Research.md section — Method B" {
   for pair in $INVESTIGATING; do
-    bullet "${pair%%:*}" "${pair##*:}" | grep -qF 'applies the `task-documents` skill, its `Research.md` section' \
+    b="$(bullet "${pair%%:*}" "${pair##*:}")"
+    grep -qF '`task-documents`' <<<"$b" && grep -qF '`Research.md`' <<<"$b" \
       || { echo "workflow-${pair%%:*}/SKILL.md ${pair##*:}: no pointer at the skill"; return 1; }
   done
 }
@@ -41,7 +42,8 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
   for p in feature bug refactor test epic; do
     stage_brief "$p" Plan | grep -qF 'by applying the spine-toolkit:task-documents skill, its Plan.md section' \
       || { echo "profile-$p.js Plan: no pointer at the skill"; return 1; }
-    bullet "$p" Plan | grep -qF 'applies the `task-documents` skill, its `Plan.md` section' \
+    b="$(bullet "$p" Plan)"
+    grep -qF '`task-documents`' <<<"$b" && grep -qF '`Plan.md`' <<<"$b" \
       || { echo "workflow-$p/SKILL.md Plan: no pointer at the skill"; return 1; }
   done
 }
@@ -50,12 +52,14 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
   for p in feature refactor test; do
     stage_brief "$p" Plan | grep -qF "That section is Research.md folded into Plan.md, so the task-documents skill's Research.md section applies" \
       || { echo "profile-$p.js: the lite Plan brief drops the Research.md rules"; return 1; }
-    scale_section "$p" | grep -qF 'folded into `Plan.md`' \
+    sec="$(scale_section "$p")"
+    grep -qF '`task-documents`' <<<"$sec" && grep -qF '`Research.md`' <<<"$sec" \
       || { echo "workflow-$p/SKILL.md: the lite fold drops the Research.md rules"; return 1; }
   done
   stage_brief bug Reproduce | grep -qF "That section is Research.md folded into Reproduce.md, so the task-documents skill's Research.md section applies" \
     || { echo "profile-bug.js: the lite Diagnosis section drops the Research.md rules"; return 1; }
-  scale_section bug | grep -qF 'folded into `Reproduce.md`' \
+  sec="$(scale_section bug)"
+  grep -qF '`task-documents`' <<<"$sec" && grep -qF '`Research.md`' <<<"$sec" \
     || { echo "workflow-bug/SKILL.md: the lite fold drops the Research.md rules"; return 1; }
 }
 
@@ -76,7 +80,7 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
   b="$(stage_brief research Research)"
   grep -qF "task-documents skill, its Research.md section for the short answer and its rules for every document" <<<"$b" || { echo "profile-research.js: no pointer at the skill"; return 1; }
   ! grep -qF 'Questions for Research' <<<"$b" || { echo "profile-research.js: a research deliverable is held to a step's questions"; return 1; }
-  bullet research Research | grep -qF "\`task-documents\` skill's rules for every document" \
+  bullet research Research | grep -qF '`task-documents`' \
     || { echo "workflow-research/SKILL.md: no pointer at the skill"; return 1; }
 }
 
@@ -96,10 +100,9 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
     || { echo "the security lens in the prelude is never pointed at the skill"; return 1; }
 }
 
-@test "writers of a Task.md never raise a ceiling: task-new, the epic skill and the epic planner say so" {
+@test "writers of a Task.md never raise a ceiling: task-new and the epic planner say so" {
   sentence="A \`[BUDGETS]\` entry is the owner's word: never write one to raise a ceiling."
   grep -qF -- "$sentence" "$ROOT/skills/task-new/SKILL.md" || { echo "task-new/SKILL.md does not carry the sentence"; return 1; }
-  grep -qF -- "$sentence" "$ROOT/skills/workflow-epic/SKILL.md" || { echo "workflow-epic/SKILL.md does not carry the sentence"; return 1; }
   plain="A [BUDGETS] entry is the owner's word: never write one to raise a ceiling."
   stage_brief epic Plan | grep -qF -- "$plain" || { echo "profile-epic.js: the Plan brief does not carry the sentence"; return 1; }
 }
@@ -128,7 +131,7 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
 @test "no brief retells the skill's rules" {
   # The rules live in the skill; a copy in a brief drifts from it.
   for phrase in 'corrupted state' 'what a user would see' 'superseded revisions' 'meaning before a code' 'every question under the task'; do
-    ! grep -rqF "$phrase" "$ROOT"/workflows/profile-*.js "$ROOT"/skills/workflow-*/SKILL.md \
+    ! grep -rqF "$phrase" "$ROOT"/workflows/profile-*.js \
       || { echo "a brief still retells: $phrase"; return 1; }
   done
 }

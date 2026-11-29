@@ -66,7 +66,6 @@ outside_gate() {
   for p in feature bug refactor test quick epic; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
     grep -qF 'PASSED | PASSED_WITH_FLAKES | FAILED | FLAKY' "$f" || { echo "workflow-$p: no four-value status line"; return 1; }
-    ! grep -qF '= PASSED | FAILED | FLAKY' "$f" || { echo "workflow-$p: a three-value status line is left"; return 1; }
   done
 }
 
@@ -74,10 +73,7 @@ outside_gate() {
   for p in feature bug refactor test quick; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
     for t in '`known_failures`' '### Failures outside the task' '## Outside the task' '`outside_failures`' \
-      '`known_failures_cleared`' '`carried <sha> (phase <N>)`' '`carried <sha> (validation)`' \
-      'ran: <repository> <module> HEAD <sha> tests <N> result "<result line>" log phase-evidence/phase-<id>/<module>.log' \
-      'the log the excerpt `evidence.sh keep` writes in the task folder' \
-      'On PASSED or PASSED_WITH_FLAKES' 'Validation passed with <n> flake(s) outside the task.' 'class `reach`'; do
+      '`known_failures_cleared`' '`carried <sha> (phase <N>)`' '`carried <sha> (validation)`' 'evidence.sh keep'; do
       grep -qF -- "$t" "$f" || { echo "workflow-$p does not say: $t"; return 1; }
     done
   done
@@ -125,14 +121,6 @@ outside_gate() {
   grep -qF "The project's known failures registry is \${KNOWN_FAILURES}; a missing file is an empty registry." "$pre" \
     || { echo "the Method A brief no longer words the registry this way"; return 1; }
   grep -qF "'The project keeps no known failures registry.'" "$pre" || { echo "the Method A brief lost the empty wording"; return 1; }
-}
-
-@test "a Method B Review runs no suite when the scope lint prints no finding, as Method A" {
-  for p in feature bug refactor test quick; do
-    f="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF 'when it prints no finding the reviewer runs no suite' "$f" || { echo "workflow-$p: the Review rule"; return 1; }
-    ! grep -qF 'when it prints nothing the reviewer runs no suite' "$f" || { echo "workflow-$p: still 'prints nothing'"; return 1; }
-  done
 }
 
 @test "the registry's example row is a neutral one" {

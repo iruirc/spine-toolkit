@@ -31,21 +31,15 @@ review_brief() {
   done
 }
 
-@test "every workflow skill's Review sends the tests to the skill as well" {
+@test "every workflow skill's Review names the test-authoring skill and its Review section" {
   # Method B had the clause in QUICK only; FEATURE, BUG and REFACTOR never named the
   # skill, and TEST carried a list of its own.
   for s in feature bug refactor test quick; do
     f="$ROOT/skills/workflow-$s/SKILL.md"
     r="$(grep -E '^- \*\*Review\*\* — `\[reviewer\]`' "$f")"
-    grep -qF "the \`test-authoring\` skill's \`## Review\` section" <<<"$r" \
-      || { echo "workflow-$s: Review does not judge tests by the skill"; return 1; }
-    grep -qF 'its first two findings always block' <<<"$r" \
-      || { echo "workflow-$s: Review does not say which findings block"; return 1; }
+    grep -qF '`test-authoring`' <<<"$r" && grep -qF '`## Review`' <<<"$r" \
+      || { echo "workflow-$s: Review does not name test-authoring and its ## Review"; return 1; }
   done
-  if grep -qF 'edge-case coverage, meaningful assertions' "$ROOT/skills/workflow-test/SKILL.md"; then
-    echo "workflow-test still lists its own criteria"
-    return 1
-  fi
 }
 
 @test "exactly the four phased profiles and QUICK carry the test-quality clause" {

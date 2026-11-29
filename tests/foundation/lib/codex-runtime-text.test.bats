@@ -446,12 +446,10 @@ codex_section() { awk -v h="$1" '$0==h{on=1; next} on && /^## /{exit} on' "$ROOT
   grep -qF 'An EPIC always returns its steps as `pending_steps`' "$ROOT/runtimes/codex-cli.md"
 }
 
-@test "workflow-epic forces pull under codex-cli, whatever the args say" {
+@test "workflow-epic names epic_dispatch_mode and the codex-cli runtime in its forced-pull rule" {
   E="$ROOT/skills/workflow-epic/SKILL.md"
-  grep -qF 'things force pull, whatever `epic_dispatch_mode` says' "$E" || { echo "no forced-pull paragraph"; return 1; }
-  grep -qF 'And the runtime `codex-cli`' "$E" || { echo "no codex condition"; return 1; }
-  grep -A4 '^  \*\*Mode selection' "$E" | grep 'epic_dispatch_mode=push' | grep -qF 'conditions above' \
-    || { echo "push in args still wins"; return 1; }
+  grep -F 'force pull' "$E" | grep -qF '`epic_dispatch_mode`' || { echo "no forced-pull rule naming epic_dispatch_mode"; return 1; }
+  grep -qF '`codex-cli`' "$E" || { echo "the skill never names the codex-cli runtime"; return 1; }
 }
 
 @test "Concurrency: three lenses and the main agent fit" {

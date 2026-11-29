@@ -197,7 +197,8 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
   grep -qF "Run \"\${core('scripts/lint-artifact-readability.sh')}\" --words-per-sentence \${BUDGETS['words-per-sentence']} \${DIR}/Questions.md once. Fix each finding once; do not run it again; name what is left in your summary." "$ROOT/workflows/profile-review.js" \
     || { echo "profile-review.js: DISCUSSION does not lint Questions.md"; return 1; }
   ML='run scripts/lint-artifact-readability.sh on `Questions.md` once, with `--words-per-sentence` taken from the contract'"'"'s `budgets`; fix each finding once and name what is left in the stage summary.'
-  grep -F -- '- `DISCUSSION` →' "$ROOT/skills/workflow-review/SKILL.md" | grep -qF "$ML" || { echo "workflow-review: DISCUSSION does not lint Questions.md"; return 1; }
+  grep -F -- '- `DISCUSSION` →' "$ROOT/skills/workflow-review/SKILL.md" | grep -F 'scripts/lint-artifact-readability.sh' | grep -qF '`Questions.md`' \
+    || { echo "workflow-review: DISCUSSION does not lint Questions.md"; return 1; }
   grep -F 'an `## Open Questions Log` section is appended to `Questions.md`' "$ROOT/skills/orchestrator/SKILL.md" | grep -qF "${ML/run scripts/run <core root>/scripts}" \
     || { echo "orchestrator: the open-questions log is not linted"; return 1; }
 }

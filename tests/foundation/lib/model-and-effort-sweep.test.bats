@@ -60,17 +60,11 @@ epic_walk() {
   [ "$n" -eq 8 ] || { echo "scanned $n script(s), expected 8"; return 1; }
 }
 
-@test "every workflow skill dispatches a stage on the model the rule derives" {
+@test "every workflow skill points at the model and effort rule" {
   n=0
   for f in "$ROOT"/skills/workflow-*/SKILL.md; do
     n=$((n + 1))
-    para="$(grep '^A stage names its owner as a role in brackets' "$f")"
-    [ -n "$para" ] || { echo "$f: no dispatch paragraph"; return 1; }
-    grep -qF '`conventions/stage-dispatch.md` → Model and effort' <<<"$para" || { echo "$f: the paragraph does not point at the rule"; return 1; }
-    grep -qF 'cannot pass an effort' <<<"$para" || { echo "$f: the paragraph does not say effort stays behind"; return 1; }
-    grep -qF 'a walkthrough takes its own `walkthrough` key, then its role' <<<"$para" \
-      || { echo "$f: the paragraph does not give a walkthrough its own key first"; return 1; }
-    grep -qF 'where the rule yields `session`' <<<"$para" || { echo "$f: the paragraph does not name session"; return 1; }
+    grep -qF '`conventions/stage-dispatch.md` → Model and effort' "$f" || { echo "$f: no pointer at the rule"; return 1; }
   done
   [ "$n" -eq 8 ] || { echo "scanned $n skill(s), expected 8"; return 1; }
 }

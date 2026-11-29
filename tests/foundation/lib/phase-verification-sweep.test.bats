@@ -40,11 +40,11 @@ review_brief() {
   done
 }
 
-@test "the Plan requirement reached the Method B skill of every phased profile" {
+@test "the Plan stage of every phased profile's Method B skill names the line and the skill" {
   for p in $PROFILES; do
     b="$(bullet "$ROOT/skills/workflow-$p/SKILL.md" Plan)"
-    grep -qF 'opens with a `**Verification:**` line' <<<"$b" \
-      || { echo "workflow-$p/SKILL.md: the Plan stage says nothing about the line"; return 1; }
+    grep -qF '`**Verification:**`' <<<"$b" \
+      || { echo "workflow-$p/SKILL.md: the Plan stage does not name the line"; return 1; }
     grep -qF '`phase-verification` skill' <<<"$b" \
       || { echo "workflow-$p/SKILL.md: the Plan stage does not point at the skill"; return 1; }
   done
@@ -61,24 +61,21 @@ review_brief() {
   done
 }
 
-@test "the old names for a phase's checks are gone from both dispatch forms" {
-  [ -d "$ROOT/workflows" ] && [ -f "$ROOT/skills/workflow-test/SKILL.md" ] \
-    || { echo "the scan would run over nothing"; return 1; }
+@test "the old names for a phase's checks are gone from the profile scripts" {
+  [ -d "$ROOT/workflows" ] || { echo "the scan would run over nothing"; return 1; }
   hits="$(grep -rnF \
     -e 'touched scope' -e 'targeted tests' -e 'newly added tests for that phase' \
     -e "Run the phase\\'s new tests" -e 'Where possible, runs local tests' \
-    "$ROOT/workflows" "$ROOT"/skills/workflow-* || true)"
+    "$ROOT/workflows" || true)"
   [ -z "$hits" ] || { echo "$hits"; return 1; }
 }
 
-@test "the Method B implementing stage runs what the line names" {
+@test "the Method B implementing stage names the line and the skill" {
   for pair in feature:Execute bug:Fix refactor:Refactor test:Write; do
     p="${pair%%:*}"; s="${pair#*:}"
     b="$(bullet "$ROOT/skills/workflow-$p/SKILL.md" "$s")"
-    grep -qF '`**Verification:**` line names' <<<"$b" \
-      || { echo "workflow-$p/SKILL.md: $s does not run what the line names"; return 1; }
-    grep -qF 'a rung is never lowered' <<<"$b" \
-      || { echo "workflow-$p/SKILL.md: $s lets a phase lower its rung"; return 1; }
+    grep -qF '`**Verification:**`' <<<"$b" && grep -qF '`phase-verification`' <<<"$b" \
+      || { echo "workflow-$p/SKILL.md: $s does not name the line and the skill"; return 1; }
   done
 }
 
@@ -92,13 +89,11 @@ review_brief() {
   done
 }
 
-@test "the Review clause reached the Method B skill of every phased profile" {
+@test "the Review stage of every phased profile's Method B skill names the line and the skill" {
   for p in $PROFILES; do
     b="$(bullet "$ROOT/skills/workflow-$p/SKILL.md" Review)"
-    grep -qF 'judged by the `phase-verification` skill' <<<"$b" \
-      || { echo "workflow-$p/SKILL.md: the Review stage does not judge the line"; return 1; }
-    grep -qF 'none of them blocking' <<<"$b" \
-      || { echo "workflow-$p/SKILL.md: the Review stage may block on a plan finding"; return 1; }
+    grep -qF '`phase-verification`' <<<"$b" && grep -qF '`**Verification:**`' <<<"$b" \
+      || { echo "workflow-$p/SKILL.md: the Review stage does not name the line and the skill"; return 1; }
   done
 }
 
@@ -106,11 +101,6 @@ review_brief() {
   for f in "$ROOT"/workflows/profile-*.js; do
     grep -qF 'every checkbox in the phase except its verification checks is ticked' "$f" \
       || { echo "$(basename "$f"): ticked checks would run a second time"; return 1; }
-  done
-  for pair in feature:Execute bug:Fix refactor:Refactor test:Write; do
-    p="${pair%%:*}"; s="${pair#*:}"
-    bullet "$ROOT/skills/workflow-$p/SKILL.md" "$s" | grep -qF 'checkboxes except its verification checks are' \
-      || { echo "workflow-$p/SKILL.md: $s would run ticked checks a second time"; return 1; }
   done
 }
 

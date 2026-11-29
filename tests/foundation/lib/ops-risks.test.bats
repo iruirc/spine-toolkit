@@ -106,8 +106,8 @@ stage_prompt() { # $1 = profile, $2 = stage, $3 = label, $4 = scale
 
 @test "Plan applies ops-risks in FEATURE, BUG and REFACTOR" {
   for p in feature bug refactor; do
-    grep -qF 'Apply the `ops-risks` skill'"'"'s `## Plan`' "$ROOT/skills/workflow-$p/SKILL.md" \
-      || { echo "workflow-$p: Plan does not apply ops-risks"; return 1; }
+    grep -F '`ops-risks`' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF '`## Plan`' \
+      || { echo "workflow-$p: Plan does not name ops-risks and its ## Plan"; return 1; }
     for scale in full lite; do
       grep -qF "Apply the ops-risks skill's ## Plan" <<<"$(stage_prompt "$p" Plan plan "$scale")" \
         || { echo "profile-$p.js: the $scale Plan brief does not apply ops-risks"; return 1; }
@@ -117,8 +117,8 @@ stage_prompt() { # $1 = profile, $2 = stage, $3 = label, $4 = scale
 
 @test "Review applies ops-risks in every profile that reviews code, at both scales" {
   for p in feature bug refactor quick review; do
-    grep -qF 'Apply the `ops-risks` skill'"'"'s `## Review`' "$ROOT/skills/workflow-$p/SKILL.md" \
-      || { echo "workflow-$p: Review does not apply ops-risks"; return 1; }
+    grep -F '`ops-risks`' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF '`## Review`' \
+      || { echo "workflow-$p: Review does not name ops-risks and its ## Review"; return 1; }
     for scale in full lite; do
       grep -qF "Apply the ops-risks skill's ## Review" <<<"$(stage_prompt "$p" Review review "$scale")" \
         || { echo "profile-$p.js: the $scale Review brief does not apply ops-risks"; return 1; }

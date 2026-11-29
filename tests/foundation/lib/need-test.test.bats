@@ -96,10 +96,6 @@ EOF
     grep -qF '`## When the task owes no test`' "$ROOT/skills/workflow-$p/SKILL.md" \
       || { echo "workflow-$p/SKILL.md: need_test only gates a role"; return 1; }
   done
-  b="$ROOT/skills/workflow-bug/SKILL.md"
-  if grep -F 'regression test is mandatory' "$b" | grep -vqF 'need_test=true'; then
-    echo "workflow-bug/SKILL.md calls the test mandatory without the condition"; return 1
-  fi
 }
 
 @test "an epic step reports its own need_test and need_review" {

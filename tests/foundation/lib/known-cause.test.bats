@@ -29,10 +29,7 @@ stage_block() { # $1 = file, $2 = stage
     || { echo "the lens has nothing left to look for"; return 1; }
 }
 
-@test "Method B and the orchestrator say the same" {
-  w="$ROOT/skills/workflow-bug/SKILL.md"
-  grep -qF 'Reproduce checks it rather than rediscovering it' "$w" || { echo "workflow-bug: Reproduce"; return 1; }
-  grep -qF 'is not traced again' "$w" || { echo "workflow-bug: Diagnose"; return 1; }
+@test "the orchestrator says a recorded cause is checked, not rediscovered" {
   grep -qF 'rather than rediscovering it' "$ROOT/skills/orchestrator/SKILL.md" \
     || { echo "orchestrator: the inline-content note"; return 1; }
 }

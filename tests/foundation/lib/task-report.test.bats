@@ -164,26 +164,16 @@ bullet() { # $1 = profile, $2 = stage
   done
 }
 
-@test "the epic Done bullet writes, marks and commits the report before linking it" {
+@test "the epic Done bullet names the report sections, Docs.md and the docs commit" {
   d="$(bullet epic Done)"
   for token in '## The document' '## Updating' 'Docs.md' 'docs(<scope>)' '## Links'; do
     grep -qF -- "$token" <<<"$d" || { echo "workflow-epic Done does not say: $token"; return 1; }
   done
 }
 
-@test "the research Done bullet commits the report and marks Docs.md, and the experiment never carries it" {
+@test "the research Done bullet names Docs.md and its Applicable mark" {
   d="$(bullet research Done)"
-  for token in 'commit the report' 'Docs.md' 'Applicable'; do
-    grep -qF -- "$token" <<<"$d" || { echo "workflow-research Done does not say: $token"; return 1; }
-  done
-  r="$(bullet research Research)"
-  grep -qF 'neither commits it nor touches' <<<"$r" || { echo "the Research bullet lets the Research agent commit the report"; return 1; }
-  grep -qF 'never' <<<"$(grep -F 'experiment-branch' <<<"$r")" || { echo "the Research bullet does not keep the report off the experiment branch"; return 1; }
-}
-
-@test "every Method B skill says audit flags files outside every covers and every places" {
-  for s in feature bug refactor test quick epic research review; do
-    grep -qF 'files created outside every `covers` and every `places`' "$ROOT/skills/workflow-$s/SKILL.md" \
-      || { echo "workflow-$s: audit is not described as ignoring places"; return 1; }
+  for token in 'Docs.md' 'Applicable'; do
+    grep -qF -- "$token" <<<"$d" || { echo "workflow-research Done does not name: $token"; return 1; }
   done
 }

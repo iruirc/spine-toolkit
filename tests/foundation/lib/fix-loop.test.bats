@@ -62,16 +62,14 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   done
 }
 
-@test "every Method B skill knows fix-review" {
+@test "every Method B skill names fix-review and what it reads" {
   for p in bug feature refactor test; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF 'Used for `action=run`/`continue`/`restart`/`catch-up`/`fix-review`.' "$f" || { echo "workflow-$p: forward bullet"; return 1; }
-    for s in 'Under `fix-review`' '"Review fixes <n>"' '`fix_findings`' '`after_done`' 'row id `R<n>`' \
-             'a finding left unfixed stays unticked, the row goes to ⏸'; do
+    for s in '`fix-review`' '"Review fixes <n>"' '`fix_findings`' '`after_done`' 'row id `R<n>`'; do
       grep -qF "$s" "$f" || { echo "workflow-$p lost: $s"; return 1; }
     done
-    grep -E '^- \*\*(Fix|Execute|Refactor|Write)\*\* — ' "$f" | grep -qF 'Under `fix-review` it runs the single "Review fixes <n>" phase built from `fix_findings` instead of `Plan.md`'"'"'s phases (see Done).' \
-      || { echo "workflow-$p: the code-stage bullet does not point to the fix phase"; return 1; }
+    grep -E '^- \*\*(Fix|Execute|Refactor|Write)\*\* — ' "$f" | grep -qF '`fix-review`' \
+      || { echo "workflow-$p: the code-stage bullet does not name fix-review"; return 1; }
   done
 }
 

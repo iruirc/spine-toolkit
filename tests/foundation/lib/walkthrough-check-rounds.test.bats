@@ -142,8 +142,8 @@ order() { pick "o.calls.map((c) => c.label).filter((l) => l.startsWith('walkthro
   done
 }
 
-@test "the skills and the configuration reference describe two bounded rounds, not one" {
-  for s in workflow-bug workflow-feature workflow-epic workflow-refactor workflow-test orchestrator; do
+@test "the orchestrator, the configuration reference and the walkthrough skill describe two bounded rounds, not one; the workflow skills name the setting and its once value" {
+  for s in orchestrator; do
     S="$ROOT/skills/$s/SKILL.md"
     grep -qF 'that first read named more than three places, once more from a second fresh read, never a third' "$S" \
       || { echo "$s: the second round is not stated"; return 1; }
@@ -158,8 +158,10 @@ order() { pick "o.calls.map((c) => c.label).filter((l) => l.startsWith('walkthro
   ck="$(awk '/^## Check$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-walkthrough/SKILL.md" | tr '\n' ' ')"
   grep -qF '**At `on`, at most two rounds.**' <<<"$ck" || { echo "task-walkthrough: the second round is not tied to on"; return 1; }
   grep -qF '**At `once`, one read and one revision.**' <<<"$ck" || { echo "task-walkthrough: once is not described"; return 1; }
-  for s in workflow-bug workflow-feature workflow-epic workflow-refactor workflow-test orchestrator; do
-    grep -qF 'when `walkthrough_check` is `on`' "$ROOT/skills/$s/SKILL.md" || { echo "$s: the second round is not tied to on"; return 1; }
+  grep -qF 'when `walkthrough_check` is `on`' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator: the second round is not tied to on"; return 1; }
+  grep -qF '`once`' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator: once is not named"; return 1; }
+  for s in workflow-bug workflow-feature workflow-epic workflow-refactor workflow-test; do
+    grep -qF '`walkthrough_check`' "$ROOT/skills/$s/SKILL.md" || { echo "$s: walkthrough_check is not named"; return 1; }
     grep -qF '`once`' "$ROOT/skills/$s/SKILL.md" || { echo "$s: once is not named"; return 1; }
   done
 }
@@ -210,7 +212,7 @@ landmarks() { pick "o.calls.map((c) => c.label).filter((l) => ['walkthrough', 'r
   done
 }
 
-@test "the skills say when the file is written: at Done by default, at the stage only under stage" {
+@test "the skills name walkthrough_when and where an existing file is refreshed" {
   S="$ROOT/skills/task-walkthrough/SKILL.md"
   for sec in 'When to use' 'The switch' 'EPIC'; do
     body="$(awk -v h="## $sec" '$0 == h {f=1;next} f&&/^## /{exit} f' "$S")"
@@ -218,12 +220,8 @@ landmarks() { pick "o.calls.map((c) => c.label).filter((l) => ['walkthrough', 'r
   done
   for p in $WRITERS; do
     S="$ROOT/skills/workflow-$p/SKILL.md"
-    grep -qF 'when the contract'"'"'s `walkthrough_when` is `stage`' "$S" || { echo "workflow-$p: the stage writes regardless of walkthrough_when"; return 1; }
-    grep -qF 'At `walkthrough_when` = `done`, the default, this is usually the first write, over the task'"'"'s whole range; where the file already exists' "$S" \
-      || { echo "workflow-$p: Done is not said to write the whole range"; return 1; }
-    grep -qF 'it is refreshed by `task-walkthrough` → `## Refreshing`.' "$S" \
-      || { echo "workflow-$p: Done does not send an existing file to ## Refreshing"; return 1; }
-    ! grep -qF 'the default, this is the first write' "$S" || { echo "workflow-$p: Done is still said to be always the first write"; return 1; }
+    grep -qF '`walkthrough_when`' "$S" || { echo "workflow-$p: the skill never names walkthrough_when"; return 1; }
+    grep -qF '`task-walkthrough` → `## Refreshing`' "$S" || { echo "workflow-$p: Done does not send an existing file to ## Refreshing"; return 1; }
   done
 }
 

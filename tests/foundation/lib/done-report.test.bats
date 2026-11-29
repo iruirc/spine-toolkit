@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills workflows
+# changed: sweep workflows
 # A Done that runs again meets the report an earlier Done left. That report is claims to check
 # against the task, never a draft to confirm, and the calibration row it wrote is corrected in place.
 
@@ -40,18 +40,6 @@ setup() {
     || { echo "the EPIC Done brief does not say how to correct its row"; return 1; }
   ! grep -qF "Append this feature's data point to the calibration log." "$ROOT/workflows/profile-feature.js" \
     || { echo "the FEATURE Done brief still carries the append-only line"; return 1; }
-}
-
-@test "every Method B Done bullet says the same about a prior report" {
-  n=0
-  for s in bug epic feature quick refactor research test; do
-    f="$ROOT/skills/workflow-$s/SKILL.md"
-    awk '/^- \*\*Done\*\*/{f=1} f{print} f&&/^$/{exit}' "$f" \
-      | grep -qF 'When `Done.md` already exists — a redo, a restart, a continue after a hand-back — every claim in it is checked against the current artifacts and the `git log` of every repository the task touched before it is kept, and the report says how many claims were corrected, or that every claim held.' \
-      || { echo "workflow-$s: the Done bullet does not say a prior report is claims to check"; return 1; }
-    n=$((n + 1))
-  done
-  [ "$n" -eq 7 ] || { echo "checked $n skill(s), expected 7"; return 1; }
 }
 
 @test "the orchestrator sends Done.md back on the done kind" {

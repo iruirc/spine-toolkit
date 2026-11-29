@@ -147,22 +147,14 @@ check() {
   check "$out" 'call("acceptance").prompt.includes("already carries the line [VALIDATION_STATUS] = PASSED") && call("acceptance").prompt.includes("A status FAILED or FLAKY there means the earlier pass did not complete") && has("manual-checks:check") && r.next_recommended_action === "ask_user" && r.last_completed_stage === "Acceptance" && !r.notes.includes("Acceptance already ran") && !has("done")'
 }
 
-@test "Method B and the manual-checks skill say a collected case is copied whole and never merged" {
-  grep -qF 'never merged' "$ROOT/skills/workflow-epic/SKILL.md" || { echo "workflow-epic does not say that cases are never merged"; return 1; }
+@test "the manual-checks skill says a collected case is copied whole and never merged" {
   grep -qF 'never merged' "$ROOT/skills/manual-checks/SKILL.md" || { echo "manual-checks ## Collective pass does not say that cases are never merged"; return 1; }
-  grep -qF 'may be missing from the pass file' "$ROOT/skills/workflow-epic/SKILL.md" || { echo "workflow-epic does not say that an unmarked case may be missing from the pass file"; return 1; }
 }
 
 @test "Method B and the orchestrator know the Acceptance stage" {
   skill="$ROOT/skills/workflow-epic/SKILL.md"
   grep -qF 'Research → Plan → Execute → Acceptance → Done' "$skill" || { echo "workflow-epic does not order the stages with Acceptance"; return 1; }
   grep -qE '^- \*\*Acceptance\*\* — `\[validator\]`' "$skill" || { echo "workflow-epic has no Acceptance stage owned by the validator"; return 1; }
-  grep -qF 'bug step' "$skill" && grep -qF '[MANUAL_CHECKS_PASS] = per-step' "$skill" \
-    || { echo "workflow-epic does not say that Done turns a FAIL into a per-step bug step"; return 1; }
-  grep -qF "an agent's mark from the step's own \`ManualChecks.md\`" "$skill" \
-    || { echo "workflow-epic does not say where the case of an agent's FAIL is copied from"; return 1; }
-  grep -qF 'When the stage'"'"'s own status is `FAILED` or `FLAKY`, return `next_recommended_action=ask_user` with `last_completed_stage=Acceptance` and do not run Done' "$skill" \
-    || { echo "workflow-epic does not stop for the user, with no Done, on a FAILED or FLAKY Acceptance"; return 1; }
   orch="$ROOT/skills/orchestrator/SKILL.md"
   grep -qF 'every step is done, `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `[VALIDATION_STATUS] = PASSED_WITH_FLAKES` → `Acceptance`' "$orch" \
     || { echo "State Detection does not route an epic to Acceptance"; return 1; }

@@ -135,13 +135,11 @@ record_replay multi_device"
 @test "every driving surface scopes cause two to a platform inside the driver contract" {
   # No platform declares a `## Driver` block yet, so "no driver resolving at all" is true
   # everywhere: without this clause the release stops driving on every installed project.
-  # Method A and Method B both carry it, or the two halves disagree about the release's
-  # central compatibility claim.
+  # Method A carries it; Method B points at the driver contract, which holds the claim.
   for wf in feature bug refactor test; do
-    for f in "$ROOT/skills/workflow-$wf/SKILL.md" "$ROOT/workflows/profile-$wf.js"; do
-      grep -qE 'declares no .?## Driver.? block' "$f" \
-        || { echo "$f: no clause exempting a platform that declares no ## Driver block"; return 1; }
-    done
+    f="$ROOT/workflows/profile-$wf.js"
+    grep -qE 'declares no .?## Driver.? block' "$f" \
+      || { echo "$f: no clause exempting a platform that declares no ## Driver block"; return 1; }
   done
 }
 
@@ -241,40 +239,34 @@ browser"
     || { echo "the Capabilities section does not state that runtime may never widen"; return 1; }
 }
 
-@test "no operative place still describes the third cause as a server-only condition" {
-  # Task 4 broadened the verdict; the eight places that tell the validator what it
-  # means have to say the same thing, or the reference and the briefs disagree —
-  # which is the exact defect a whole fix wave was spent on last release.
+@test "no profile script still describes the third cause as a server-only condition" {
+  # Task 4 broadened the verdict; the briefs that tell the validator what it means have to
+  # say the same thing as the reference, or they disagree.
   bad=""
-  for f in "$ROOT"/skills/workflow-{feature,bug,refactor,test}/SKILL.md \
-           "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
+  for f in "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
     grep -q 'whose server is not connected in this session' "$f" \
       && bad="$bad ${f#"$ROOT/"}"
   done
   [ -z "$bad" ] || { echo "still on the old wording:$bad"; return 1; }
 }
 
-@test "all eight operative places describe the third cause by surface" {
-  # Not a bare 'surface' grep: that word already occurs in five of the eight files
-  # before any edit (workflow-feature x5, workflow-test x3, workflow-bug and
-  # workflow-refactor x2 each, profile-feature.js x1), so it would pass reverted.
-  # This pins the exact cause-3 phrasing instead, which nothing else here can satisfy.
+@test "all four profile scripts describe the third cause by surface" {
+  # Not a bare 'surface' grep: that word already occurs in profile-feature.js before any edit,
+  # so it would pass reverted. This pins the exact cause-3 phrasing instead.
   bad=""
-  for f in "$ROOT"/skills/workflow-{feature,bug,refactor,test}/SKILL.md \
-           "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
+  for f in "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
     grep -qF "cannot be reached for this run's surface" "$f" || bad="$bad ${f#"$ROOT/"}"
   done
   [ -z "$bad" ] || { echo "no cause-3 surface wording in:$bad"; return 1; }
 }
 
-@test "all eight operative places name all three causes of unreachable" {
+@test "all four profile scripts name all three causes of unreachable" {
   # Scoped to the cause-3/4 clause itself, not the whole file: a bare grep for
   # "surface" or "not connected" over the whole paragraph would pass on
   # unrelated sentences nearby. The convention (driver-contract.md:214-219)
   # gives three causes; this pins that the aside names all three, not two.
   bad=""
-  for f in "$ROOT"/skills/workflow-{feature,bug,refactor,test}/SKILL.md \
-           "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
+  for f in "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
     clause="$(grep -o "a driver that cannot be reached for this run's surface[^.]*\." "$f")"
     missing=""
     grep -qF 'server not connected' <<<"$clause" || missing="$missing server"
@@ -285,13 +277,12 @@ browser"
   [ -z "$bad" ] || { echo "cause-3/4 clause missing a cause in:$bad"; return 1; }
 }
 
-@test "all eight operative places gloss driver_status with the same three conditions" {
+@test "all four profile scripts gloss driver_status with the same three conditions" {
   # The three causes of unreachable are pinned above; the gloss that introduces the whole
   # vocabulary was not, and it was reworded twice in one release. Anchored to
   # `driver_status` and matched as a literal phrase, so no stray word can satisfy it.
   bad=""
-  for f in "$ROOT"/skills/workflow-{feature,bug,refactor,test}/SKILL.md \
-           "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
+  for f in "$ROOT"/workflows/profile-{feature,bug,refactor,test}.js; do
     grep -qE 'driver_status.? — no driver, one that cannot be reached, or a mismatched one' "$f" \
       || bad="$bad ${f#"$ROOT/"}"
   done
