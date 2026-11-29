@@ -1,0 +1,81 @@
+# Orchestrator — EPIC
+
+Read when `profile` is EPIC, or the task is an epic's step (`SKILL.md` → **References**).
+`SKILL.md` keeps a line `→ references/epic.md, **<heading>**` where each paragraph below stood, and
+each `##` heading here names the section of `SKILL.md` it stood in. A word such as "below" or "step 6"
+points into that section of `SKILL.md`.
+
+## The run's own words
+
+- **An epic's run** is the epic's file. The script resolves each step with `--set` and hands the
+  directive on; the `pending_steps` it returns are dispatched with the same `run_settings` and
+  `user_directive` and write no file of their own. A step run on its own writes its file in its own
+  folder, and its epic never sees it.
+
+## State Detection
+
+4. **EPIC after its steps.** When the epic's `Plan.md` has no step left open — every step is done, `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `[VALIDATION_STATUS] = PASSED_WITH_FLAKES` → `Acceptance`; otherwise → `Done`. The epic's `Validation.md` is what the `Acceptance` stage leaves, so an epic whose pass is written, or whose bug steps came after it, goes to `Done`, and a passed stage never runs twice; `PASSED_WITH_FLAKES` reads as `PASSED`, here and for a step: its only failures are flaky tests outside the task. A `FAILED` or `FLAKY` status means the pass did not complete, and the epic goes back to `Acceptance`.
+
+## Resolution Algorithm
+
+**The step question.** Step 6, the branch for a dispatch that is an entry of an epic's `pending_steps`:
+
+```
+           AUQ using key `confirm_step_dispatch` with placeholders `{step_id}`, `{epic_id}`, `{profile}`, `{stack}`,
+           `{start_stage}`; when suggest_lite, the text of key `scale_lite_suggest` is appended, as below
+           options (in this order):
+               1. locale key `confirm_step_dispatch_run` → dispatch as resolved
+               2. locale key `auq_confirm_dispatch_pick_stage` → the picker of `confirm_dispatch` below; its Cancel →
+                      as option 3 (status_step_postponed), not a cancel.
+                  When suggest_lite: locale key `scale_lite_suggest_option` in place of `auq_confirm_dispatch_pick_stage`,
+                  with the action it has in `confirm_dispatch` below
+               3. locale key `confirm_step_dispatch_later` → dispatch no later entry, and the epic is not re-dispatched:
+                      the step and every one after it keep their status. Announce `info_step_postponed`
+                      (`{step_id}`, `{epic_id}`) and return {status: cancelled, reason: status_step_postponed} —
+                      a reason code, not a locale key: what the user reads is `info_step_postponed`
+               4. locale key `confirm_step_dispatch_skip` → close the step without a run: set it to SKIPPED by
+                      `task-move`'s step process (`[STATUS]` in its Task.md, the ⊘ row in the epic's Plan.md) and report
+                      with `report_moved_step` from `skills/task-move/locales/<lang>.md`. The next entry of
+                      `pending_steps` gets the same question; after the last, the epic is re-dispatched as the
+                      `pending_steps` paragraph of the Return says
+           The step question is asked once per entry, before its first stage: the stages after it are gated by
+           `stage_done_prompt`, as for any task.
+           Options 3 and 4, and the picker's Cancel, first delete the step's `Base.md` when step 5.6 wrote it in this
+           dispatch: it holds today's tip, and a step run later must record its own
+           # four options, and AUQ allows no more: lite takes the picker's place, because suggest_lite holds only at
+           # the profile's first stage of a task nothing of which has run, where there is no stage to fix
+
+   That rule does not apply to the step question (`confirm_step_dispatch`): the command named the epic, not its step, so in `manual` a step from `pending_steps` is always asked.
+```
+
+## Outbound Contract
+
+**EPIC-only optional field — `epic_dispatch_mode`.** `epic_dispatch_mode=push|pull` forces that choice — omit it and the script decides. Omitted for every other profile.
+
+## Dispatch
+
+EPIC returns more: `branch`, `completed_steps`, `skipped_steps`, `failed_steps`, and `pending_steps`. A non-empty `pending_steps` is not a failure — it is the epic handing back the steps it could not run itself, in order. Dispatch each one as an ordinary task, with this run's `run_settings` and `user_directive` (**The run's own words**); in `manual` each is first asked the step question, `confirm_step_dispatch` (Resolution Algorithm step 6). A `status_step_postponed` answer ends the walk: no later entry is dispatched and the epic is not re-dispatched. An entry closed as `SKIPPED` there moves on to the next. Once the last entry has run or been closed, re-dispatch the epic by State Detection item 4's rule, applied directly: `Acceptance` when `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `PASSED_WITH_FLAKES`, otherwise `Done`. Do not run the table's "first `⬜` phase" here: nobody ticks a pull-dispatched step's row in the epic's `Plan.md` — the Execute walk ticks only the steps it ran itself and skips a `DONE` step by its `Task.md` status — so the table would send the epic back to `Execute`.
+
+## Gating
+
+**Artifact budget: an epic's step documents.** After the Plan stage of an EPIC that chose decomposition, add `--task-docs`, at any scale: it also measures the `Task.md` of
+every step not yet started — `[STATUS]` PENDING, as that stage writes them — its ceiling and its three
+anchors (`skills/task-documents/SKILL.md`). A step that has started or closed is not measured: its
+`Task.md` is already the record of what ran.
+
+**Artifact budget: a step's `Task.md` sent back.** A step's `Task.md` goes back to the architect the same way, once: over its ceiling, with key
+`budget_over_limit`, asking to move mechanics into `### Questions for Research` and drop what
+retells the epic's research — never a requirement; an anchor missing, empty or a bare dash, with key
+`task_doc_anchor_missing` (`{step}`, `{anchor}`), asking to fill it or to write `— <reason>` where it
+does not apply.
+
+**Artifact budget: an EPIC range in `auto`.** An EPIC range holding both Plan and Execute is dispatched as two calls
+instead — the first with `end_stage=Plan`, the second from Execute — and the `--task-docs`
+measurement runs between them: measured after the range, a step would already have run on the
+`Task.md` the measurement exists to fix. The second call continues the same run: `start_stage=Execute`,
+`stage_scope=forward`, no new archiving. It goes out in the turn the Plan call's notification
+opens, so the hook shows a block for it too, naming Execute onward.
+
+**Artifact language: an epic's step folders.** After an EPIC Method A range, name in the same call the folder of every step the range ran, completed or failed:
+`<task_dir>/<step_id>` for each entry of `completed_steps` and `failed_steps`, `step_id` being the
+step folder's own name, `.step` suffix included.

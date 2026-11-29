@@ -3,6 +3,8 @@
 # The loop lives in the orchestrator: it picks the findings, counts the rounds and decides whether
 # auto goes round again. These hold each of those decisions to its words.
 
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/orchestrator-text"
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   S="$ROOT/skills/orchestrator/SKILL.md"
@@ -46,7 +48,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 }
 
 @test "fix-review has its triggers, its rows and every key in both locales" {
-  m="$(section "$S" 'Stage Management')"
+  m="$(section "$S" 'Stage Management'; section "$ROOT/skills/orchestrator/references/restart.md" 'Stage Management')"
   grep -qF '| "fix review 026" | `fix-review` |' <<<"$m" || { echo "no trigger row"; return 1; }
   grep -qF '| `fix-review` |' <<<"$m" || { echo "no archival row"; return 1; }
   grep -qF 'goes on with `fix-review`' <<<"$m" || { echo "a stopped catch-up still resumes by catch-up"; return 1; }
@@ -123,7 +125,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   for f in '**After Review: `APPROVED` with findings.**' 'stage_done_option_fix_minor' 'any severity' 'In `auto` nothing changes'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
-  grep -qF 'after `CHANGES_REQUESTED`, or after `APPROVED` with the findings the owner chose' "$S" || { echo "action row"; return 1; }
+  orchestrator_text | grep -qF 'after `CHANGES_REQUESTED`, or after `APPROVED` with the findings the owner chose' || { echo "action row"; return 1; }
   for l in en ru; do
     grep -qx '## stage_done_option_fix_minor' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no stage_done_option_fix_minor"; return 1; }
   done

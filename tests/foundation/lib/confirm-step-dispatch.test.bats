@@ -6,10 +6,12 @@
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
-  S="$ROOT/skills/orchestrator/SKILL.md"
-  STEP6="$(sed -n '/^6\. Confirmation in manual mode:/,/^```$/p' "$S")"
-  # The step question stands before the ordinary confirmation; cut it up to that AUQ.
-  BRANCH="$(printf '%s\n' "$STEP6" | awk '/key `confirm_step_dispatch`/{on=1} /AUQ using key `confirm_dispatch`/{on=0} on')"
+  # Step 6's question for an epic's step lives in the epic's reference file, under the section of
+  # SKILL.md it stood in.
+  S="$ROOT/skills/orchestrator/references/epic.md"
+  STEP6="$(awk '$0=="## Resolution Algorithm"{f=1;next} f&&/^## /{exit} f' "$S")"
+  # The step question's own lines, up to the blank line before the explicit-parameters rule.
+  BRANCH="$(printf '%s\n' "$STEP6" | awk '/key `confirm_step_dispatch`/{on=1} on&&/^$/{exit} on')"
 }
 
 line_of() { printf '%s\n' "$BRANCH" | grep -nF -- "$1" | head -1 | cut -d: -f1; }

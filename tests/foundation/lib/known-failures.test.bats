@@ -4,6 +4,8 @@
 # next task does not ask again. The convention holds its form; only the orchestrator writes it, and
 # only with the owner's consent.
 
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/orchestrator-text"
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   CONV="$ROOT/conventions/known-failures.md"
@@ -54,7 +56,7 @@ outside_gate() {
 }
 
 @test "an epic with a step that passed with flakes goes to Acceptance" {
-  rule="$(grep -F '**EPIC after its steps.**' "$ROOT/skills/orchestrator/SKILL.md")"
+  rule="$(orchestrator_text | grep -F '**EPIC after its steps.**')"
   grep -qF 'PASSED_WITH_FLAKES' <<<"$rule" || { echo "State Detection item 4 does not read PASSED_WITH_FLAKES as passed"; return 1; }
   walk="$(grep -F 'with a `validation_status` other than' "$ROOT/skills/workflow-epic/SKILL.md")"
   grep -qF 'PASSED_WITH_FLAKES' <<<"$walk" || { echo "the epic walk stops on a step that passed with flakes"; return 1; }

@@ -29,6 +29,11 @@ Before producing any user-facing string:
 
 Caching: resolve `<lang>` once per skill invocation; do not re-read the project config per string.
 
+## References
+
+- `profile` is EPIC, or the task is an epic's step → read `references/epic.md` before Resolution.
+- `action` is `redo`, `restart`, `restart-full` or `catch-up` → read `references/restart.md` before Resolution.
+
 ## Agent Tooling
 
 Use `conventions/agent-tooling.md` for host-neutral interaction terms.
@@ -107,10 +112,7 @@ were said for is done. It is the one place they live, so a later dispatch of the
 - **Deleted** once a return's `last_completed_stage` is the range's last stage — `end_stage`, else
   `start_stage` when `stage_scope` is `single`, else the profile's last, in the folder the task is in
   after the return. A stop at a gate, a failure or a cancel leaves it in place.
-- **An epic's run** is the epic's file. The script resolves each step with `--set` and hands the
-  directive on; the `pending_steps` it returns are dispatched with the same `run_settings` and
-  `user_directive` and write no file of their own. A step run on its own writes its file in its own
-  folder, and its epic never sees it.
+- → references/epic.md, **An epic's run**
 
 A stage never reads `Run.json` and never stages it (`conventions/stage-dispatch.md` → Owner's
 directive).
@@ -267,7 +269,7 @@ Algorithm:
    Other profiles: finished, the three options above.
 2. Walk the columns of the row matching the current profile **left to right**; the first match determines `start_stage`. For BUG specifically: `Plan.md` wins over `Research.md`, which wins over `Reproduce.md`.
 3. `Plan.md` exists but its progress table is missing or unparseable → consider stage `Plan` complete; start at the next stage in the profile's sequence (FEATURE/EPIC: `Execute`; BUG: `Fix`; REFACTOR: `Refactor`; TEST: `Write`; QUICK: `Edit`, which finishes an existing `Plan.md` rather than writing one); for REVIEW (no next stage), ask explicitly via AUQ. RESEARCH has no Plan stage at all — this branch is unreachable for RESEARCH. Add a warning to the user.
-4. **EPIC after its steps.** When the epic's `Plan.md` has no step left open — every step is done, `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `[VALIDATION_STATUS] = PASSED_WITH_FLAKES` → `Acceptance`; otherwise → `Done`. The epic's `Validation.md` is what the `Acceptance` stage leaves, so an epic whose pass is written, or whose bug steps came after it, goes to `Done`, and a passed stage never runs twice; `PASSED_WITH_FLAKES` reads as `PASSED`, here and for a step: its only failures are flaky tests outside the task. A `FAILED` or `FLAKY` status means the pass did not complete, and the epic goes back to `Acceptance`.
+4. → references/epic.md, **EPIC after its steps**
 5. **Inline-content note.** If `Task.md` carries embedded reproduce/research/analyze material but no artifact files exist in the task folder, State Detection still picks the first stage of the profile (per the rightmost column of the table); for BUG that stage checks a root cause `Task.md` names at file:line rather than rediscovering it. The user can override via the `confirm_dispatch` picker (Resolution Algorithm step 6) or by passing `--from <stage>`.
 6. **A paused fix round.** FEATURE, BUG, REFACTOR, TEST and QUICK, checked before item 1 — a fix round after Done leaves commits after `[DONE_COMMIT]`, and item 1 would offer a catch-up that runs Validation —: when the task has a last `R<n>` row at `⏸` in its `Plan.md` progress table — a fix round that left findings unfixed — `continue` does not walk the table, whose "first `⬜` phase" would skip to Validation. It asks `auq_fix_incomplete` again (Gating → **After Review fixes: findings left.**), the findings being that row's unticked items in its detail section.
 
@@ -469,29 +471,7 @@ Algorithm:
            • Task.md reads as a small task by the signs of `conventions/task-scale.md` → Suggesting lite
              (qualitative, no counts); a Task.md silent on a sign does not show it
        if this dispatch is an entry of an epic's `pending_steps` — the orchestrator offers the step, nobody asked for it:
-           AUQ using key `confirm_step_dispatch` with placeholders `{step_id}`, `{epic_id}`, `{profile}`, `{stack}`,
-           `{start_stage}`; when suggest_lite, the text of key `scale_lite_suggest` is appended, as below
-           options (in this order):
-               1. locale key `confirm_step_dispatch_run` → dispatch as resolved
-               2. locale key `auq_confirm_dispatch_pick_stage` → the picker of `confirm_dispatch` below; its Cancel →
-                      as option 3 (status_step_postponed), not a cancel.
-                  When suggest_lite: locale key `scale_lite_suggest_option` in place of `auq_confirm_dispatch_pick_stage`,
-                  with the action it has in `confirm_dispatch` below
-               3. locale key `confirm_step_dispatch_later` → dispatch no later entry, and the epic is not re-dispatched:
-                      the step and every one after it keep their status. Announce `info_step_postponed`
-                      (`{step_id}`, `{epic_id}`) and return {status: cancelled, reason: status_step_postponed} —
-                      a reason code, not a locale key: what the user reads is `info_step_postponed`
-               4. locale key `confirm_step_dispatch_skip` → close the step without a run: set it to SKIPPED by
-                      `task-move`'s step process (`[STATUS]` in its Task.md, the ⊘ row in the epic's Plan.md) and report
-                      with `report_moved_step` from `skills/task-move/locales/<lang>.md`. The next entry of
-                      `pending_steps` gets the same question; after the last, the epic is re-dispatched as the
-                      `pending_steps` paragraph of the Return says
-           The step question is asked once per entry, before its first stage: the stages after it are gated by
-           `stage_done_prompt`, as for any task.
-           Options 3 and 4, and the picker's Cancel, first delete the step's `Base.md` when step 5.6 wrote it in this
-           dispatch: it holds today's tip, and a step run later must record its own
-           # four options, and AUQ allows no more: lite takes the picker's place, because suggest_lite holds only at
-           # the profile's first stage of a task nothing of which has run, where there is no stage to fix
+           → references/epic.md, **The step question**
        otherwise:
            AUQ using key `confirm_dispatch` with placeholders `{profile}`, `{mode}`, `{stack}`, `{start_stage}`;
            when suggest_lite, the text of key `scale_lite_suggest` (placeholder `{reason}`: the signs that held, in
@@ -517,7 +497,7 @@ Algorithm:
        skip confirmation, go straight to Dispatch   # no suggestion in `auto`
 
    Confirmation is also skipped if both key parameters (profile AND mode) are explicitly stated in the user's original command; the `scale_lite_suggest` offer is skipped with it, since it is asked only inside that confirmation.
-   That rule does not apply to the step question (`confirm_step_dispatch`): the command named the epic, not its step, so in `manual` a step from `pending_steps` is always asked.
+   → references/epic.md, **The step question**
    "Explicitly stated" = present as literal keywords in the request text.
    Example: `run 026 as BUG automatically` — confirmation skipped (both "BUG" and "automatically" are present).
    Example: `run 026` — confirmation required (neither profile nor mode is explicit).
@@ -805,7 +785,7 @@ size belongs to the task, not to one dispatch.
 
 **`plugin_root` — every profile, Method A.** When the run takes Method A, include `plugin_root` whatever the profile, taken from the same run of `resolve-settings.sh json` — the script prints the core root it ran from, absolute, so the value never depends on expanding `${CLAUDE_PLUGIN_ROOT}` by hand. That root is the core the session loaded, which can be older than the one installed since; `core_compat` in the same output says whether the platform takes it, and step 5.7 stops when it does not. The profile script names it to every agent as the core root, so the `conventions/` and `scripts/` paths a brief names resolve without a search, and the sandbox cannot expand the variable itself. For EPIC it is also what the fallback builds a path from on a host whose registry does not carry the step workflows. Absent, relative or unexpanded, the script refuses with `reason: no-plugin-root` before any stage runs.
 
-**EPIC-only optional field — `epic_dispatch_mode`.** `epic_dispatch_mode=push|pull` forces that choice — omit it and the script decides. Omitted for every other profile.
+→ references/epic.md, **EPIC-only optional field — `epic_dispatch_mode`**
 
 ## Dispatch
 
@@ -869,7 +849,7 @@ Only the REVIEW profile moves a task folder, through its own auto-move. Every ot
 orchestrator itself, leaves the folder where the run found it, `Done` included: moving it is the
 owner's `task-move`.
 
-EPIC returns more: `branch`, `completed_steps`, `skipped_steps`, `failed_steps`, and `pending_steps`. A non-empty `pending_steps` is not a failure — it is the epic handing back the steps it could not run itself, in order. Dispatch each one as an ordinary task, with this run's `run_settings` and `user_directive` (**The run's own words**); in `manual` each is first asked the step question, `confirm_step_dispatch` (Resolution Algorithm step 6). A `status_step_postponed` answer ends the walk: no later entry is dispatched and the epic is not re-dispatched. An entry closed as `SKIPPED` there moves on to the next. Once the last entry has run or been closed, re-dispatch the epic by State Detection item 4's rule, applied directly: `Acceptance` when `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `PASSED_WITH_FLAKES`, otherwise `Done`. Do not run the table's "first `⬜` phase" here: nobody ticks a pull-dispatched step's row in the epic's `Plan.md` — the Execute walk ticks only the steps it ran itself and skips a `DONE` step by its `Task.md` status — so the table would send the epic back to `Execute`.
+→ references/epic.md, **EPIC returns more**
 
 RESEARCH with `research_experiment=on` also returns `experiment` whenever its Research stage ran — `status`, `branches`, `restored` and, when something went wrong, `reason`, as `skills/workflow-research/SKILL.md` § 2c defines them — and so does its Method B skill. `restored: false` comes back with `stop`: open the report with the checkout still on the experiment branch, before anything else. A `status` other than `done` comes back with `ask_user` before the next stage, in `auto` as well: ask whether to go on (to Review, or to Done when `need_review=false`), redo Research, or stop. In `manual` this question replaces `stage_done_prompt` for that stage.
 
@@ -1101,13 +1081,12 @@ After the dialog finishes (all items processed OR user aborted), re-run the open
 measure the task folder: run `<core root>/scripts/lint-artifact-budget.sh <task_dir>`, the core root
 being the directory that holds `workflows/` (`conventions/agent-tooling.md` → Plugin Roots And
 Templates). Without a flag it measures a `lite` task's own artifacts, and exits 0 at `full`, on a
-profile with no implementing stage, and on a `lite` task inside its ceilings. After the Plan stage of
-an EPIC that chose decomposition, add `--task-docs`, at any scale: it also measures the `Task.md` of
-every step not yet started — `[STATUS]` PENDING, as that stage writes them — its ceiling and its three
-anchors (`skills/task-documents/SKILL.md`). A step that has started or closed is not measured: its
-`Task.md` is already the record of what ran. A non-zero exit prints one line per finding. When a
+profile with no implementing stage, and on a `lite` task inside its ceilings.
+A non-zero exit prints one line per finding. When a
 REVIEW result reports `moved-to-done` (`action_taken` under Method A, `moved-to-DONE` in the notes
 under Method B), the folder has moved: both checks run at the task's new `Tasks/DONE/<folder>` path.
+
+→ references/epic.md, **Artifact budget: an epic's step documents**
 
 Measure rather than instruct: a count limit published in a brief and never checked is the class of
 directive this toolkit has already watched go unobserved, which is why the ceilings live in that
@@ -1119,29 +1098,22 @@ findings, no re-investigation, no change to any verdict line. If it is still ove
 pass, report it and carry on. A long artifact is a cost, not a failure, and a trim loop would spend
 more than the prose does.
 
-A step's `Task.md` goes back to the architect the same way, once: over its ceiling, with key
-`budget_over_limit`, asking to move mechanics into `### Questions for Research` and drop what
-retells the epic's research — never a requirement; an anchor missing, empty or a bare dash, with key
-`task_doc_anchor_missing` (`{step}`, `{anchor}`), asking to fill it or to write `— <reason>` where it
-does not apply.
+→ references/epic.md, **Artifact budget: a step's `Task.md` sent back**
 
 In `auto` on a Method A range the whole range returns at once: run the same measurement then, once,
-over what the range wrote. An EPIC range holding both Plan and Execute is dispatched as two calls
-instead — the first with `end_stage=Plan`, the second from Execute — and the `--task-docs`
-measurement runs between them: measured after the range, a step would already have run on the
-`Task.md` the measurement exists to fix. The second call continues the same run: `start_stage=Execute`,
-`stage_scope=forward`, no new archiving. It goes out in the turn the Plan call's notification
-opens, so the hook shows a block for it too, naming Execute onward.
+over what the range wrote.
+
+→ references/epic.md, **Artifact budget: an EPIC range in `auto`**
 
 **Artifact language.** At the artifact budget's boundaries — after a stage returns and before
 `stage_done_prompt`, or once when an `auto` Method A range returns, over what the range wrote — run
 `<core root>/scripts/lint-artifact-lang.sh`, at the path the budget measured. It reads `lang` through `resolve-settings.sh`
 and measures the prose of the task folder's own artifacts; which files, what counts as prose and
-where a finding starts are `conventions/artifact-language.md`'s. After an EPIC Method A
-range, name in the same call the folder of every step the range ran, completed or failed:
-`<task_dir>/<step_id>` for each entry of `completed_steps` and `failed_steps`, `step_id` being the
-step folder's own name, `.step` suffix included. Exit 0 reports only what the script printed on
+where a finding starts are `conventions/artifact-language.md`'s.
+Exit 0 reports only what the script printed on
 stderr, if anything. Exit 2 is reported as the script printed it, and the run carries on.
+
+→ references/epic.md, **Artifact language: an epic's step folders**
 
 On exit 1, act only when the `(lang …)` the findings end with is the contract's `lang`. The two are
 separate readers of `[LANG]`; when they disagree, report it once with key `lang_readers_disagree`
@@ -1305,20 +1277,11 @@ Triggers (free-form, parsed into `action` + `stage_target`):
 
 > Note on the semantics of "rerun": `rerun <stage>` = `redo` of a single stage (an atomic redo). Do not confuse it with `restart`, which resets `<stage>` AND every subsequent stage. The user verb "rerun" here is closer in meaning to "redo atomically" than to "reset and walk through to the end again".
 
-Action and archival semantics:
+→ references/restart.md, **Action and archival semantics**
 
-| Action | Semantics | What gets archived in `_archive/` | Where it starts |
-|---|---|---|---|
-| `run --from <stage>` | Skip previous stages | nothing | from `<stage>` |
-| `redo <stage>` | Redo one stage | `<stage>` artifact | from `<stage>`, after = untouched |
-| `restart <stage>` | Reset and rerun from stage to end | `<stage>` and all subsequent | from `<stage>` to end of profile |
-| `restart-full` | Full reset | all artifacts (a RESEARCH task's `experiment/` stays in place) | from the profile's first stage |
-| `catch-up` | Validate, review and close the commits after Done | `Review.md`, `Done.md` | from `Validation` to the end |
-| `fix-review` | Fix Review's findings as one plan phase, then validate, review and close — after `CHANGES_REQUESTED`, or after `APPROVED` with the findings the owner chose | `Review.md`, `Done.md` | from the code-changing stage to the end |
+→ references/restart.md, **Catch-up from `DONE/`**
 
-A `catch-up` of a task in `Tasks/DONE/` first moves it back to `ACTIVE/` the way `/task-move` does — before any backup is taken, so `archive_paths` name files under `ACTIVE/` — and moves it back into `DONE/` once the run returns with `Done` completed. A catch-up stopped at `CHANGES_REQUESTED` goes on with `fix-review`: `after_done` gives its Done the catch-up phase, and the task moves back into `DONE/` the same way.
-
-**All redo / restart operations in manual mode require a structured confirmation BEFORE archiving.**
+→ references/restart.md, **All redo / restart operations in manual mode require a structured confirmation BEFORE archiving.**
 
 Command validation:
 - "only Plan" / "start from Plan" without `Research.md` (for profiles that have a preceding `Research`) → error using key `error_research_required` with placeholder `{stage}`.

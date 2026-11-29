@@ -60,7 +60,7 @@ offenders_in() {
 @test "the orchestrator names one ecosystem's tooling nowhere either" {
   # It composes the micro-edit branch's instruction, which never reaches a
   # workflow script or a workflow skill and so is outside both checks above.
-  offenders="$(offenders_in "$ROOT/skills/orchestrator/SKILL.md" "$ROOT"/skills/orchestrator/locales/*.md)"
+  offenders="$(offenders_in "$ROOT/skills/orchestrator/SKILL.md" "$ROOT"/skills/orchestrator/references/*.md "$ROOT"/skills/orchestrator/locales/*.md)"
   [ -z "$offenders" ] || { echo "single-ecosystem vocabulary in the orchestrator:"; echo "$offenders"; return 1; }
 }
 
@@ -68,7 +68,7 @@ offenders_in() {
   # "Anywhere" is the claim, so the list is every surface core writes or ships:
   # the agent manifests, commands, the stub template, the dispatch contract the
   # hook injects, and the conventions a brief points an agent at.
-  files=("$ROOT"/workflows/profile-*.js "$ROOT"/skills/*/SKILL.md "$ROOT"/skills/*/locales/*.md \
+  files=("$ROOT"/workflows/profile-*.js "$ROOT"/skills/*/SKILL.md "$ROOT"/skills/*/references/*.md "$ROOT"/skills/*/locales/*.md \
          "$ROOT"/skills/*/agents/*.yaml "$ROOT"/commands/*.md "$ROOT"/conventions/*.md \
          "$ROOT"/templates/spine-md/*.md "$ROOT"/templates/task-md/*.md \
          "$ROOT"/templates/claude-md-stub/*.md "$ROOT"/hooks/dispatch-contract.md)

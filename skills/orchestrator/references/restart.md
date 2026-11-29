@@ -1,0 +1,23 @@
+# Orchestrator — redo, restart, catch-up
+
+Read when `action` is `redo`, `restart`, `restart-full` or `catch-up` (`SKILL.md` → **References**).
+`SKILL.md` keeps a line `→ references/restart.md, **<heading>**` where each paragraph below stood, and
+each `##` heading here names the section of `SKILL.md` it stood in. A word such as "below" or "step 6"
+points into that section of `SKILL.md`.
+
+## Stage Management
+
+Action and archival semantics:
+
+| Action | Semantics | What gets archived in `_archive/` | Where it starts |
+|---|---|---|---|
+| `run --from <stage>` | Skip previous stages | nothing | from `<stage>` |
+| `redo <stage>` | Redo one stage | `<stage>` artifact | from `<stage>`, after = untouched |
+| `restart <stage>` | Reset and rerun from stage to end | `<stage>` and all subsequent | from `<stage>` to end of profile |
+| `restart-full` | Full reset | all artifacts (a RESEARCH task's `experiment/` stays in place) | from the profile's first stage |
+| `catch-up` | Validate, review and close the commits after Done | `Review.md`, `Done.md` | from `Validation` to the end |
+| `fix-review` | Fix Review's findings as one plan phase, then validate, review and close — after `CHANGES_REQUESTED`, or after `APPROVED` with the findings the owner chose | `Review.md`, `Done.md` | from the code-changing stage to the end |
+
+**Catch-up from `DONE/`.** A `catch-up` of a task in `Tasks/DONE/` first moves it back to `ACTIVE/` the way `/task-move` does — before any backup is taken, so `archive_paths` name files under `ACTIVE/` — and moves it back into `DONE/` once the run returns with `Done` completed. A catch-up stopped at `CHANGES_REQUESTED` goes on with `fix-review`: `after_done` gives its Done the catch-up phase, and the task moves back into `DONE/` the same way.
+
+**All redo / restart operations in manual mode require a structured confirmation BEFORE archiving.**

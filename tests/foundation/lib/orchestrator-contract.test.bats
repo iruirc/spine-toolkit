@@ -8,6 +8,8 @@
 
 unescape() { python3 -c 'import sys; print(sys.argv[1].encode("ascii").decode("unicode_escape"))' "$1"; }
 
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/orchestrator-text"
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   SKILL="$ROOT/skills/orchestrator/SKILL.md"
@@ -236,10 +238,12 @@ section() {
 }
 
 @test "the artifact budget runs --task-docs after an epic's Plan, at any scale" {
-  para="$(awk '/^\*\*Artifact budget\.\*\*/{f=1} f&&/^On a non-zero exit/{exit} f' "$SKILL")"
+  # The epic's half of the budget paragraph is a paragraph of the epic's reference file.
+  para="$(awk '/^\*\*Artifact budget\.\*\*/{f=1} f&&/^On a non-zero exit/{exit} f' "$SKILL"
+          awk '/^\*\*Artifact budget: an epic.s step documents\.\*\*/{f=1} f&&/^$/{exit} f' "$ROOT/skills/orchestrator/references/epic.md")"
   grep -qF -- '--task-docs' <<<"$para" || { echo "the orchestrator never measures a step's Task.md"; return 1; }
   grep -qF 'at any scale' <<<"$para" || { echo "the step check reads as lite-only"; return 1; }
-  grep -qF '`task_doc_anchor_missing`' "$SKILL" || { echo "a missing anchor has no announcement"; return 1; }
+  orchestrator_text | grep -qF '`task_doc_anchor_missing`' || { echo "a missing anchor has no announcement"; return 1; }
 }
 
 @test "both artifact checks after a REVIEW that moved the task run at its new path" {
@@ -256,7 +260,8 @@ section() {
 @test "an epic's auto Method A range stops at Plan so its steps are measured before they run" {
   # In auto the whole range returns at once; measured after that, a step has already run on the
   # Task.md the measurement exists to fix.
-  para="$(awk '/^In `auto` on a Method A range/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
+  para="$(awk '/^In `auto` on a Method A range/{f=1} f{print} f&&/^$/{exit}' "$SKILL"
+          awk '/^\*\*Artifact budget: an EPIC range in `auto`\.\*\*/{f=1} f&&/^$/{exit} f' "$ROOT/skills/orchestrator/references/epic.md")"
   grep -qF 'end_stage=Plan' <<<"$para" || { echo "an epic's range runs Execute before its steps are measured"; return 1; }
   grep -qF 'stage_scope=forward' <<<"$para" || { echo "the second call's scope is not pinned to forward"; return 1; }
 }

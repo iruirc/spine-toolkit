@@ -3,6 +3,8 @@
 # The owner's words for one run reach every stage agent in the words conventions/stage-dispatch.md
 # gives them, and only when there are any: an empty contract field leaves every brief as it was.
 
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/orchestrator-text"
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   AGENTS='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}'
@@ -164,7 +166,8 @@ epic_run() { # $1 extra contract members, $2 the step record's own fields (leadi
 
 # The orchestrator's side, held to its words: what it splits a request into, where the run lives,
 # and what it tells the user.
-S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/SKILL.md"; }
+# A section of the orchestrator's whole text: in SKILL.md, then the part a reference file holds.
+S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; }
 
 @test "the request splits into run settings and a directive, both taken only from the owner's message" {
   t="$(S_OF 'Resilient Input Contract')"

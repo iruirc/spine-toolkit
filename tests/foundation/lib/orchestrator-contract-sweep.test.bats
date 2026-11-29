@@ -22,7 +22,9 @@ section() {
 }
 
 @test "the artifact language is measured at the budget's boundaries and each file goes back once" {
-  para="$(awk '/^\*\*Artifact language\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL")"
+  # An epic's step folders are named in the epic's reference file, in a paragraph of their own.
+  para="$(awk '/^\*\*Artifact language\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL"
+          awk '/^\*\*Artifact language: /{f=1} f&&/^$/{exit} f' "$ROOT/skills/orchestrator/references/epic.md")"
   [ -n "$para" ] || { echo "no Artifact language paragraph in the orchestrator"; return 1; }
   for token in 'lint-artifact-lang.sh`, at the path the budget measured' 'conventions/artifact-language.md' 'stage_done_prompt' \
                '`auto` Method A range' '`lang_mismatch`' '`lang_mismatch_persists`' '**once**' \

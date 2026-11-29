@@ -4,6 +4,8 @@
 # Acceptance stage after the walk of the steps, then a Done that reads the marks back, turns each
 # FAIL into a bug step, and only then writes the report. Under per-step none of it exists.
 
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/orchestrator-text"
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   AGENTS='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}'
@@ -156,9 +158,9 @@ check() {
   grep -qF 'Research → Plan → Execute → Acceptance → Done' "$skill" || { echo "workflow-epic does not order the stages with Acceptance"; return 1; }
   grep -qE '^- \*\*Acceptance\*\* — `\[validator\]`' "$skill" || { echo "workflow-epic has no Acceptance stage owned by the validator"; return 1; }
   orch="$ROOT/skills/orchestrator/SKILL.md"
-  grep -qF 'every step is done, `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `[VALIDATION_STATUS] = PASSED_WITH_FLAKES` → `Acceptance`' "$orch" \
+  orchestrator_text | grep -qF 'every step is done, `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `[VALIDATION_STATUS] = PASSED_WITH_FLAKES` → `Acceptance`' \
     || { echo "State Detection does not route an epic to Acceptance"; return 1; }
-  grep -qF "re-dispatch the epic by State Detection item 4's rule, applied directly" "$orch" \
+  orchestrator_text | grep -qF "re-dispatch the epic by State Detection item 4's rule, applied directly" \
     || { echo "the pending_steps re-dispatch does not say it bypasses the unticked Plan.md rows"; return 1; }
   grep -qF 'Research → Plan → Execute → Acceptance → Done' "$ROOT/README.md" || { echo "README's EPIC row lacks Acceptance"; return 1; }
 }

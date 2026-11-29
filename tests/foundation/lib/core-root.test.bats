@@ -3,6 +3,8 @@
 # A stage agent searched the whole disk for conventions/i18n.md: the brief named it relative to a
 # root the agent was never told. The contract carries the root; the prelude names it once.
 
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/orchestrator-text"
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
 }
@@ -59,7 +61,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 @test "the orchestrator passes plugin_root to every profile under Method A" {
   S="$ROOT/skills/orchestrator/SKILL.md"
   grep -qF '**`plugin_root` — every profile, Method A.**' "$S" || { echo "plugin_root is still EPIC-only"; return 1; }
-  grep -qF '**EPIC-only optional field — `epic_dispatch_mode`.**' "$S" || { echo "epic_dispatch_mode lost its paragraph"; return 1; }
+  orchestrator_text | grep -qF '**EPIC-only optional field — `epic_dispatch_mode`.**' || { echo "epic_dispatch_mode lost its paragraph"; return 1; }
   if grep -qF 'EPIC-specific, Method A only' "$ROOT/skills/workflow-epic/SKILL.md"; then
     echo "workflow-epic still calls plugin_root EPIC-specific"; return 1
   fi
