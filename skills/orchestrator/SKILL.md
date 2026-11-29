@@ -31,8 +31,8 @@ Caching: resolve `<lang>` once per skill invocation; do not re-read the project 
 
 ## References
 
-- `profile` is EPIC, or the task is an epic's step → read `references/epic.md` before Resolution.
-- `action` is `redo`, `restart`, `restart-full` or `catch-up` → read `references/restart.md` before Resolution.
+- `profile` is EPIC, or the task is an epic's step → read `references/epic.md` as soon as it holds — at the latest when Resolution resolves the profile.
+- `action` is `redo`, `restart`, `restart-full`, `catch-up` or `fix-review` → read `references/restart.md` as soon as it holds — at the latest when Resolution resolves the action.
 
 ## Agent Tooling
 

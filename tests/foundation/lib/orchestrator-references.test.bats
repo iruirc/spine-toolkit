@@ -57,3 +57,13 @@ EOF
   grep -qF 'AUQ using key `confirm_step_dispatch`' "$REFS/epic.md" || { echo "epic.md does not ask the step question"; return 1; }
   ! grep -nE 'AUQ using key `confirm_step_dispatch`|confirm_step_dispatch_' "$S" || { echo "SKILL.md still asks the step question"; return 1; }
 }
+
+@test "every action the restart file archives for is named by the restart router line" {
+  line="$(grep -F 'references/restart.md' <<<"$ROUTER")"
+  [ -n "$line" ] || { echo "no router line names references/restart.md"; return 1; }
+  rows="$(awk -F'|' '/^\| `[a-z-]+/ && $4 !~ /^ *nothing *$/ {print $2}' "$REFS/restart.md" | grep -oE '`[a-z-]+' | tr -d '`')"
+  [ -n "$rows" ] || { echo "restart.md's archival table has no row that archives"; return 1; }
+  for a in $rows; do
+    grep -qF -- "\`$a\`" <<<"$line" || { echo "restart.md archives for $a, which its router line does not name"; return 1; }
+  done
+}

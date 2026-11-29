@@ -1,6 +1,6 @@
 # Orchestrator — redo, restart, catch-up
 
-Read when `action` is `redo`, `restart`, `restart-full` or `catch-up` (`SKILL.md` → **References**).
+Read when `action` is `redo`, `restart`, `restart-full`, `catch-up` or `fix-review` (`SKILL.md` → **References**).
 `SKILL.md` keeps a line `→ references/restart.md, **<heading>**` where each paragraph below stood, and
 each `##` heading here names the section of `SKILL.md` it stood in. A word such as "below" or "step 6"
 points into that section of `SKILL.md`.
