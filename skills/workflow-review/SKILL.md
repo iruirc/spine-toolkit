@@ -60,6 +60,8 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
   - `DISCUSSION` → the task stays in `Tasks/ACTIVE/`. A `Questions.md` is created (or extended) with an `## Open Questions Log` section holding one entry per disputed point of `Review.md`, in the form `skills/task-documents/SKILL.md` gives under Questions.md: `- [Review] <id> — **Question:** <disputed point>`, then `**Decision:**` (`open, the owner rules`), `**Rejected:**` (the positions of the dispute not taken, or `none offered`) and `**Decided by:** open, raised by the reviewer, <ISO date>`. The `<id>` of a point without a finding id is `D1`, `D2` …. Last, run scripts/lint-artifact-readability.sh on `Questions.md` once, with `--words-per-sentence` taken from the contract's `budgets`; fix each finding once and name what is left in the stage summary.
   - Any other value, or missing first line in the required format → `{status: error, reason: "invalid or missing [REVIEW_STATUS] in Review.md"}`.
 
+  The action follows the first line, never the status the `[reviewer]` returned. After it, the value read off the first line is compared with that returned status. When they differ, one of them is wrong and nothing tells which, so neither is acted on further: the workflow stops at gate `review-status-mismatch` with `{status: error, next_recommended_action: ask_user}`, its reason naming both values. When they agree, the workflow ends at gate `review-auto-moved` with `stop`, and `notes` carry the status read and the action taken.
+
 ## 2a. Scale
 
 `scale` arrives in the contract, filled, and this profile ignores it: REVIEW has one stage, no
@@ -128,7 +130,7 @@ After Review (in `manual` mode) and after Auto-move (in both modes), workflow-re
   status: ok | error | cancelled | interrupted,
   last_completed_stage: Review | AutoMove,
   artifact_path: <path to Review.md>,
-  next_recommended_action: stop,
+  next_recommended_action: stop | ask_user,
   notes: rendered from locale key `notes_template` with placeholders {status}, {action} where {action} ∈ {moved-to-DONE | kept-in-ACTIVE-with-ChangesRequested | kept-in-ACTIVE-with-Questions | skipped-by-user | not-yet-applied}
 }
 ```
@@ -140,7 +142,7 @@ Field semantics:
 - `status=interrupted` — execution was interrupted by a technical fault or external signal.
 - `last_completed_stage` — `Review` if auto-move has not yet been applied (manual pause before AUQ); `AutoMove` if auto-move has been applied or explicitly skipped by the user.
 - `artifact_path` — path to `Review.md` (which remains the profile's key artifact even after the folder is moved into `Tasks/DONE/`).
-- `next_recommended_action` — **always `stop`**: REVIEW concludes its cycle and never hands control to another workflow.
+- `next_recommended_action` — `stop` after Auto-move (gate `review-auto-moved`): REVIEW concludes its cycle and never hands control to another workflow. `ask_user` in two cases: after Review in `manual` mode, for the confirmation of section 3, and when the reviewer's returned status and the first line of `Review.md` differ (gate `review-status-mismatch`).
 - `notes` — the actual `[REVIEW_STATUS]` value and the auto-move action taken (or the reason it was skipped), rendered from `notes_template` in the locale.
 
 ### Stops
