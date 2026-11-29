@@ -1009,7 +1009,7 @@ durations inside an `auto` run do not exist; do not invent them.
 
 **After Edit: `quick_escalation`.** QUICK only. A return carrying `quick_escalation` means Edit's entry check found the task is not a QUICK change and nothing was changed. In both modes, announce `quick_escalation_stop` (`{task_id}`, `{reason}`) and stop — no `stage_done_prompt`, and `[TASK_TYPE]` is not rewritten: the user chose QUICK and decides what the task becomes.
 
-**After Refactor or Write: a change outside the profile.** A return with `status: error` and `reason` `behavior_change_required` (REFACTOR, stage Refactor) or `refactor_required` (TEST, stage Write) means a phase would have crossed the profile: a change of observable behaviour, or production code the tests cannot reach without a refactor. In both modes, announce `out_of_profile_stop` (`{task_id}`, `{stage}`, `{reason}`, `{notes}`), then AUQ `out_of_profile_prompt`. `out_of_profile_option_new_task` carries `{profile}` = `BUG` for `behavior_change_required` and `REFACTOR` for `refactor_required`; choosing it runs `task-new` with that type, the description of the new task taken from the return's `notes`. `out_of_profile_option_stop` ends the run. The task itself is not moved and its `[TASK_TYPE]` is not rewritten. These two reasons get no `stage_error_prompt`.
+**After Refactor or Write: a change outside the profile.** A return with `status: error` and `reason` `behavior_change_required` (REFACTOR, stage Refactor) or `refactor_required` (TEST, stage Write) means a phase would have crossed the profile: a change of observable behaviour, or production code the tests cannot reach without a refactor. In both modes, announce `out_of_profile_stop` (`{task_id}`, `{stage}`, `{reason}`, `{notes}`), then AUQ `out_of_profile_prompt`. `out_of_profile_option_new_task` carries `{profile}` = `BUG` for `behavior_change_required` and `REFACTOR` for `refactor_required`; choosing it runs `task-new` with that type, the description of the new task taken from the return's `notes`. Both options end the run, in `auto` as in `manual`: after `task-new` has been started, or on `out_of_profile_option_stop`, control returns with `status: error` and `last_completed_stage` set to the last stage that actually finished, not the one that stopped. The task itself is not moved and its `[TASK_TYPE]` is not rewritten. These two reasons get no `stage_error_prompt`.
 
 **After Plan: the run forecast.** FEATURE only; an EPIC's Plan returns no `run_forecast`. The source is the `run_forecast` of the Plan stage's return (`best`, `worst`, `gates`, `confidence`, all strings), present when `estimation = on` and `estimation_unit` includes `agent-run`.
 
@@ -1050,13 +1050,13 @@ A `fix-review` carries `fix_findings` — the findings chosen, verbatim; `fix_ro
 
 These `Plan.md` edits are the orchestrator's; they are committed with the task's documents, as its other records are.
 
-**Error mid-range.** A stage that returns `status: error`, except for the two reasons **After Refactor
-or Write** answers, ends the range where it stands, in `auto`
+**Error mid-range.** A stage that returns `status: error` ends the range where it stands, in `auto`
 as much as in `manual`. `auto` means no pause between stages that *succeeded*; carrying on past a
 failure would build the next stage on a foundation that is not there.
 
 Report the stage, the reason, and whatever artifacts did get written, then AUQ with key
-`stage_error_prompt` (placeholders `{stage}`, `{reason}`). `stage_error_option_retry` re-dispatches
+`stage_error_prompt` (placeholders `{stage}`, `{reason}`), except for the two reasons **After Refactor or
+Write: a change outside the profile.** answers, which ask `out_of_profile_prompt` instead. `stage_error_option_retry` re-dispatches
 that one stage with `stage_scope=single`; `stage_error_option_stop` returns control with `status:
 error` and `last_completed_stage` set to the last stage that actually finished — not the one that
 failed.
