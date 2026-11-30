@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills
+# changed: sweep skills conventions
 # A Method A agent hears the owner's last typed message as the only user voice; an answer picked in
 # an AUQ never reaches it. So the owner chooses the findings of a fix round in one typed reply, at
 # the fix choice, and the findings come from scripts/fix-choice.sh. These hold the orchestrator to it.
