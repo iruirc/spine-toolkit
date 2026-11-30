@@ -8,15 +8,26 @@
 #          the findings it names.
 #          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id (each on stderr as
 #          "fix-choice: <line>: <message>", the findings still printed), usage, a missing file.
+#        scripts/fix-choice.sh parse <Review.md> [--only <id>…]   (the reply on stdin)
+#          "named id=<id>" for each finding the reply names as a word of its own, once, in the
+#          order of its first mention: an exact id first, else the one id equal to it but for case.
+#          "unknown token=<t>" for a word shaped like an id whose letters some id of the file has,
+#          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
+#          letters (R2, phase 2) are not ids and are not reported.
+#          Exit 0 a finding named and nothing unknown; 1 nothing named; 3 something unknown;
+#          2 usage, a missing file. The problems of the file go to stderr as for list.
 set -uo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# The program is python's stdin, so the reply goes in on fd 3.
+exec 3<&0
 exec python3 - "$HERE/lib" "$@" <<'PY'
 import os, sys
 sys.path.insert(0, sys.argv[1])
+import re
 from review_findings import read
 
-USAGE = 'usage: fix-choice.sh list <Review.md> [--only <id>...]'
+USAGE = 'usage: fix-choice.sh list|parse <Review.md> [--only <id>...]'
 
 
 def usage():
@@ -25,7 +36,7 @@ def usage():
 
 
 args = sys.argv[2:]
-if len(args) < 2 or args[0] != 'list':
+if len(args) < 2 or args[0] not in ('list', 'parse'):
     usage()
 cmd, path, rest = args[0], args[1], args[2:]
 only = None
@@ -41,10 +52,31 @@ with open(path, encoding='utf-8', errors='replace') as fh:
     findings, problems = read(fh.read())
 for n, message in problems:
     print('fix-choice: %d: %s' % (n, message), file=sys.stderr)
+letters = {re.sub(r'\d', '', f.id).casefold() for f in findings}
 if only is not None:
     findings = [f for f in findings if f.id in only]
 
-for f in findings:
-    print('finding id=%s section=%s title=%s' % (f.id, f.section, f.title))
-sys.exit(2 if problems else 0 if findings else 1)
+if cmd == 'list':
+    for f in findings:
+        print('finding id=%s section=%s title=%s' % (f.id, f.section, f.title))
+    sys.exit(2 if problems else 0 if findings else 1)
+
+TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
+ids = [f.id for f in findings]
+named, unknown = [], []
+with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
+    reply = fh.read()
+for m in TOKEN.finditer(reply):
+    token = m.group(1) + m.group(2)
+    hit = token if token in ids else next((i for i in ids if i.casefold() == token.casefold()), None)
+    if hit:
+        if hit not in named:
+            named.append(hit)
+    elif m.group(1).casefold() in letters and token not in unknown:
+        unknown.append(token)
+for i in named:
+    print('named id=%s' % i)
+for t in unknown:
+    print('unknown token=%s' % t)
+sys.exit(3 if unknown else 0 if named else 1)
 PY

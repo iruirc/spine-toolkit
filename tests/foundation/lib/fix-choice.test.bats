@@ -146,3 +146,61 @@ MD
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [ "$output" = 'finding id=m1 section=Minor title=Total goes below zero' ] || { echo "$output"; return 1; }
 }
+
+@test "parse names the findings the reply names" {
+  grouped
+  run "$FC" parse "$R" <<<'fix m1 and m2: test first'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1' 'named id=m2')" ] || { echo "$output"; return 1; }
+}
+
+@test "parse matches a case-folded id when no exact one exists" {
+  printf '## Findings\n\n**M1. Total**\n\n**m2. Label**\n' >"$R"
+  run "$FC" parse "$R" <<<'m1 M2'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=M1' 'named id=m2')" ] || { echo "$output"; return 1; }
+}
+
+@test "parse keeps M1 and m1 apart" {
+  grouped
+  run "$FC" parse "$R" <<<'fix M1'
+  [ "$status" -eq 0 ] && [ "$output" = 'named id=M1' ] || { echo "$output"; return 1; }
+  run "$FC" parse "$R" <<<'fix m1'
+  [ "$status" -eq 0 ] && [ "$output" = 'named id=m1' ] || { echo "$output"; return 1; }
+}
+
+@test "parse reports an id the review does not hold" {
+  grouped
+  run "$FC" parse "$R" <<<'fix m7'
+  [ "$status" -eq 3 ] || { echo "$output"; return 1; }
+  [ "$output" = 'unknown token=m7' ] || { echo "$output"; return 1; }
+}
+
+@test "parse ignores tokens of other letters" {
+  grouped
+  run "$FC" parse "$R" <<<'fix m1 in R2, phase 2'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m1' ] || { echo "$output"; return 1; }
+}
+
+@test "parse exits 1 when nothing is named" {
+  grouped
+  run "$FC" parse "$R" <<<'go on'
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ -z "$output" ]
+}
+
+@test "parse keeps Cyrillic around ids apart and names each finding once" {
+  grouped
+  fix="$(unescape '\u0438\u0441\u043f\u0440\u0430\u0432\u044c')"
+  run "$FC" parse "$R" <<<"$fix m1,m2 \`m1\` ${fix}m2"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1' 'named id=m2')" ] || { echo "$output"; return 1; }
+}
+
+@test "parse --only turns a finding outside the stop into unknown" {
+  grouped
+  run "$FC" parse "$R" --only m1 <<<'m1 m2'
+  [ "$status" -eq 3 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1' 'unknown token=m2')" ] || { echo "$output"; return 1; }
+}
