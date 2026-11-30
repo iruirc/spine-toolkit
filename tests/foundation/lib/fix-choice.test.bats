@@ -81,7 +81,7 @@ MD
   [ -z "$output" ]
 }
 
-@test "list exits 2 on a finding without an id and on a duplicate, and still lists the rest" {
+@test "list exits 2 on a finding without an id and on a duplicate, and lists the one without an id as id=?" {
   cat >"$R" <<'MD'
 ## Findings
 
@@ -95,7 +95,8 @@ MD
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
   grep -qF 'fix-choice: 3: finding without an id' <<<"$stderr" || { echo "$stderr"; return 1; }
   grep -qF 'fix-choice: 7: duplicate id M1' <<<"$stderr" || { echo "$stderr"; return 1; }
-  [ "$output" = 'finding id=M1 section=Findings title=Coupon applies twice' ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=? section=Findings title=Total goes below zero' \
+    'finding id=M1 section=Findings title=Coupon applies twice')" ] || { echo "$output"; return 1; }
 }
 
 @test "a label inside a finding is not a finding" {
@@ -203,4 +204,74 @@ MD
   run "$FC" parse "$R" --only m1 <<<'m1 m2'
   [ "$status" -eq 3 ] || { echo "$output"; return 1; }
   [ "$output" = "$(printf '%s\n' 'named id=m1' 'unknown token=m2')" ] || { echo "$output"; return 1; }
+}
+
+@test "a finding heading at the level of its Findings heading is read" {
+  cat >"$R" <<'MD'
+[REVIEW_STATUS] = CHANGES_REQUESTED
+
+### Findings
+
+### M1. Total goes negative
+
+**Impact:** a shopper sees a negative total.
+
+### Previous findings
+
+**M9. An old one**
+MD
+  run --separate-stderr "$FC" list "$R"
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=M1 section=Findings title=Total goes negative' ] || { echo "$output"; return 1; }
+}
+
+@test "a short bold check label is not a finding without an id" {
+  cat >"$R" <<'MD'
+## Findings
+
+#### Checked, no remarks
+
+- **Regression.** the set matches the diff.
+- **Impact**: none.
+- **Verdict: ok**
+
+**Total goes below zero in the cart view.**
+MD
+  run --separate-stderr "$FC" list "$R"
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$(grep -c 'finding without an id' <<<"$stderr")" -eq 1 ] || { echo "$stderr"; return 1; }
+  grep -qF 'fix-choice: 9: finding without an id' <<<"$stderr" || { echo "$stderr"; return 1; }
+}
+
+@test "parse never names a finding without an id" {
+  printf '## Findings\n\n**Total goes below zero**\n\n**m1. Label**\n' >"$R"
+  run --separate-stderr "$FC" parse "$R" <<<'fix m1 and ?'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m1' ] || { echo "$output"; return 1; }
+}
+
+@test "parse names every finding of a range" {
+  printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**m3. C**\n\n**s1. D**\n' >"$R"
+  for reply in 'fix m1-m3' 'fix m1 - m3' "fix m1$(unescape '\u2013')m3" "fix m1$(unescape '\u2026')m3" 'fix m1..m3'; do
+    run "$FC" parse "$R" <<<"$reply"
+    [ "$status" -eq 0 ] || { echo "$reply: $output"; return 1; }
+    [ "$output" = "$(printf '%s\n' 'named id=m1' 'named id=m2' 'named id=m3')" ] || { echo "$reply: $output"; return 1; }
+  done
+  run "$FC" parse "$R" <<<'fix m2-m5'
+  [ "$status" -eq 3 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m2' 'named id=m3' 'unknown token=m5')" ] || { echo "$output"; return 1; }
+}
+
+@test "a middle dot separates an id from its title" {
+  printf '## Findings\n\n**M1 \302\267 Total goes below zero**\n' >"$R"
+  run --separate-stderr "$FC" list "$R"
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=M1 section=Findings title=Total goes below zero' ] || { echo "$output"; return 1; }
+}
+
+@test "a short bold line standing alone is a heading, not a finding" {
+  printf '## Findings\n\n**Minor**\n\n**m1. Label overlaps the price**\n\n## For Done\n\n**Approve**\n' >"$R"
+  run --separate-stderr "$FC" list "$R"
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Findings title=Label overlaps the price' ] || { echo "$output"; return 1; }
 }

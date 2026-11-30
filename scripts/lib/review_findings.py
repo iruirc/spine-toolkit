@@ -5,7 +5,11 @@ that level or above, and opens with its id: a bold line - `**M1. Title**`, `**M1
 `**M1: Title**`, after an optional list marker - or a heading below it - `### M1. Title` or
 `### Title (M1)`. An id has the shape of a label
 of lint-artifact-readability.sh: one or two capitals or one small letter, then one or two digits.
-Case is part of it, so M1 and m1 are two findings.
+Case is part of it, so M1 and m1 are two findings. A heading with an id may also stand at the level
+of the Findings heading itself. A short bold label - `**Impact:**`, `**Regression.**`,
+`**Verdict: ok**`, three words at most before its colon or period - is part of a finding, not one;
+a bold line of three words at most with nothing after it (`**Minor**`) stands for a heading. The
+separator after an id is a period, a colon, a dash or a middle dot.
 
 Read by scripts/fix-choice.sh and scripts/lint-artifact-readability.sh.
 """
@@ -17,7 +21,7 @@ LABEL = r'(?:[A-Z]{1,2}|[a-z])\d{1,2}'
 
 Finding = collections.namedtuple('Finding', 'id section title line')
 
-_SEP = r'\s*(?:[.:]|—|-)\s+'
+_SEP = r'\s*(?:[.:]|—|-|\u00b7)\s+'
 _LIST = re.compile(r'^(?:[-*+]|\d+[.)])\s+')
 _FENCE = re.compile(r'^\s*(```|~~~)')
 _HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*#*\s*$')
@@ -25,6 +29,8 @@ _BOLD_ID = re.compile(r'^\*\*(`?)(%s)\1(\*\*)?%s(.*)$' % (LABEL, _SEP))
 _HEAD_LEAD = re.compile(r'^(`?)(%s)\1%s(.+)$' % (LABEL, _SEP))
 _HEAD_TAIL = re.compile(r'^(.+?)\s*\((`?)(%s)\2\)$' % LABEL)
 _BOLD_LABEL = re.compile(r'^\*\*[^*\n]{1,40}:\*\*')
+_BOLD_SPAN = re.compile(r'^\*\*([^*\n]+)\*\*(.?)')
+LABEL_MAX_WORDS = 3
 _SECTIONS = {'findings': None, 'for done': 'For Done'}
 
 
@@ -54,11 +60,28 @@ def _heading(text):
     return None
 
 
+def _label(body):
+    """True when a bold line opens with a short label rather than a finding."""
+    if _BOLD_LABEL.match(body):
+        return True
+    m = _BOLD_SPAN.match(body)
+    if not m:
+        return False
+    span = m.group(1).strip()
+    if body[m.end(1) + 2:].strip() == '':
+        return len(span.split()) <= LABEL_MAX_WORDS
+    if not (span.endswith(('.', ':')) or ':' in span or m.group(2) == ':'):
+        return False
+    head = span.split(':', 1)[0].rstrip('.').strip()
+    return 0 < len(head.split()) <= LABEL_MAX_WORDS
+
+
 def read(text):
     """The findings of a Review.md and the problems met on the way.
 
-    Returns (findings, problems): findings in file order, the first of each id only; problems as
-    (line, message) with message `finding without an id` or `duplicate id <id>`.
+    Returns (findings, problems): findings in file order, the first of each id only, a bold finding
+    without an id among them with id None; problems as (line, message) with message
+    `finding without an id` or `duplicate id <id>`.
     """
     findings, problems, seen = [], [], set()
     area = section = None
@@ -90,6 +113,10 @@ def read(text):
                 section = _SECTIONS[key] or 'Findings'
                 continue
             if area is not None and level <= depth:
+                hit = _heading(title) if level == depth else None
+                if hit:
+                    add(hit[0], hit[1], n)
+                    continue
                 area = section = None
             if area is None:
                 continue
@@ -107,6 +134,8 @@ def read(text):
         hit = _bold(body)
         if hit:
             add(hit[0], hit[1], n)
-        elif not _BOLD_LABEL.match(body):
+        elif not _label(body):
             problems.append((n, 'finding without an id'))
+            span = _BOLD_SPAN.match(body)
+            findings.append(Finding(None, section, _plain(span.group(1) if span else body), n))
     return findings, problems

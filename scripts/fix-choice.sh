@@ -4,8 +4,9 @@
 # What a finding and its id look like: scripts/lib/review_findings.py.
 #
 # Usage: scripts/fix-choice.sh list <Review.md> [--only <id>…]
-#          One line per finding, "finding id=<id> section=<section> title=<title>"; --only keeps
-#          the findings it names.
+#          One line per finding, "finding id=<id> section=<section> title=<title>"; a bold finding
+#          without an id is printed with id=?, so "all" can still take it; --only keeps the findings
+#          it names.
 #          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id (each on stderr as
 #          "fix-choice: <line>: <message>", the findings still printed), usage, a missing file.
 #        scripts/fix-choice.sh parse <Review.md> [--only <id>…]   (the reply on stdin)
@@ -13,7 +14,8 @@
 #          order of its first mention: an exact id first, else the one id equal to it but for case.
 #          "unknown token=<t>" for a word shaped like an id whose letters some id of the file has,
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
-#          letters (R2, phase 2) are not ids and are not reported.
+#          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,
+#          m1–m3, m1…m3, m1..m3 - names every finding between its ends as well.
 #          Exit 0 a finding named and nothing unknown; 1 nothing named; 3 something unknown;
 #          2 usage, a missing file. The problems of the file go to stderr as for list.
 set -uo pipefail
@@ -52,27 +54,36 @@ with open(path, encoding='utf-8', errors='replace') as fh:
     findings, problems = read(fh.read())
 for n, message in problems:
     print('fix-choice: %d: %s' % (n, message), file=sys.stderr)
-letters = {re.sub(r'\d', '', f.id).casefold() for f in findings}
+letters = {re.sub(r'\d', '', f.id).casefold() for f in findings if f.id}
 if only is not None:
     findings = [f for f in findings if f.id in only]
 
 if cmd == 'list':
     for f in findings:
-        print('finding id=%s section=%s title=%s' % (f.id, f.section, f.title))
+        print('finding id=%s section=%s title=%s' % (f.id or '?', f.section, f.title))
     sys.exit(2 if problems else 0 if findings else 1)
 
 TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
-ids = [f.id for f in findings]
+RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|\u2013|\u2026|\.\.)\s*`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
+ids = [f.id for f in findings if f.id]
 named, unknown = [], []
 with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
     reply = fh.read()
-for m in TOKEN.finditer(reply):
-    token = m.group(1) + m.group(2)
+
+# (position, order, token, an id it does not match is unknown): the tokens in the order they are
+# mentioned, the inside of a range right after its first end.
+mentions = [(m.start(), 0, m.group(1) + m.group(2), True) for m in TOKEN.finditer(reply)]
+for m in RANGE.finditer(reply):
+    if m.group(1) != m.group(3):
+        continue
+    for k in range(int(m.group(2)) + 1, int(m.group(4))):
+        mentions.append((m.end(2), k, m.group(1) + str(k), False))
+for _, _, token, report in sorted(mentions):
     hit = token if token in ids else next((i for i in ids if i.casefold() == token.casefold()), None)
     if hit:
         if hit not in named:
             named.append(hit)
-    elif m.group(1).casefold() in letters and token not in unknown:
+    elif report and re.match(r'[A-Za-z]+', token).group().casefold() in letters and token not in unknown:
         unknown.append(token)
 for i in named:
     print('named id=%s' % i)

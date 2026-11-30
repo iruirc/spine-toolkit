@@ -403,7 +403,7 @@ The review asks for changes, so the run cannot go on to Done: name the findings 
 The review has no finding {tokens}. Nothing was started; send the line again with the ids from the list.
 
 ## warn_fix_choice_unreadable
-Some findings in Review.md have no id, so only "all" can take them:
+Some findings in Review.md have no id, so they are listed by their titles and only "all" can take them:
 {warnings}
 
 ## info_fix_round

@@ -91,3 +91,24 @@ fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknow
     grep -qF "\`by the owner's directive\`" <<<"$d" || { echo "workflow-$p: the Done bullet does not name the way-taken literal"; return 1; }
   done
 }
+
+@test "the fix choice never loses a finding it cannot read" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a line with `id=?` included' \
+           'At a `CHANGES_REQUESTED` stop with no line from `list`, `{findings}` are the run'"'"'s `blocking_findings`' \
+           'At the `manual` `CHANGES_REQUESTED` stop, "go on"'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  ! grep -qF 'at `CHANGES_REQUESTED` print `fix_choice_blocking_needs_fix`' <<<"$g" || { echo "go on is still refused at every stop after CHANGES_REQUESTED"; return 1; }
+}
+
+@test "a round on some of the findings left marks the others in manual and in auto" {
+  g="$(section "$S" 'Gating')"
+  [ "$(grep -cF 'each one it leaves gets `⊘ left by owner, <date>`' <<<"$g")" -ge 2 ] || { echo "auto leaves unnamed findings unticked"; return 1; }
+}
+
+@test "the findings of CHANGES_REQUESTED are the blocking ones only in auto" {
+  g="$(section "$S" 'Gating')"
+  ! grep -qF "The findings are the run's returned \`blocking_findings\`" <<<"$g" || { echo "stale sentence"; return 1; }
+  grep -qF "In \`auto\` the findings are the run's returned \`blocking_findings\`" <<<"$g" || { echo "auto findings unnamed"; return 1; }
+}

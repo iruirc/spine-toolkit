@@ -623,3 +623,18 @@ MD
   run "$LINT" "$TASK/Plan.md"
   ! grep -qF 'finding-id' <<<"$output" || { echo "$output"; return 1; }
 }
+
+@test "a short bold check label is no finding-id finding" {
+  write Review.md <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+#### Checked, no remarks
+
+- **Regression.** the set of modules matches the diff of the task.
+- **Impact**: none for a shopper at checkout.
+MD
+  run "$LINT" "$TASK/Review.md"
+  ! grep -qF 'finding-id' <<<"$output" || { echo "$output"; return 1; }
+}

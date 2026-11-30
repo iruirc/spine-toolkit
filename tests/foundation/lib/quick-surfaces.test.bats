@@ -14,7 +14,7 @@ setup() {
   grep -qF '| QUICK | first phase not `✅` |' "$SKILL" || { echo "no State Detection row"; return 1; }
   grep -qF 'QUICK: `Edit`, which finishes an existing `Plan.md` rather than writing one' "$SKILL" || { echo "no unparseable-plan entry"; return 1; }
   for s in 'For FEATURE, BUG, REFACTOR, TEST and QUICK, first run' '(Fix / Execute / Refactor / Write / Edit), forward' \
-           '(FEATURE, BUG, REFACTOR, TEST, QUICK only;' '(Execute / Fix / Refactor / Write / Edit),' 'FEATURE, BUG, REFACTOR, TEST and QUICK. The findings'; do
+           '(FEATURE, BUG, REFACTOR, TEST, QUICK only;' '(Execute / Fix / Refactor / Write / Edit),' 'FEATURE, BUG, REFACTOR, TEST and QUICK. In `auto` the findings'; do
     grep -qF -- "$s" "$SKILL" || { echo "the ranged lists lost QUICK: $s"; return 1; }
   done
 }
