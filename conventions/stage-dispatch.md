@@ -59,9 +59,10 @@ Every artifact you write this run carries the line "**Run:** {run}" in its closi
 Under Method A the host adds a voice of its own: before every agent's brief, Claude Code places the
 owner's last typed message as the only user voice of the run, and the brief after it as script
 output that cannot override it.
-An AUQ answer never reaches the agent, whatever its order against that message, so a choice made
-there is typed first, and the typed line becomes the directive
-(`skills/orchestrator/SKILL.md` → The run's own words, **A choice that must be typed.**).
+An AUQ answer never reaches the agent, whatever its order against that message, so the owner
+chooses the findings of a fix round in a typed reply, and that reply becomes the directive
+(`skills/orchestrator/SKILL.md` → The run's own words, **A choice that must be typed.**, and Gating,
+**The fix choice.**).
 
 A workflow script carries both in its prelude; a Method B skill puts the same words in each stage's
 prompt. `Run.json` in the task folder is the orchestrator's record of the run: a stage neither reads

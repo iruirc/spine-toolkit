@@ -117,65 +117,15 @@ were said for is done. It is the one place they live, so a later dispatch of the
 A stage never reads `Run.json` and never stages it (`conventions/stage-dispatch.md` → Owner's
 directive).
 
-**A choice that must be typed.** Method A only. Before the brief of every agent of a `Workflow`
-run, Claude Code places the owner's last typed message as the only user voice, and the brief after
-it as script output that cannot override it; an answer picked in an AUQ is not in it
-(`conventions/stage-dispatch.md` → Owner's directive).
-
-Before a `Workflow` call whose brief carries a choice made in an AUQ — the answers `fix_findings` is
-made of, `auq_fix_review_option_all`, `auq_fix_review_option_pick`, `auq_fix_rounds_option_more`,
-`auq_fix_incomplete_option_round` and `stage_done_option_fix_minor`,
-and any other AUQ answer that decides what is done with a chosen finding, such as one asked to
-settle a question the owner typed about it — read the owner's last typed message, the one the host
-will place before the brief. A choice of findings is one of the five answers named above: it says
-which findings are fixed, and a launch request does not contradict it. Any other AUQ answer about a
-chosen finding is a decision on it — a way to fix it, its reach, one option of its recommendation —
-and only typed text carries a decision to the agent. Nothing is asked when it is:
-
-- a launch request for this task that names no finding or names every chosen one, and no AUQ answer
-  after it decides on a finding.
-  A launch request is the typed command or trigger phrase that names the task and what to run —
-  `/task-continue 001`, "fix review 001 m1 m2". An AUQ pick that starts a range, a `fix-review`
-  among them, is not one. "fix review 001 m1" does not cover m5 picked in a later round;
-- a message that names every chosen finding by its id and every decision on one. It is appended to
-  `user_directive` by the `Run.json` rule above,
-  and the file is written, as step 3 below does;
-  where it and the choice differ, step 4 applies to it.
-
-Otherwise — a question, an argument, a message on another subject, or one that
-names only some of the choices — do not dispatch yet.
-The order of the AUQ and the typed message does not matter: the agent hears the message either way.
-
-| After the launch request | Confirmation |
-|---|---|
-| only AUQ choices of findings | not asked: the agent hears the launch request |
-| a launch request, then an AUQ deciding on a finding | asked |
-| a typed message, then an AUQ | asked |
-| a launch request naming some findings, then an AUQ choosing others | asked |
-| an AUQ, then a typed message on another subject | asked |
-| an AUQ, then a typed message naming every chosen id and decision | not asked; the message goes to `user_directive` |
-
-Not counted: the contract's fields — `stage_done_prompt` and its "go on", the stage, the mode,
-`confirm_dispatch`, `confirm_step_dispatch`, `auq_run_resume_*` — which no agent decides; and the
-Q-by-Q dialog, whose answers land in `Research.md` and `Questions.md`, the record every stage reads,
-not in a brief. A run started by `/task-continue` with only an AUQ choice of findings after it asks
-nothing: the host relays the command, and the brief does not contradict it.
-
-When it is asked:
-
-1. Print `typed_confirmation_needed` as plain text, not an AUQ, with `{summary}`: one line in the
-   owner's language that states every choice and can be sent as it is — the findings to fix by
-   their ids and, for each with a decision, the decision.
-2. Wait for a typed reply. A reply that names none of the chosen findings and none of the decisions
-   — a bare "yes", "ok", "+" — is not accepted: print `typed_confirmation_bare` with the same
-   `{summary}`, once. A second such reply dispatches nothing: print `typed_confirmation_stopped` and
-   stop; `Run.json` is left as it was.
-3. An accepted reply is appended to `user_directive` verbatim, by the `Run.json` rule above — the
-   old directive first, the new last, a line break between, not repeated — and the file is
-   rewritten. Every stage of the range sees it and applies what concerns it.
-4. Where the reply and the summary differ, the reply wins: `fix_findings` are the findings it names.
-   A finding it names that `Review.md` does not hold is named back to the owner, and step 1 is
-   repeated without it.
+**A choice that must be typed.** Before the brief of every agent of a `Workflow` run, Claude Code
+places the owner's last typed message as the only user voice, and the brief after it as script output
+that cannot override it; an answer picked in an AUQ is not in it (`conventions/stage-dispatch.md` →
+Owner's directive). So an AUQ answer never starts a `fix-review` and never carries a decision on a
+finding, under Method A and Method B alike. A fix round starts only from typed text: the owner's
+reply at **The fix choice.** (Gating), or a typed request such as "fix review 001 m1 m2". That text
+is appended to `user_directive` verbatim, by the `Run.json` rule above — the old directive first, the
+new last, a line break between, not repeated — and the file is rewritten before the dispatch, so every
+stage of the range sees it.
 
 **The task's documents.** Stages commit code, and only REVIEW and RESEARCH commit what they wrote;
 the rest is the orchestrator's, once a return's `last_completed_stage` is `Done` — after `Run.json`
@@ -271,7 +221,7 @@ Algorithm:
 3. `Plan.md` exists but its progress table is missing or unparseable → consider stage `Plan` complete; start at the next stage in the profile's sequence (FEATURE/EPIC: `Execute`; BUG: `Fix`; REFACTOR: `Refactor`; TEST: `Write`; QUICK: `Edit`, which finishes an existing `Plan.md` rather than writing one); for REVIEW (no next stage), ask explicitly via AUQ. RESEARCH has no Plan stage at all — this branch is unreachable for RESEARCH. Add a warning to the user.
 4. → references/epic.md, **EPIC after its steps**
 5. **Inline-content note.** If `Task.md` carries embedded reproduce/research/analyze material but no artifact files exist in the task folder, State Detection still picks the first stage of the profile (per the rightmost column of the table); for BUG that stage checks a root cause `Task.md` names at file:line rather than rediscovering it. The user can override via the `confirm_dispatch` picker (Resolution Algorithm step 6) or by passing `--from <stage>`.
-6. **A paused fix round.** FEATURE, BUG, REFACTOR, TEST and QUICK, checked before item 1 — a fix round after Done leaves commits after `[DONE_COMMIT]`, and item 1 would offer a catch-up that runs Validation —: when the task has a last `R<n>` row at `⏸` in its `Plan.md` progress table — a fix round that left findings unfixed — `continue` does not walk the table, whose "first `⬜` phase" would skip to Validation. It asks `auq_fix_incomplete` again (Gating → **After Review fixes: findings left.**), the findings being that row's unticked items in its detail section.
+6. **A paused fix round.** FEATURE, BUG, REFACTOR, TEST and QUICK, checked before item 1 — a fix round after Done leaves commits after `[DONE_COMMIT]`, and item 1 would offer a catch-up that runs Validation —: when the task has a last `R<n>` row at `⏸` in its `Plan.md` progress table — a fix round that left findings unfixed — `continue` does not walk the table, whose "first `⬜` phase" would skip to Validation. It shows **The fix choice.** again (Gating → **After Review fixes: findings left.**), the findings being that row's unticked items in its detail section.
 
 **Invariant:** `start_stage` produced by State Detection is always a member of the target profile's stage list. Defense-in-depth validation runs in Resolution Algorithm step 5.5 regardless.
 
@@ -1007,26 +957,43 @@ durations inside an `auto` run do not exist; do not invent them.
 
 **After Review: repositories read from the base.** A run whose result carries a non-empty `ranges_fallback` — the repositories Review measured from the task's base because their record of the previous review or Done was rewritten or never written — announces `warn_review_ranges_full` with `{repos}`, the list joined by `, `, whatever the verdict. Under Method B the orchestrator reads those repositories from the Review stage's reply, which names them (`conventions/stage-dispatch.md`), and announces the same.
 
+**The fix choice.** FEATURE, BUG, REFACTOR, TEST and QUICK, under Method A and Method B alike: the stop where the owner says which findings a fix round takes. It is plain text, never an AUQ: an AUQ answer does not reach a `Workflow` agent (**A choice that must be typed.**), and one typed reply is both the choice and the directive. Four stops show it:
+
+| Stop | `{outcomes}` | Findings shown |
+|---|---|---|
+| `manual`, Review `CHANGES_REQUESTED` | `fix_choice_outcomes_blocking` | every finding of `Review.md` |
+| `manual`, Review `APPROVED` with findings | `fix_choice_outcomes_approved` | every finding of `Review.md` |
+| a fix round left findings | `fix_choice_outcomes_incomplete` | the findings left |
+| `auto`, the fix rounds spent | `fix_choice_outcomes_rounds_spent` | the findings left |
+
+1. Run `<core root>/scripts/fix-choice.sh list <task dir>/Review.md`, with `--only <id>…` where the stop shows the findings left. Each line `finding id=<id> section=<section> title=<title>` is one line of `{findings}`, `<id> — <title>`, and nothing else is written into it: no way to fix it, no reach, no gloss. On exit 2 print `warn_fix_choice_unreadable`, `{warnings}` being its stderr lines, and show the stop all the same: a finding without an id is listed by its first words, and only "all" takes it. On exit 1 there is no finding to show, and the stop is not shown.
+2. Print `fix_choice_prompt`: `{verdict}` — the verdict of Review, or the announcement the stop opens with (`info_fix_incomplete`, `auq_fix_rounds_spent`); `{findings}` — the lines above; `{recommendation}` — which findings you advise fixing and why, in a sentence or two; `{line}` — the reply you advise, one line the owner can send as it is: the ids, and for a finding whose recommendation in `Review.md` offers more than one way, the way you advise; `{outcomes}` — the stop's key from the table. Then wait for a typed reply.
+3. Run `<core root>/scripts/fix-choice.sh parse <task dir>/Review.md`, with the same `--only`, the reply on its stdin:
+   - exit 0 — a `fix-review` with the findings of its `named` lines;
+   - exit 3 — print `fix_choice_unknown`, `{tokens}` being its `unknown` tokens joined by `, `; nothing is dispatched, and the stop is shown again;
+   - exit 1 — the reply names no finding. "all", in whatever words, is a `fix-review` with every finding the stop shows. "go on" is the stop's own outcome below; at `CHANGES_REQUESTED` print `fix_choice_blocking_needs_fix` and show the stop again. "stop" stops the run. Anything else — a bare "yes", a question, another subject — dispatches nothing: answer what it asks, then show the stop again.
+4. A reply that starts a round is appended to `user_directive` by **A choice that must be typed.** before the dispatch: a way to fix a finding reaches the agent only there. `fix_findings` are the findings `parse` named or, for "all", those `list` printed, verbatim from `Review.md` — never from a retelling.
+
 **After Review: `CHANGES_REQUESTED`.** FEATURE, BUG, REFACTOR, TEST and QUICK. The findings are the run's returned `blocking_findings` or, when this session holds no such return (Method B, a new session), every item of `Review.md` under `### Findings` → **Critical** and **Major**, one line each. With none — and for `DISCUSSION` — it is the ordinary `stage_done_prompt`.
 
-- `auto`: count the rows of the `Plan.md` progress table whose id is `R<n>` — a row titled `Review fixes <n>` with no such id counts too, as a `Plan.md` written before the id was fixed has them — whose `<n>` is above the `[REVIEW_FIXES]` line of `Done.md`, read wherever it stands in the file — every Done writes it, so a catch-up never inherits the rounds of the run before; with no `Done.md` count them all, and with a `Done.md` that predates the line count those below the last `Catch-up: commits after Done` row (all of them when there is none) — and count the `fix-review` rounds this session has dispatched for the task since its last Done; the larger is the rounds spent, so the loop never goes past `fix_rounds` of them whatever `Plan.md` shows. After a round, a `Plan.md` without the new `R<n>` row, `<n>` being the `fix_round` it was dispatched with, means the fix phase went unrecorded: announce `warn_fix_round_unrecorded` with that `{n}` and stop the loop with `auq_fix_rounds_spent`. With fewer than `fix_rounds` spent, announce `info_fix_round` with `{n}` — the rounds spent plus one, not `fix_round` — `{max}` — `fix_rounds` — and `{count}`, then dispatch `action=fix-review` with every finding. Otherwise AUQ using key `auq_fix_rounds_spent` with `{findings}`: `auq_fix_rounds_option_more` (one more `fix-review`), `auq_fix_rounds_option_self` (stop; the user fixes the code and runs `redo Review`), or exit.
-- `manual`: AUQ using key `auq_fix_review_question` with `{findings}`: `auq_fix_review_option_all` (first; `fix-review` with every finding), `auq_fix_review_option_pick` (a multi-select of the findings, then `fix-review` with those picked), `auq_fix_review_option_leave` (stop). `fix_rounds` does not apply: the user confirms each round. Before the dispatch, **A choice that must be typed.** applies (The run's own words).
+- `auto`: count the rows of the `Plan.md` progress table whose id is `R<n>` — a row titled `Review fixes <n>` with no such id counts too, as a `Plan.md` written before the id was fixed has them — whose `<n>` is above the `[REVIEW_FIXES]` line of `Done.md`, read wherever it stands in the file — every Done writes it, so a catch-up never inherits the rounds of the run before; with no `Done.md` count them all, and with a `Done.md` that predates the line count those below the last `Catch-up: commits after Done` row (all of them when there is none) — and count the `fix-review` rounds this session has dispatched for the task since its last Done; the larger is the rounds spent, so the loop never goes past `fix_rounds` of them whatever `Plan.md` shows. After a round, a `Plan.md` without the new `R<n>` row, `<n>` being the `fix_round` it was dispatched with, means the fix phase went unrecorded: announce `warn_fix_round_unrecorded` with that `{n}` and stop the loop with `auq_fix_rounds_spent`. With fewer than `fix_rounds` spent, announce `info_fix_round` with `{n}` — the rounds spent plus one, not `fix_round` — `{max}` — `fix_rounds` — and `{count}`, then dispatch `action=fix-review` with every finding. Otherwise announce `auq_fix_rounds_spent` with `{findings}` and show **The fix choice.** with `fix_choice_outcomes_rounds_spent`: a reply naming findings, or "all", is one more `fix-review` with them; "go on" stops, and the owner fixes the code and runs `redo Review`; "stop" stops.
+- `manual`: **The fix choice.** with `fix_choice_outcomes_blocking`. `fix_rounds` does not apply: the owner chooses each round.
 
-A `fix-review` carries `fix_findings` — the findings chosen, verbatim; `fix_round` — every `R<n>` row of `Plan.md` plus one, the rows counted as `auto` counts them, so no phase id repeats; and `after_done` — whether `Done.md` exists. With `after_done` the task moves out of and back into `Tasks/DONE/` as for a `catch-up`. `fix_findings` hold the findings verbatim: no decision, note or gloss is written into them; the owner's decision on a finding reaches the agent only through `user_directive`, from typed text. The same holds before them: each option of a multi-select of findings is the finding's id and title from `Review.md`, nothing more — no way to fix it, no reach, no gloss. When the owner raises how a finding is fixed, a decision on a finding is a question of its own, and **A choice that must be typed.** asks for it typed.
+A `fix-review` carries `fix_findings` — the findings chosen, verbatim; `fix_round` — every `R<n>` row of `Plan.md` plus one, the rows counted as `auto` counts them, so no phase id repeats; and `after_done` — whether `Done.md` exists. With `after_done` the task moves out of and back into `Tasks/DONE/` as for a `catch-up`. `fix_findings` hold the findings verbatim: no decision, note or gloss is written into them; the owner's decision on a finding reaches the agent only through `user_directive`, from typed text. The same holds before them: **The fix choice.** lists each finding by its id and title only, and a way to fix one reaches the agent only in the owner's typed reply.
 
 **After Review: `APPROVED` with findings.** FEATURE, BUG, REFACTOR, TEST and QUICK. An approving review may still list findings below Major. The owner may have some of them fixed:
 
-- A typed request — "fix review 001 m1 m2", or the same in the owner's words — after `APPROVED` takes the findings it names verbatim from `Review.md`, of any severity, as `fix_findings`. A request that names none gets a multi-select over every finding of `Review.md`. The request is itself a launch request: while it is the last thing the owner typed, and no AUQ answer since decides on a finding, **A choice that must be typed.** asks nothing.
-- `manual`: when `Review.md` lists Minor findings or Suggestions, `stage_done_prompt` gets the option `stage_done_option_fix_minor`: the same multi-select, then `fix-review` with the findings picked, under **A choice that must be typed.**
+- A typed request — "fix review 001 m1 m2", or the same in the owner's words — after `APPROVED` takes the findings it names verbatim from `Review.md`, of any severity, as `fix_findings`. A request that names none shows **The fix choice.** with `fix_choice_outcomes_approved`. A request that names findings is itself the typed text **A choice that must be typed.** asks for: it goes to `user_directive`, and the round starts at once.
+- `manual`: when `Review.md` lists Minor findings or Suggestions, **The fix choice.** with `fix_choice_outcomes_approved` takes the place of `stage_done_prompt`; "go on" goes on to Done.
 - In `auto` nothing changes: after `APPROVED` the range goes on to Done.
 
 **After Review fixes: findings left.** FEATURE, BUG, REFACTOR, TEST and QUICK. A fix round whose phase left findings unfixed returns `unfixed_findings` — under Method B the code stage's reply names them — and its range ended before Validation; the row `R<n>` stands at `⏸` with those findings unticked. Announce `info_fix_incomplete` (`{n}`, `{findings}`) right after the stage report, at every `progress` value: like a declined directive, it is a refusal, not progress.
 
-- `manual`: AUQ using key `auq_fix_incomplete` with `{n}` and `{findings}`:
-  - `auq_fix_incomplete_option_round` — a new round on the findings left: the row `R<n>` goes to ✅ and each of its unticked items gets a line `→ R<n+1>` under it; then `fix-review` with those findings, `fix_round` being `n+1`, under **A choice that must be typed.** (The run's own words).
-  - `auq_fix_incomplete_option_accept` — the row `R<n>` goes to ✅ and each unticked item gets `⊘ left by owner, <date>`; then the range goes on from Validation.
-  - `auq_fix_incomplete_option_stop` — stop; the row stays at `⏸`, and a later `continue` asks again (State Detection item 6).
-- `auto`: stop the loop with `auq_fix_rounds_spent`, `{findings}` being the findings left. `auq_fix_rounds_option_more` dispatches only those, after the row `R<n>` goes to ✅ with a line `→ R<n+1>` under each of them, as `auq_fix_incomplete_option_round` does; `auq_fix_rounds_option_self` marks each of them `⊘ left by owner, <date>` and the row ✅, so a later `continue` does not ask again.
+- `manual`: **The fix choice.** with `fix_choice_outcomes_incomplete`, showing the findings left:
+  - a reply naming findings, or "all" — a new round on them: the row `R<n>` goes to ✅, each unticked item it takes gets a line `→ R<n+1>` under it, and each one it leaves gets `⊘ left by owner, <date>`; then `fix-review` with those findings, `fix_round` being `n+1`.
+  - "go on" — the row `R<n>` goes to ✅ and each unticked item gets `⊘ left by owner, <date>`; then the range goes on from Validation.
+  - "stop" — stop; the row stays at `⏸`, and a later `continue` shows the stop again (State Detection item 6).
+- `auto`: stop the loop with `auq_fix_rounds_spent`, `{findings}` being the findings left, shown as **The fix choice.** with `fix_choice_outcomes_rounds_spent`. "all", or a reply naming findings, dispatches only those, after the row `R<n>` goes to ✅ with a line `→ R<n+1>` under each of them, as a new round above does; "go on" marks each of them `⊘ left by owner, <date>` and the row ✅, so a later `continue` does not ask again.
 
 These `Plan.md` edits are the orchestrator's; they are committed with the task's documents, as its other records are.
 

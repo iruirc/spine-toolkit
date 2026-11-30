@@ -32,7 +32,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 @test "Gating runs the loop in auto and asks in manual" {
   g="$(section "$S" 'Gating')"
   for f in '**After Review: `CHANGES_REQUESTED`.**' '`blocking_findings`' '### Findings' '**Critical** and **Major**' \
-           'fewer than `fix_rounds`' 'info_fix_round' 'auq_fix_rounds_spent' 'auq_fix_review_question' \
+           'fewer than `fix_rounds`' 'info_fix_round' 'auq_fix_rounds_spent' '**The fix choice.**' \
            '`fix_rounds` does not apply' 'DISCUSSION'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
@@ -56,9 +56,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   sed -n '/^description:/,/^---$/p' "$S" | grep -qF "$ru" || { echo "no Russian trigger in the description"; return 1; }
   sed -n '/^description:/,/^---$/p' "$S" | grep -qF '"fix review N"' || { echo "no English trigger in the description"; return 1; }
   for l in en ru; do
-    for k in error_fix_review_nothing info_fix_round auq_fix_review_question auq_fix_review_option_all \
-             auq_fix_review_option_pick auq_fix_review_option_leave auq_fix_rounds_spent \
-             auq_fix_rounds_option_more auq_fix_rounds_option_self; do
+    for k in error_fix_review_nothing info_fix_round auq_fix_rounds_spent; do
       grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no $k"; return 1; }
     done
   done
@@ -102,8 +100,8 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 
 @test "a fix round that left findings is neither closed nor passed to Validation" {
   g="$(section "$S" 'Gating')"
-  for f in '**After Review fixes: findings left.**' '`unfixed_findings`' 'info_fix_incomplete' 'auq_fix_incomplete' \
-           'auq_fix_incomplete_option_round' 'auq_fix_incomplete_option_accept' 'auq_fix_incomplete_option_stop' \
+  for f in '**After Review fixes: findings left.**' '`unfixed_findings`' 'info_fix_incomplete' '**The fix choice.**' \
+           'fix_choice_outcomes_incomplete' \
            '`→ R<n+1>`' '`⊘ left by owner, <date>`' 'at every `progress` value'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
@@ -111,8 +109,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   grep -qF 'a last `R<n>` row at `⏸`' <<<"$d" || { echo "State Detection: no paused fix round"; return 1; }
   grep -qF 'checked before item 1' <<<"$d" || { echo "State Detection: a finished task skips the paused round"; return 1; }
   for l in en ru; do
-    for k in info_fix_incomplete auq_fix_incomplete auq_fix_incomplete_option_round \
-             auq_fix_incomplete_option_accept auq_fix_incomplete_option_stop; do
+    for k in info_fix_incomplete fix_choice_outcomes_incomplete; do
       grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no $k"; return 1; }
     done
   done
@@ -122,19 +119,19 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   r="$(section "$S" 'Resolution Algorithm')"
   grep -qF 'its first line is neither `CHANGES_REQUESTED` nor `APPROVED`, or it is `APPROVED` and `Review.md` lists no finding' <<<"$r" || { echo "precondition still needs CHANGES_REQUESTED"; return 1; }
   g="$(section "$S" 'Gating')"
-  for f in '**After Review: `APPROVED` with findings.**' 'stage_done_option_fix_minor' 'any severity' 'In `auto` nothing changes'; do
+  for f in '**After Review: `APPROVED` with findings.**' 'fix_choice_outcomes_approved' 'any severity' 'In `auto` nothing changes'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   orchestrator_text | grep -qF 'after `CHANGES_REQUESTED`, or after `APPROVED` with the findings the owner chose' || { echo "action row"; return 1; }
   for l in en ru; do
-    grep -qx '## stage_done_option_fix_minor' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no stage_done_option_fix_minor"; return 1; }
+    grep -qx '## fix_choice_outcomes_approved' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no fix_choice_outcomes_approved"; return 1; }
   done
 }
 
 @test "auto after a fix round that left findings goes on with those findings only" {
   g="$(section "$S" 'Gating')"
-  for f in '`{findings}` being the findings left' '`auq_fix_rounds_option_more` dispatches only those' \
-           '`auq_fix_rounds_option_self` marks each of them `⊘ left by owner, <date>`'; do
+  for f in '`{findings}` being the findings left' '"all", or a reply naming findings, dispatches only those' \
+           '"go on" marks each of them `⊘ left by owner, <date>`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }

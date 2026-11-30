@@ -374,36 +374,37 @@ Review прочитал {repos} от базы задачи: их запись п
 ## error_fix_review_nothing
 У задачи `{task_id}` fix-review нечего исправлять: нет Review.md, его вердикт DISCUSSION или в нём нет ни одной находки.
 
-## typed_confirmation_needed
-Агент услышит только последнее, что ты набрал, а там этих решений нет: ответ, выбранный в вопросе, до него не доходит. Отправь эту строку как есть или скажи то же своими словами:
-{summary}
-
-## typed_confirmation_bare
-В ответе нет ни одного из выбранных решений, и агент не поймёт, что он подтверждает. Отправь саму строку или то же своими словами:
-{summary}
-
-## typed_confirmation_stopped
-Ничего не запущено: решения не набраны. Назови находки и что сделать с каждой, и прогон продолжится.
-
 ## info_fix_incomplete
 Review fixes {n}: остались неисправленные находки: {findings}
 
-## auq_fix_incomplete
-Review fixes {n} не исправил эти находки:
+## fix_choice_prompt
+{verdict}
 {findings}
-Что делаем?
+{recommendation}
+{outcomes}
+{line}
 
-## auq_fix_incomplete_option_round
-Исправить оставшиеся новым раундом
+## fix_choice_outcomes_approved
+Отправь строку как есть или свою; «все» — исправить все находки; «дальше» — к Done; «стоп» — остановиться:
 
-## auq_fix_incomplete_option_accept
-Оставить их и перейти к Validation
+## fix_choice_outcomes_blocking
+Отправь строку как есть или свою; «все» — исправить все находки; «стоп» — остановиться. К Done можно перейти, только когда блокирующие находки исправлены:
 
-## auq_fix_incomplete_option_stop
-Остановиться
+## fix_choice_outcomes_incomplete
+Отправь строку как есть или свою; «все» — исправить их все новым раундом; «дальше» — оставить их и перейти к Validation; «стоп» — остановиться:
 
-## stage_done_option_fix_minor
-Исправить часть находок ревью
+## fix_choice_outcomes_rounds_spent
+Отправь строку как есть или свою; «все» — ещё один раунд по ним; «дальше» — оставить их тебе; «стоп» — остановиться:
+
+## fix_choice_blocking_needs_fix
+Ревью требует изменений, поэтому к Done перейти нельзя: назови находки, которые исправить, или напиши «стоп».
+
+## fix_choice_unknown
+В ревью нет находки {tokens}. Ничего не запущено; отправь строку ещё раз с id из списка.
+
+## warn_fix_choice_unreadable
+У части находок в Review.md нет id, поэтому взять их можно только словом «все»:
+{warnings}
 
 ## info_fix_round
 Круг исправлений {n} из {max}: {count} находок из Review уходят в одну фазу плана.
@@ -411,30 +412,9 @@ Review fixes {n} не исправил эти находки:
 ## warn_fix_round_unrecorded
 Круг исправлений {n} не оставил в Plan.md строки `R{n}`: фаза исправлений не записана, поэтому автоматический цикл останавливается здесь.
 
-## auq_fix_review_question
-Review требует изменений:
-{findings}
-Что делаем?
-
-## auq_fix_review_option_all
-Исправить все: одна фаза плана, затем Validation, Review исправлений, Done
-
-## auq_fix_review_option_pick
-Выбрать, какие исправлять
-
-## auq_fix_review_option_leave
-Пока оставить
-
 ## auq_fix_rounds_spent
 Автоматические круги исправлений исчерпаны, а Review всё ещё требует изменений:
 {findings}
-Что делаем?
-
-## auq_fix_rounds_option_more
-Ещё один круг исправлений
-
-## auq_fix_rounds_option_self
-Исправлю сам, потом redo Review
 
 ## quick_escalation_stop
 Задача `{task_id}` — не QUICK-правка: {reason}. Ничего не изменено. Поменяй `[TASK_TYPE]` в её `Task.md` на BUG, FEATURE или REFACTOR и запусти заново.

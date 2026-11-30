@@ -374,36 +374,37 @@ Nothing to catch up: no repository of `{task_id}` has commits after its Done.
 ## error_fix_review_nothing
 Task `{task_id}` has nothing for fix-review to fix: Review.md is missing, its verdict is DISCUSSION, or it lists no finding.
 
-## typed_confirmation_needed
-The agent hears only the last thing you typed, and it does not name these choices: an answer picked in a question does not reach it. Send this line as it is, or say the same in your own words:
-{summary}
-
-## typed_confirmation_bare
-That reply names none of the choices, so the agent would not know what it confirms. Send the line itself, or your own words for it:
-{summary}
-
-## typed_confirmation_stopped
-Nothing was dispatched: the choices were not typed. Name the findings and what to do with each, and the run goes on.
-
 ## info_fix_incomplete
 Review fixes {n} left findings unfixed: {findings}
 
-## auq_fix_incomplete
-Review fixes {n} left these findings unfixed:
+## fix_choice_prompt
+{verdict}
 {findings}
-What should happen?
+{recommendation}
+{outcomes}
+{line}
 
-## auq_fix_incomplete_option_round
-Fix the rest in a new round
+## fix_choice_outcomes_approved
+Send the line as it is or your own; "all" fixes every finding; "go on" goes to Done; "stop" stops here:
 
-## auq_fix_incomplete_option_accept
-Leave them and go on to Validation
+## fix_choice_outcomes_blocking
+Send the line as it is or your own; "all" fixes every finding; "stop" stops here. Done waits until the blocking findings are fixed:
 
-## auq_fix_incomplete_option_stop
-Stop here
+## fix_choice_outcomes_incomplete
+Send the line as it is or your own; "all" fixes all of them in a new round; "go on" leaves them and goes on to Validation; "stop" stops here:
 
-## stage_done_option_fix_minor
-Fix some of the review's findings
+## fix_choice_outcomes_rounds_spent
+Send the line as it is or your own; "all" runs one more round on them; "go on" leaves them for you to fix; "stop" stops here:
+
+## fix_choice_blocking_needs_fix
+The review asks for changes, so the run cannot go on to Done: name the findings to fix, or "stop".
+
+## fix_choice_unknown
+The review has no finding {tokens}. Nothing was started; send the line again with the ids from the list.
+
+## warn_fix_choice_unreadable
+Some findings in Review.md have no id, so only "all" can take them:
+{warnings}
 
 ## info_fix_round
 Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
@@ -411,30 +412,9 @@ Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
 ## warn_fix_round_unrecorded
 Fix round {n} left no `R{n}` row in Plan.md: the fix phase went unrecorded, so the automatic loop stops here.
 
-## auq_fix_review_question
-Review asked for changes:
-{findings}
-What should happen?
-
-## auq_fix_review_option_all
-Fix them all: one plan phase, then Validation, Review of the fixes, Done
-
-## auq_fix_review_option_pick
-Choose which to fix
-
-## auq_fix_review_option_leave
-Leave them for now
-
 ## auq_fix_rounds_spent
 The automatic fix rounds are spent and Review still asks for changes:
 {findings}
-What should happen?
-
-## auq_fix_rounds_option_more
-One more fix round
-
-## auq_fix_rounds_option_self
-I will fix them myself, then run redo Review
 
 ## quick_escalation_stop
 Task `{task_id}` is not a QUICK change: {reason}. Nothing was changed. Set `[TASK_TYPE]` in its `Task.md` to BUG, FEATURE or REFACTOR and run it again.
