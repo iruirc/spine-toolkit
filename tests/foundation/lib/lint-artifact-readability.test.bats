@@ -566,3 +566,60 @@ MD
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
   [[ "$output" == *"Walkthrough.md"* ]] || { echo "$output"; return 1; }
 }
+
+@test "a Review.md finding without an id is a finding-id finding" {
+  write Review.md <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+**Total goes below zero**
+
+**Impact:** a shopper who removes the last item sees a negative total at checkout.
+MD
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-id: finding without an id (Findings)' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "a duplicate finding id is a finding-id finding" {
+  write Review.md <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+### Minor
+
+**M1. Total goes below zero**
+
+**M1. Label overlaps the price**
+MD
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-id: duplicate id M1 (Minor)' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "a label line inside a finding is no finding-id finding" {
+  write Review.md <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+**M1. Total goes below zero**
+
+**Impact:** a shopper sees a negative total at checkout.
+**Files:** the cart view and its tests
+MD
+  run "$LINT" "$TASK/Review.md"
+  ! grep -qF 'finding-id' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "finding-id reads Review.md only" {
+  write Plan.md <<'MD'
+## Findings
+
+**Total goes below zero in the cart view**
+MD
+  run "$LINT" "$TASK/Plan.md"
+  ! grep -qF 'finding-id' <<<"$output" || { echo "$output"; return 1; }
+}

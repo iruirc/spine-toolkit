@@ -15,6 +15,10 @@ set -euo pipefail
 #   question     Questions.md only: an entry of the log without a **Question:** of three words; an
 #                entry already written in the old form (an id, then RESOLVED or DEFERRED, with no
 #                **Question:**) stays as it is
+#   finding-id   Review.md only: a finding under Findings or For Done that does not open with its id,
+#                or an id used twice (scripts/lib/review_findings.py reads them, as
+#                scripts/fix-choice.sh does); a heading without an id is not reported, since a group
+#                heading (Minor) reads the same
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh and
 # lint-walkthrough.sh measure: fences, tables, quotes, headings and the machine lines of the closing
 # block ([DONE_COMMIT], [REVIEW_FIXES], [REVIEWED_COMMIT], **Run:**, **Device:**) are not prose,
@@ -80,6 +84,7 @@ import os, re, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from prose import chunks, sentences, words, units, words_per_sentence, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
+from review_findings import read as read_findings, LABEL
 
 DIR, WPS, FILES = sys.argv[2], sys.argv[3], sys.argv[4:]
 
@@ -93,9 +98,9 @@ LOG_HEADING = 'Questions Log'
 QUESTION_MIN_WORDS = 3
 
 SPAN = re.compile(r'`[^`\n]*`')
+# LABEL comes from scripts/lib/review_findings.py, the id of a review finding too.
 # u3, M1, P5, MA12: one or two letters and one or two digits, alone (not inside a longer word, not
 # before a hyphen, a slash or a decimal point), in backticks or not. The header names the limit.
-LABEL = r'(?:[A-Z]{1,2}|[a-z])\d{1,2}'
 AFTER = r'(?![\w`\-/]|\.\d)'
 LABEL_FREE = re.compile(r'(?<![\w`])(`?)(%s)\1%s' % (LABEL, AFTER))
 LABEL_SPAN = re.compile(r'^`%s`$' % LABEL)
@@ -354,6 +359,14 @@ def question_pass(text):
     return out
 
 
+def finding_id_pass(text):
+    lines, out = text.splitlines(), []
+    for n, message in read_findings(text)[1]:
+        title = next((l for l in reversed(lines[:n - 1]) if HEADING.match(l)), '')
+        out.append('finding-id: %s (%s)' % (message, place(title)))
+    return out
+
+
 limit = int(WPS) if WPS else words_per_sentence(os.path.abspath(DIR), 'lint-artifact-readability.sh')
 found = []
 for path in FILES:
@@ -363,6 +376,8 @@ for path in FILES:
     lines = prose_pass(text, limit, name == 'Questions.md') + identifier_pass(text)
     if name == 'Questions.md':
         lines += question_pass(text)
+    if name == 'Review.md':
+        lines += finding_id_pass(text)
     found += ['%s: %s' % (name, line) for line in lines]
 
 if found:
