@@ -638,3 +638,42 @@ MD
   run "$LINT" "$TASK/Review.md"
   ! grep -qF 'finding-id' <<<"$output" || { echo "$output"; return 1; }
 }
+
+# A finding whose recommendation leaves a choice lists at least two ways, exactly one (recommended):
+# the orchestrator offers that one as the ready line.
+ways_review() {
+  write Review.md <<MD
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+**m2 — Percent divides by zero**
+
+**Impact:** the share column crashes on an empty total.
+
+**Ways:**
+$1
+MD
+}
+
+@test "a Ways label with one option is a finding-ways finding" {
+  ways_review '- return 0.0 (recommended)'
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-ways: ways with fewer than two options (m2)' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "Ways with no or two recommended options is a finding-ways finding" {
+  ways_review "$(printf '%s\n' '- return 0.0' '- raise ValueError')"
+  run "$LINT" "$TASK/Review.md"
+  grep -qxF 'Review.md: finding-ways: ways without exactly one (recommended) (m2)' <<<"$output" || { echo "none: $output"; return 1; }
+  ways_review "$(printf '%s\n' '- return 0.0 (recommended)' '- raise ValueError (recommended)')"
+  run "$LINT" "$TASK/Review.md"
+  grep -qxF 'Review.md: finding-ways: ways without exactly one (recommended) (m2)' <<<"$output" || { echo "two: $output"; return 1; }
+}
+
+@test "a correct Ways label and a finding without one are silent" {
+  ways_review "$(printf '%s\n' '- return 0.0 (recommended)' '- raise ValueError' '' '**m3 — Label overlaps the price**' '' '**Impact:** the price is hidden on a narrow screen.')"
+  run "$LINT" "$TASK/Review.md"
+  ! grep -qF 'finding-ways' <<<"$output" || { echo "$output"; return 1; }
+}

@@ -19,6 +19,8 @@ set -euo pipefail
 #                or an id used twice (scripts/lib/review_findings.py reads them, as
 #                scripts/fix-choice.sh does); a heading without an id is not reported, since a group
 #                heading (Minor) reads the same
+#   finding-ways Review.md only: a **Ways:** label of a finding with fewer than two ways, or without
+#                exactly one ending in (recommended) (scripts/lib/review_findings.py reads them)
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh and
 # lint-walkthrough.sh measure: fences, tables, quotes, headings and the machine lines of the closing
 # block ([DONE_COMMIT], [REVIEW_FIXES], [REVIEWED_COMMIT], **Run:**, **Device:**) are not prose,
@@ -367,6 +369,18 @@ def finding_id_pass(text):
     return out
 
 
+def finding_ways_pass(text):
+    out = []
+    for f in read_findings(text)[0]:
+        if not f.ways_line:
+            continue
+        if len(f.ways) < 2:
+            out.append('finding-ways: ways with fewer than two options (%s)' % (f.id or '?'))
+        elif sum(w.recommended for w in f.ways) != 1:
+            out.append('finding-ways: ways without exactly one (recommended) (%s)' % (f.id or '?'))
+    return out
+
+
 limit = int(WPS) if WPS else words_per_sentence(os.path.abspath(DIR), 'lint-artifact-readability.sh')
 found = []
 for path in FILES:
@@ -377,7 +391,7 @@ for path in FILES:
     if name == 'Questions.md':
         lines += question_pass(text)
     if name == 'Review.md':
-        lines += finding_id_pass(text)
+        lines += finding_id_pass(text) + finding_ways_pass(text)
     found += ['%s: %s' % (name, line) for line in lines]
 
 if found:
