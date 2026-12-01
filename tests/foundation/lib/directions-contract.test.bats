@@ -88,5 +88,5 @@ setup() {
 }
 
 @test "the files the convention adds carry no Cyrillic" {
-  ! grep -qP '[\x{0400}-\x{04FF}]' "$CONV" "$TPL" 2>/dev/null || { echo "Cyrillic in the convention or template"; return 1; }
+  ! grep -qP '[\x{0400}-\x{04FF}]' "$CONV" "$TPL" || { echo "Cyrillic in the convention or template"; return 1; }
 }

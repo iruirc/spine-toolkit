@@ -76,7 +76,7 @@ Exit: the fix is merged; checks 1-3 pass
 
 | Part | Required | Written by |
 |---|---|---|
-| the header: `> Status:` (`LIVE`, `SNAPSHOT` or `ARCHIVE`) and `> Last reviewed with Tasks:` a date | yes | a person |
+| the header: `> Status:` (`LIVE`, `SNAPSHOT` or `ARCHIVE`) and `> Last reviewed with Tasks:` a date | yes | a person; `check` only looks for a `> Status:` line in the leading `>` block, and reads neither its value nor the date |
 | `## Goal` — the aim, the scope, what is out of scope, the state on a date | yes | a person |
 | `## Stages` — `### <N>. <name>`, then `Tasks:` (slugs, comma-separated), `Exit:` and an optional `Why:` | yes | a person |
 | `## Tasks` — the block between the markers | yes | the generator |
@@ -119,7 +119,7 @@ generators must not write into one block.
 | 2 | ↳ 003/mixer | PENDING | 002 ✗ | — |
 | — | 004-test-audio-device | TODO | — | 2026-01-07 |
 
-Ready: 004-test-audio-device
+Ready: 003-epic-editor-audio, 004-test-audio-device
 Blocked: 003/mixer (002)
 Stages: 1 done · 2 0/2
 ```
@@ -154,9 +154,9 @@ ten:
 
 | Kind | When |
 |---|---|
-| `section` | a direction file lacks `## Goal`, `## Stages`, `## Tasks`, `## Journal` or the status header |
+| `section` | a direction file lacks `## Goal`, `## Stages`, `## Tasks`, `## Journal`, or a `> Status:` line in the leading `>` block; the status value and `Last reviewed with Tasks` are not checked |
 | `markers` | the marker pair is missing or malformed |
-| `status-mark` | `[x]` or `[ ]` right before a slug or a backticked number in the handwritten text, or a table row with a slug and a separate cell that is a status word |
+| `status-mark` | `[x]` or `[ ]` right before a slug or a backticked number in the handwritten text, or a table row with a slug and a separate cell that is a status word; not reported for a file whose marker pair is broken, which gets only `markers` |
 | `unknown-task` | the handwritten text names a slug or a step that does not exist; a slug is `\d{3}-` and at least two words joined by hyphens |
 | `stage-twice` | a task stands in two stages |
 | `stage-foreign` | a stage lists a task whose `[DIRECTION]` is another one |
@@ -169,7 +169,7 @@ Checks only report. They never block a stage, a move or a commit.
 
 With `--task` the argument is a root task folder, or a step folder of an epic, which stands for its
 epic. Only the findings of that task and of its direction file are printed, then one line
-`N more findings elsewhere — run directions.sh check`, so that a project with hundreds of old
+`N more findings elsewhere — run directions.sh check` (the exit is 1 when that line is all it prints), so that a project with hundreds of old
 tasks without a direction does not get them on every Done.
 
 Not checked: broken paths in the documents, the format of the journal, the findings of
