@@ -11,3 +11,15 @@ spike; experiment; find out by running; check by running; measure it; prototype 
 
 ## task_type_quick_keywords
 quick task; quick-task; type QUICK; QUICK task
+
+## auq_direction_question
+Which direction does this task belong to? Directions: {directions}.
+
+## auq_direction_none
+None of them
+
+## report_directions_regenerated
+Directions regenerated: {files}.
+
+## report_directions_refused
+Directions not regenerated, a file was refused: {files}. The task is created; fix the file and run `directions.sh generate` again.

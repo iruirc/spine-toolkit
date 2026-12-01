@@ -11,3 +11,9 @@
 
 ## report_moved_step
 Шаг `{step_id}` эпика `{parent_id}`: [STATUS] = `{from}` → `{to}`.
+
+## report_directions_regenerated
+Направления перегенерированы: {files}.
+
+## report_directions_refused
+Направления не перегенерированы, файл отклонён: {files}. Перемещение выполнено; поправь файл и запусти `directions.sh generate` снова.

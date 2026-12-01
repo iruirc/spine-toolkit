@@ -11,3 +11,9 @@ Moved task `{task_id}`: `{from}` → `{to}`.
 
 ## report_moved_step
 Step `{step_id}` of epic `{parent_id}`: [STATUS] = `{from}` → `{to}`.
+
+## report_directions_regenerated
+Directions regenerated: {files}.
+
+## report_directions_refused
+Directions not regenerated, a file was refused: {files}. The move is done; fix the file and run `directions.sh generate` again.

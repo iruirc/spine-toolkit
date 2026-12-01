@@ -11,3 +11,15 @@ spike; experiment; find out by running; check by running; measure it; prototype 
 
 ## task_type_quick_keywords
 quick-задача; быстрая задача; тип QUICK; QUICK-задача
+
+## auq_direction_question
+К какому направлению относится эта задача? Направления: {directions}.
+
+## auq_direction_none
+Ни к какому
+
+## report_directions_regenerated
+Направления перегенерированы: {files}.
+
+## report_directions_refused
+Направления не перегенерированы, файл отклонён: {files}. Задача создана; поправь файл и запусти `directions.sh generate` снова.

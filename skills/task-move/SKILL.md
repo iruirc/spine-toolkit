@@ -55,9 +55,10 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 3. **Identify the target status** from the user's message. Missing → ask. Unknown value → render the error using key `error_invalid_status` with placeholder `{status}`.
 4. **Move**: `mv Tasks/<source>/NNN-slug Tasks/<target>/`.
    - If the target is "root" → `mv Tasks/<source>/NNN-slug Tasks/`.
-5. **If the root task is an epic**, its nested `.step` folders move with it (they are inside the epic folder — no extra action needed).
-6. **If the target is DONE and Plan.md still has unchecked phases**, warn the user but still move if the original request confirmed it.
-7. **Report** the move using key `report_moved_root` with placeholders `{task_id}`, `{from}`, `{to}`.
+5. **Regenerate the directions.** Run `<core root>/scripts/directions.sh generate <project root>` once the move is done — the move changes which table a task stands in. It is silent when directions are off, prints `regenerated <path>` or `refused <path>: <reason>` per direction file, and exits 1 only when a file is refused. Report the regenerated files using key `report_directions_regenerated` with placeholder `{files}`, and the refused ones using key `report_directions_refused` with placeholder `{files}`. A refused file does not undo the move. In a batch, run it once after the last move.
+6. **If the root task is an epic**, its nested `.step` folders move with it (they are inside the epic folder — no extra action needed).
+7. **If the target is DONE and Plan.md still has unchecked phases**, warn the user but still move if the original request confirmed it.
+8. **Report** the move using key `report_moved_root` with placeholders `{task_id}`, `{from}`, `{to}`.
 
 ## Process — step
 
@@ -66,7 +67,8 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 2. **Open the step's Task.md**.
 3. **Update the `[STATUS]` line** to the new value. Preserve the rest of the file.
 4. **Update the parent epic's Plan.md** — find the progress table row for this step, update the status cell and icon (see icon map).
-5. **Report** the change using key `report_moved_step` with placeholders `{step_id}`, `{parent_id}`, `{from}`, `{to}`.
+5. **Regenerate the directions** exactly as step 5 of the root process does, after the `[STATUS]` change and the Plan.md update: `<core root>/scripts/directions.sh generate <project root>`, reported with `report_directions_regenerated` and `report_directions_refused`; a refused file does not undo the status change.
+6. **Report** the change using key `report_moved_step` with placeholders `{step_id}`, `{parent_id}`, `{from}`, `{to}`.
 
 ### Icon Map for Plan.md progress table
 
@@ -87,3 +89,4 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 - For steps, never move the physical folder — steps live inside their parent epic.
 - Never ask for confirmation before moving — just do it and report.
 - Do NOT modify any file other than the step's `Task.md` and its parent's `Plan.md` (when a step status changes).
+- The only other files this skill changes are the direction files `directions.sh generate` rewrites, inside their generated block.

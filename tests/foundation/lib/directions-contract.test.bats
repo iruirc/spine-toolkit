@@ -90,3 +90,51 @@ setup() {
 @test "the files the convention adds carry no Cyrillic" {
   ! grep -qP '[\x{0400}-\x{04FF}]' "$CONV" "$TPL" || { echo "Cyrillic in the convention or template"; return 1; }
 }
+
+@test "task-new asks the direction only when directions are on" {
+  f="$ROOT/skills/task-new/SKILL.md"
+  root="$(awk '/^## Process — root task/{f=1;next} f&&/^## /{exit} f' "$f")"
+  step="$(awk '/^## Process — step task/{f=1;next} f&&/^## /{exit} f' "$f")"
+  grep -qF 'directions.sh dir' <<<"$root" || { echo "the root process never runs directions.sh dir"; return 1; }
+  grep -qF 'auq_direction_question' <<<"$root" || { echo "the root process has no auq_direction_question"; return 1; }
+  grep -qF 'auq_direction_none' <<<"$root" || { echo "the root process has no auq_direction_none"; return 1; }
+  grep -qF 'README.md' <<<"$root" || { echo "the question may offer the index"; return 1; }
+  grep -qF 'not asked when the user named the direction' <<<"$root" || { echo "no rule for a named direction"; return 1; }
+  grep -qF 'not asked for a step' "$f" || { echo "no rule for a step"; return 1; }
+  grep -qF '[DEPENDS]' <<<"$root" || { echo "the root process never names [DEPENDS]"; return 1; }
+  grep -qF '[DEPENDS]' <<<"$step" || { echo "the step process never names [DEPENDS]"; return 1; }
+  ! grep -qF 'auq_direction_question' <<<"$step" || { echo "the step process asks"; return 1; }
+}
+
+@test "task-new and task-move regenerate" {
+  grep -qF 'directions.sh generate' "$ROOT/skills/task-new/SKILL.md" || { echo "task-new"; return 1; }
+  grep -qF 'report_directions_refused' "$ROOT/skills/task-new/SKILL.md" || { echo "task-new does not report a refusal"; return 1; }
+  mv="$ROOT/skills/task-move/SKILL.md"
+  grep -qF 'directions.sh generate' "$mv" || { echo "task-move"; return 1; }
+  grep -qF 'report_directions_refused' "$mv" || { echo "task-move does not report a refusal"; return 1; }
+  root="$(awk '/^## Process — root task/{f=1;next} f&&/^## /{exit} f' "$mv")"
+  step="$(awk '/^## Process — step/{f=1;next} f&&/^## /{exit} f' "$mv")"
+  grep -qF 'directions.sh generate' <<<"$root" || { echo "task-move: not in the root process"; return 1; }
+  grep -qF 'directions.sh generate' <<<"$step" || { echo "task-move: not in the step process"; return 1; }
+  rn="$(grep -n 'Move\*\*' <<<"$root" | head -1 | cut -d: -f1)"
+  rg="$(grep -n 'directions.sh generate' <<<"$root" | head -1 | cut -d: -f1)"
+  [ "$rg" -gt "$rn" ] || { echo "generate comes before the move"; return 1; }
+  sn="$(grep -n 'Update the .\[STATUS\]. line' <<<"$step" | head -1 | cut -d: -f1)"
+  sg="$(grep -n 'directions.sh generate' <<<"$step" | head -1 | cut -d: -f1)"
+  [ -n "$sn" ] && [ "$sg" -gt "$sn" ] || { echo "generate comes before the status change"; return 1; }
+  grep -qF 'refused' "$mv" && grep -qF 'does not undo' "$mv" || { echo "task-move: a refusal must not undo the move"; return 1; }
+}
+
+@test "the new direction keys exist in both locales of the skill that uses them" {
+  for k in auq_direction_question auq_direction_none report_directions_regenerated report_directions_refused; do
+    for l in en ru; do
+      grep -qxF "## $k" "$ROOT/skills/task-new/locales/$l.md" || { echo "task-new $l: no $k"; return 1; }
+    done
+  done
+  for k in report_directions_regenerated report_directions_refused; do
+    for l in en ru; do
+      grep -qxF "## $k" "$ROOT/skills/task-move/locales/$l.md" || { echo "task-move $l: no $k"; return 1; }
+    done
+  done
+  grep -qF '{directions}' <(awk '/^## auq_direction_question$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-new/locales/en.md") || { echo "no {directions}"; return 1; }
+}

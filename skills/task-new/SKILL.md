@@ -109,6 +109,11 @@ For reference, the templates contain these placeholders:
    - Stack traces / crashlogs → `## 6. [StackTrace]` (only if present)
    The prose follows the user's natural language. The headings themselves are not touched.
    Apply the `task-documents` skill, its section on a root task's `Task.md`: keep the owner's words in the what-and-why layer, give an example only where the owner gave one, and write what the owner left open as an open question. A `[BUDGETS]` entry is the owner's word: never write one to raise a ceiling.
+8a. **Direction and dependencies.** Run `<core root>/scripts/directions.sh dir <project root>`. It prints the directions folder, or nothing when directions are off (no `Directions:` line in the project config, or the folder does not exist); on nothing, skip this step and write neither field.
+   - The direction question is **not asked when the user named the direction** — their words name a file of the folder, or say the task belongs to none: use that and do not ask.
+   - Otherwise ask the user via the structured question mechanism using key `auq_direction_question` with placeholder `{directions}` (the folder's file names without `.md`, `README.md` excluded: it is the folder's index, never a direction). The options are those names, then `auq_direction_none`. When the folder holds more directions than the mechanism offers options, the user picks one through the free-text "Other" answer.
+   - Write `[DIRECTION] = [<name>|none]` via Edit immediately after the `[NEED_REVIEW]` line, in the way step 9 appends its lines; `none` when the user chose `auq_direction_none`. The template's commented `[DIRECTION]` hint stays as documentation.
+   - Write `[DEPENDS] = [<slug>, <slug>/<step>]` only from the user's words — the tasks or epic steps they named as having to be `DONE` first, as slugs, never as short numbers. Never ask for it and never infer it from the description. With no such words the line is not written. It goes right after `[DIRECTION]`, or after `[NEED_REVIEW]` when directions are off. `[DEPENDS]` is written whether or not directions are on.
 9. **Optional override lines** — append via Edit immediately after the `[NEED_REVIEW]` line, one per line, only where the user explicitly asked for something other than the project default. Each one overrides the field of the same name in the project config. Otherwise leave the template as is (the commented-out lines stay as documentation).
    - `[WORKFLOW_MODE] = [<manual|auto>]`.
    - `[DRIVE_APP] = [<auto|off>]` — write `off` when the user says the UI check of this particular task has to be done by hand.
@@ -177,7 +182,8 @@ For reference, the templates contain these placeholders:
     - Re-verify after each Edit. Only proceed once all anchors are present in the canonical form.
 
     This is a defensive net for cases where the byte-for-byte copy step did not survive the model's attempt to "help" by localizing labels. The toolkit cannot run on a `Task.md` whose anchors have been translated, so this verification step is mandatory.
-11. **Report** the created folder path to the user. Do not start the workflow.
+11. **Regenerate the directions.** Run `<core root>/scripts/directions.sh generate <project root>` (once the anchors are verified, the new `Task.md` being on disk). It is silent when directions are off. It prints `regenerated <path>` or `refused <path>: <reason>` per direction file, and exits 1 only when a file is refused. Report the regenerated files using key `report_directions_regenerated` with placeholder `{files}`, and the refused ones using key `report_directions_refused` with placeholder `{files}`. A refused file does not undo the creation of the task.
+12. **Report** the created folder path to the user. Do not start the workflow.
 
 ## Process — step task (sub-task of an epic)
 
@@ -196,7 +202,9 @@ For reference, the templates contain these placeholders:
       or the marketplace checkout under `~/.claude/plugins/marketplaces/spine-toolkit/`
 7. **Read the template, substitute placeholders, write the result** to `parent/<name>.step/Task.md` — exactly the same Read+substitute+Write pass as for root tasks, plus the `{{STATUS}}` placeholder. Touch ONLY `{{...}}` tokens.
 8. **Fill section bodies** via the file-edit mechanism, like for root tasks. Step tasks do NOT have their own STATUS-subfolder — they inherit their parent's folder. Apply the `task-documents` skill, its section on a step's `Task.md`: what the step delivers goes directly under `## 3. [Task]`, above the anchors; the expected behaviour, the questions for Research and the acceptance go under their three anchors, and an anchor that does not apply carries `— <reason>`. Fill the template's own headings in place — never append a second copy of a heading. A `[BUDGETS]` entry is the owner's word: never write one to raise a ceiling. A step whose stack differs from the epic's gets `## 4. [Stack]` at the end of the file with only the axes that differ; a step that inherits the epic's has no such section.
-9. **Verify structural anchors** exactly as step 10 of the root-task process does, including its line for step tasks, then **report** the created path.
+9. **Dependencies.** The direction is **not asked for a step**: a step belongs to its epic's direction and has no `[DIRECTION]` line. Write `[DEPENDS] = [<slug>, <slug>/<step>]` via Edit immediately after the `[STATUS]` line only from the user's words, in the way step 8a of the root-task process does; with no such words the line is not written.
+10. **Verify structural anchors** exactly as step 10 of the root-task process does, including its line for step tasks.
+11. **Regenerate the directions** exactly as step 11 of the root-task process does (`<core root>/scripts/directions.sh generate <project root>`, reported with `report_directions_regenerated` and `report_directions_refused`; a refused file does not undo the step's creation), then **report** the created path.
 
 ## Rules
 
