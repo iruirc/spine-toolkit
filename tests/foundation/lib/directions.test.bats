@@ -54,7 +54,7 @@ gen() {
 
 has() { printf '%s\n' "$1" | grep -qxF -- "$2" || { printf 'missing line: %s\n--- in:\n%s\n' "$2" "$1"; return 1; }; }
 
-mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 
 @test "generate orders rows by stage then number and puts unstaged last" {
   task TODO 003-c-c '[DIRECTION] = [audio]'
@@ -342,4 +342,40 @@ EOF
   [ "$status" -eq 2 ]
   run "$DS" generate "$PROJ/missing"
   [ "$status" -eq 2 ]
+}
+
+@test "README.md in the directions folder is the index, not a direction" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  printf '# Directions\n\nNo markers here.\n' >"$PROJ/directions/README.md"
+  cp "$PROJ/directions/README.md" "$BATS_TEST_TMPDIR/readme.before"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "regenerated directions/audio.md" ]
+  cmp "$PROJ/directions/README.md" "$BATS_TEST_TMPDIR/readme.before"
+}
+
+@test "markers shown in a fenced example are not the pair" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  {
+    printf '# audio\n\n## Goal\n\nWrite the block like this:\n\n```\n<!-- spine:direction:begin -->\n<!-- spine:direction:end -->\n```\n\n'
+    printf '## Stages\n\n## Tasks\n<!-- spine:direction:begin -->\n<!-- spine:direction:end -->\n\n## Journal\n'
+  } >"$PROJ/directions/audio.md"
+  gen
+  [ "$output" = "regenerated directions/audio.md" ]
+  has "$(block audio)" '| — | 001-a-a | TODO | — | 2026-01-02 |'
+  # the example above the real block is untouched
+  [ "$(sed -n '8,9p' "$PROJ/directions/audio.md" | grep -c 'spine:direction')" -eq 2 ]
+  [ "$(sed -n '10p' "$PROJ/directions/audio.md")" = '```' ]
+}
+
+@test "an open step of a closed epic is not blocked" {
+  task ACTIVE 002-open '[DIRECTION] = [audio]'
+  task DONE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 PENDING '[DEPENDS] = [002-open]'
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" 'Blocked: —'
+  has "$out" 'Ready: —'
 }

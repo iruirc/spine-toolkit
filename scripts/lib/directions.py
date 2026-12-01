@@ -114,8 +114,9 @@ def parse_direction(path):
             if m and cur is not None:
                 cur.tasks += [s.strip() for s in m.group(1).split(',') if s.strip()]
 
-    begins = [n for n, t in enumerate(lines, 1) if BEGIN in t]
-    ends = [n for n, t in enumerate(lines, 1) if END in t]
+    # A marker shown inside a fenced code block is documentation, not part of the pair.
+    begins = [n for n, t in _walk(lines) if BEGIN in t]
+    ends = [n for n, t in _walk(lines) if END in t]
     if (len(begins) == 1 and len(ends) == 1 and begins[0] < ends[0]
             and lines[begins[0] - 1].strip() == BEGIN and lines[ends[0] - 1].strip() == END):
         d.block = (begins[0], ends[0])
@@ -193,9 +194,10 @@ def render_block(direction, tasks):
             ref = '%s/%s' % (t.number, s.name)
             rows.append('| %s | %s %s | %s | %s | %s |' % (cell, ARROW, ref, s.status or DASH,
                                                           waits(s.depends), DASH))
+            # A closed epic closes its steps: nothing in it is runnable, so nothing is blocked.
             sort_out(ref, ref, s.depends,
                      s.status == 'PENDING' and t.status not in ROOT_CLOSED,
-                     s.status in STEP_CLOSED)
+                     s.status in STEP_CLOSED or t.status in ROOT_CLOSED)
 
     stages = []
     for st in direction.stages:
@@ -213,11 +215,11 @@ def regenerate(direction, tasks):
     """Rewrite the block in place. Returns True when the file changed. Everything outside the
     marker lines stays byte for byte, line endings included."""
     text = _read(direction.path)
-    nl = '\r\n' if '\r\n' in text else '\n'
+    raw = re.findall(r'[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+', text)
+    first, last = direction.block
+    nl = '\r\n' if raw[first - 1].endswith('\r\n') else '\n'
     block = render_block(direction, tasks).replace('\n', nl)
-    head, _, rest = text.partition(BEGIN)
-    _, _, tail = rest.partition(END)
-    new = head + BEGIN + nl + block + nl + END + tail
+    new = ''.join(raw[:first]) + block + nl + ''.join(raw[last - 1:])
     if new == text:
         return False
     with open(direction.path, 'w', encoding='utf-8', newline='') as fh:
@@ -237,7 +239,9 @@ def cmd_generate(root, resolve):
     refused = False
     for name in sorted(os.listdir(real)):
         path = os.path.join(real, name)
-        if not name.endswith('.md') or name.startswith('.') or not os.path.isfile(path):
+        # README.md is the folder's index, not a direction.
+        if (not name.endswith('.md') or name.startswith('.') or name == 'README.md'
+                or not os.path.isfile(path)):
             continue
         d = parse_direction(path)
         label = os.path.join(shown, name)
