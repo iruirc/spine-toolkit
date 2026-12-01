@@ -1,0 +1,345 @@
+#!/usr/bin/env bats
+# A direction's task table is generated, never written: the status of a task lives in its folder
+# and nowhere else. These tests hold what the generator derives from the tasks and what it leaves
+# alone in the handwritten half of the file.
+
+setup() {
+  ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
+  DS="$ROOT/scripts/directions.sh"
+  PROJ="$BATS_TEST_TMPDIR/proj"
+  mkdir -p "$PROJ/Tasks" "$PROJ/directions"
+  project
+}
+
+project() {
+  printf '## Project settings\n\n## Paths\n\n- Directions: /directions\n' >"$PROJ/SPINE.md"
+}
+
+# task <status> <slug> [Task.md line ...]
+task() {
+  local status="$1" slug="$2"
+  shift 2
+  mkdir -p "$PROJ/Tasks/$status/$slug"
+  { printf '# %s\n\n**Date:** 2026-01-02\n\n' "$slug"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$PROJ/Tasks/$status/$slug/Task.md"
+}
+
+# step <slug> <name> <status> [Task.md line ...]
+step() {
+  local slug="$1" name="$2" status="$3" dir
+  shift 3
+  dir="$(ls -d "$PROJ"/Tasks/*/"$slug")"
+  mkdir -p "$dir/$name.step"
+  { printf '[STATUS] = [%s]\n' "$status"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$dir/$name.step/Task.md"
+}
+
+# direction <name>: the stages (stdin) go into a complete file with the markers under ## Tasks
+direction() {
+  {
+    printf '> Status: LIVE\n> Last reviewed with Tasks: 2026-01-02\n\n# %s\n\n## Goal\n\nA goal.\n\n## Stages\n\n' "$1"
+    cat
+    printf '\n## Tasks\n<!-- spine:direction:begin -->\n<!-- spine:direction:end -->\n\n## Journal\n- 2026-01-02 — a note\n'
+  } >"$PROJ/directions/$1.md"
+}
+
+# the generated block of a direction, markers excluded
+block() {
+  sed -n '/spine:direction:begin/,/spine:direction:end/p' "$PROJ/directions/$1.md" | sed '1d;$d'
+}
+
+# generate, then fail the test unless the exit status is 0
+gen() {
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+has() { printf '%s\n' "$1" | grep -qxF -- "$2" || { printf 'missing line: %s\n--- in:\n%s\n' "$2" "$1"; return 1; }; }
+
+mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
+
+@test "generate orders rows by stage then number and puts unstaged last" {
+  task TODO 003-c-c '[DIRECTION] = [audio]'
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]'
+  direction audio <<'EOF'
+### 1. First
+Tasks: 003-c-c
+Exit: e
+
+### 2. Second
+Tasks: 001-a-a
+Exit: e
+EOF
+  gen
+  rows="$(block audio | grep '^| [0-9—] | 0' | cut -d'|' -f2-3)"
+  [ "$rows" = "$(printf ' 1 | 003-c-c \n 2 | 001-a-a \n — | 002-b-b ')" ] || { block audio; return 1; }
+}
+
+@test "the table has the header, the lists and the stages line" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio <<'EOF'
+### 1. First
+Tasks: 001-a-a
+Exit: e
+EOF
+  gen
+  out="$(block audio)"
+  has "$out" '| Stage | Task | Status | Waits for | Opened |'
+  has "$out" '|---|---|---|---|---|'
+  has "$out" '| 1 | 001-a-a | TODO | — | 2026-01-02 |'
+  has "$out" 'Ready: 001-a-a'
+  has "$out" 'Blocked: —'
+  has "$out" 'Stages: 1 0/1'
+  [ -z "$(printf '%s\n' "$out" | sed -n '4p')" ] || { echo "$out"; return 1; }
+}
+
+@test "epic steps follow the epic" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 DONE
+  step 001-epic-x address-form PENDING
+  task TODO 002-b-b '[DIRECTION] = [audio]'
+  direction audio <<'EOF'
+### 1. First
+Tasks: 001-epic-x
+Exit: e
+EOF
+  gen
+  out="$(block audio)"
+  case "$(printf '%s\n' "$out" | sed -n '3p')" in '| 1 | 001-epic-x | ACTIVE | —'*) ;; *) echo "$out"; return 1 ;; esac
+  case "$(printf '%s\n' "$out" | sed -n '4p')" in '| 1 | ↳ 001/1 | DONE | '*) ;; *) echo "$out"; return 1 ;; esac
+  case "$(printf '%s\n' "$out" | sed -n '5p')" in '| 1 | ↳ 001/address-form | PENDING | '*) ;; *) echo "$out"; return 1 ;; esac
+  case "$(printf '%s\n' "$out" | sed -n '6p')" in '| — | 002-b-b | '*) ;; *) echo "$out"; return 1 ;; esac
+}
+
+@test "waits for marks met and unmet dependencies" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  task ACTIVE 003-c-c '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a, 003-c-c]'
+  direction audio </dev/null
+  gen
+  has "$(block audio)" '| — | 002-b-b | TODO | 001 ✓, 003 ✗ | 2026-01-02 |'
+}
+
+@test "ready is TODO with all dependencies met" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-met '[DIRECTION] = [audio]'
+  task TODO 003-met-too '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a]'
+  task ACTIVE 004-active '[DIRECTION] = [audio]'
+  task BACKLOG 005-backlog '[DIRECTION] = [audio]'
+  task ACTIVE 006-open '[DIRECTION] = [audio]'
+  task TODO 007-unmet '[DIRECTION] = [audio]' '[DEPENDS] = [006-open]'
+  task ACTIVE 008-epic-x '[DIRECTION] = [audio]'
+  step 008-epic-x 1 DONE
+  step 008-epic-x 2 PENDING '[DEPENDS] = [001-a-a]'
+  step 008-epic-x 3 PENDING '[DEPENDS] = [006-open]'
+  step 008-epic-x 4 IN_PROGRESS
+  direction audio </dev/null
+  gen
+  has "$(block audio)" 'Ready: 002-met, 003-met-too, 008/2'
+}
+
+@test "a pending step of a closed epic is not ready" {
+  task DONE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 PENDING
+  direction audio </dev/null
+  gen
+  has "$(block audio)" 'Ready: —'
+}
+
+@test "blocked names the dependency and unable to fix" {
+  task ACTIVE 003-c-c '[DIRECTION] = [audio]'
+  task UNABLE_FIX 005-e-e '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [003-c-c]'
+  task TODO 004-d-d '[DIRECTION] = [audio]' '[DEPENDS] = [005-e-e]'
+  direction audio </dev/null
+  gen
+  has "$(block audio)" 'Blocked: 002-b-b (003), 004-d-d (005 unable to fix)'
+}
+
+@test "a dependency on a step is met only by DONE" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [other]'
+  step 001-epic-x 2 DEFERRED
+  step 001-epic-x 3 DONE
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/2]'
+  task TODO 003-c-c '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/3]'
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" '| — | 002-b-b | TODO | 001/2 ✗ | 2026-01-02 |'
+  has "$out" '| — | 003-c-c | TODO | 001/3 ✓ | 2026-01-02 |'
+}
+
+@test "a named step dependency renders as short ref" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x address-form DONE
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/address-form]'
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" '| — | 002-b-b | TODO | 001/address-form ✓ | 2026-01-02 |'
+  printf '%s\n' "$out" | grep -qF '↳ 001/address-form | DONE'
+}
+
+@test "a dependency in another direction is resolved" {
+  task DONE 001-a-a '[DIRECTION] = [video]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a]'
+  direction audio </dev/null
+  direction video </dev/null
+  gen
+  has "$(block audio)" '| — | 002-b-b | TODO | 001 ✓ | 2026-01-02 |'
+  [ "$(block video | grep -c '001-a-a')" -eq 1 ]
+}
+
+@test "stages line counts closed tasks" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  task UNABLE_FIX 002-b-b '[DIRECTION] = [audio]'
+  task TODO 003-c-c '[DIRECTION] = [audio]'
+  task ACTIVE 004-d-d '[DIRECTION] = [audio]'
+  direction audio <<'EOF'
+### 1. First
+Tasks: 001-a-a, 002-b-b
+Exit: e
+
+### 2. Second
+Tasks: 003-c-c
+Exit: e
+
+### 3. Third
+Tasks: 004-d-d, 005-gone-x
+Exit: e
+EOF
+  gen
+  has "$(block audio)" 'Stages: 1 done · 2 0/1 · 3 0/1'
+}
+
+@test "text outside the markers is kept byte for byte" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio <<'EOF'
+### 1. First
+Tasks: 001-a-a
+Exit: e
+EOF
+  f="$PROJ/directions/audio.md"
+  printf 'trailing space   \nno newline at end' >>"$f"
+  cp "$f" "$BATS_TEST_TMPDIR/before"
+  gen
+  ! cmp -s "$f" "$BATS_TEST_TMPDIR/before"
+  b=$(grep -n 'spine:direction:begin' "$BATS_TEST_TMPDIR/before" | cut -d: -f1)
+  e=$(grep -n 'spine:direction:end' "$BATS_TEST_TMPDIR/before" | cut -d: -f1)
+  b2=$(grep -n 'spine:direction:begin' "$f" | cut -d: -f1)
+  e2=$(grep -n 'spine:direction:end' "$f" | cut -d: -f1)
+  [ "$b" = "$b2" ]
+  head -n "$b" "$BATS_TEST_TMPDIR/before" >"$BATS_TEST_TMPDIR/h1"
+  head -n "$b" "$f" >"$BATS_TEST_TMPDIR/h2"
+  tail -n +"$e" "$BATS_TEST_TMPDIR/before" >"$BATS_TEST_TMPDIR/t1"
+  tail -n +"$e2" "$f" >"$BATS_TEST_TMPDIR/t2"
+  cmp "$BATS_TEST_TMPDIR/h1" "$BATS_TEST_TMPDIR/h2"
+  cmp "$BATS_TEST_TMPDIR/t1" "$BATS_TEST_TMPDIR/t2"
+}
+
+@test "an unchanged block is not rewritten" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "regenerated directions/audio.md" ]
+  touch -t 202001010101 "$PROJ/directions/audio.md"
+  before="$(mtime "$PROJ/directions/audio.md")"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$before" = "$(mtime "$PROJ/directions/audio.md")" ]
+}
+
+@test "missing or broken markers refuse the file" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  printf '# Audio\n\n## Tasks\n\nnothing here\n' >"$PROJ/directions/audio.md"
+  printf '# V\n\n<!-- spine:direction:end -->\nx\n<!-- spine:direction:begin -->\n' >"$PROJ/directions/video.md"
+  direction text </dev/null
+  cp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/audio.before"
+  cp "$PROJ/directions/video.md" "$BATS_TEST_TMPDIR/video.before"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 1 ]
+  case "$output" in *"refused directions/audio.md"*) ;; *) echo "$output"; return 1 ;; esac
+  case "$output" in *"refused directions/video.md"*) ;; *) echo "$output"; return 1 ;; esac
+  case "$output" in *"regenerated directions/text.md"*) ;; *) echo "$output"; return 1 ;; esac
+  cmp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/audio.before"
+  cmp "$PROJ/directions/video.md" "$BATS_TEST_TMPDIR/video.before"
+}
+
+@test "a direction named by a task but absent is not created" {
+  task TODO 001-a-a '[DIRECTION] = [video]'
+  direction audio </dev/null
+  gen
+  [ ! -e "$PROJ/directions/video.md" ]
+}
+
+@test "no Directions line means off" {
+  printf '## Project settings\n\n## Paths\n\n- External packages: /Packages/*\n' >"$PROJ/SPINE.md"
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  cp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/before"
+  run "$DS" dir "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  cmp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/before"
+}
+
+@test "dir prints the directions folder" {
+  run "$DS" dir "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cd "$PROJ/directions" && pwd -P)" ]
+}
+
+@test "symlinked Tasks and directions resolve" {
+  rm -rf "$PROJ/Tasks" "$PROJ/directions"
+  mkdir -p "$BATS_TEST_TMPDIR/repo/tasks/TODO/001-a-a" "$BATS_TEST_TMPDIR/repo/directions"
+  printf '# 001\n\n**Date:** 2026-01-02\n\n[DIRECTION] = [audio]\n' >"$BATS_TEST_TMPDIR/repo/tasks/TODO/001-a-a/Task.md"
+  ln -s ../repo/tasks "$PROJ/Tasks"
+  ln -s ../repo/directions "$PROJ/directions"
+  printf '## Goal\n## Stages\n## Tasks\n<!-- spine:direction:begin -->\n<!-- spine:direction:end -->\n## Journal\n' >"$BATS_TEST_TMPDIR/repo/directions/audio.md"
+  run "$DS" dir "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cd "$BATS_TEST_TMPDIR/repo/directions" && pwd -P)" ]
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "regenerated directions/audio.md" ]
+  grep -qF '| — | 001-a-a | TODO | — | 2026-01-02 |' "$BATS_TEST_TMPDIR/repo/directions/audio.md"
+}
+
+@test "CRLF and trailing spaces parse like LF" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a]'
+  direction audio <<'EOF'
+### 1. First
+Tasks: 001-a-a,
+Exit: e
+
+### 2. Second
+Tasks: 002-b-b
+Exit: e
+EOF
+  cp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/pristine"
+  gen
+  block audio >"$BATS_TEST_TMPDIR/lf"
+  # the same file with CRLF endings and trailing spaces after the Tasks: slugs
+  sed -e 's/^Tasks:.*$/& /' -e 's/$/\r/' "$BATS_TEST_TMPDIR/pristine" >"$PROJ/directions/audio.md"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ]
+  sed -n '/spine:direction:begin/,/spine:direction:end/p' "$PROJ/directions/audio.md" | sed '1d;$d' | tr -d '\r' >"$BATS_TEST_TMPDIR/crlf"
+  cmp "$BATS_TEST_TMPDIR/lf" "$BATS_TEST_TMPDIR/crlf"
+  has "$(cat "$BATS_TEST_TMPDIR/crlf")" 'Stages: 1 done · 2 0/1'
+  # the block takes the file's line endings: no bare LF left in a CRLF file
+  [ "$(grep -c $'\r$' "$PROJ/directions/audio.md")" -eq "$(wc -l <"$PROJ/directions/audio.md" | tr -d ' ')" ]
+}
+
+@test "usage errors exit 2" {
+  run "$DS"
+  [ "$status" -eq 2 ]
+  run "$DS" frobnicate "$PROJ"
+  [ "$status" -eq 2 ]
+  run "$DS" generate "$PROJ/missing"
+  [ "$status" -eq 2 ]
+}
