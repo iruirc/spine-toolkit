@@ -150,7 +150,12 @@ them, then commits; `task_docs_foreign_option_commit_all` commits with `X` as it
 commit and is announced as is. A path in double quotes is one whose name holds a control character,
 quoted as git quotes it: it is shown, never removed and never excluded, and `foreign` reports it again
 until someone renames it. A path that ends in `/` is a folder holding a repository of its own: it is
-excluded like any path, but never removed — it may hold work pushed nowhere. Then run `git -C <task dir> add -A X`, then
+excluded like any path, but never removed — it may hold work pushed nowhere. When
+`<tasks folder>/_calibration` exists, `git -C <task dir> rev-parse --show-toplevel` prints what
+`git -C <tasks folder>/_calibration rev-parse --show-toplevel` prints, and
+`git -C <task dir> check-ignore -q <tasks folder>/_calibration` does not match, append that folder's
+absolute path to `X`: the calibration logs Done wrote go into the same commit, and nothing else
+commits them. Then run `git -C <task dir> add -A X`, then
 `git -C <task dir> commit -m '<message>' X` — one `docs` commit by `conventions/commit-messages.md`,
 holding nothing else the index has; nothing changed, no commit. An epic's commit holds its step
 folders, and its `foreign` runs once, on the epic's folder, its steps included.
@@ -1153,7 +1158,10 @@ status directory is replaced by `*`, quoted (`'…/Tasks/*/<task folder>'`), so 
 stay out under whichever status directory the stage moves the folder to, and
 `--task-dir '…/Tasks/*/<task folder>'`, the same glob: what the task folder may not hold — a log, a
 long-run sidecar, anything outside the allowlist the script names — comes back as an `added` line
-whose `root` is the task folder. For every folder `<dir>`
+whose `root` is the task folder. Add `--exclude '<tasks folder>/_calibration'` as well,
+`<tasks folder>` being the folder that holds the status directories: Done writes the calibration logs
+there by design (`run-forecast`, `feature-estimation`), and the commit of the task's documents takes
+them in. For every folder `<dir>`
 the `dirs` row of the platform manifest's `## Build traces` names, if it has one, add
 `--exclude '<root>/<dir>'` and `--exclude '<root>/*/<dir>'` for each root: the build's own traces
 are not leftovers (`conventions/platform-contract.md` → `## Build traces`). After the stage
