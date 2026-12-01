@@ -11,6 +11,10 @@ of the Findings heading itself. A short bold label - `**Impact:**`, `**Regressio
 a bold line of three words at most with nothing after it (`**Minor**`) stands for a heading. The
 separator after an id is a period, a colon, a dash or a middle dot.
 
+A finding whose recommendation leaves a choice between ways carries a line `**Ways:**`, then each
+way as a list item, the recommended one ending in `(recommended)`; the items may be indented under a
+list-form finding. A `**Ways:**` before any finding is not read.
+
 Read by scripts/fix-choice.sh and scripts/lint-artifact-readability.sh.
 """
 
@@ -19,7 +23,8 @@ import re
 
 LABEL = r'(?:[A-Z]{1,2}|[a-z])\d{1,2}'
 
-Finding = collections.namedtuple('Finding', 'id section title line')
+Finding = collections.namedtuple('Finding', 'id section title line ways ways_line')
+Way = collections.namedtuple('Way', 'text recommended line')
 
 _SEP = r'\s*(?:[.:]|—|-|\u00b7)\s+'
 _LIST = re.compile(r'^(?:[-*+]|\d+[.)])\s+')
@@ -30,6 +35,9 @@ _HEAD_LEAD = re.compile(r'^(`?)(%s)\1%s(.+)$' % (LABEL, _SEP))
 _HEAD_TAIL = re.compile(r'^(.+?)\s*\((`?)(%s)\2\)$' % LABEL)
 _BOLD_LABEL = re.compile(r'^\*\*[^*\n]{1,40}:\*\*')
 _BOLD_SPAN = re.compile(r'^\*\*([^*\n]+)\*\*(.?)')
+_WAYS = '**Ways:**'
+_WAY_ITEM = re.compile(r'^[-*+]\s+(.*)$')
+_RECOMMENDED = '(recommended)'
 LABEL_MAX_WORDS = 3
 _SECTIONS = {'findings': None, 'for done': 'For Done'}
 
@@ -81,19 +89,26 @@ def read(text):
 
     Returns (findings, problems): findings in file order, the first of each id only, a bold finding
     without an id among them with id None; problems as (line, message) with message
-    `finding without an id` or `duplicate id <id>`.
+    `finding without an id` or `duplicate id <id>`. A finding's ways are a tuple of Way, empty
+    without a `**Ways:**` line, and ways_line is that line's number, 0 without one.
     """
     findings, problems, seen = [], [], set()
     area = section = None
     depth = 0
     fence = None
+    cur = None      # index of the finding the lines below belong to
+    ways = {}       # finding index -> (line of **Ways:**, [Way])
+    collecting = None
 
     def add(fid, title, n):
+        nonlocal cur
         if fid in seen:
             problems.append((n, 'duplicate id %s' % fid))
+            cur = None
             return
         seen.add(fid)
-        findings.append(Finding(fid, section, title, n))
+        findings.append(Finding(fid, section, title, n, (), 0))
+        cur = len(findings) - 1
 
     for n, line in enumerate(text.splitlines(), 1):
         f = _FENCE.match(line)
@@ -106,6 +121,7 @@ def read(text):
             continue
         h = _HEADING.match(line)
         if h:
+            cur = collecting = None
             level, title = len(h.group(1)), h.group(2)
             key = _plain(title).lower()
             if key in _SECTIONS:
@@ -126,7 +142,25 @@ def read(text):
             elif area == 'findings':
                 section = _plain(title)
             continue
-        if area is None or line[:1].isspace():
+        if area is None:
+            continue
+        stripped = line.strip()
+        if collecting is not None:
+            item = _WAY_ITEM.match(stripped)
+            if item and not item.group(1).startswith('**'):
+                text = item.group(1).strip()
+                rec = text.endswith(_RECOMMENDED)
+                if rec:
+                    text = text[:-len(_RECOMMENDED)].rstrip()
+                collecting.append(Way(text, rec, n))
+                continue
+            if stripped:
+                collecting = None
+        if _LIST.sub('', stripped, count=1) == _WAYS and cur is not None:
+            collecting = []
+            ways[cur] = (n, collecting)
+            continue
+        if line[:1].isspace():
             continue
         body = _LIST.sub('', line, count=1)
         if not body.startswith('**'):
@@ -137,5 +171,8 @@ def read(text):
         elif not _label(body):
             problems.append((n, 'finding without an id'))
             span = _BOLD_SPAN.match(body)
-            findings.append(Finding(None, section, _plain(span.group(1) if span else body), n))
+            findings.append(Finding(None, section, _plain(span.group(1) if span else body), n, (), 0))
+            cur = len(findings) - 1
+    for i, (n, items) in ways.items():
+        findings[i] = findings[i]._replace(ways=tuple(items), ways_line=n)
     return findings, problems

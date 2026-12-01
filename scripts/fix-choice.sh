@@ -4,7 +4,9 @@
 # What a finding and its id look like: scripts/lib/review_findings.py.
 #
 # Usage: scripts/fix-choice.sh list <Review.md> [--only <id>…]
-#          One line per finding, "finding id=<id> section=<section> title=<title>"; a bold finding
+#          One line per finding, "finding id=<id> section=<section> ways=<N> title=<title>", then
+#          one line per way its **Ways:** label lists, "way id=<id> recommended=<0|1> text=<text>"
+#          (ways=0 and no way line without the label); a bold finding
 #          without an id is printed with id=?, so "all" can still take it; --only keeps the findings
 #          it names.
 #          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id (each on stderr as
@@ -60,7 +62,9 @@ if only is not None:
 
 if cmd == 'list':
     for f in findings:
-        print('finding id=%s section=%s title=%s' % (f.id or '?', f.section, f.title))
+        print('finding id=%s section=%s ways=%d title=%s' % (f.id or '?', f.section, len(f.ways), f.title))
+        for w in f.ways:
+            print('way id=%s recommended=%d text=%s' % (f.id or '?', int(w.recommended), w.text))
     sys.exit(2 if problems else 0 if findings else 1)
 
 TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
