@@ -122,6 +122,10 @@ setup() {
   sn="$(grep -n 'Update the .\[STATUS\]. line' <<<"$step" | head -1 | cut -d: -f1)"
   sg="$(grep -n 'directions.sh generate' <<<"$step" | head -1 | cut -d: -f1)"
   [ -n "$sn" ] && [ "$sg" -gt "$sn" ] || { echo "generate comes before the status change"; return 1; }
+  rr="$(grep -n 'report_moved_root' <<<"$root" | head -1 | cut -d: -f1)"
+  [ "$rg" -gt "$rr" ] || { echo "task-move: generate comes before the move is reported"; return 1; }
+  sr="$(grep -n 'report_moved_step' <<<"$step" | head -1 | cut -d: -f1)"
+  [ "$sg" -gt "$sr" ] || { echo "task-move: generate comes before the step change is reported"; return 1; }
   grep -qF 'refused' "$mv" && grep -qF 'does not undo' "$mv" || { echo "task-move: a refusal must not undo the move"; return 1; }
 }
 
@@ -137,4 +141,24 @@ setup() {
     done
   done
   grep -qF '{directions}' <(awk '/^## auq_direction_question$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-new/locales/en.md") || { echo "no {directions}"; return 1; }
+}
+
+@test "task-new writes [DEPENDS] whether or not directions are on" {
+  f="$ROOT/skills/task-new/SKILL.md"
+  sect="$(awk '/^8a\. /{f=1} /^9\. /{f=0} f' "$f")"
+  first="$(head -1 <<<"$sect")"
+  dirline="$(grep -F '   - `[DIRECTION]`' <<<"$sect")"
+  [ -n "$dirline" ] || { echo "no [DIRECTION] bullet"; return 1; }
+  ! grep -qF '[DEPENDS]' <<<"$dirline" || { echo "the skip clause names [DEPENDS]"; return 1; }
+  grep -qF 'directions on or off' <<<"$first" || { echo "8a does not say [DEPENDS] is independent of directions"; return 1; }
+  ! grep -qF 'or after `[NEED_REVIEW]` when directions are off' <<<"$sect" || { echo "8a ties [DEPENDS] to directions being off"; return 1; }
+  grep -qF 'directions on or off' "$CONV" || { echo "the convention row disagrees"; return 1; }
+}
+
+@test "task-new skips the question for a folder with only the index, and orders its lines" {
+  f="$ROOT/skills/task-new/SKILL.md"
+  grep -qF 'no direction besides `README.md`' "$f" || { echo "no rule for an index-only folder"; return 1; }
+  grep -qF '[DIRECTION] = [none]' "$f" || { echo "no none for an index-only folder"; return 1; }
+  grep -qF 'and after the `[DIRECTION]` and `[DEPENDS]` lines of step 8a' "$f" || { echo "step 9 does not follow the direction lines"; return 1; }
+  grep -qF 'Step 8a is the one exception' "$f" || { echo "the Rules name no carve-out for 8a"; return 1; }
 }

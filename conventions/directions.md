@@ -182,7 +182,7 @@ Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused f
 
 | Where | What |
 |---|---|
-| `task-new` | with `Directions:` set, asks for the direction (the folder's files, or none) unless the user named one, writes `[DIRECTION]`, writes `[DEPENDS]` only as named, then `directions.sh generate` |
+| `task-new` | with `Directions:` set, asks for the direction (the folder's files, or none) unless the user named one or the folder holds only `README.md`, and writes `[DIRECTION]`; writes `[DEPENDS]` whenever the user named dependencies, directions on or off, never otherwise; then `directions.sh generate` |
 | `task-move` | after a folder move or a step's `[STATUS]` change: `directions.sh generate`; the automatic move to REVIEW goes the same way |
 | Done, every profile | `directions.sh generate`, then `directions.sh check --task <task-folder>`; findings go into the stage's report |
 | the commit of the task's documents | adds the changed direction files when they are in the repository of the task folder, else names them in the note about an uncommitted file |
