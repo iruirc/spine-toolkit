@@ -49,6 +49,12 @@ written from the project root as `External packages` is, a leading `/` included,
 folder with `~`, and `Tasks/KnownFailures.md` when left out; the resolver prints its absolute path
 as `known_failures`.
 
+`Directions` names the folder of the project's direction files (`conventions/directions.md`), written
+from the project root with a leading `/`, as `External packages` is. Without the line, directions
+are off: `task-new` does not ask for a direction and `scripts/directions.sh` does nothing and exits
+0; a folder that does not exist counts as no line. The folder may be a symlink into another
+repository.
+
 Validation reads that registry and never writes it. Its status line takes four values: `PASSED`,
 `PASSED_WITH_FLAKES`, `FAILED` and `FLAKY`. `PASSED_WITH_FLAKES` means the task's own checks passed
 and the only failures were flaky tests outside the task, each green on a separate retry; the run

@@ -4,6 +4,8 @@
 [TASK_TYPE] = [{{TASK_TYPE}}]       # FEATURE | BUG | REFACTOR | QUICK | REVIEW | TEST | EPIC | RESEARCH
 [NEED_TEST] = [{{NEED_TEST}}]
 [NEED_REVIEW] = [{{NEED_REVIEW}}]
+# [DIRECTION] = [<name>|none]       # the direction file this task belongs to, without .md
+# [DEPENDS] = [<slug>, <slug>/<step>]   # tasks or epic steps that must be DONE first; conventions/directions.md
 
 # Optional overrides: any field under "Task defaults" in the toolkit's docs/configuration.md,
 # written here as [FIELD] = [value] on a line of its own, replaces the project's value for this task.

@@ -113,7 +113,7 @@ manual
 
 ## Paths
 
-(optional: "- Sources: /Sources", "- Tests: /Tests", "- External packages: /Packages/*", "- Roots: ../design-assets", "- Known failures: /Tasks/KnownFailures.md", "- Scene data: /Docs/Testing/SceneData.md"
+(optional: "- Sources: /Sources", "- Tests: /Tests", "- External packages: /Packages/*", "- Roots: ../design-assets", "- Known failures: /Tasks/KnownFailures.md", "- Scene data: /Docs/Testing/SceneData.md", "- Directions: /directions"
 
 `External packages` may repeat and its value is a glob resolved from the project root. Every
 directory it resolves to is a checkout the project builds against; a checkout carrying its own

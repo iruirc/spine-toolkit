@@ -72,9 +72,12 @@ fields_of_block() {
       || { echo "$t.md: the first pointer line is missing"; return 1; }
     grep -qxF '# written here as [FIELD] = [value] on a line of its own, replaces the project'"'"'s value for this task.' "$f" \
       || { echo "$t.md: the second pointer line is missing"; return 1; }
-    # the pointer sits directly under the fixed lines, one block, two lines
-    [ "$(grep -c '^# [^{]' "$f")" -eq 2 ] || { echo "$t.md: more comment lines than the pointer"; return 1; }
-    ! grep -E '^# *\[[A-Z_]+\] *=' "$f" || { echo "$t.md still lists a field above"; return 1; }
+    # the pointer sits directly under the fixed lines, one block, two lines; the direction fields
+    # (conventions/directions.md) are the only commented fields, shown beside the fixed ones
+    [ "$(grep -v '^# \[\(DIRECTION\|DEPENDS\)\] = ' "$f" | grep -c '^# [^{]')" -eq 2 ] \
+      || { echo "$t.md: more comment lines than the pointer"; return 1; }
+    ! grep -E '^# *\[[A-Z_]+\] *=' "$f" | grep -vE '^# \[(DIRECTION|DEPENDS)\] = ' \
+      || { echo "$t.md still lists a field above"; return 1; }
     [ "$(grep -cE '^\[[A-Z_]+\] *=' "$f")" -ge 3 ] || { echo "$t.md lost its non-comment fields"; return 1; }
     grep -q '^\[TASK_TYPE\] = ' "$f" || { echo "$t.md lost [TASK_TYPE]"; return 1; }
   done

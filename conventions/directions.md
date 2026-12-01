@@ -1,0 +1,199 @@
+# Directions
+
+A **direction** is a line of work that spans several tasks: audio, subtitles, a migration. It has a
+goal, stages, an order between tasks and findings that have no task yet. The toolkit follows one
+task at a time; a direction is the layer above, written in one file.
+
+The record is `<Directions>/<name>.md`. The key `- Directions: /<path>` in the project config's
+`## Paths` names the folder, from the project root. Without the line, directions are off:
+`task-new` does not ask, and `scripts/directions.sh` does nothing and exits 0. A configured folder
+that does not exist is the same as no line. The scripts are `scripts/directions.sh` and
+`scripts/lib/directions.py`; this file is the format they enforce.
+
+## The rule: a status lives in the task's folder
+
+The status of a task is its folder, `Tasks/<STATUS>/<NNN-slug>/`, and for a step of an epic the
+`[STATUS]` line of its `Task.md`. Nowhere else. A direction file never states a status: it names a
+task by its slug, and the table of statuses is generated from the folders. A second place that
+says `[x]` or `DONE` is a place that falls behind the first.
+
+## What a task says
+
+Two optional fields in the `Task.md` of a root task, after `[NEED_REVIEW]`:
+
+```
+[DIRECTION] = [audio]
+[DEPENDS] = [182-ui-application-api/21, 184-provider-config-trust]
+```
+
+- `[DIRECTION]` is the name of a direction file without `.md`, or `none`.
+- `[DEPENDS]` is a comma-separated list of full task slugs, or `<epic slug>/<step>`, where `<step>`
+  is the name of the step's folder without `.step`. A short number such as `503` is not a
+  dependency: write the slug. Spaces and an empty item are ignored. A task with no dependencies has
+  no line. What a task blocks is never written; it is computed.
+- A step of an epic has no `[DIRECTION]`: it belongs to the direction of its epic. It may carry
+  `[DEPENDS]`.
+
+Both lines are commented out in `templates/task-md/task-root.md`, `[DEPENDS]` alone in
+`templates/task-md/task-step.md`, like every optional field.
+
+## Statuses
+
+- A root task is **closed** in `DONE` and `UNABLE_FIX`, and **open** in `TODO`, `ACTIVE`, `BACKLOG`,
+  `RESEARCH` and `CHECK`.
+- A step is **closed** in `DONE` and `SKIPPED`, and **open** in `PENDING`, `IN_PROGRESS`,
+  `DEFERRED` and `BLOCKED`.
+- A dependency is met only by `DONE`. A dependency in `UNABLE_FIX` or `SKIPPED` does not meet it;
+  for `UNABLE_FIX` the waiting task is blocked with the note `unable to fix`.
+- A task is **ready** when it is `TODO`, or a step is `PENDING` in an open epic, and every
+  dependency is met. `ACTIVE` and `BACKLOG` are never ready.
+
+## The direction file
+
+Headings are English anchors, as `## 1. [Files]` is in `Task.md`; the text under them is in the
+project's language. `templates/directions/direction.md` is the skeleton.
+
+```
+> Status: LIVE
+> Last reviewed with Tasks: 2026-01-15
+
+# Audio
+
+## Goal
+## Stages
+### 1. Session off the main thread
+Tasks: 001-bug-audio-session
+Exit: the fix is merged; checks 1-3 pass
+## Tasks
+<!-- spine:direction:begin -->
+<!-- spine:direction:end -->
+## Not filed
+## Readiness
+## Notes
+## Journal
+- 2026-01-15 — what was decided and why
+```
+
+| Part | Required | Written by |
+|---|---|---|
+| the header: `> Status:` (`LIVE`, `SNAPSHOT` or `ARCHIVE`) and `> Last reviewed with Tasks:` a date | yes | a person |
+| `## Goal` — the aim, the scope, what is out of scope, the state on a date | yes | a person |
+| `## Stages` — `### <N>. <name>`, then `Tasks:` (slugs, comma-separated), `Exit:` and an optional `Why:` | yes | a person |
+| `## Tasks` — the block between the markers | yes | the generator |
+| `## Not filed` — one line per finding that has no task | no | a person |
+| `## Readiness` — the criteria of the direction, without checkboxes | no | a person |
+| `## Notes` — free text | no | a person |
+| `## Journal` — `- YYYY-MM-DD — …`; the closing of a task is not logged | yes | a person |
+
+The stages live in the file, not in a task field: stages are reshuffled more often than tasks are.
+A slug on a `Tasks:` line carries no status, so it cannot drift. Only slug-shaped items count on a
+`Tasks:` line; a placeholder such as `—` or `TBD` is allowed. The condition of an `Exit:` line is
+judged by a person; the generator only counts closed tasks.
+
+`README.md` in the folder is the folder's index, not a direction. `generate` and `check` skip it and
+`task-new` never offers it. An appendix of a direction lives in `<Directions>/<name>/`.
+
+### Handwritten text carries no status mark
+
+A task is named by its slug and nothing else says how it stands. In the handwritten part, outside
+the markers, do not write `[x]` or `[ ]` next to a slug, and do not put a status word in a table row
+that names a slug. The word "done" in prose is fine. Fenced code is never handwritten text for the
+checks: a marker, a slug or a checkbox shown inside a fenced block is an example, and no check
+reads it.
+
+## The generated block
+
+`directions.sh generate <project-root>` rewrites the block between `<!-- spine:direction:begin -->`
+and `<!-- spine:direction:end -->`, each on a line of its own. It reads every task folder of
+`Tasks/<STATUS>/` once and rewrites the block of every direction file, since a dependency can stand
+in another direction. A marker shown inside fenced code is not the pair. The marker name is
+`spine:direction`, not `spine:steps`: while the `progress` genre of `DocsMap.md` lives, two
+generators must not write into one block.
+
+```
+| Stage | Task | Status | Waits for | Opened |
+|---|---|---|---|---|
+| 1 | 001-bug-audio-session | DONE | — | 2026-01-02 |
+| 2 | 002-feature-record-state | ACTIVE | 001 ✓ | 2026-01-05 |
+| 2 | 003-epic-editor-audio | TODO | — | 2026-01-06 |
+| 2 | ↳ 003/mixer | PENDING | 002 ✗ | — |
+| — | 004-test-audio-device | TODO | — | 2026-01-07 |
+
+Ready: 004-test-audio-device
+Blocked: 003/mixer (002)
+Stages: 1 done · 2 0/2
+```
+
+- Rows go by stage number, then task number. A task of the direction outside every stage comes last
+  with `—` in the Stage column. A task outside every stage is not a finding: the row shows it.
+- A step of an epic is a row `↳ <epic number>/<step>` under its epic, with the step's `[STATUS]`.
+- `Waits for` shows each dependency by its short number (`182/21` for a step) and `✓` when met, `✗`
+  when not.
+- `Ready` lists the ready tasks and steps. `Blocked` lists open ones with an unmet dependency, and
+  names it: `515 (503)`, `518 (503 unable to fix)`. The steps of a closed epic are not blocked.
+- `Stages` shows `done` or `<closed>/<total>` for each stage.
+- The labels are English whatever the project's language.
+
+`generate` prints `regenerated <path>` for each file it changed and `refused <path>: <reason>` for a
+file without a valid marker pair, and exits 1 on a refusal. It never creates a direction file: one
+named by `[DIRECTION]` and missing is a finding of `check`; a new file starts from the template. A
+block that did not change leaves the file untouched. Text outside the markers stays byte for byte.
+The folder, and `Tasks`, may be symlinks into another repository; paths are resolved after the
+links are followed, and `directions.sh dir <project-root>` prints the real folder.
+
+## The check
+
+`directions.sh check <project-root> [--task <task-folder>]` reports drift, one line per finding:
+
+```
+<where>: <kind>: <message>
+```
+
+`<where>` is `<file>:<line>` for a direction file and the task folder for a task. The kinds are
+ten:
+
+| Kind | When |
+|---|---|
+| `section` | a direction file lacks `## Goal`, `## Stages`, `## Tasks`, `## Journal` or the status header |
+| `markers` | the marker pair is missing or malformed |
+| `status-mark` | `[x]` or `[ ]` right before a slug or a backticked number in the handwritten text, or a table row with a slug and a separate cell that is a status word |
+| `unknown-task` | the handwritten text names a slug or a step that does not exist; a slug is `\d{3}-` and at least two words joined by hyphens |
+| `stage-twice` | a task stands in two stages |
+| `stage-foreign` | a stage lists a task whose `[DIRECTION]` is another one |
+| `no-direction` | an open root task has no `[DIRECTION]` line |
+| `missing-direction` | `[DIRECTION]` names a file that does not exist |
+| `unknown-dependency` | `[DEPENDS]` names a slug or a step that does not exist |
+| `cycle` | the dependencies form a cycle; the chain is printed, `640 → 641 → 640` |
+
+Checks only report. They never block a stage, a move or a commit.
+
+With `--task` the argument is a root task folder, or a step folder of an epic, which stands for its
+epic. Only the findings of that task and of its direction file are printed, then one line
+`N more findings elsewhere — run directions.sh check`, so that a project with hundreds of old
+tasks without a direction does not get them on every Done.
+
+Not checked: broken paths in the documents, the format of the journal, the findings of
+`## Not filed` that have since become tasks, and open tasks outside every stage, which the table
+shows as `—` rows.
+
+Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused file; 2 usage.
+
+## When it runs
+
+| Where | What |
+|---|---|
+| `task-new` | with `Directions:` set, asks for the direction (the folder's files, or none) unless the user named one, writes `[DIRECTION]`, writes `[DEPENDS]` only as named, then `directions.sh generate` |
+| `task-move` | after a folder move or a step's `[STATUS]` change: `directions.sh generate`; the automatic move to REVIEW goes the same way |
+| Done, every profile | `directions.sh generate`, then `directions.sh check --task <task-folder>`; findings go into the stage's report |
+| the commit of the task's documents | adds the changed direction files when they are in the repository of the task folder, else names them in the note about an uncommitted file |
+
+Generation sits on the move, not only on Done: Done does not move the task to `DONE/`, `task-move`
+does, and at Done the task is still in `ACTIVE/`.
+
+## Layout
+
+Keep `Tasks/` and the directions folder in one repository, apart from the code, and link both from
+the code root: a symlink `Tasks` and a symlink at the path `Directions:` names. The code repository
+then holds no task state, and a direction file changes in the same commit as the task folder that
+moved it. Where the folder lies in another repository than the tasks, a person commits the direction
+files after Done.
