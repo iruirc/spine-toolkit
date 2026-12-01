@@ -41,6 +41,11 @@ import subprocess
 import sys
 
 RESOLVE = sys.argv[1]
+# The task model is shared with the other scripts. No bytecode: a python without a cache prefix
+# would otherwise leave scripts/lib/__pycache__ in the plugin.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(RESOLVE), 'lib'))
+from tasks import task_date, task_field, task_folders
 ARGV = sys.argv[2:]
 CMD = ARGV[0]
 ROOT = os.path.abspath(ARGV[1])
@@ -241,24 +246,6 @@ def read_change_set():
     return changed, created
 
 
-def task_field(task_dir, name):
-    """A bracketed Task.md field, anchored at column 0. Every task file ships the optional
-    fields commented out as documentation, and reading one of those as a value would switch
-    the mechanism off for every task in every project."""
-    if not task_dir:
-        return None
-    try:
-        fh = open(os.path.join(task_dir, 'Task.md'), encoding='utf-8')
-    except OSError:
-        return None
-    with fh:
-        for line in fh:
-            m = re.match(r'^\[%s\]\s*=\s*\[(.*?)\]' % re.escape(name), line)
-            if m:
-                return m.group(1).strip()
-    return None
-
-
 def docs_enabled(task_dir):
     """A task's own value first, the project's lever second: [DOCS] is already the first link of
     the resolver's own chain, so an explicit override still wins in both directions. task_dir=None
@@ -378,39 +365,11 @@ BEGIN = '<!-- spine:steps:begin -->'
 END = '<!-- spine:steps:end -->'
 
 
-TASK_NAME = re.compile(r'^\d{3}(-|$)')
-
-
-def task_folders():
-    """Every task folder, as Tasks/<status>/<id>-<slug>, in sorted order. Tasks/ can be its own
-    repository, so a hidden or underscored folder (.git, _calibration) is never a status, and a
-    task is only a folder named the way task-new numbers one — a glob of Tasks/*/* matches the
-    rest just as readily."""
-    base = os.path.join(ROOT, 'Tasks')
-    out = []
-    for status in sorted(os.listdir(base)) if os.path.isdir(base) else []:
-        d = os.path.join(base, status)
-        if status.startswith(('.', '_')) or not os.path.isdir(d):
-            continue
-        for name in sorted(os.listdir(d)):
-            if TASK_NAME.match(name) and os.path.isdir(os.path.join(d, name)):
-                out.append('Tasks/%s/%s' % (status, name))
-    return out
-
-
 def steps_table(dirs):
     rows = ['| Step | Status | Opened | Covers |', '|---|---|---|---|']
     for rel in dirs:
         parts = rel.split('/')
-        opened, covers = '', ''
-        try:
-            for line in open(os.path.join(ROOT, rel, 'Task.md'), encoding='utf-8'):
-                m = re.match(r'^\*\*Date:\*\*\s*(\S+)', line)
-                if m:
-                    opened = m.group(1)
-                    break
-        except OSError:
-            pass
+        opened, covers = task_date(os.path.join(ROOT, rel)) or '', ''
         try:
             for line in open(os.path.join(ROOT, rel, 'Walkthrough.md'), encoding='utf-8'):
                 m = re.match(r'^\[COVERS\]\s*=\s*(\S+)', line)
@@ -463,7 +422,7 @@ if CMD == 'progress':
     comps, errors = load_registry()
     if errors:
         die(errors)
-    folders = task_folders()
+    folders = task_folders(ROOT)
     claimed = set()
     refused = False
     for c in comps:

@@ -978,9 +978,10 @@ EOF
 
 # Copies the router next to a stub resolve-settings.sh, so a resolver failure can be forced
 # without touching the real script: ${BASH_SOURCE[0]} makes the router look for its resolver
-# beside itself.
+# beside itself, and for the task model in lib/ beside that.
 broken_resolver() {
   cp "$DR" "$BATS_TEST_TMPDIR/dr.sh"
+  ln -s "$ROOT/scripts/lib" "$BATS_TEST_TMPDIR/lib"
   printf '#!/usr/bin/env bash\necho "boom: resolver exploded" >&2\nexit 2\n' >"$BATS_TEST_TMPDIR/resolve-settings.sh"
   chmod +x "$BATS_TEST_TMPDIR/resolve-settings.sh"
 }
