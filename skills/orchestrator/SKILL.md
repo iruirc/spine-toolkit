@@ -120,12 +120,15 @@ directive).
 **A choice that must be typed.** Before the brief of every agent of a `Workflow` run, Claude Code
 places the owner's last typed message as the only user voice, and the brief after it as script output
 that cannot override it; an answer picked in an AUQ is not in it (`conventions/stage-dispatch.md` →
-Owner's directive). So an AUQ answer never starts a `fix-review` and never carries a decision on a
-finding, under Method A and Method B alike. A fix round starts only from typed text: the owner's
-reply at **The fix choice.** (Gating), or a typed request such as "fix review 001 m1 m2". That text
-is appended to `user_directive` verbatim, by the `Run.json` rule above — the old directive first, the
-new last, a line break between, not repeated — and the file is rewritten before the dispatch, so every
-stage of the range sees it.
+Owner's directive). Under Method A the agent still fixes the findings the contract's `fix_findings`
+names, but it declines a decision on a finding that only the brief carries. So an AUQ answer never
+carries a decision on a finding and never reaches `user_directive`. Picking findings in the window of
+**The fix choice.** (Gating) is not a decision: the ids checked there go through `fix-choice.sh parse`
+into `fix_findings`. Only typed text carries a decision to the agent — a way of fixing a finding,
+an amendment, a departure from the recommendation: the owner's reply at **The fix choice.**, or a
+typed request such as "fix review 001 m1 m2". That text is appended to `user_directive` verbatim, by the `Run.json` rule
+above — the old directive first, the new last, a line break between, not repeated — and the file is
+rewritten before the dispatch, so every stage of the range sees it.
 
 **The task's documents.** Stages commit code, and only REVIEW and RESEARCH commit what they wrote;
 the rest is the orchestrator's, once a return's `last_completed_stage` is `Done` — after `Run.json`
@@ -962,22 +965,32 @@ durations inside an `auto` run do not exist; do not invent them.
 
 **After Review: repositories read from the base.** A run whose result carries a non-empty `ranges_fallback` — the repositories Review measured from the task's base because their record of the previous review or Done was rewritten or never written — announces `warn_review_ranges_full` with `{repos}`, the list joined by `, `, whatever the verdict. Under Method B the orchestrator reads those repositories from the Review stage's reply, which names them (`conventions/stage-dispatch.md`), and announces the same.
 
-**The fix choice.** FEATURE, BUG, REFACTOR, TEST and QUICK, under Method A and Method B alike: the stop where the owner says which findings a fix round takes. It is plain text, never an AUQ: an AUQ answer does not reach a `Workflow` agent (**A choice that must be typed.**), and one typed reply is both the choice and the directive. Four stops show it:
+**The fix choice.** FEATURE, BUG, REFACTOR, TEST and QUICK, under Method A and Method B alike: the stop where the owner says which findings a fix round takes. The owner picks them in one AUQ window; the ids go into `fix_findings`, which the agent carries out (**A choice that must be typed.**). A way of fixing a finding is asked typed, and only for a finding whose recommendation offers several. The window leaves `user_directive` as it is. In Codex, whose question menu has no multi-select (`runtimes/codex-cli.md`), the stop is always the typed line of step 3. Four stops show it:
 
-| Stop | `{outcomes}` | Findings shown |
-|---|---|---|
-| `manual`, Review `CHANGES_REQUESTED` | `fix_choice_outcomes_blocking` | every finding of `Review.md` |
-| `manual`, Review `APPROVED` with findings | `fix_choice_outcomes_approved` | every finding of `Review.md` |
-| a fix round left findings | `fix_choice_outcomes_incomplete` | the findings left |
-| `auto`, the fix rounds spent | `fix_choice_outcomes_rounds_spent` | the findings left |
+| Stop | `{outcomes}` | Go-on option | Findings shown |
+|---|---|---|---|
+| `manual`, Review `CHANGES_REQUESTED` | `fix_choice_outcomes_blocking` | none | every finding of `Review.md` |
+| `manual`, Review `APPROVED` with findings | `fix_choice_outcomes_approved` | `fix_choice_auq_action_go_on_approved` | every finding of `Review.md` |
+| a fix round left findings | `fix_choice_outcomes_incomplete` | `fix_choice_auq_action_go_on_incomplete` | the findings left |
+| `auto`, the fix rounds spent | `fix_choice_outcomes_rounds_spent` | `fix_choice_auq_action_go_on_rounds_spent` | the findings left |
 
-1. Run `<core root>/scripts/fix-choice.sh list <task dir>/Review.md`, with `--only <id>…` where the stop shows the findings left. Each line `finding id=<id> section=<section> title=<title>` is one line of `{findings}`, `<id> — <title>`, and nothing else is written into it: no way to fix it, no reach, no gloss. On exit 2 print `warn_fix_choice_unreadable`, `{warnings}` being its stderr lines, and show the stop all the same: a finding without an id comes as a line with `id=?`, listed by its title, and only "all" takes it. On exit 1 there is no finding to show. At a `CHANGES_REQUESTED` stop with no line from `list`, `{findings}` are the run's `blocking_findings`, one line each, under `warn_fix_choice_unreadable` with `{warnings}` empty, and only "all" or "stop" answers it; at any other stop exit 1 means the stop is not shown.
-2. Print `fix_choice_prompt`: `{verdict}` — the verdict of Review, or the announcement the stop opens with (`info_fix_incomplete`, `auq_fix_rounds_spent`); `{findings}` — the lines above; `{recommendation}` — which findings you advise fixing and why, in a sentence or two; `{line}` — the reply you advise, one line the owner can send as it is: the ids, and for a finding whose recommendation in `Review.md` offers more than one way, the way you advise; `{outcomes}` — the stop's key from the table. Then wait for a typed reply.
-3. Run `<core root>/scripts/fix-choice.sh parse <task dir>/Review.md`, with the same `--only`, the reply on its stdin:
+1. Run `<core root>/scripts/fix-choice.sh list <task dir>/Review.md`, with `--only <id>…` where the stop shows the findings left. Each line `finding id=<id> section=<section> ways=<N> title=<title>` is one finding; the `way id=<id> recommended=<0|1> text=<text>` lines under it are the ways its recommendation offers. On exit 2 print `warn_fix_choice_unreadable`, `{warnings}` being its stderr lines: a finding without an id comes as a line with `id=?`, and a checkbox cannot name it. On exit 1 there is no finding to show. At a `CHANGES_REQUESTED` stop with no line from `list`, `{findings}` are the run's `blocking_findings`, one line each, under `warn_fix_choice_unreadable` with `{warnings}` empty, and only "all" or "stop" answers it; at any other stop exit 1 means the stop is not shown.
+2. The window. Print `fix_choice_auq_intro`: `{verdict}` — the verdict of Review, or the announcement the stop opens with (`info_fix_incomplete`, `auq_fix_rounds_spent`); `{recommendation}` — which findings you advise fixing and why, in a sentence or two. Then one AUQ call:
+   - the findings, four to a question, `multiSelect`, in the order `list` printed them, at most three questions; each question's header is `fix_choice_auq_findings_header` with `{n}` and `{total}`;
+   - an option's label is the finding's id, followed by `fix_choice_auq_recommended` for a finding you advise; its description is the title from `list`, verbatim, and nothing else is written into it: no way to fix it, no reach, no gloss;
+   - last, the question `fix_choice_auq_action_question`, single choice: `fix_choice_auq_action_fix`, the stop's go-on option from the table where it has one, and `fix_choice_auq_action_stop`.
+3. The typed line stands in for the window — print `fix_choice_prompt` and go to step 5 — when the stop has more than 12 findings, when `list` gave exit 2, at the `CHANGES_REQUESTED` stop whose findings are `blocking_findings`, when the AUQ answer carries text in "Other" on any question, and when the owner sends a typed message instead of an answer. `fix_choice_prompt` takes `{verdict}` and `{recommendation}` as above; `{findings}` — one line per finding, `<id> — <title>`; `{line}` — the reply you advise, one line the owner can send as it is: the ids, and for a finding with `ways=` of 2 or more, the way you advise; `{outcomes}` — the stop's key from the table. A typed message already sent is read at step 5 at once.
+4. The window's answer:
+   - `fix_choice_auq_action_stop` stops the run; the go-on option is the stop's own outcome below; the checked findings do not count for either;
+   - `fix_choice_auq_action_fix` with no finding checked dispatches nothing, and the window is shown again;
+   - otherwise the ids of the checked options, space-separated, go on the stdin of `<core root>/scripts/fix-choice.sh parse <task dir>/Review.md`, with the same `--only`. Exit 0 gives the findings of its `named` lines; any other exit prints `warn_fix_choice_unreadable` with its stderr lines and shows the window again. When none of the named findings has `ways=` of 2 or more, it is a `fix-review` with them. Otherwise print `fix_choice_ways_prompt`: `{findings}` — each such finding's id, title and ways, the one with `recommended=1` marked; `{line}` — one line the owner can send as it is, the id and the recommended way of each. Wait for a typed reply and run `parse` on it with `--only` those ids. Exit 0 with every one of them named: the reply is appended to `user_directive`, and the round is a `fix-review` with every finding checked in the window. Some of them not named: print `fix_choice_ways_missing` with `{ids}`, the ones missing, and ask again. Exit 3: print `fix_choice_unknown` and ask again. Exit 1: "stop" stops the run; anything else dispatches nothing — answer what it asks, then ask again.
+5. A typed reply — at the typed line, or sent instead of an answer to the window — goes to `<core root>/scripts/fix-choice.sh parse <task dir>/Review.md`, with the same `--only`, the reply on its stdin:
    - exit 0 — a `fix-review` with the findings of its `named` lines;
    - exit 3 — print `fix_choice_unknown`, `{tokens}` being its `unknown` tokens joined by `, `; nothing is dispatched, and the stop is shown again;
    - exit 1 — the reply names no finding. "all", in whatever words, is a `fix-review` with every finding the stop shows. "go on" is the stop's own outcome below. At the `manual` `CHANGES_REQUESTED` stop, "go on" has none: print `fix_choice_blocking_needs_fix` and show the stop again. "stop" stops the run. Anything else — a bare "yes", a question, another subject — dispatches nothing: answer what it asks, then show the stop again.
-4. A reply that starts a round is appended to `user_directive` by **A choice that must be typed.** before the dispatch: a way to fix a finding reaches the agent only there. `fix_findings` are the findings `parse` named or, for "all", those `list` printed, a line with `id=?` included, or the `blocking_findings` that stood in for them — verbatim from `Review.md` — never from a retelling.
+
+   A typed reply that starts a round is appended to `user_directive` by **A choice that must be typed.** before the dispatch: a way to fix a finding reaches the agent only there. A finding with `ways=` of 2 or more that it names without a way is not asked again: the agent leaves it unfixed, and **After Review fixes: findings left.** follows.
+6. `fix_findings` are the findings `parse` named or, for "all", those `list` printed, a line with `id=?` included, or the `blocking_findings` that stood in for them — verbatim from `Review.md` — never from a retelling.
 
 **After Review: `CHANGES_REQUESTED`.** FEATURE, BUG, REFACTOR, TEST and QUICK. In `auto` the findings are the run's returned `blocking_findings` or, when this session holds no such return (Method B, a new session), every item of `Review.md` under `### Findings` → **Critical** and **Major**, one line each; in `manual` **The fix choice.** shows every finding of `Review.md`. With no blocking finding — and for `DISCUSSION` — it is the ordinary `stage_done_prompt`.
 

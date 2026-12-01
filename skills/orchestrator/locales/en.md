@@ -406,6 +406,42 @@ The review has no finding {tokens}. Nothing was started; send the line again wit
 Some findings in Review.md have no id, so they are listed by their titles and only "all" can take them:
 {warnings}
 
+## fix_choice_auq_intro
+{verdict}
+{recommendation}
+
+## fix_choice_auq_findings_header
+Findings {n}/{total}
+
+## fix_choice_auq_recommended
+(recommended)
+
+## fix_choice_auq_action_question
+What do we do?
+
+## fix_choice_auq_action_fix
+Fix the checked findings
+
+## fix_choice_auq_action_go_on_approved
+Go on to Done
+
+## fix_choice_auq_action_go_on_incomplete
+Go on: leave them and go to Validation
+
+## fix_choice_auq_action_go_on_rounds_spent
+Go on: leave them to me
+
+## fix_choice_auq_action_stop
+Stop
+
+## fix_choice_ways_prompt
+Some of the checked findings can be fixed in more than one way, and an agent takes a way only from your own words. Send the line as it is or write your own:
+{findings}
+{line}
+
+## fix_choice_ways_missing
+The reply names no way for {ids}. Nothing is dispatched; send the line again with every one of them.
+
 ## info_fix_round
 Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
 

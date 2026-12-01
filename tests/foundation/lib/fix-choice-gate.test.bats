@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
 # changed: sweep skills conventions
 # A Method A agent hears the owner's last typed message as the only user voice; an answer picked in
-# an AUQ never reaches it. So the owner chooses the findings of a fix round in one typed reply, at
-# the fix choice, and the findings come from scripts/fix-choice.sh. These hold the orchestrator to it.
+# an AUQ is not in it. The agent still fixes the findings the contract's fix_findings names, so the
+# owner picks them in one AUQ window, and scripts/fix-choice.sh turns the picks into fix_findings. A
+# way of fixing one is a decision, and only typed text carries it. These hold the orchestrator to it.
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
@@ -20,16 +21,19 @@ stage_done_option_fix_minor auq_fix_incomplete auq_fix_incomplete_option_round a
 auq_fix_incomplete_option_stop auq_fix_rounds_option_more auq_fix_rounds_option_self typed_confirmation_needed
 typed_confirmation_bare typed_confirmation_stopped"
 ADDED="fix_choice_prompt fix_choice_outcomes_approved fix_choice_outcomes_blocking fix_choice_outcomes_incomplete
-fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknown warn_fix_choice_unreadable"
+fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknown warn_fix_choice_unreadable
+fix_choice_auq_intro fix_choice_auq_findings_header fix_choice_auq_recommended fix_choice_auq_action_question
+fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_action_go_on_incomplete
+fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing"
 
-@test "a choice made in an AUQ never starts a fix round" {
+@test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
-  for f in '**A choice that must be typed.**' 'Method A' 'never starts a `fix-review`' '**The fix choice.**' \
-           'appended to `user_directive` verbatim'; do
+  for f in '**A choice that must be typed.**' 'Method A' '`fix_findings`' 'fix-choice.sh parse' 'Only typed text carries a decision' \
+           '**The fix choice.**' 'appended to `user_directive` verbatim'; do
     grep -qF -- "$f" <<<"$w" || { echo "run's own words lost: $f"; return 1; }
   done
-  for f in '| only AUQ choices of findings |' 'When it is asked:'; do
-    ! grep -qF -- "$f" <<<"$w" || { echo "the old confirmation is still there: $f"; return 1; }
+  for f in 'never starts a `fix-review`' '| only AUQ choices of findings |' 'When it is asked:'; do
+    ! grep -qF -- "$f" <<<"$w" || { echo "the old rule is still there: $f"; return 1; }
   done
 }
 
@@ -38,7 +42,9 @@ fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknow
   for f in '**The fix choice.**' 'fix-choice.sh list' 'fix-choice.sh parse' '--only' 'fix_choice_prompt' \
            'warn_fix_choice_unreadable' 'fix_choice_unknown' 'fix_choice_blocking_needs_fix' \
            'fix_choice_outcomes_approved' 'fix_choice_outcomes_blocking' 'fix_choice_outcomes_incomplete' \
-           'fix_choice_outcomes_rounds_spent' 'never from a retelling' 'never an AUQ'; do
+           'fix_choice_outcomes_rounds_spent' 'never from a retelling' 'multiSelect' 'fix_choice_auq_intro' \
+           'fix_choice_auq_recommended' 'fix_choice_auq_action_fix' 'fix_choice_ways_prompt' \
+           'fix_choice_ways_missing' 'ways='; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
@@ -70,11 +76,34 @@ fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknow
   done
   key ru fix_choice_outcomes_approved | grep -qF "$(unescape '\u0434\u0430\u043b\u044c\u0448\u0435')" || { echo "ru: no go-on word"; return 1; }
   key en fix_choice_outcomes_approved | grep -qF '"go on"' || { echo "en: no go-on word"; return 1; }
+  key ru fix_choice_auq_action_go_on_approved | grep -qF "$(unescape '\u0414\u0430\u043b\u044c\u0448\u0435')" || { echo "ru: no go-on option"; return 1; }
+  key en fix_choice_auq_action_go_on_approved | grep -qF 'Go on' || { echo "en: no go-on option"; return 1; }
 }
 
-@test "the stage-dispatch convention sends the fix choice through typed text" {
+@test "the fix choice falls back to the typed line" {
+  g="$(section "$S" 'Gating')"
+  for f in 'more than 12 findings' 'exit 2' '"Other"' 'fix_choice_prompt' 'a typed message instead of an answer'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost the fallback: $f"; return 1; }
+  done
+}
+
+@test "a chosen finding with several ways asks the way typed" {
+  g="$(section "$S" 'Gating')"
+  for f in '`ways=` of 2 or more' 'fix_choice_ways_prompt' 'fix_choice_ways_missing' \
+           'the reply is appended to `user_directive`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost the ways step: $f"; return 1; }
+  done
+}
+
+@test "a checkbox choice leaves user_directive alone" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'The window leaves `user_directive` as it is' <<<"$g" || { echo "Gating: the window may write the directive"; return 1; }
+}
+
+@test "the stage-dispatch convention sends a fix choice as fix_findings and a way as typed text" {
   d="$ROOT/conventions/stage-dispatch.md"
-  grep -qF 'An AUQ answer never reaches the agent, whatever its order against that message' "$d" || { echo "stage-dispatch: no host paragraph"; return 1; }
+  grep -qF 'An AUQ answer never reaches the agent as the owner'"'"'s words, whatever its order against that message' "$d" || { echo "stage-dispatch: no host paragraph"; return 1; }
+  grep -qF 'reach it as `fix_findings`' "$d" || { echo "stage-dispatch: no fix_findings route"; return 1; }
   grep -qF '**The fix choice.**' "$d" || { echo "stage-dispatch: no fix choice"; return 1; }
 }
 

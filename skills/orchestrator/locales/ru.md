@@ -406,6 +406,42 @@ Review fixes {n}: остались неисправленные находки: 
 У части находок в Review.md нет id, поэтому они показаны по заголовкам и взять их можно только словом «все»:
 {warnings}
 
+## fix_choice_auq_intro
+{verdict}
+{recommendation}
+
+## fix_choice_auq_findings_header
+Находки {n}/{total}
+
+## fix_choice_auq_recommended
+(рекомендую)
+
+## fix_choice_auq_action_question
+Что делаем?
+
+## fix_choice_auq_action_fix
+Исправить отмеченные
+
+## fix_choice_auq_action_go_on_approved
+Дальше — к Done
+
+## fix_choice_auq_action_go_on_incomplete
+Дальше — оставить их и перейти к Validation
+
+## fix_choice_auq_action_go_on_rounds_spent
+Дальше — оставить их мне
+
+## fix_choice_auq_action_stop
+Стоп
+
+## fix_choice_ways_prompt
+Часть отмеченных находок можно исправить по-разному, а способ агент берёт только из твоих слов. Отправь строку как есть или свою:
+{findings}
+{line}
+
+## fix_choice_ways_missing
+В ответе нет способа для {ids}. Ничего не запущено; отправь строку ещё раз со всеми ними.
+
 ## info_fix_round
 Круг исправлений {n} из {max}: {count} находок из Review уходят в одну фазу плана.
 
