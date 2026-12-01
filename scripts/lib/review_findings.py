@@ -13,7 +13,7 @@ separator after an id is a period, a colon, a dash or a middle dot.
 
 A finding whose recommendation leaves a choice between ways carries a line `**Ways:**`, then each
 way as a list item, the recommended one ending in `(recommended)`; the items may be indented under a
-list-form finding. A `**Ways:**` before any finding is not read.
+list-form finding, and the first line that is not one of them, a blank line included, ends them. A `**Ways:**` before any finding is not read.
 
 Read by scripts/fix-choice.sh and scripts/lint-artifact-readability.sh.
 """
@@ -154,8 +154,7 @@ def read(text):
                     text = text[:-len(_RECOMMENDED)].rstrip()
                 collecting.append(Way(text, rec, n))
                 continue
-            if stripped:
-                collecting = None
+            collecting = None
         if _LIST.sub('', stripped, count=1) == _WAYS and cur is not None:
             collecting = []
             ways[cur] = (n, collecting)

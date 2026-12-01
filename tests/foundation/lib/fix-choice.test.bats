@@ -371,3 +371,12 @@ MD
     'way id=m1 recommended=0 text=keep the (recommended) API as is' \
     'way id=m1 recommended=1 text=drop it')" ] || { echo "$output"; return 1; }
 }
+
+@test "a blank line ends the ways of a finding" {
+  printf '## Findings\n\n**m1. Average divides by zero**\n\n**Ways:**\n- return 0.0 (recommended)\n- raise ValueError\n\n- the empty sample comes from the import job\n' >"$R"
+  run --separate-stderr "$FC" list "$R"
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=2 title=Average divides by zero' \
+    'way id=m1 recommended=1 text=return 0.0' \
+    'way id=m1 recommended=0 text=raise ValueError')" ] || { echo "$output"; return 1; }
+}

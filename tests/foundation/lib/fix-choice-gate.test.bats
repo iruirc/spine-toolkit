@@ -141,3 +141,21 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   ! grep -qF "The findings are the run's returned \`blocking_findings\`" <<<"$g" || { echo "stale sentence"; return 1; }
   grep -qF "In \`auto\` the findings are the run's returned \`blocking_findings\`" <<<"$g" || { echo "auto findings unnamed"; return 1; }
 }
+
+# AUQ takes two to four options per question and a header of twelve characters at most.
+@test "the window never asks a findings question with one option" {
+  g="$(section "$S" 'Gating')"
+  for f in 'no findings question' 'as evenly as they go' '{n} is the question'"'"'s number and {total} the number of findings questions'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "the ways step parses its reply against the whole review" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'run `parse` on it without `--only`' <<<"$g" || { echo "Gating: the ways step still narrows parse"; return 1; }
+}
+
+@test "text in Other is never taken as the typed reply" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'Text in "Other" is not the typed reply' <<<"$g" || { echo "Gating: Other text has no fate"; return 1; }
+}
