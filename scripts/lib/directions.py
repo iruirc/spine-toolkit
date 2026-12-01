@@ -276,7 +276,7 @@ def cmd_generate(root, resolve):
 REQUIRED = ('Goal', 'Stages', 'Tasks', 'Journal')
 # A task reference in running text: a slug, optionally followed by /<step>. `Task.md` after a slug
 # is a path, not a step.
-REF = re.compile(SLUG.pattern + r'(?:/([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-]|\.\w))?')
+REF = re.compile(SLUG.pattern + r'(?:/([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w/-]|\.\w))?')
 MARK = re.compile(r'\[[xX ]\]\s*(?:`?' + SLUG.pattern + r'|`\d{3}`)')
 STATUS_WORDS = set(ROOT_STATUSES) | set(STEP_STATUSES)
 
@@ -349,12 +349,15 @@ def check_direction(d, label, tasks):
     for n, text in _walk(d.lines):
         if d.block and d.block[0] <= n <= d.block[1]:
             continue
-        mark = _status_mark(text)
+        # Without a valid pair the old table is not the generated block: it would flood the file.
+        mark = _status_mark(text) if d.markers_ok else None
         if mark:
             add(n, 'status-mark', 'status written in the file (%s): the status of a task is in its '
                 'folder, the table shows it' % mark)
         if n in stage_lines:
-            refs = [(s.partition('/')[0], s.partition('/')[2]) for s in stage_lines[n]]
+            # A placeholder on a Tasks: line (—, TBD) is not a reference.
+            refs = [(s.partition('/')[0], s.partition('/')[2]) for s in stage_lines[n]
+                    if REF.fullmatch(s)]
         else:
             refs = [(m.group(0).partition('/')[0], m.group(1) or '') for m in REF.finditer(text)]
         seen = set()
@@ -442,13 +445,28 @@ def check_tasks(tasks, direction_names, shown):
     return out
 
 
-def cmd_check(root, resolve, only=None):
+def task_slug(path):
+    """The slug of a task folder given as a path; an epic's step folder stands for its epic."""
+    path = path.rstrip('/')
+    if path.endswith('.step'):
+        path = os.path.dirname(path)
+    return os.path.basename(path)
+
+
+def cmd_check(root, resolve, task_arg=None):
     configured = configured_dir(root, resolve)
-    if configured is None:
+    real = os.path.realpath(configured) if configured else None
+    # Off: no `Directions:` line, or a folder that is not there (generate does the same).
+    if real is None or not os.path.isdir(real):
         return 0
-    real = os.path.realpath(configured)
     shown = os.path.relpath(configured, root)
     tasks = load_tasks(root)
+    only = None
+    if task_arg is not None:
+        only = task_slug(task_arg)
+        if only not in tasks:
+            print('directions.sh: no task %s in %s' % (only, root), file=sys.stderr)
+            return 2
     names = direction_files(real)
     findings = []
     for name in names:
@@ -483,13 +501,7 @@ def main(argv):
             print(path)
         return 0
     if cmd == 'check':
-        only = None
-        if rest:
-            only = os.path.basename(rest[1].rstrip('/'))
-            if only not in load_tasks(root):
-                print('directions.sh: no task %s in %s' % (only, root), file=sys.stderr)
-                return 2
-        return cmd_check(root, resolve, only)
+        return cmd_check(root, resolve, rest[1] if rest else None)
     return cmd_generate(root, resolve)
 
 

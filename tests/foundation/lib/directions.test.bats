@@ -503,20 +503,20 @@ EOF2
   step 001-epic-x address-form PENDING
   direction audio <<'EOF2'
 ### 1. First
-Tasks: 001-epic-x, 002-gone, nonsense
+Tasks: 001-epic-x, 002-gone-x, nonsense, —
 Exit: e
 
 ## Notes
 
 See 001-epic-x/address-form and 001-epic-x/1, but not 001-epic-x/7 or 003-gone-too.
-Files such as 001-epic-x/Task.md are paths, not steps.
+Files such as 001-epic-x/Task.md and Tasks/DONE/001-epic-x/attachments/x.png are paths, not steps.
 EOF2
   run "$DS" check "$PROJ"
   [ "$status" -eq 1 ]
   [ "$(kinds "$output" | sort -u)" = "unknown-task" ]
-  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 4 ] || { echo "$output"; return 1; }
-  printf '%s\n' "$output" | grep -q '002-gone'
-  printf '%s\n' "$output" | grep -q 'nonsense'
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 3 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q '002-gone-x'
+  ! printf '%s\n' "$output" | grep -q 'nonsense'
   printf '%s\n' "$output" | grep -q '001-epic-x/7'
   printf '%s\n' "$output" | grep -q '003-gone-too'
 }
@@ -569,7 +569,7 @@ EOF2
   task TODO 002-b-b
   direction audio <<'EOF2'
 ### 1. First
-Tasks: 001-a-a, 009-gone
+Tasks: 001-a-a, 009-gone-x
 Exit: e
 
 ## Notes
@@ -630,4 +630,71 @@ EOF2
   [ "$status" -eq 2 ]
   run "$DS" check "$PROJ" --task "Tasks/TODO/999-none-such"
   [ "$status" -eq 2 ]
+}
+
+@test "a placeholder on a Tasks line is not a reference" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a
+Exit: e
+
+### 2. Second
+Tasks: —
+Exit: e
+
+### 3. Third
+Tasks: TBD
+Exit: e
+
+### 4. Fourth
+Tasks: (not filed yet)
+Exit: e
+EOF2
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$output" ]
+}
+
+@test "a file with broken markers gets one markers finding and no status marks" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  gen
+  grep -q 'DONE' "$PROJ/directions/audio.md"
+  sed -i.bak '/spine:direction:end/d' "$PROJ/directions/audio.md"
+  rm "$PROJ/directions/audio.md.bak"
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$(kinds "$output")" = "markers" ]
+}
+
+@test "--task with directions off is silent and exits 0 whatever it names" {
+  printf '## Project settings\n' >"$PROJ/SPINE.md"
+  run "$DS" check "$PROJ" --task "Tasks/TODO/999-none-such"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check is silent when the configured directions folder does not exist" {
+  task TODO 001-a-a
+  rmdir "$PROJ/directions"
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run "$DS" check "$PROJ" --task "Tasks/TODO/001-a-a"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "--task takes an epic's step folder as the epic" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 PENDING '[DEPENDS] = [009-gone-x]'
+  task TODO 002-b-b
+  direction audio </dev/null
+  run "$DS" check "$PROJ" --task "$PROJ/Tasks/ACTIVE/001-epic-x/1.step"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
+  has "$output" 'Tasks/ACTIVE/001-epic-x/1.step: unknown-dependency: [DEPENDS] names 009-gone-x, which is no task'
+  has "$output" '1 more findings elsewhere — run directions.sh check'
 }
