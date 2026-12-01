@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tasks import ROOT_CLOSED, STEP_CLOSED, load_tasks  # noqa: E402
+from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
+                   load_tasks)
 
 BEGIN = '<!-- spine:direction:begin -->'
 END = '<!-- spine:direction:end -->'
@@ -26,6 +27,7 @@ class Stage:
     title: str
     tasks: 'list[str]'
     line: int
+    at: 'list[int]' = field(default_factory=list)  # the line of each entry of `tasks`
 
 
 @dataclass
@@ -112,7 +114,9 @@ def parse_direction(path):
                 continue
             m = re.match(r'^Tasks:\s*(.*?)\s*$', t)
             if m and cur is not None:
-                cur.tasks += [s.strip() for s in m.group(1).split(',') if s.strip()]
+                items = [s.strip() for s in m.group(1).split(',') if s.strip()]
+                cur.tasks += items
+                cur.at += [n] * len(items)
 
     # A marker shown inside a fenced code block is documentation, not part of the pair.
     begins = [n for n, t in _walk(lines) if BEGIN in t]
@@ -227,6 +231,24 @@ def regenerate(direction, tasks):
     return True
 
 
+def direction_files(real):
+    """The names of the direction files in a folder. README.md is the folder's index."""
+    return [name for name in sorted(os.listdir(real) if os.path.isdir(real) else [])
+            if name.endswith('.md') and not name.startswith('.') and name != 'README.md'
+            and os.path.isfile(os.path.join(real, name))]
+
+
+def marker_problem(path):
+    """Why the file has no valid marker pair, or None."""
+    if parse_direction(path).markers_ok:
+        return None
+    text = _read(path)
+    if BEGIN in text or END in text:
+        return ('malformed marker pair: one %s above one %s, each on its own line, is what the '
+                'format allows' % (BEGIN, END))
+    return 'no marker pair: add %s and %s under ## Tasks' % (BEGIN, END)
+
+
 def cmd_generate(root, resolve):
     configured = configured_dir(root, resolve)
     if configured is None:
@@ -237,29 +259,222 @@ def cmd_generate(root, resolve):
     shown = os.path.relpath(configured, root)
     tasks = load_tasks(root)
     refused = False
-    for name in sorted(os.listdir(real)):
+    for name in direction_files(real):
         path = os.path.join(real, name)
-        # README.md is the folder's index, not a direction.
-        if (not name.endswith('.md') or name.startswith('.') or name == 'README.md'
-                or not os.path.isfile(path)):
-            continue
         d = parse_direction(path)
         label = os.path.join(shown, name)
         if not d.markers_ok:
-            text = _read(path)
-            reason = ('malformed marker pair: one %s above one %s, each on its own line, is what '
-                      'the format allows' % (BEGIN, END)) if BEGIN in text or END in text \
-                else 'no marker pair: add %s and %s under ## Tasks' % (BEGIN, END)
-            print('refused %s: %s' % (label, reason))
+            print('refused %s: %s' % (label, marker_problem(path)))
             refused = True
         elif regenerate(d, tasks):
             print('regenerated %s' % label)
     return 1 if refused else 0
 
 
+# ---- check ----
+
+REQUIRED = ('Goal', 'Stages', 'Tasks', 'Journal')
+# A task reference in running text: a slug, optionally followed by /<step>. `Task.md` after a slug
+# is a path, not a step.
+REF = re.compile(SLUG.pattern + r'(?:/([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-]|\.\w))?')
+MARK = re.compile(r'\[[xX ]\]\s*(?:`?' + SLUG.pattern + r'|`\d{3}`)')
+STATUS_WORDS = set(ROOT_STATUSES) | set(STEP_STATUSES)
+
+
+@dataclass
+class Finding:
+    where: str
+    kind: str
+    message: str
+    task: 'str | None' = None       # the slug a task finding is about
+    direction: 'str | None' = None  # the direction a file finding is about
+
+    def line(self):
+        return '%s: %s: %s' % (self.where, self.kind, self.message)
+
+
+def _has_status_header(lines):
+    i = 0
+    while i < len(lines) and not lines[i].strip():
+        i += 1
+    while i < len(lines) and lines[i].lstrip().startswith('>'):
+        if re.match(r'^\s*>\s*Status:', lines[i]):
+            return True
+        i += 1
+    return False
+
+
+def _status_mark(text):
+    m = MARK.search(text)
+    if m:
+        return m.group(0)
+    if text.lstrip().startswith('|') and SLUG.search(text):
+        for cell in text.strip().strip('|').split('|'):
+            if cell.strip() in STATUS_WORDS:
+                return cell.strip()
+    return None
+
+
+def check_direction(d, label, tasks):
+    out = []
+
+    def add(line, kind, message):
+        out.append(Finding('%s:%d' % (label, line), kind, message, direction=d.name))
+
+    for name in REQUIRED:
+        if name not in d.sections:
+            add(1, 'section', 'missing section ## %s' % name)
+    if not _has_status_header(d.lines):
+        add(1, 'section', 'missing status header: a "> Status: ..." line in the leading > block')
+    if not d.markers_ok:
+        add(d.sections['Tasks'][0] if 'Tasks' in d.sections else 1, 'markers', marker_problem(d.path))
+
+    listed = {}
+    for st in d.stages:
+        for slug, line in zip(st.tasks, st.at):
+            t = tasks.get(slug)
+            if t is None:
+                continue
+            if slug in listed and listed[slug] is not st:
+                add(line, 'stage-twice', '%s is already listed in stage %s' % (slug, listed[slug].number))
+            listed.setdefault(slug, st)
+            if t.direction != d.name:
+                add(line, 'stage-foreign', '%s belongs to %s, not to %s' % (
+                    slug, 'direction ' + t.direction if t.direction else 'no direction', d.name))
+
+    stage_lines = {}
+    for st in d.stages:
+        for slug, line in zip(st.tasks, st.at):
+            stage_lines.setdefault(line, []).append(slug)
+    for n, text in _walk(d.lines):
+        if d.block and d.block[0] <= n <= d.block[1]:
+            continue
+        mark = _status_mark(text)
+        if mark:
+            add(n, 'status-mark', 'status written in the file (%s): the status of a task is in its '
+                'folder, the table shows it' % mark)
+        if n in stage_lines:
+            refs = [(s.partition('/')[0], s.partition('/')[2]) for s in stage_lines[n]]
+        else:
+            refs = [(m.group(0).partition('/')[0], m.group(1) or '') for m in REF.finditer(text)]
+        seen = set()
+        for slug, step in refs:
+            if (slug, step) in seen:
+                continue
+            seen.add((slug, step))
+            t = tasks.get(slug)
+            if t is None:
+                add(n, 'unknown-task', 'no task %s' % slug)
+            elif step and step not in [s.name for s in t.steps]:
+                add(n, 'unknown-task', 'no step %s/%s' % (slug, step))
+    return out
+
+
+def _node_where(tasks, node):
+    slug, _, step = node.partition('/')
+    return tasks[slug].path + ('/%s.step' % step if step else '')
+
+
+def find_cycles(tasks):
+    """One chain per cycle, from the smallest member: [(node, [node, ..., node])]."""
+    graph = {}
+    for t in tasks.values():
+        graph[t.slug] = t.depends
+        for s in t.steps:
+            graph['%s/%s' % (t.slug, s.name)] = s.depends
+    graph = {n: sorted({d for d in deps if d in graph}) for n, deps in graph.items()}
+
+    def reach(start):
+        seen, stack = set(), list(graph[start])
+        while stack:
+            n = stack.pop()
+            if n not in seen:
+                seen.add(n)
+                stack += graph[n]
+        return seen
+
+    reached = {n: reach(n) for n in graph}
+    done, out = set(), []
+    for n in sorted(graph):
+        if n in done or n not in reached[n]:
+            continue
+        members = {m for m in reached[n] if n in reached[m]}
+        done |= members
+        paths, queue = {n: [n]}, [n]
+        while queue:
+            cur = queue.pop(0)
+            for nxt in graph[cur]:
+                if nxt == n:
+                    out.append((n, paths[cur] + [n]))
+                    queue = []
+                    break
+                if nxt in members and nxt not in paths:
+                    paths[nxt] = paths[cur] + [nxt]
+                    queue.append(nxt)
+    return out
+
+
+def check_tasks(tasks, direction_names, shown):
+    out = []
+    for t in tasks.values():
+        def add(where, kind, message):
+            out.append(Finding(where, kind, message, task=t.slug))
+
+        if not t.direction and t.status not in ROOT_CLOSED:
+            add(t.path, 'no-direction', 'open task without a [DIRECTION] line')
+        elif t.direction and t.direction != 'none' and t.direction not in direction_names:
+            add(t.path, 'missing-direction', '[DIRECTION] names %s, and %s is not there' % (
+                t.direction, os.path.join(shown or '', t.direction + '.md')))
+        for where, deps in [(t.path, t.depends)] + [
+                ('%s/%s.step' % (t.path, s.name), s.depends) for s in t.steps]:
+            for dep in deps:
+                slug, _, step = dep.partition('/')
+                if slug not in tasks:
+                    hint = ': write the full slug' if re.fullmatch(r'\d{3}', dep) else ''
+                    add(where, 'unknown-dependency', '[DEPENDS] names %s, which is no task%s' % (dep, hint))
+                elif step and step not in [s.name for s in tasks[slug].steps]:
+                    add(where, 'unknown-dependency',
+                        '[DEPENDS] names %s, which is no step of %s' % (dep, slug))
+    for start, chain in find_cycles(tasks):
+        out.append(Finding(_node_where(tasks, start), 'cycle',
+                           'cycle: ' + ' → '.join(short_ref(n) for n in chain),
+                           task=start.partition('/')[0]))
+    return out
+
+
+def cmd_check(root, resolve, only=None):
+    configured = configured_dir(root, resolve)
+    if configured is None:
+        return 0
+    real = os.path.realpath(configured)
+    shown = os.path.relpath(configured, root)
+    tasks = load_tasks(root)
+    names = direction_files(real)
+    findings = []
+    for name in names:
+        findings += check_direction(parse_direction(os.path.join(real, name)),
+                                    os.path.join(shown, name), tasks)
+    findings += check_tasks(tasks, {n[:-3] for n in names}, shown)
+    dropped = 0
+    if only is not None:
+        mine = tasks[only].direction
+        kept = [f for f in findings if f.task == only or (mine and f.direction == mine)]
+        dropped, findings = len(findings) - len(kept), kept
+    for f in findings:
+        print(f.line())
+    if dropped:
+        print('%d more findings elsewhere — run directions.sh check' % dropped)
+    return 1 if findings or dropped else 0
+
+
+USAGE = 'usage: directions.sh dir|generate|check <project-root> [--task <task-dir>]'
+
+
 def main(argv):
-    if len(argv) < 4 or argv[2] not in ('dir', 'generate') or not os.path.isdir(argv[3]):
-        print('usage: directions.sh dir|generate <project-root>', file=sys.stderr)
+    rest = argv[4:]
+    if (len(argv) < 4 or argv[2] not in ('dir', 'generate', 'check') or not os.path.isdir(argv[3])
+            or (rest and not (argv[2] == 'check' and len(rest) == 2 and rest[0] == '--task'))):
+        print(USAGE, file=sys.stderr)
         return 2
     resolve, cmd, root = argv[1], argv[2], os.path.abspath(argv[3])
     if cmd == 'dir':
@@ -267,6 +482,14 @@ def main(argv):
         if path:
             print(path)
         return 0
+    if cmd == 'check':
+        only = None
+        if rest:
+            only = os.path.basename(rest[1].rstrip('/'))
+            if only not in load_tasks(root):
+                print('directions.sh: no task %s in %s' % (only, root), file=sys.stderr)
+                return 2
+        return cmd_check(root, resolve, only)
     return cmd_generate(root, resolve)
 
 

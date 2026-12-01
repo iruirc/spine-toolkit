@@ -7,13 +7,17 @@ set -euo pipefail
 # Usage:
 #   scripts/directions.sh dir      <project-root>   # print the directions folder; nothing when off
 #   scripts/directions.sh generate <project-root>   # rewrite the block of every <dir>/*.md
+#   scripts/directions.sh check    <project-root> [--task <task-dir>]
+#                                                   # report drift in direction files and task links
 #
 # `generate` prints `regenerated <path>` per file it changed and `refused <path>: <reason>` per
-# file without a valid marker pair. Directions are off when `## Paths` has no `- Directions:` line.
+# file without a valid marker pair. `check` prints `<where>: <kind>: <message>` per finding; with
+# `--task` only those of the task and its direction file, then `N more findings elsewhere — run
+# directions.sh check`. Directions are off when `## Paths` has no `- Directions:` line.
 #
-# Exit: 0 clean or directions off, 1 a refused file, 2 usage.
+# Exit: 0 clean or directions off, 1 a refused file or a finding, 2 usage.
 
-[ "$#" -ge 2 ] || { echo "usage: $0 dir|generate <project-root>" >&2; exit 2; }
+[ "$#" -ge 2 ] || { echo "usage: $0 dir|generate|check <project-root> [--task <task-dir>]" >&2; exit 2; }
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PYTHONDONTWRITEBYTECODE=1 exec python3 "$HERE/lib/directions.py" "$HERE/resolve-settings.sh" "$@"

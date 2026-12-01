@@ -379,3 +379,255 @@ EOF
   has "$out" 'Blocked: —'
   has "$out" 'Ready: —'
 }
+
+# ---- check ----
+
+# findings, one per line, kinds only
+kinds() { printf '%s\n' "$1" | awk -F': ' 'NF >= 3 { print $2 }'; }
+
+@test "each defect is reported exactly once" {
+  # the defects are spread over files and tasks so that none of them causes another
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [003-c-c]'
+  task TODO 003-c-c '[DIRECTION] = [audio]' '[DEPENDS] = [002-b-b]'
+  task TODO 004-d-d '[DIRECTION] = [video]'
+  task TODO 005-e-e
+  task TODO 006-f-f '[DIRECTION] = [ghost]'
+  task TODO 007-g-g '[DIRECTION] = [video]' '[DEPENDS] = [009-no-such]'
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a, 002-b-b, 003-c-c
+Exit: e
+
+### 2. Second
+Tasks: 001-a-a, 004-d-d
+Exit: e
+
+## Notes
+
+- [x] 001-a-a
+Mentions 008-ghost-task by name.
+EOF2
+  direction video </dev/null
+  sed -i.bak '/^## Journal/d' "$PROJ/directions/video.md"
+  direction music </dev/null
+  sed -i.bak '/spine:direction/d' "$PROJ/directions/music.md"
+  rm "$PROJ"/directions/*.bak
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 10 ] || { echo "$output"; return 1; }
+  want="$(printf '%s\n' markers section status-mark unknown-task missing-direction no-direction unknown-dependency cycle stage-twice stage-foreign | sort)"
+  [ "$(kinds "$output" | sort)" = "$want" ] || { echo "$output"; return 1; }
+  has "$output" "Tasks/TODO/006-f-f: missing-direction: [DIRECTION] names ghost, and directions/ghost.md is not there"
+  has "$output" 'Tasks/TODO/005-e-e: no-direction: open task without a [DIRECTION] line'
+  has "$output" 'Tasks/TODO/002-b-b: cycle: cycle: 002 → 003 → 002'
+}
+
+@test "false positives stay silent" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]'
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a
+Exit: e
+
+## Notes
+
+The work is done when the session is stable. [x] shipped, as agreed.
+Gap above 100 and a phrase like `100-track` is not a task, nor is `001` bare.
+Task 002-b-b is open and sits outside every stage: the table shows it as —.
+EOF2
+  gen
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$output" ]
+}
+
+@test "the generated block and fenced code are not hand-written text" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  task ACTIVE 002-b-b '[DIRECTION] = [audio]'
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a, 002-b-b
+Exit: e
+
+## Notes
+
+```
+- [ ] `001-a-a`
+| 1 | 001-a-a | DONE |
+```
+EOF2
+  gen
+  has "$(block audio)" '| 1 | 001-a-a | DONE | — | 2026-01-02 |'
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$output" ]
+}
+
+@test "status marks in the hand-written part are findings" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a
+Exit: e
+
+## Notes
+
+- [x] 001-a-a
+- [X] `001`
+- [ ] `001-a-a`
+| 001-a-a | DONE |
+| 001-a-a | PENDING | x |
+| 001-a-a | the work is done |
+EOF2
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(kinds "$output" | sort -u)" = "status-mark" ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 5 ] || { echo "$output"; return 1; }
+  case "$output" in 'directions/audio.md:'*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "check skips README.md in the directions folder" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  printf '# Directions\n\nNo markers or sections here, and 001-a-a is [x] done.\n' >"$PROJ/directions/README.md"
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$output" ]
+}
+
+@test "unknown tasks and steps are named wherever they are written" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 DONE
+  step 001-epic-x address-form PENDING
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-epic-x, 002-gone, nonsense
+Exit: e
+
+## Notes
+
+See 001-epic-x/address-form and 001-epic-x/1, but not 001-epic-x/7 or 003-gone-too.
+Files such as 001-epic-x/Task.md are paths, not steps.
+EOF2
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(kinds "$output" | sort -u)" = "unknown-task" ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 4 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q '002-gone'
+  printf '%s\n' "$output" | grep -q 'nonsense'
+  printf '%s\n' "$output" | grep -q '001-epic-x/7'
+  printf '%s\n' "$output" | grep -q '003-gone-too'
+}
+
+@test "a short number in DEPENDS is an unknown dependency with a hint" {
+  task TODO 001-a-a '[DIRECTION] = [audio]' '[DEPENDS] = [ 503 , ]'
+  direction audio </dev/null
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 1 ] || { echo "$output"; return 1; }
+  case "$output" in 'Tasks/TODO/001-a-a: unknown-dependency: '*'write the full slug'*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "an unknown step in a root or step DEPENDS is an unknown dependency" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]' '[DEPENDS] = [002-b-b/9]'
+  step 001-epic-x 1 PENDING '[DEPENDS] = [001-epic-x/2, 001-epic-x]'
+  task TODO 002-b-b '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q '^Tasks/ACTIVE/001-epic-x: unknown-dependency: .*002-b-b/9'
+  printf '%s\n' "$output" | grep -q '^Tasks/ACTIVE/001-epic-x/1.step: unknown-dependency: .*001-epic-x/2'
+}
+
+@test "a cycle prints the chain" {
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a]'
+  task TODO 001-a-a '[DIRECTION] = [audio]' '[DEPENDS] = [002-b-b]'
+  direction audio </dev/null
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$output" = 'Tasks/TODO/001-a-a: cycle: cycle: 001 → 002 → 001' ]
+}
+
+@test "a cycle through steps uses short refs and is reported once" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 PENDING '[DEPENDS] = [001-epic-x/2]'
+  step 001-epic-x 2 PENDING '[DEPENDS] = [001-epic-x/1]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [002-b-b]'
+  direction audio </dev/null
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
+  has "$output" 'Tasks/ACTIVE/001-epic-x/1.step: cycle: cycle: 001/1 → 001/2 → 001/1'
+  has "$output" 'Tasks/TODO/002-b-b: cycle: cycle: 002 → 002'
+}
+
+@test "--task keeps the task's findings and counts the rest" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a, 009-gone
+Exit: e
+
+## Notes
+
+- [x] 001-a-a
+EOF2
+  direction video </dev/null
+  sed -i.bak '/^## Journal/d' "$PROJ/directions/video.md"
+  rm "$PROJ"/directions/video.md.bak
+  run "$DS" check "$PROJ" --task "$PROJ/Tasks/TODO/001-a-a"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 3 ] || { echo "$output"; return 1; }
+  [ "$(kinds "$output" | sort | tr '\n' ' ')" = "status-mark unknown-task " ] || { echo "$output"; return 1; }
+  [ "$(printf '%s\n' "$output" | tail -n 1)" = '2 more findings elsewhere — run directions.sh check' ]
+}
+
+@test "--task with only foreign findings prints just the trailer" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b
+  direction audio </dev/null
+  run "$DS" check "$PROJ" --task "Tasks/TODO/001-a-a"
+  [ "$status" -eq 1 ]
+  [ "$output" = '1 more findings elsewhere — run directions.sh check' ]
+}
+
+@test "--task with nothing to report is silent and exits 0" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  run "$DS" check "$PROJ" --task "$PROJ/Tasks/TODO/001-a-a"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check is silent when directions are off" {
+  printf '## Project settings\n' >"$PROJ/SPINE.md"
+  task TODO 001-a-a
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check reports a file's missing sections and status header one line each" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  printf '# audio\n\n## Goal\n\n## Tasks\n<!-- spine:direction:begin -->\n<!-- spine:direction:end -->\n' >"$PROJ/directions/audio.md"
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(kinds "$output" | sort -u)" = "section" ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 3 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q '## Stages'
+  printf '%s\n' "$output" | grep -q '## Journal'
+  printf '%s\n' "$output" | grep -q 'Status:'
+}
+
+@test "check usage errors exit 2" {
+  run "$DS" check "$PROJ" --bogus
+  [ "$status" -eq 2 ]
+  run "$DS" check "$PROJ" --task
+  [ "$status" -eq 2 ]
+  run "$DS" check "$PROJ" --task "Tasks/TODO/999-none-such"
+  [ "$status" -eq 2 ]
+}
