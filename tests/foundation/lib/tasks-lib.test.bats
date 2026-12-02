@@ -40,6 +40,31 @@ print(tasks.load_tasks('$PROJ').keys())"
   [ "${lines[4]}" = "dict_keys(['001-foo-bar'])" ]
 }
 
+@test "load_tasks reads steps of steps" {
+  t="$PROJ/Tasks/ACTIVE/001-foo-bar"
+  mkdir -p "$t/3d.step/01.step" "$t/3d.step/10.step" "$t/3d.step/2.step" "$t/4.step"
+  run py "
+t = tasks.load_tasks('$PROJ')['001-foo-bar']
+print([(p, d) for p, d, _ in tasks.walk_steps(t.steps)])"
+  [ "$status" -eq 0 ]
+  [ "$output" = "[('4', 1), ('3d', 1), ('3d/01', 2), ('3d/2', 2), ('3d/10', 2)]" ]
+}
+
+@test "find_step follows a path" {
+  t="$PROJ/Tasks/ACTIVE/001-foo-bar"
+  mkdir -p "$t/3d.step/01.step"
+  printf '[STATUS] = [DONE]\n' >"$t/3d.step/01.step/Task.md"
+  run py "
+t = tasks.load_tasks('$PROJ')['001-foo-bar']
+print(tasks.find_step(t, '3d/01').status)
+print(tasks.find_step(t, '3d/99'))
+print(tasks.find_step(t, '01'))"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "DONE" ]
+  [ "${lines[1]}" = "None" ]
+  [ "${lines[2]}" = "None" ]
+}
+
 @test "a commented field is not a value" {
   t="$PROJ/Tasks/TODO/001-foo-bar"
   mkdir -p "$t"

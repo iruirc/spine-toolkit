@@ -9,6 +9,7 @@ optional fields commented out as documentation, and a commented line is never a 
 import os
 import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 sys.dont_write_bytecode = True
@@ -30,6 +31,7 @@ class Step:
     name: str
     status: 'str | None'
     depends: 'list[str]' = field(default_factory=list)
+    steps: 'list[Step]' = field(default_factory=list)
 
 
 @dataclass
@@ -112,8 +114,30 @@ def _read_steps(task_dir):
     for name in sorted(names, key=_step_order):
         d = os.path.join(task_dir, name + '.step')
         steps.append(Step(name=name, status=task_field(d, 'STATUS'),
-                          depends=list_field(task_field(d, 'DEPENDS'))))
+                          depends=list_field(task_field(d, 'DEPENDS')),
+                          steps=_read_steps(d)))
     return steps
+
+
+def walk_steps(steps, prefix='', depth=1) -> 'Iterator[tuple[str, int, Step]]':
+    """Every step of the tree, parents before their children, as (path, depth, step). The path
+    joins the names from the top with '/': '3d', then '3d/01'."""
+    for step in steps:
+        path = prefix + step.name
+        yield path, depth, step
+        yield from walk_steps(step.steps, path + '/', depth + 1)
+
+
+def find_step(task, path):
+    """The step at a '/'-joined path of names from the task's top level, or None."""
+    steps = task.steps
+    found = None
+    for name in path.split('/'):
+        found = next((s for s in steps if s.name == name), None)
+        if found is None:
+            return None
+        steps = found.steps
+    return found
 
 
 def load_tasks(root):
