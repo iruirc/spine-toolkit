@@ -410,6 +410,15 @@ Review fixes {n}: остались неисправленные находки: 
 {verdict}
 {recommendation}
 
+## fix_choice_reason_out_of_task
+вне задачи
+
+## fix_choice_reason_needs_way
+нужно твоё решение, как исправить
+
+## fix_choice_reason_cosmetic
+косметика
+
 ## fix_choice_auq_findings_header
 Находки {n}/{total}
 

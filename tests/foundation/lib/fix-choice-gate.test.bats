@@ -159,3 +159,23 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   g="$(section "$S" 'Gating')"
   grep -qF 'Text in "Other" is not the typed reply' <<<"$g" || { echo "Gating: Other text has no fate"; return 1; }
 }
+
+# The host's question tool asks for a recommended option first; the action question's order and
+# labels are the skill's own, so going on never reads as the default.
+@test "the action question keeps its order and labels and carries no recommended mark" {
+  g="$(section "$S" 'Gating')"
+  for f in 'They come in that order, each labelled with its key'"'"'s text verbatim' \
+           'none of them carries a recommended mark or moves up' \
+           'the advice lives only in `{recommendation}` and in the `fix_choice_auq_recommended` marks'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "advice not to fix a finding names one of three reasons" {
+  g="$(section "$S" 'Gating')"
+  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic; do
+    grep -qF -- "\`$k\`" <<<"$g" || { echo "Gating: no $k"; return 1; }
+    for l in en ru; do grep -qx "## $k" "$L/$l.md" || { echo "$l: no $k"; return 1; }; done
+  done
+  grep -qF 'A finding none of the three fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
+}

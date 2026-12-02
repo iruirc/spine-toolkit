@@ -410,6 +410,15 @@ Some findings in Review.md have no id, so they are listed by their titles and on
 {verdict}
 {recommendation}
 
+## fix_choice_reason_out_of_task
+outside the task
+
+## fix_choice_reason_needs_way
+needs your decision on how to fix it
+
+## fix_choice_reason_cosmetic
+cosmetic
+
 ## fix_choice_auq_findings_header
 Findings {n}/{total}
 
