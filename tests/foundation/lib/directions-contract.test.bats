@@ -162,3 +162,62 @@ setup() {
   grep -qF 'and after the `[DIRECTION]` and `[DEPENDS]` lines of step 8a' "$f" || { echo "step 9 does not follow the direction lines"; return 1; }
   grep -qF 'Step 8a is the one exception' "$f" || { echo "the Rules name no carve-out for 8a"; return 1; }
 }
+
+@test "Done names generate and check on every surface" {
+  for f in "$ROOT"/workflows/profile-*.js; do
+    note="$(grep -F 'const DIRECTIONS_NOTE' "$f")"
+    [ -n "$note" ] || { echo "$f has no DIRECTIONS_NOTE"; return 1; }
+    for w in 'directions.sh generate' 'directions.sh check' '--task'; do
+      grep -qF -- "$w" <<<"$note" || { echo "$f: DIRECTIONS_NOTE does not name $w"; return 1; }
+    done
+    grep -qE 'DEVICE_NOTE\}\$\{DIRECTIONS_NOTE\}$' "$f" || { echo "$f does not interpolate DIRECTIONS_NOTE after DEVICE_NOTE"; return 1; }
+  done
+  [ "$(ls "$ROOT"/skills/workflow-*/SKILL.md | wc -l | tr -d ' ')" -eq 8 ]
+  for f in "$ROOT"/skills/workflow-*/SKILL.md; do
+    sect="$(awk '/^## 2c\. Directions$/{f=1;next} f&&/^## /{exit} f' "$f")"
+    [ -n "$sect" ] || { echo "no '## 2c. Directions' in $f"; return 1; }
+    for w in 'directions.sh generate' 'check' '--task'; do
+      grep -qF -- "$w" <<<"$sect" || { echo "$f: 2c does not name $w"; return 1; }
+    done
+  done
+}
+
+@test "the Directions section sits right after Documentation and says the same in every skill" {
+  ref=""
+  for f in "$ROOT"/skills/workflow-*/SKILL.md; do
+    next="$(awk '/^## 2b\. Documentation$/{f=1;next} f&&/^## /{print; exit}' "$f")"
+    [ "$next" = '## 2c. Directions' ] || { echo "$f: 2b is followed by '$next'"; return 1; }
+    body="$(awk '/^## 2c\. Directions$/{f=1;next} f&&/^## /{exit} f' "$f")"
+    [ -z "$ref" ] && ref="$body"
+    [ "$body" = "$ref" ] || { echo "$f drifted from the shared text"; return 1; }
+  done
+}
+
+@test "findings never stop the stage and the script decides whether directions are on" {
+  for f in "$ROOT"/workflows/profile-*.js; do
+    note="$(grep -F 'const DIRECTIONS_NOTE' "$f")"
+    grep -qF 'never stop' <<<"$note" || { echo "$f: findings may stop the stage"; return 1; }
+    grep -qF 'Directions:' <<<"$note" || { echo "$f: the note does not say the script is silent without Directions:"; return 1; }
+    ! grep -qE 'DIRECTIONS_NOTE = *(A\.|[a-z]+ *\?)' <<<"$note" || { echo "$f gates DIRECTIONS_NOTE on a field"; return 1; }
+  done
+}
+
+@test "the documentation line is untouched" {
+  for f in "$ROOT"/workflows/profile-*.js; do
+    [ "$(grep -c '^\${DOCS_NOTE}\${body}$' "$f")" -eq 1 ] || { echo "$f: the documentation line changed"; return 1; }
+  done
+}
+
+@test "the orchestrator commits direction files from the task's repository" {
+  para="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/SKILL.md")"
+  [ -n "$para" ] || { echo "no paragraph"; return 1; }
+  grep -qF 'directions.sh dir' <<<"$para" || { echo "no directions.sh dir"; return 1; }
+  grep -qF 'rev-parse --show-toplevel' <<<"$para" || { echo "no toplevel comparison"; return 1; }
+  grep -qF 'status --porcelain' <<<"$para" || { echo "no status --porcelain"; return 1; }
+  grep -qF 'info_directions_uncommitted' <<<"$para" || { echo "no info_directions_uncommitted"; return 1; }
+  for l in en ru; do
+    grep -qxF '## info_directions_uncommitted' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no key"; return 1; }
+  done
+  grep -qF '{paths}' <(awk '/^## info_directions_uncommitted$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/en.md") || { echo "no {paths}"; return 1; }
+  grep -qF '{paths}' <(awk '/^## info_directions_uncommitted$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/ru.md") || { echo "ru: no {paths}"; return 1; }
+}

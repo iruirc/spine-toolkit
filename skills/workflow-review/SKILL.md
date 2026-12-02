@@ -105,6 +105,16 @@ no components at all — neither in the map named by `[DOCS_MAP]`, `DocsMap.md` 
 nor in any package it holds, so a project that declares nothing is served by silence.
 Review surfaces a row of `Docs.md` left `Pending` for an explicit accept or defer.
 
+## 2c. Directions
+
+`workflows/profile-*.js` carries this in its shared prelude; here it is the same note.
+
+At Done, run `<core root>/scripts/directions.sh generate <project root>`, then
+`<core root>/scripts/directions.sh check <project root> --task <task folder>`; `conventions/directions.md`
+says what they do. Exit 1 from `generate` names a refused file, exit 1 from `check` lists findings; put both in
+the stage's summary, and neither stops the stage. Both are silent and exit 0 in a project whose config has no
+`Directions:` path, so they are run without asking whether directions are on.
+
 ## 3. Manual mode
 
 Manual and auto run the same way for this profile. Auto-move follows Review with no confirmation: the script cannot pause inside one run, and the verdict line of `Review.md` is the user's review of the result. The user can still change `Review.md` and redo the Review stage afterwards (`action=redo`, `stage_scope=single`).

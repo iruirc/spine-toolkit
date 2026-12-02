@@ -160,7 +160,11 @@ excluded like any path, but never removed — it may hold work pushed nowhere. W
 absolute path to `X`: the calibration logs Done wrote go into the same commit, and nothing else
 commits them. Then run `git -C <task dir> add -A X`, then
 `git -C <task dir> commit -m '<message>' X` — one `docs` commit by `conventions/commit-messages.md`,
-holding nothing else the index has; nothing changed, no commit. An epic's commit holds its step
+holding nothing else the index has; nothing changed, no commit. The direction files ride in that
+commit: before the add, run `<core root>/scripts/directions.sh dir <project root>`, which prints nothing
+when directions are off. When it prints a folder `D` and `git -C D rev-parse --show-toplevel` equals the
+task folder's, append to `X` the absolute path of each file `git -C D status --porcelain -- D` lists; when
+it differs, announce `info_directions_uncommitted` (`{paths}`, the same files) and commit nothing there. An epic's commit holds its step
 folders, and its `foreign` runs once, on the epic's folder, its steps included.
 
 ## Routing

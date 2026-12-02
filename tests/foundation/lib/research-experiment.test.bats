@@ -26,11 +26,11 @@ section() {
 }
 
 @test "the experiment section of the skill names its branch, its evidence lines and its folder" {
-  rules="$(section "$SKILL" '## 2c. Experiment')"
-  [ -n "$rules" ] || { echo "no ## 2c. Experiment"; return 1; }
+  rules="$(section "$SKILL" '## 2d. Experiment')"
+  [ -n "$rules" ] || { echo "no ## 2d. Experiment"; return 1; }
   for token in 'experiment/<task>' 'drive_app=off' '### Experiment' '**Evidence:** run' '**Evidence:** reasoning' \
                '<task_dir>/experiment/'; do
-    grep -qF "$token" <<<"$rules" || { echo "§2c does not say $token"; return 1; }
+    grep -qF "$token" <<<"$rules" || { echo "§2d does not say $token"; return 1; }
   done
 }
 

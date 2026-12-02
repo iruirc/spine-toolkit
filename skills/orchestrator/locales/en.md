@@ -510,6 +510,9 @@ The task's `Task.md` already says `[SCALE] = [full]`, so "lite for this run" is 
 ## info_task_docs_uncommitted
 `{path}` is outside git or ignored by it, so the task's documents were not committed.
 
+## info_directions_uncommitted
+Direction files changed, but they sit in another repository than the task, so they were not committed with its documents: {paths}.
+
 ## task_docs_foreign_file
 The task folder holds `{path}`, which is not a task document.
 
