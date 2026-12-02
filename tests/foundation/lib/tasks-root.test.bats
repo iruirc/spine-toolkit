@@ -137,3 +137,72 @@ else:
   [ "$status" -ne 0 ]
   case "$output" in *"TasksRootError: ## Paths: Tasks '/' "*) ;; *) echo "$output"; return 1 ;; esac
 }
+
+# resolve-settings.sh: the same root as a field of the contract and as a command of its own
+
+RS() { SPINE_PLUGIN_REGISTRY="$BATS_TEST_TMPDIR/no-registry.json" "$ROOT/scripts/resolve-settings.sh" "$@"; }
+
+contract_field() { python3 -c 'import json,sys; print("<%s>" % json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+
+@test "json prints tasks_root" {
+  mkdir -p "$P/Tasks/ACTIVE/001-a-a"
+  : >"$P/Tasks/ACTIVE/001-a-a/Task.md"
+  paths '- Sources: /Sources'
+  run RS json "$P/Tasks/ACTIVE/001-a-a"
+  [ "$status" -eq 0 ]
+  [ "$(contract_field tasks_root <<<"$output")" = "<$P/Tasks>" ]
+  mkdir -p "$BATS_TEST_TMPDIR/x-tasks/tasks/ACTIVE/001-a-a"
+  : >"$BATS_TEST_TMPDIR/x-tasks/tasks/ACTIVE/001-a-a/Task.md"
+  ln -s ../x-tasks "$P/Work"
+  paths '- Tasks: /Work/tasks'
+  run RS json "$P/Work/tasks/ACTIVE/001-a-a"
+  [ "$status" -eq 0 ]
+  [ "$(contract_field tasks_root <<<"$output")" = "<$P/Work/tasks>" ]
+}
+
+@test "json prints an empty tasks_root with no config" {
+  mkdir -p "$BATS_TEST_TMPDIR/bare"
+  run RS json "$BATS_TEST_TMPDIR/bare"
+  [ "$status" -eq 0 ]
+  [ "$(contract_field tasks_root <<<"$output")" = "<>" ]
+}
+
+@test "json refuses a bad Tasks line" {
+  mkdir -p "$P/Tasks/ACTIVE/001-a-a"
+  : >"$P/Tasks/ACTIVE/001-a-a/Task.md"
+  paths '- Tasks: /'
+  run RS json "$P/Tasks/ACTIVE/001-a-a"
+  [ "$status" -eq 2 ]
+  case "$output" in *"## Paths: Tasks '/' "*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "tasks-root from a nested folder" {
+  mkdir -p "$P/Work/tasks/ACTIVE/001-a-a"
+  paths '- Tasks: /Work/tasks'
+  run RS tasks-root "$P/Work/tasks/ACTIVE/001-a-a"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$P/Work/tasks" ]
+}
+
+@test "tasks-root with no config exits 2" {
+  mkdir -p "$BATS_TEST_TMPDIR/bare"
+  run RS tasks-root "$BATS_TEST_TMPDIR/bare"
+  [ "$status" -eq 2 ]
+  [ "$output" = "no project config (SPINE.md) at or above $BATS_TEST_TMPDIR/bare" ]
+}
+
+@test "tasks-root with no argument uses the current folder" {
+  mkdir -p "$P/Work/tasks/ACTIVE"
+  paths '- Tasks: /Work/tasks'
+  cd "$P/Work/tasks/ACTIVE"
+  run RS tasks-root
+  [ "$status" -eq 0 ]
+  [ "$output" = "$P/Work/tasks" ]
+}
+
+@test "tasks-root names a refused Tasks line" {
+  paths '- Tasks: ~/x'
+  run RS tasks-root "$P"
+  [ "$status" -eq 2 ]
+  case "$output" in "## Paths: Tasks '~/x' "*) ;; *) echo "$output"; return 1 ;; esac
+}

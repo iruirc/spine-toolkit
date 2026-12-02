@@ -129,3 +129,13 @@ outside_gate() {
   grep -qF '| KF-1 | Packages/Core | Core | HostedViewTests | permanent | needs an app host | under the app host, 0 failures |' "$CONV" \
     || { echo "the example row changed"; return 1; }
 }
+
+@test "known_failures defaults under the configured root" {
+  P="$BATS_TEST_TMPDIR/p"
+  mkdir -p "$P/Work/tasks/ACTIVE/001-a-a"
+  : >"$P/Work/tasks/ACTIVE/001-a-a/Task.md"
+  printf '## Paths\n\n- Tasks: /Work/tasks\n' >"$P/SPINE.md"
+  run env SPINE_PLUGIN_REGISTRY="$BATS_TEST_TMPDIR/none.json" "$ROOT/scripts/resolve-settings.sh" json "$P/Work/tasks/ACTIVE/001-a-a"
+  [ "$status" -eq 0 ]
+  [ "$(python3 -c 'import json,sys; print(json.load(sys.stdin)["known_failures"])' <<<"$output")" = "$P/Work/tasks/KnownFailures.md" ]
+}

@@ -8,9 +8,11 @@ set -euo pipefail
 # Usage: scripts/resolve-settings.sh json <task-dir> [--runtime <id>] [--set <field>[.<key>]=<value>]...
 #                                                  # every field as one JSON object, plus plugin_root,
 #                                                  # the core root it runs from, and roots, the folders
-#                                                  # a stage may search, known_failures, the path of
-#                                                  # the registry of failures outside a task ("" with
-#                                                  # no config), scene_data, the path of the
+#                                                  # a stage may search, tasks_root, the absolute folder
+#                                                  # the task folders live in (## Paths: Tasks; "" with
+#                                                  # no config; exit 2 on a refused line), known_failures,
+#                                                  # the path of the registry of failures outside a task
+#                                                  # ("" with no config), scene_data, the path of the
 #                                                  # document naming the generators of manual-check
 #                                                  # scene data ("" with no line), project_config, the file
 #                                                  # the settings came from, and runtime, the id
@@ -33,6 +35,10 @@ set -euo pipefail
 #        scripts/resolve-settings.sh open --contract <file|-> --method A|B
 #                                                  # the same block, every fact from the Outbound Contract
 #        scripts/resolve-settings.sh raw  <dir> <block>        # the value lines of one config block
+#        scripts/resolve-settings.sh tasks-root [<dir>]        # the same tasks_root, from the project config at or
+#                                                  # above <dir> (default: the current folder); builds no
+#                                                  # settings. Exit 2, the message on stderr: no config, or a
+#                                                  # refused Tasks line
 # Exit:  0, or 2 on a usage error, or on a task folder (one holding Task.md) with no project config at or
 #        above it — a path that missed its project, never the defaults. One stderr line per entry it could not
 #        take at face value.
@@ -55,6 +61,29 @@ UNSET_MODELS="platform"
 # carries the same table as its prelude CAP map, and tests/foundation/lib/artifact-budget.test.bats fails
 # when the two disagree.
 CAPS="Reproduce.md:120 Plan.md:200 Validation.md:100 Review.md:120 Done.md:80 Task.md:100 words-per-sentence:30"
+
+# The task root alone: one argument is enough, and no settings are built.
+if [ "${1:-}" = tasks-root ]; then
+  [ "$#" -le 2 ] || { echo "usage: $0 tasks-root [<dir>]" >&2; exit 2; }
+  dir="${2:-$PWD}"
+  [ -d "$dir" ] || { echo "not a directory: $dir" >&2; exit 2; }
+  exec python3 - "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" "$dir" <<'PY'
+import os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(sys.argv[1], 'scripts', 'lib'))
+from tasks import TasksRootError, find_config, tasks_root
+
+config = find_config(sys.argv[2])
+if not config:
+    print('no project config (SPINE.md) at or above %s' % os.path.abspath(sys.argv[2]), file=sys.stderr)
+    sys.exit(2)
+try:
+    print(tasks_root(config))
+except TasksRootError as e:
+    print(e, file=sys.stderr)
+    sys.exit(2)
+PY
+fi
 
 [ "$#" -ge 2 ] || { echo "usage: $0 json|show|open <task-dir> [--all] [--set <field>=<value>]... | raw <dir> <block>" >&2; exit 2; }
 if [ "$1" = open ] && [ "$2" = --contract ]; then
@@ -801,14 +830,30 @@ def paths_line(label):
     return None
 
 
-def known_failures():
+def configured_tasks_root():
+    """Not a setting either: the folder the task folders live in, from the config this run selected
+    (scripts/lib/tasks.py, which every other reader of the line shares). Empty with no config. A
+    refused ## Paths: Tasks line ends the run: the default is never what the owner meant."""
+    if not CFG:
+        return ''
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, os.path.join(os.environ['SPINE_CORE_ROOT'], 'scripts', 'lib'))
+    from tasks import TasksRootError, tasks_root
+    try:
+        return tasks_root(CFG)
+    except TasksRootError as e:
+        print(e, file=sys.stderr)
+        sys.exit(2)
+
+
+def known_failures(root):
     """Not a setting either: where the project keeps its failures outside a task
     (conventions/known-failures.md). ## Paths names it under Known failures; else
-    Tasks/KnownFailures.md under the project root. A path, whether or not the file exists: no
+    KnownFailures.md in the tasks root. A path, whether or not the file exists: no
     config, no path."""
     if not CFG:
         return ''
-    return paths_line('Known failures') or os.path.join(os.path.dirname(CFG), 'Tasks', 'KnownFailures.md')
+    return paths_line('Known failures') or os.path.join(root, 'KnownFailures.md')
 
 
 def scene_data():
@@ -836,9 +881,10 @@ def session_core_compat(core_root=None):
 
 
 if CMD == 'json':
+    TASKS_ROOT = configured_tasks_root()
     print(json.dumps(dict(resolved, sources=sources, plugin_root=os.environ['SPINE_CORE_ROOT'],
                           core_compat=session_core_compat(),
-                          roots=search_roots(), known_failures=known_failures(), scene_data=scene_data(), project_config=CFG, runtime=RUNTIME,
+                          roots=search_roots(), tasks_root=TASKS_ROOT, known_failures=known_failures(TASKS_ROOT), scene_data=scene_data(), project_config=CFG, runtime=RUNTIME,
                           model_tiers=MODEL_TIER_OF),
                      ensure_ascii=False, sort_keys=True))
     sys.exit(0)
