@@ -224,7 +224,7 @@ Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused f
 | `task-new` | with `Directions:` set, asks for the direction (the folder's files, or none) unless the user named one or the folder holds only `README.md`, and writes `[DIRECTION]`; writes `[DEPENDS]` whenever the user named dependencies, directions on or off, never otherwise; then `directions.sh generate` |
 | `/setup` step 6a | asks whether to turn directions on and, on yes, runs `directions.sh enable`; the `Directions:` line is the one key of `## Paths` that `/setup` writes, on the user's answer |
 | `/direction-new` | runs `directions.sh enable` when directions are off, then `directions.sh new <name>`; fills the goal and the stages with the user |
-| `/direction-assign` | lists the open tasks with `directions.sh tasks`, proposes a direction for each, and on the user's word runs `directions.sh assign` |
+| `/direction-assign` | takes one direction (asks which when none is named), lists the open tasks with `directions.sh tasks`, asks which of them go into it, and on the user's word runs `directions.sh assign` |
 | `task-move` | after a folder move or a step's `[STATUS]` change: `directions.sh generate`; the automatic move to REVIEW goes the same way |
 | Done, every profile | `directions.sh generate`, then `directions.sh check --task <task-folder>`; findings go into the stage's report |
 | the commit of the task's documents | when the directions folder shares the task folder's repository, the orchestrator commits every changed file under it, hand edits included, not only what `generate` rewrote; else it names them in the note about an uncommitted file |
@@ -252,6 +252,9 @@ and refuses without one before it creates anything.
   the link, and a relative symlink `Directions` in the project root pointing at it; where
   `<root>/Directions` already exists, folder or link, it is the folder and nothing is created for it.
   `Tasks` is a symlink and `<path>` is the user's own: a plain folder at `<path>`, no link.
+  `Tasks` is a symlink to the root of a git repository (the target is that repository's toplevel):
+  the default path does not put a sibling outside that repository; it falls back to the plain
+  folder `<root>/Directions` inside the project, with no link, as for a plain `Tasks`.
 - It refuses when the folder would lie inside `Tasks`, after links are followed, since the folders
   there are task statuses, and when a file is in the way of the folder or of one of its parents.
 - The last step appends `- Directions: <path>` at the end of the `## Paths` block, after a blank line

@@ -60,10 +60,14 @@ def _resolve_raw(root, resolve):
     return out.stdout
 
 
+# Blanks and tabs only: `\s` would cross the newline and take the next line for an empty value.
+DIRECTIONS_LINE = r'^[ \t]*-[ \t]*Directions:[ \t]*(.*?)[ \t]*$'
+
+
 def configured_dir(root, resolve):
     """The `- Directions:` path as written, joined to the project root, links not followed; None
     when the line is absent. A leading `/` is the project root, not the filesystem's."""
-    m = re.search(r'^\s*-\s*Directions:\s*(.*?)\s*$', _resolve_raw(root, resolve), flags=re.M)
+    m = re.search(DIRECTIONS_LINE, _resolve_raw(root, resolve), flags=re.M)
     if not m or not m.group(1).strip('/ '):
         return None
     return os.path.join(root, m.group(1).lstrip('/'))
@@ -595,6 +599,13 @@ def _shown(path, root):
     return os.path.relpath(real, base) if _under(real, base) else real
 
 
+def _is_repo_root(folder):
+    """True when `folder` (real) is the toplevel of a git repository."""
+    out = subprocess.run(['git', '-C', folder, 'rev-parse', '--show-toplevel'],
+                         capture_output=True, text=True)
+    return out.returncode == 0 and os.path.realpath(out.stdout.strip()) == folder
+
+
 def _under(path, folder):
     """True when `path` is `folder` or lies below it (both real)."""
     return os.path.commonpath([path, folder]) == folder
@@ -626,6 +637,13 @@ def _with_line(text, line):
     else:
         end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')),
                    len(lines))
+        # A `- Directions:` line that names no folder is filled in place, not followed by a second.
+        empty = next((i for i in range(start + 1, end)
+                      if re.match(DIRECTIONS_LINE, lines[i]) and
+                      not re.match(DIRECTIONS_LINE, lines[i]).group(1).strip('/ ')), None)
+        if empty is not None:
+            lines[empty] = line
+            return eol.join(lines) + eol
         last = max(i for i in range(start, end) if i == start or lines[i].strip())
         lines[last + 1:last + 1] = ([] if lines[last].startswith('- ') else ['']) + [line]
     return eol.join(lines) + eol
@@ -656,7 +674,7 @@ def cmd_enable(root, resolve, path=None):
     tasks = os.path.join(root, 'Tasks')
     here = os.path.join(root, path.lstrip('/'))
     link = None
-    if os.path.islink(tasks) and path == DEFAULT_DIR:
+    if os.path.islink(tasks) and path == DEFAULT_DIR and not _is_repo_root(os.path.realpath(tasks)):
         # Tasks lives in another folder; the directions go beside it and the project links them.
         link = here
         # A link or folder already at <root>/Directions is the folder, whatever it is.
@@ -697,7 +715,8 @@ def cmd_enable(root, resolve, path=None):
     return 0
 
 
-NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')
+NAME = re.compile(r'[a-z0-9][a-z0-9-]*')
+RESERVED = ('readme', 'none')  # readme is the folder's index; none is the `[DIRECTION]` opt-out
 TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                         'templates', 'directions', 'direction.md')
 
@@ -709,9 +728,9 @@ def cmd_new(root, resolve, name):
         print('refused: directions are off in %s; run directions.sh enable first (the '
               '/direction-new command does)' % root)
         return 1
-    if not NAME.match(name) or name == 'readme':
+    if not NAME.fullmatch(name) or name in RESERVED:
         print('refused: %r is not a direction name: lowercase letters, digits and hyphens, '
-              'starting with a letter or digit, and not readme' % name)
+              'starting with a letter or digit, and not readme or none' % name)
         return 1
     path = os.path.join(real, name + '.md')
     if os.path.lexists(path):
@@ -819,7 +838,7 @@ def cmd_assign(root, resolve, name, slugs):
         print('assigned %s: %s → %s' % (slug, old, name))
     code = cmd_generate(root, resolve)
     tasks = load_tasks(root)
-    shown = _shown(real, root)
+    shown = os.path.relpath(configured_dir(root, resolve), root)
     for fname in direction_files(real):
         label = os.path.join(shown, fname)
         for f in check_direction(parse_direction(os.path.join(real, fname)), label, tasks):

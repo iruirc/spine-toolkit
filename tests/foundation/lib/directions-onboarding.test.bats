@@ -315,7 +315,7 @@ block() {
 
 @test "new refuses a bad name or an existing file" {
   "$DS" enable "$PROJ" >/dev/null
-  for bad in Audio -x 'a b' readme; do
+  for bad in Audio -x 'a b' readme none $'audio\n'; do
     before="$(tree_sum "$PROJ")"
     run "$DS" new "$PROJ" "$bad"
     [ "$status" -eq 1 ] || { echo "$bad: $status $output"; return 1; }
@@ -499,4 +499,56 @@ block() {
   run "$DS" check "$PROJ"
   [ "$(printf '%s\n' "$output" | grep -c 'no-direction')" -eq 1 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep 'no-direction' | grep -qF '003-c-c' || { echo "$output"; return 1; }
+}
+
+@test "an empty Directions line is off, and the next line is not its value" {
+  printf '## Paths\n\n- Directions:\n- Sources: /Sources\n' >"$PROJ/SPINE.md"
+  mkdir -p "$PROJ/- Sources: /Sources"
+  run "$DS" dir "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "dir: $output"; return 1; }
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "generate: $output"; return 1; }
+}
+
+@test "enable fills an empty Directions line in place" {
+  printf '## Paths\n\n- Directions:\n- Sources: /Sources\n' >"$PROJ/SPINE.md"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -d "$PROJ/Directions" ]
+  [ "$(ls -A "$PROJ" | grep -c Sources)" -eq 0 ]
+  [ "$(grep -c 'Directions:' "$PROJ/SPINE.md")" -eq 1 ]
+  [ "$(cat "$PROJ/SPINE.md")" = "$(printf '## Paths\n\n- Directions: /Directions\n- Sources: /Sources')" ]
+  has "$output" 'wrote - Directions: /Directions to SPINE.md'
+  run "$DS" dir "$PROJ"
+  [ "$output" = "$PROJ/Directions" ]
+}
+
+@test "enable keeps the project's own folder when Tasks links to a repository root" {
+  mkdir -p "$BASE/x-tasks"
+  git -C "$BASE/x-tasks" init -q
+  rmdir "$PROJ/Tasks"
+  ln -s ../x-tasks "$PROJ/Tasks"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -d "$PROJ/Directions" ]
+  [ ! -L "$PROJ/Directions" ]
+  [ ! -e "$BASE/directions" ]
+  [ ! -e "$BASE/x-tasks/directions" ]
+  has "$output" 'created Directions (repository none)'
+  grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md"
+}
+
+@test "assign names a foreign stage entry by the configured path" {
+  linked_tasks
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" a >/dev/null
+  "$DS" new "$PROJ" b >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]' '[DIRECTION] = [a]'
+  stage a 001-a-a
+  run "$DS" assign "$PROJ" b 001-a-a
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  printf '%s\n' "$output" | grep 'stage-foreign' | grep -qF 'Directions/a.md' || { echo "$output"; return 1; }
+  ! printf '%s\n' "$output" | grep -qF 'x-tasks' || { echo "$output"; return 1; }
 }

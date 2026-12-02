@@ -55,6 +55,9 @@ Options: Write | Correct | Cancel
 ## report_refused
 Refused: {reason}. Nothing was written.
 
+## report_refused_after_write
+Refused: {reason}. The tasks reported above were written; this call wrote nothing.
+
 ## report_directions_refused
 Directions not regenerated, a file was refused: {files}. The tasks are bound; fix the refused file and run `directions.sh generate` again.
 

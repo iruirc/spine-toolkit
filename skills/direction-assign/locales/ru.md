@@ -55,6 +55,9 @@
 ## report_refused
 Отказ: {reason}. Ничего не записано.
 
+## report_refused_after_write
+Отказ: {reason}. Задачи, указанные выше, записаны; этот вызов ничего не записал.
+
 ## report_directions_refused
 Направления не перегенерированы, файл отклонён: {files}. Задачи привязаны; поправь отклонённый файл и запусти `directions.sh generate` снова.
 

@@ -341,3 +341,34 @@ setup() {
   grep -qF 'skipped when its slug list is empty' "$f" || { echo "no rule for an empty slug list"; return 1; }
   grep -qF 'the `<name>` call as well as the `none` call' "$f" || { echo "the rule does not cover both calls"; return 1; }
 }
+
+@test "the SPINE.md template lists the direction commands" {
+  for c in '/direction-new' '/direction-assign'; do
+    [ "$(grep -c -- "$c" "$ROOT/templates/spine-md/en.md")" -ge 1 ] || { echo "template does not list $c"; return 1; }
+  done
+}
+
+@test "the convention says /direction-assign takes one direction and asks which tasks go in" {
+  row="$(grep -F '| `/direction-assign` |' "$CONV")"
+  case "$row" in *'proposes a direction for each'*) echo "$row"; return 1 ;; esac
+  grep -qF 'asks which of them go into it' <<<"$row" || { echo "$row"; return 1; }
+}
+
+@test "the off-state claim names the four silent subcommands, in the docs and the script" {
+  grep -qF '`check` and `tasks` do nothing and exit 0' "$ROOT/docs/configuration.md"
+  ! grep -qF 'does nothing and exits 0' "$ROOT/docs/configuration.md"
+  grep -qF '`check` and `tasks` do nothing and exit 0' "$DS"
+}
+
+@test "the convention and the config docs say Tasks linked to a repository root keeps the plain folder" {
+  grep -qF 'root of a git repository' "$CONV"
+  grep -qF 'root of a git repository' "$ROOT/docs/configuration.md"
+}
+
+@test "direction-assign reports the first call's writes when the none call refuses" {
+  f="$ROOT/skills/direction-assign/SKILL.md"
+  grep -qF 'report_refused_after_write' "$f"
+  for l in en ru; do
+    grep -qx '## report_refused_after_write' "$ROOT/skills/direction-assign/locales/$l.md" || { echo "no key in $l"; return 1; }
+  done
+}

@@ -21,13 +21,15 @@ set -euo pipefail
 # `generate` prints `regenerated <path>` per file it changed and `refused <path>: <reason>` per
 # file without a valid marker pair. `check` prints `<where>: <kind>: <message>` per finding; with
 # `--task` only those of the task and its direction file, then `N more findings elsewhere — run
-# directions.sh check`. Directions are off when `## Paths` has no `- Directions:` line.
+# directions.sh check`. Directions are off when `## Paths` has no `- Directions:` line or its value is
+# empty: then `dir`, `generate`, `check` and `tasks` do nothing and exit 0, `new` and `assign` refuse
+# (exit 1), and `enable` turns them on.
 #
 # `enable` takes <path> as written in `## Paths` (default `/Directions`); beside a symlinked `Tasks` the
 # default folder is the real `directions` next to it, linked from the project. It prints `created`,
 # `linked` and `wrote` lines, or `refused: <reason>` and changes nothing; run again it changes nothing.
 #
-# `new` takes a <name> of lowercase letters, digits and hyphens (not `readme`), creates the file with
+# `new` takes a <name> of lowercase letters, digits and hyphens (not `readme` or `none`), creates the file with
 # an empty task table and prints `created <path> (repository <repo>)`. It refuses, changing nothing,
 # when directions are off or the file exists.
 #
@@ -37,7 +39,7 @@ set -euo pipefail
 # file or directions off, then prints `assigned <slug>: <old|—> → <name>` per task, regenerates the
 # tables and prints the `stage-foreign` findings of the tasks it moved. A repeated slug is written once.
 #
-# Exit: 0 clean or directions off, 1 a refused file or a finding, 2 usage.
+# Exit: 0 clean or a no-op, 1 a refusal, a refused file or a finding, 2 usage.
 
 [ "$#" -ge 2 ] || { echo "usage: $0 dir|generate|check|enable|new|tasks|assign <project-root> [--task <task-dir>] [<path>] [<name>] [<name|none> <slug>...]" >&2; exit 2; }
 
