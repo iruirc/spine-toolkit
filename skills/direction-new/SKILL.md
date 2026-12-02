@@ -31,7 +31,7 @@ Caching: resolve `<lang>` once per skill invocation; do not re-read the project 
 
 Exit codes: 0 success or a no-op, 1 a refusal or a finding, 2 usage. A refusal is one line `refused: <reason>` and nothing was written. Read the output, not the exit code alone: `new` prints its own lines and then runs `generate`, so exit 1 can follow a successful write. A `created` line means the file exists.
 
-**Options.** The options of every structured question are the labels on the `Options:` line of the question's key in `<lang>` (`Варианты:` in `locales/ru.md`), offered in that order, never the English words this file uses for them. Below, an option is named by its position and meaning, such as "the first option (yes)". The user's choice is matched by position, so a label in either language counts as that option.
+**Options.** The options of every structured question are the labels on the options line of the question's key in `<lang>`: its last line, `Options:` in `locales/en.md` and its translation in `locales/ru.md`. Offer them in that order, never the English words this file uses for them. Below, an option is named by its position and meaning, such as "the first option (yes)", and the user's choice is matched by position.
 
 ## Process
 
