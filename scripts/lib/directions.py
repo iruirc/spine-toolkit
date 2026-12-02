@@ -734,8 +734,102 @@ def cmd_new(root, resolve, name):
     return cmd_generate(root, resolve)
 
 
-USAGE = ('usage: directions.sh dir|generate|check|enable|new <project-root> '
-         '[--task <task-dir>] [<path>] [<name>]')
+# ---- tasks and assign ----
+
+def cmd_tasks(root, resolve):
+    """`<slug>\t<STATUS>\t<direction|—>` per open root task, by number. Nothing when directions are off."""
+    if directions_dir(root, resolve) is None:
+        return 0
+    for t in sorted(load_tasks(root).values(), key=lambda t: t.slug):
+        if t.status not in ROOT_CLOSED:
+            print('%s\t%s\t%s' % (t.slug, t.status, t.direction or DASH))
+    return 0
+
+
+FIELD_LINE = re.compile(r'^\[[A-Z_]+\]\s*=\s*\[')
+
+
+def write_direction_field(task_md, value):
+    """Set `[DIRECTION] = [value]` in the Task.md at `task_md`. A column-0 line is replaced (what
+    follows its closing bracket stays); else the line goes after `[NEED_REVIEW]`, else after the
+    last column-0 `[FIELD] = [` line, else after the `# ` title. A commented line is never touched."""
+    text = _read(task_md)
+    lines = text.splitlines(keepends=True)
+    field_line = '[DIRECTION] = [%s]' % value
+    at = next((i for i, ln in enumerate(lines) if re.match(r'^\[DIRECTION\]\s*=\s*\[', ln)), None)
+    if at is not None:
+        lines[at] = re.sub(r'^(\[DIRECTION\]\s*=\s*\[).*?\]', lambda m: m.group(1) + value + ']',
+                           lines[at], count=1)
+    else:
+        after = next((i for i, ln in enumerate(lines) if re.match(r'^\[NEED_REVIEW\]\s*=\s*\[', ln)), None)
+        extra = []
+        if after is None:
+            after = max((i for i, ln in enumerate(lines) if FIELD_LINE.match(ln)), default=None)
+        if after is None:
+            after = next((i for i, ln in enumerate(lines) if re.match(r'^# (?!\[)', ln)), None)
+            if after is not None and after + 1 < len(lines) and not lines[after + 1].strip():
+                extra = ['']
+        if after is None:
+            after, extra = -1, []
+        eol = next((ln[len(ln.rstrip('\r\n')):] for ln in lines[max(after, 0):] if ln.endswith('\n')), '\n')
+        if after >= 0 and not lines[after].endswith('\n'):
+            lines[after] += eol  # the file had no final newline: the new line takes that place
+            new = [e + eol for e in extra] + [field_line]
+        else:
+            new = [e + eol for e in extra] + [field_line + eol]
+        lines[after + 1:after + 1] = new
+    out = ''.join(lines)
+    if out != text:
+        with open(task_md, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(out)
+
+
+def cmd_assign(root, resolve, name, slugs):
+    """Set `[DIRECTION]` of open root tasks, then regenerate and report the stage entries that no
+    longer fit. Everything is checked before anything is written."""
+    real = directions_dir(root, resolve)
+    if real is None:
+        print('refused: directions are off in %s; run directions.sh enable first' % root)
+        return 1
+    names = [n[:-3] for n in direction_files(real)]
+    tasks = load_tasks(root)
+    slugs = list(dict.fromkeys(slugs))
+    problems = []
+    if name != 'none' and name not in names:
+        problems.append('no direction %s in %s (directions.sh new creates it; none opts a task out)'
+                        % (name, _shown(real, root)))
+    for slug in slugs:
+        t = tasks.get(slug)
+        if t is None:
+            problems.append('no task %s: a slug of a root task, not a step' % slug)
+        elif t.status in ROOT_CLOSED:
+            problems.append('%s is %s: only open tasks are assigned' % (slug, t.status))
+        elif not os.access(os.path.join(root, t.path, 'Task.md'), os.R_OK | os.W_OK):
+            problems.append('%s has no writable Task.md' % slug)
+    if problems:
+        print('refused: %s' % '; '.join(problems))
+        return 1
+    for slug in slugs:
+        old = tasks[slug].direction or DASH
+        try:
+            write_direction_field(os.path.join(root, tasks[slug].path, 'Task.md'), name)
+        except OSError as err:
+            print('refused: %s' % err)
+            return 1
+        print('assigned %s: %s → %s' % (slug, old, name))
+    code = cmd_generate(root, resolve)
+    tasks = load_tasks(root)
+    shown = _shown(real, root)
+    for fname in direction_files(real):
+        label = os.path.join(shown, fname)
+        for f in check_direction(parse_direction(os.path.join(real, fname)), label, tasks):
+            if f.kind == 'stage-foreign' and f.message.split(' ', 1)[0] in slugs:
+                print(f.line())
+    return code
+
+
+USAGE = ('usage: directions.sh dir|generate|check|enable|new|tasks|assign <project-root> '
+         '[--task <task-dir>] [<path>] [<name>] [<name|none> <slug>...]')
 
 
 def main(argv):
@@ -743,7 +837,8 @@ def main(argv):
     # Arity of each subcommand's arguments after <project-root>.
     fits = {'dir': not rest, 'generate': not rest,
             'check': not rest or (len(rest) == 2 and rest[0] == '--task'),
-            'enable': len(rest) <= 1, 'new': len(rest) == 1}
+            'enable': len(rest) <= 1, 'new': len(rest) == 1,
+            'tasks': not rest, 'assign': len(rest) >= 2}
     if not fits.get(cmd) or not os.path.isdir(argv[3]):
         print(USAGE, file=sys.stderr)
         return 2
@@ -759,6 +854,10 @@ def main(argv):
         return cmd_enable(root, resolve, rest[0] if rest else None)
     if cmd == 'new':
         return cmd_new(root, resolve, rest[0])
+    if cmd == 'tasks':
+        return cmd_tasks(root, resolve)
+    if cmd == 'assign':
+        return cmd_assign(root, resolve, rest[0], rest[1:])
     return cmd_generate(root, resolve)
 
 

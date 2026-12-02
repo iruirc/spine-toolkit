@@ -30,6 +30,28 @@ linked_tasks() {
   ln -s ../x-tasks/tasks "$PROJ/Tasks"
 }
 
+# task <status> <slug> [Task.md line ...]
+task() {
+  local status="$1" slug="$2"
+  shift 2
+  mkdir -p "$PROJ/Tasks/$status/$slug"
+  { printf '**Date:** 2026-01-02\n# %s\n\n' "$slug"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$PROJ/Tasks/$status/$slug/Task.md"
+}
+
+# stage <direction> <slug>...: a stage listing the tasks, in the file of an existing direction
+stage() {
+  local f="$PROJ/Directions/$1.md" list
+  shift
+  list="$(IFS=,; printf '%s' "$*")"
+  awk -v list="$list" '{ print } /^## Stages$/ { print ""; print "### 1. First"; print "Tasks: " list }' "$f" >"$f.tmp"
+  mv "$f.tmp" "$f"
+}
+
+# the generated block of a direction, markers excluded
+block() {
+  sed -n '/spine:direction:begin/,/spine:direction:end/p' "$PROJ/Directions/$1.md" | sed '1d;$d'
+}
+
 @test "enable with a plain Tasks creates /Directions and writes the line" {
   run "$DS" enable "$PROJ"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -242,7 +264,7 @@ linked_tasks() {
   [ "$status" -eq 2 ]
   run "$DS" enable "$PROJ" /a /b
   [ "$status" -eq 2 ]
-  for later in new tasks assign; do
+  for later in new assign; do
     run "$DS" "$later" "$PROJ"
     [ "$status" -eq 2 ] || { echo "$later: $status"; return 1; }
   done
@@ -331,4 +353,150 @@ linked_tasks() {
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
   [ -f "$BASE/x-tasks/directions/audio.md" ]
   case "$output" in created*audio.md\ \(repository*\)*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "tasks lists open root tasks with their direction" {
+  "$DS" enable "$PROJ" >/dev/null
+  task TODO 001-a-a
+  task ACTIVE 002-b-b '[DIRECTION] = [audio]'
+  task DONE 003-c-c
+  run "$DS" tasks "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "$(printf '001-a-a\tTODO\t—')" ]
+  [ "$(printf '%s\n' "$output" | sed -n 2p)" = "$(printf '002-b-b\tACTIVE\taudio')" ]
+}
+
+@test "tasks prints nothing when directions are off" {
+  task TODO 001-a-a
+  run "$DS" tasks "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -z "$output" ]
+}
+
+@test "tasks and assign usage errors exit 2" {
+  "$DS" enable "$PROJ" >/dev/null
+  for args in "tasks $PROJ extra" "assign $PROJ" "assign $PROJ audio" "tasks $PROJ/nope"; do
+    run "$DS" $args
+    [ "$status" -eq 2 ] || { echo "$args: $status $output"; return 1; }
+  done
+}
+
+@test "assign inserts after NEED_REVIEW and leaves the commented hint" {
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" audio >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]' '# [DIRECTION] = [<name>|none]       # the hint' '[DEPENDS] = [002-b-b]'
+  run "$DS" assign "$PROJ" audio 001-a-a
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  has "$output" 'assigned 001-a-a: — → audio'
+  f="$PROJ/Tasks/TODO/001-a-a/Task.md"
+  [ "$(grep -A1 -x '\[NEED_REVIEW\] = \[on\]' "$f" | tail -1)" = '[DIRECTION] = [audio]' ]
+  grep -qxF '# [DIRECTION] = [<name>|none]       # the hint' "$f"
+  grep -qx '\[DEPENDS\] = \[002-b-b\]' "$f"
+}
+
+@test "assign without NEED_REVIEW goes after the last field, else after the title" {
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" audio >/dev/null
+  task TODO 001-a-a '[TASK_TYPE] = [QUICK]' '[NEED_TEST] = [on]' '# [DIRECTION] = [<name>|none]' '' 'text'
+  task TODO 002-b-b '# [DIRECTION] = [<name>|none]' 'text'
+  run "$DS" assign "$PROJ" audio 001-a-a 002-b-b
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$(grep -A1 -x '\[NEED_TEST\] = \[on\]' "$PROJ/Tasks/TODO/001-a-a/Task.md" | tail -1)" = '[DIRECTION] = [audio]' ]
+  [ "$(sed -n 2,4p "$PROJ/Tasks/TODO/002-b-b/Task.md")" = "$(printf '# 002-b-b\n\n[DIRECTION] = [audio]')" ]
+  [ "$(grep -c '^\[DIRECTION\]' "$PROJ/Tasks/TODO/002-b-b/Task.md")" -eq 1 ]
+}
+
+@test "assign replaces an existing line and handles none" {
+  "$DS" enable "$PROJ" >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]' '[DIRECTION] = [video]'
+  run "$DS" assign "$PROJ" none 001-a-a
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  has "$output" 'assigned 001-a-a: video → none'
+  f="$PROJ/Tasks/TODO/001-a-a/Task.md"
+  [ "$(grep -c '^\[DIRECTION\]' "$f")" -eq 1 ]
+  grep -qx '\[DIRECTION\] = \[none\]' "$f"
+}
+
+@test "assign keeps CRLF line endings" {
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" audio >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]' 'text'
+  f="$PROJ/Tasks/TODO/001-a-a/Task.md"
+  sed 's/$/\r/' "$f" >"$f.crlf" && mv "$f.crlf" "$f"
+  run "$DS" assign "$PROJ" audio 001-a-a
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$(grep -c "$(printf '\r')$" "$f")" -eq "$(wc -l <"$f" | tr -d ' ')" ]
+  grep -q "^\[DIRECTION\] = \[audio\]$(printf '\r')$" "$f"
+}
+
+@test "assign refuses as a whole" {
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" audio >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]'
+  task DONE 003-c-c '[NEED_REVIEW] = [on]'
+  mkdir -p "$PROJ/Tasks/TODO/001-a-a/1.step"
+  printf '[STATUS] = [PENDING]\n' >"$PROJ/Tasks/TODO/001-a-a/1.step/Task.md"
+  before="$(tree_sum "$PROJ")"
+  for args in "audio 001-a-a 009-z-z" "audio 001-a-a 003-c-c" "audio 001-a-a 001-a-a/1" "zzz 001-a-a"; do
+    run "$DS" assign "$PROJ" $args
+    [ "$status" -eq 1 ] || { echo "$args: $status $output"; return 1; }
+    case "$output" in refused:*) ;; *) echo "$args: $output"; return 1 ;; esac
+    [ "$(tree_sum "$PROJ")" = "$before" ] || { echo "$args: changed"; return 1; }
+  done
+}
+
+@test "assign refuses when directions are off" {
+  task TODO 001-a-a '[NEED_REVIEW] = [on]'
+  before="$(tree_sum "$PROJ")"
+  run "$DS" assign "$PROJ" none 001-a-a
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  case "$output" in refused:*) ;; *) echo "$output"; return 1 ;; esac
+  [ "$(tree_sum "$PROJ")" = "$before" ]
+}
+
+@test "assign moves a task between directions" {
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" a >/dev/null
+  "$DS" new "$PROJ" b >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]' '[DIRECTION] = [a]'
+  stage a 001-a-a
+  "$DS" generate "$PROJ" >/dev/null
+  block a | grep -qF '001-a-a'
+  run "$DS" assign "$PROJ" b 001-a-a
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  has "$output" 'assigned 001-a-a: a → b'
+  block b | grep -qF '001-a-a'
+  ! block a | grep -qF '001-a-a'
+  printf '%s\n' "$output" | grep -E 'stage-foreign' | grep -qF '001-a-a' || { echo "$output"; return 1; }
+}
+
+@test "assign writes a repeated slug once" {
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" audio >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]' '# [DIRECTION] = [<name>|none]'
+  run "$DS" assign "$PROJ" audio 001-a-a 001-a-a
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$(printf '%s\n' "$output" | grep -c '^assigned ')" -eq 1 ]
+  f="$PROJ/Tasks/TODO/001-a-a/Task.md"
+  [ "$(grep -c '^\[DIRECTION\]' "$f")" -eq 1 ]
+  before="$(tree_sum "$PROJ")"
+  run "$DS" assign "$PROJ" audio 001-a-a
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  has "$output" 'assigned 001-a-a: audio → audio'
+  [ "$(grep -c '^\[DIRECTION\]' "$f")" -eq 1 ]
+  [ "$(tree_sum "$PROJ")" = "$before" ]
+}
+
+@test "after assign, check has no no-direction for the assigned ones" {
+  "$DS" enable "$PROJ" >/dev/null
+  "$DS" new "$PROJ" audio >/dev/null
+  task TODO 001-a-a '[NEED_REVIEW] = [on]'
+  task TODO 002-b-b '[NEED_REVIEW] = [on]'
+  task ACTIVE 003-c-c '[NEED_REVIEW] = [on]'
+  "$DS" assign "$PROJ" audio 001-a-a >/dev/null
+  "$DS" assign "$PROJ" none 002-b-b >/dev/null
+  run "$DS" check "$PROJ"
+  [ "$(printf '%s\n' "$output" | grep -c 'no-direction')" -eq 1 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep 'no-direction' | grep -qF '003-c-c' || { echo "$output"; return 1; }
 }

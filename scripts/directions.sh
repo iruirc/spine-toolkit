@@ -14,6 +14,9 @@ set -euo pipefail
 #                                                   # `- Directions: <path>` line of `## Paths`
 #   scripts/directions.sh new      <project-root> <name>
 #                                                   # create <dir>/<name>.md from the template
+#   scripts/directions.sh tasks    <project-root>   # open root tasks: <slug> TAB <STATUS> TAB <direction|—>
+#   scripts/directions.sh assign   <project-root> <name|none> <slug>...
+#                                                   # write [DIRECTION] into those open tasks
 #
 # `generate` prints `regenerated <path>` per file it changed and `refused <path>: <reason>` per
 # file without a valid marker pair. `check` prints `<where>: <kind>: <message>` per finding; with
@@ -28,9 +31,15 @@ set -euo pipefail
 # an empty task table and prints `created <path> (repository <repo>)`. It refuses, changing nothing,
 # when directions are off or the file exists.
 #
+# `tasks` prints one line per task in TODO, ACTIVE, BACKLOG, RESEARCH or CHECK, by number; nothing
+# when directions are off. `assign` checks every slug and the direction first, refuses as a whole
+# (`refused: <reason>`, nothing written) on an unknown or closed task, a step, a missing direction
+# file or directions off, then prints `assigned <slug>: <old|—> → <name>` per task, regenerates the
+# tables and prints the `stage-foreign` findings of the tasks it moved. A repeated slug is written once.
+#
 # Exit: 0 clean or directions off, 1 a refused file or a finding, 2 usage.
 
-[ "$#" -ge 2 ] || { echo "usage: $0 dir|generate|check|enable|new <project-root> [--task <task-dir>] [<path>] [<name>]" >&2; exit 2; }
+[ "$#" -ge 2 ] || { echo "usage: $0 dir|generate|check|enable|new|tasks|assign <project-root> [--task <task-dir>] [<path>] [<name>] [<name|none> <slug>...]" >&2; exit 2; }
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PYTHONDONTWRITEBYTECODE=1 exec python3 "$HERE/lib/directions.py" "$HERE/resolve-settings.sh" "$@"
