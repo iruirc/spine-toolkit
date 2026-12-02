@@ -381,3 +381,92 @@ finds() { # the lint's output has a finding of this class
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
+
+# A change that reaches no module — a .gitignore, documentation — has an empty regression set: the
+# repository gets one none row, which covers it, and the lint leaves the graph to Review in a reach line.
+# none_row <repo> <head> [module] [why] [tests] [log]
+none_row() { printf '| %s | %s | %s | none | %s | %s | %s |\n' "$1" "${3:-—}" "${4:-no module reached}" "${5:-0}" "$2" "${6:-—}"; }
+core7() { head7 "$PROJ/Packages/Core"; }
+
+@test "a none row covers a repository whose change reaches no module" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  vmd PASSED "$(app_row)" "$(none_row Packages/Core "$(core7)")"
+  run "$LINT" "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "Validation.md: reach: 1 commits in Packages/Core since base, confirm the diff reaches no module (row Packages/Core)" ] \
+    || { echo "$output"; return 1; }
+}
+
+@test "a none row may be code-formatted and use a hyphen for the dash" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  vmd PASSED "$(app_row)" "| Packages/Core | - | \`no module reached\` | \`none\` | \`0\` | \`$(core7)\` | - |"
+  run "$LINT" "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -q 'missing:' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "a none row with a module, a count, a log or another Why is a section finding" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  for bad in "$(none_row Packages/Core "$(core7)" Core)" \
+             "$(none_row Packages/Core "$(core7)" — 'no module reached' 3)" \
+             "$(none_row Packages/Core "$(core7)" — 'no module reached' 0 validation-evidence/t/core.log)" \
+             "$(none_row Packages/Core "$(core7)" — changed)"; do
+    vmd FAILED "$(app_row)" "$bad"
+    run "$LINT" "$TASK"
+    [ "$status" -eq 1 ] || { echo "$bad -> $status $output"; return 1; }
+    finds section || { echo "$bad"; return 1; }
+  done
+}
+
+@test "a none row next to another row of its repository is a section finding" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  for other in "$(core_row)" \
+               "$(row Packages/Core Core "carried $(core7) (validation)" 7 "$(core7)" validation-evidence/t/core.log)" \
+               "$(none_row Packages/Core "$(core7)")"; do
+    vmd FAILED "$(app_row)" "$(none_row Packages/Core "$(core7)")" "$other"
+    run "$LINT" "$TASK"
+    [ "$status" -eq 1 ] || { echo "$other -> $status $output"; return 1; }
+    grep -qF 'none is the only row of its repository' <<<"$output" || { echo "$other -> $output"; return 1; }
+  done
+}
+
+@test "a none row whose HEAD has later commits is a stale finding" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  vmd FAILED "$(app_row)" "$(none_row Packages/Core "$(core7)")"
+  commit "$PROJ/Packages/Core" d.txt
+  run "$LINT" "$TASK"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  finds stale
+}
+
+@test "a passed Validation with no record for the none repository is a record finding" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  vmd PASSED "$(app_row)" "$(none_row Packages/Core "$(core7)")"
+  grep -v '^\[VALIDATED_COMMIT\] = Packages/Core:' "$TASK/Validation.md" >"$BATS_TEST_TMPDIR/v.md"
+  mv "$BATS_TEST_TMPDIR/v.md" "$TASK/Validation.md"
+  run "$LINT" "$TASK"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  finds record
+}
+
+@test "a failed Validation with a none row needs no record" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  vmd FAILED "$(app_row)" "$(none_row Packages/Core "$(core7)")"
+  run "$LINT" "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "the project itself may have a none row" {
+  commit "$PROJ" .gitignore
+  vmd PASSED "$(none_row . "$(head7 "$PROJ")")"
+  run "$LINT" "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "Validation.md: reach: 1 commits in . since base, confirm the diff reaches no module (row .)" ] || { echo "$output"; return 1; }
+}

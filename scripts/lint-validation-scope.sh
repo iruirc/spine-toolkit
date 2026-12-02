@@ -30,6 +30,12 @@ set -euo pipefail
 # informational, "Validation.md: reach: <n> commits after <sha> in <repo>, confirm the diff does not
 # reach <module> (<where>)", and it does not change the exit code.
 #
+# A repository the task changed where the change reaches no module has one row with Run "none":
+# Module and Log "—", Why "no module reached", Tests 0, HEAD the sha the validator decided on. It
+# covers its repository for missing and record, it is the only row of its repository, its HEAD ages
+# as a ran row's does, and it prints a reach line, "reach: <n> commits in <repo> since base, confirm
+# the diff reaches no module (row <repo>)", for Review to confirm from the diff.
+#
 # The table format is in skills/task-documents/SKILL.md, in its Validation.md section.
 #
 # Usage: scripts/lint-validation-scope.sh <task-dir>
@@ -120,7 +126,23 @@ changed |= set(ask('dirty').split())
 if table:
     found += ['missing: %s has changes and no row (## Regression set)' % rel for rel in sorted(changed - listed)]
 
+def check_head(repo, head, where):
+    # a ran or none row was measured on HEAD: a later code commit makes it stale
+    if not SHA.fullmatch(head):
+        found.append('stale: HEAD "%s" is not a sha (%s)' % (head, where))
+        return
+    n = ask('count', repo, head)
+    if n == 'rewritten':
+        found.append('stale: HEAD %s is not in the history of %s (%s)' % (head, repo, where))
+    elif n != '0':
+        found.append('stale: %s commits after %s (%s)' % (n, head, where))
+
+
+DASH = ('—', '-')
+NONE_CELLS = (('Module', 1, DASH, '—'), ('Why', 2, ('no module reached',), 'no module reached'),
+              ('Tests', 4, ('0',), '0'), ('Log', 6, DASH, '—'))
 ran = {r[0] for r in rows if r[3] == 'ran'}
+nones = {}  # repository -> [where] of its none rows
 carried = {}  # repository -> [(commits after the sha, sha, module, where, from a phase)], rewritten shas left out
 for repo, module, why, run, tests, head, log, where in rows:
     if run == 'ran':
@@ -129,18 +151,18 @@ for repo, module, why, run, tests, head, log, where in rows:
         target = os.path.realpath(os.path.join(TASK, log))
         if os.path.isabs(log) or not target.startswith(TASK + os.sep) or not os.path.isfile(target):
             found.append('log: "%s" is not a file of the task folder (%s)' % (log, where))
-        if not SHA.fullmatch(head):
-            found.append('stale: HEAD "%s" is not a sha (%s)' % (head, where))
-        else:
-            n = ask('count', repo, head)
-            if n == 'rewritten':
-                found.append('stale: HEAD %s is not in the history of %s (%s)' % (head, repo, where))
-            elif n != '0':
-                found.append('stale: %s commits after %s (%s)' % (n, head, where))
+        check_head(repo, head, where)
+        continue
+    if run == 'none':
+        row = (repo, module, why, run, tests, head, log)
+        found += ['section: a none row has %s "%s", not %s (%s)' % (name, row[i], expected, where)
+                  for name, i, allowed, expected in NONE_CELLS if row[i] not in allowed]
+        check_head(repo, head, where)
+        nones.setdefault(repo, []).append(where)
         continue
     m = CARRIED.fullmatch(run)
     if not m or not SHA.fullmatch(m.group(1)):
-        found.append('section: Run is "%s", not ran or carried <sha> [(phase <id>) | (validation)] (%s)' % (run, where))
+        found.append('section: Run is "%s", not ran, none or carried <sha> [(phase <id>) | (validation)] (%s)' % (run, where))
         continue
     n = ask('count', repo, m.group(1))
     if n == 'rewritten':
@@ -148,7 +170,12 @@ for repo, module, why, run, tests, head, log, where in rows:
     else:
         carried.setdefault(repo, []).append((n, m.group(1), module if module not in ('', '—', '-') else repo, where, bool(m.group(2) and m.group(2).startswith('phase'))))
 
-reach = []
+others = {r[0] for r in rows if r[3] != 'none'}
+found += ['section: none is the only row of its repository (%s)' % wheres[0]
+          for repo, wheres in nones.items() if len(wheres) > 1 or repo in others]
+
+reach = ['reach: %s commits in %s since base, confirm the diff reaches no module (row %s)' % (known[repo]['commits'], repo, repo)
+         for repo in nones]
 for repo, held in carried.items():
     whole = repo not in ran and all(n != '0' for n, _, _, _, _ in held)
     reach += ['reach: %s commits after %s in %s, confirm the diff does not reach %s (%s)' % (n, sha, repo, module, where)
