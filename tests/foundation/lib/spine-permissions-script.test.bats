@@ -372,6 +372,24 @@ docs_map() { printf '# DocsMap\n\n## Ledger\n\ngenre: state\nstrictness: advisor
   [ "$output" = "root $(cd "$BATS_TEST_TMPDIR/tasks-repo" && pwd -P) unlisted" ] || { echo "$output"; false; }
 }
 
+@test "the Work layout grants the physical tasks root" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-tasks/tasks"
+  ln -s ../x-tasks "$PROJ/Work"
+  spine_md '- Tasks: /Work/tasks'
+  chk_rest
+  [ "$status" -eq 1 ]
+  [ "$output" = "root $(cd "$BATS_TEST_TMPDIR/x-tasks/tasks" && pwd -P) unlisted" ] || { echo "$output"; false; }
+  [ ! -e "$PROJ/Tasks" ]
+}
+
+@test "a refused Tasks line stops check with its reason and exit 2" {
+  spine_md '- Tasks: ~/tasks'
+  chk_rest
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"## Paths: Tasks '~/tasks' "* ]] || { echo "$output"; false; }
+  [[ "$output" != *Traceback* ]]
+}
+
 @test "a Tasks folder inside the project is not a root" {
   mkdir "$PROJ/Tasks"
   chk_rest

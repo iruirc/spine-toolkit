@@ -798,6 +798,21 @@ EOF2
   [ -z "$output" ]
 }
 
+@test "check flags Directions inside the task root" {
+  mkdir -p "$PROJ/Work/tasks/d"
+  printf '## Project settings\n\n## Paths\n\n- Tasks: /Work/tasks\n- Directions: /Work/tasks/d\n' >"$PROJ/SPINE.md"
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  has "$output" 'Work/tasks/d: directions-location: Directions lies inside the task root Work/tasks'
+}
+
+@test "check does not flag Directions beside the task root" {
+  mkdir -p "$PROJ/Work/tasks" "$PROJ/Work/directions"
+  printf '## Project settings\n\n## Paths\n\n- Tasks: /Work/tasks\n- Directions: /Work/directions\n' >"$PROJ/SPINE.md"
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
 @test "check is silent when directions are off" {
   printf '## Project settings\n' >"$PROJ/SPINE.md"
   task TODO 001-a-a

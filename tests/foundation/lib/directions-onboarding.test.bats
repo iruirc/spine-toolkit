@@ -552,3 +552,52 @@ block() {
   printf '%s\n' "$output" | grep 'stage-foreign' | grep -qF 'Directions/a.md' || { echo "$output"; return 1; }
   ! printf '%s\n' "$output" | grep -qF 'x-tasks' || { echo "$output"; return 1; }
 }
+
+# the Work layout: Work links to the tasks repository, whose tasks folder is the task root
+work_layout() {
+  mkdir -p "$BASE/x-tasks/tasks"
+  ln -s ../x-tasks "$PROJ/Work"
+  rmdir "$PROJ/Tasks"
+  printf '## Project settings\n\n## Paths\n\n- Tasks: /Work/tasks\n' >"$PROJ/SPINE.md"
+}
+
+@test "enable beside a configured root" {
+  work_layout
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -d "$BASE/x-tasks/directions" ]
+  [ ! -e "$PROJ/Directions" ]
+  grep -qx -- '- Directions: /Work/directions' "$PROJ/SPINE.md"
+  run "$DS" dir "$PROJ"
+  [ "$output" = "$BASE/x-tasks/directions" ]
+}
+
+@test "enable beside a root under the project" {
+  mkdir -p "$PROJ/work-items"
+  rmdir "$PROJ/Tasks"
+  printf '## Project settings\n\n## Paths\n\n- Tasks: /work-items\n' >"$PROJ/SPINE.md"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -d "$PROJ/directions" ]
+  grep -qx -- '- Directions: /directions' "$PROJ/SPINE.md"
+  [ "$(ls "$PROJ" | grep -c '^Directions$')" -eq 0 ]
+  [ ! -e "$PROJ/work-items/directions" ]
+}
+
+@test "enable refuses inside the configured root" {
+  work_layout
+  before="$(tree_sum "$BASE")"
+  run "$DS" enable "$PROJ" /Work/tasks/d
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [[ "$output" == refused:*inside* ]] || { echo "$output"; return 1; }
+  [ "$(tree_sum "$BASE")" = "$before" ]
+}
+
+@test "enable with a refused Tasks line exits 2 with the reason and changes nothing" {
+  printf '## Project settings\n\n## Paths\n\n- Tasks: ~/t\n' >"$PROJ/SPINE.md"
+  before="$(tree_sum "$BASE")"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 2 ]
+  case "$output" in "## Paths: Tasks '~/t' "*) ;; *) echo "$output"; return 1 ;; esac
+  [ "$(tree_sum "$BASE")" = "$before" ]
+}

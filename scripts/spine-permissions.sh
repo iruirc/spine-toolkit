@@ -12,7 +12,7 @@
 #   claude-code: root <path> missing; apply writes settings.local.json of the project; --platform-root is ignored
 # --config-home defaults to ${CODEX_HOME:-~/.codex} for codex-cli, ~/.claude for claude-code.
 #
-# The folders Spine writes, for every runtime: the project's Tasks folder, each External packages root
+# The folders Spine writes, for every runtime: the project's task root (`- Tasks:` of ## Paths), each External packages root
 # of the project config, each `places` folder of the DocsMap components — by realpath, those inside the
 # project left out, a folder under another one named by the outer one only.
 #
@@ -31,6 +31,9 @@ exec python3 - "$HERE" "$@" <<'PY'
 import argparse, collections, glob, json, os, re, subprocess, sys, tempfile
 
 HERE = sys.argv[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(HERE, "lib"))
+from tasks import TasksRootError, find_config, tasks_root  # noqa: E402
 CORE_RULES = os.path.join(HERE, "..", "templates", "codex-rules", "spine.rules")
 
 
@@ -318,11 +321,21 @@ def places(project):
     return out
 
 
+def task_root(project):
+    # The task root of the project config's `- Tasks:` line, <project>/Tasks without one; a line Spine
+    # refuses ends the run with its reason.
+    config = find_config(project)
+    try:
+        return tasks_root(config) if config else os.path.join(project, "Tasks")
+    except TasksRootError as e:
+        usage(str(e))
+
+
 def write_roots(project):
     # Where Spine writes, as realpaths: the tasks folder, the external packages, the documentation places.
     inside = real(project)
     out = []
-    for r in map(real, [os.path.join(project, "Tasks")] + external_roots(project) + places(project)):
+    for r in map(real, [task_root(project)] + external_roots(project) + places(project)):
         if r == inside or r.startswith(inside.rstrip(os.sep) + os.sep) or r in out:
             continue
         out.append(r)

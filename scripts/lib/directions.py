@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
-                   TasksRootError, find_step, load_tasks, walk_steps)
+                   TasksRootError, find_config, find_step, load_tasks, tasks_root, walk_steps)
 
 BEGIN = '<!-- spine:direction:begin -->'
 END = '<!-- spine:direction:end -->'
@@ -554,6 +554,10 @@ def cmd_check(root, resolve, task_arg=None):
         findings += check_direction(parse_direction(os.path.join(real, name)),
                                     os.path.join(shown, name), tasks)
     findings += check_tasks(tasks, {n[:-3] for n in names}, shown)
+    base = _task_root(root)
+    if _under(real, os.path.realpath(base)):
+        findings.append(Finding(shown, 'directions-location', 'Directions lies inside the task root %s'
+                                % os.path.relpath(base, root)))
     dropped = 0
     if only is not None:
         mine = tasks[only].direction
@@ -579,6 +583,13 @@ def config_file(root):
         if os.path.isfile(path):
             return os.path.realpath(path)
     return None
+
+
+def _task_root(root):
+    """The task root of the project as the config spells it, links kept; <root>/Tasks without a
+    config. A refused `- Tasks:` line raises TasksRootError."""
+    config = find_config(root)
+    return tasks_root(config) if config else os.path.join(root, 'Tasks')
 
 
 def repo_of(path):
@@ -661,6 +672,9 @@ def cmd_enable(root, resolve, path=None):
     if config is None:
         print('refused: no SPINE.md or CLAUDE-spine-toolkit.md in %s' % root)
         return 1
+    # The configured task root; the project's Tasks folder unless `## Paths` says otherwise.
+    tasks = _task_root(root)
+    custom = os.path.normpath(tasks) != os.path.normpath(os.path.join(root, 'Tasks'))
     configured = configured_dir(root, resolve)
     if configured is not None:
         real = os.path.realpath(configured)
@@ -671,10 +685,13 @@ def cmd_enable(root, resolve, path=None):
         if _path_problem(path):
             print('refused: the configured Directions path %r cannot be used' % path)
             return 1
-    tasks = os.path.join(root, 'Tasks')
+    if custom and configured is None and path == DEFAULT_DIR:
+        # A configured root: the directions go beside it, in the folder that holds it.
+        path = '/' + os.path.relpath(os.path.join(os.path.dirname(tasks), 'directions'), root)
     here = os.path.join(root, path.lstrip('/'))
     link = None
-    if os.path.islink(tasks) and path == DEFAULT_DIR and not _is_repo_root(os.path.realpath(tasks)):
+    if (not custom and os.path.islink(tasks) and path == DEFAULT_DIR
+            and not _is_repo_root(os.path.realpath(tasks))):
         # Tasks lives in another folder; the directions go beside it and the project links them.
         link = here
         # A link or folder already at <root>/Directions is the folder, whatever it is.
