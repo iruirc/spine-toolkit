@@ -387,7 +387,7 @@ docs_map() { printf '# DocsMap\n\n## Ledger\n\ngenre: state\nstrictness: advisor
   chk_rest
   [ "$status" -eq 2 ]
   [[ "$output" == *"## Paths: Tasks '~/tasks' "* ]] || { echo "$output"; false; }
-  [[ "$output" != *Traceback* ]]
+  [[ "$output" != *Traceback* ]] || { echo "$output"; false; }
 }
 
 @test "a Tasks folder inside the project is not a root" {
