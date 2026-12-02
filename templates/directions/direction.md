@@ -13,13 +13,7 @@ read its status in the table under ## Tasks. -->
 
 ## Stages
 
-### 1. {{STAGE_NAME}}
-
-Tasks: —
-Exit: <!-- the condition that closes the stage; a person judges it -->
-
-<!-- Why: one line, when the order of the stages needs a reason.
-More stages: "### 2. <name>", with its own Tasks: line (slugs, comma-separated) and Exit: line. -->
+<!-- A stage: "### <N>. <name>", then "Tasks:" (slugs, comma-separated), "Exit:" and an optional "Why:". -->
 
 ## Tasks
 

@@ -12,6 +12,8 @@ set -euo pipefail
 #   scripts/directions.sh enable   <project-root> [<path>]
 #                                                   # turn directions on: create the folder, write the
 #                                                   # `- Directions: <path>` line of `## Paths`
+#   scripts/directions.sh new      <project-root> <name>
+#                                                   # create <dir>/<name>.md from the template
 #
 # `generate` prints `regenerated <path>` per file it changed and `refused <path>: <reason>` per
 # file without a valid marker pair. `check` prints `<where>: <kind>: <message>` per finding; with
@@ -22,9 +24,13 @@ set -euo pipefail
 # default folder is the real `directions` next to it, linked from the project. It prints `created`,
 # `linked` and `wrote` lines, or `refused: <reason>` and changes nothing; run again it changes nothing.
 #
+# `new` takes a <name> of lowercase letters, digits and hyphens (not `readme`), creates the file with
+# an empty task table and prints `created <path> (repository <repo>)`. It refuses, changing nothing,
+# when directions are off or the file exists.
+#
 # Exit: 0 clean or directions off, 1 a refused file or a finding, 2 usage.
 
-[ "$#" -ge 2 ] || { echo "usage: $0 dir|generate|check|enable <project-root> [--task <task-dir>] [<path>]" >&2; exit 2; }
+[ "$#" -ge 2 ] || { echo "usage: $0 dir|generate|check|enable|new <project-root> [--task <task-dir>] [<path>] [<name>]" >&2; exit 2; }
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PYTHONDONTWRITEBYTECODE=1 exec python3 "$HERE/lib/directions.py" "$HERE/resolve-settings.sh" "$@"

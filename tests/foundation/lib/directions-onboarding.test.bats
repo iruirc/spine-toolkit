@@ -280,3 +280,55 @@ linked_tasks() {
   case "$output" in refused:*) ;; *) echo "$output"; return 1 ;; esac
   ! grep -q 'Directions:' "$PROJ/SPINE.md"
 }
+
+@test "new refuses when directions are off" {
+  before="$(tree_sum "$PROJ")"
+  run "$DS" new "$PROJ" audio
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  case "$output" in refused:*) ;; *) echo "$output"; return 1 ;; esac
+  grep -qF 'enable' <<<"$output"
+  grep -qF '/direction-new' <<<"$output"
+  [ "$(tree_sum "$PROJ")" = "$before" ]
+}
+
+@test "new refuses a bad name or an existing file" {
+  "$DS" enable "$PROJ" >/dev/null
+  for bad in Audio -x 'a b' readme; do
+    before="$(tree_sum "$PROJ")"
+    run "$DS" new "$PROJ" "$bad"
+    [ "$status" -eq 1 ] || { echo "$bad: $status $output"; return 1; }
+    case "$output" in refused:*) ;; *) echo "$bad: $output"; return 1 ;; esac
+    [ "$(tree_sum "$PROJ")" = "$before" ]
+  done
+  run "$DS" new "$PROJ" audio
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  before="$(tree_sum "$PROJ")"
+  run "$DS" new "$PROJ" audio
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  case "$output" in refused:*) ;; *) echo "$output"; return 1 ;; esac
+  [ "$(tree_sum "$PROJ")" = "$before" ]
+}
+
+@test "new creates a file check accepts" {
+  "$DS" enable "$PROJ" >/dev/null
+  run "$DS" new "$PROJ" audio
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  has "$output" 'created Directions/audio.md (repository none)'
+  f="$PROJ/Directions/audio.md"
+  grep -qx '# audio' "$f"
+  ! grep -qF '{{' "$f"
+  [ "$(grep -c '^### ' "$f")" -eq 0 ]
+  run "$DS" check "$PROJ"
+  ! grep -qE 'section|markers' <<<"$output" || { echo "$output"; return 1; }
+  block="$(sed -n '/spine:direction:begin/,/spine:direction:end/p' "$f" | sed '1d;$d')"
+  [ -n "$block" ]
+}
+
+@test "new names the file under a symlinked Tasks by its real folder" {
+  linked_tasks
+  "$DS" enable "$PROJ" >/dev/null
+  run "$DS" new "$PROJ" audio
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -f "$BASE/x-tasks/directions/audio.md" ]
+  case "$output" in created*audio.md\ \(repository*\)*) ;; *) echo "$output"; return 1 ;; esac
+}

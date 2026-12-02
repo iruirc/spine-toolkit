@@ -3,6 +3,7 @@ the markers is generated here from the tasks themselves, never written by hand.
 
 The command line is scripts/directions.sh. Standard library only.
 """
+import datetime
 import os
 import re
 import subprocess
@@ -696,8 +697,45 @@ def cmd_enable(root, resolve, path=None):
     return 0
 
 
-USAGE = ('usage: directions.sh dir|generate|check|enable <project-root> '
-         '[--task <task-dir>] [<path>]')
+NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')
+TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                        'templates', 'directions', 'direction.md')
+
+
+def cmd_new(root, resolve, name):
+    """Create <Directions>/<name>.md from the template, then fill its task table."""
+    real = directions_dir(root, resolve)
+    if real is None:
+        print('refused: directions are off in %s; run directions.sh enable first (the '
+              '/direction-new command does)' % root)
+        return 1
+    if not NAME.match(name) or name == 'readme':
+        print('refused: %r is not a direction name: lowercase letters, digits and hyphens, '
+              'starting with a letter or digit, and not readme' % name)
+        return 1
+    path = os.path.join(real, name + '.md')
+    if os.path.lexists(path):
+        print('refused: %s already exists' % _shown(path, root))
+        return 1
+    try:
+        text = _read(TEMPLATE)
+    except OSError as err:
+        print('refused: %s' % err)
+        return 1
+    text = (text.replace('{{DATE}}', datetime.date.today().isoformat())
+            .replace('{{DIRECTION_NAME}}', name))
+    try:
+        with open(path, 'x', encoding='utf-8', newline='') as fh:
+            fh.write(text)
+    except OSError as err:
+        print('refused: %s' % err)
+        return 1
+    print('created %s (repository %s)' % (_shown(path, root), repo_of(real)))
+    return cmd_generate(root, resolve)
+
+
+USAGE = ('usage: directions.sh dir|generate|check|enable|new <project-root> '
+         '[--task <task-dir>] [<path>] [<name>]')
 
 
 def main(argv):
@@ -705,7 +743,7 @@ def main(argv):
     # Arity of each subcommand's arguments after <project-root>.
     fits = {'dir': not rest, 'generate': not rest,
             'check': not rest or (len(rest) == 2 and rest[0] == '--task'),
-            'enable': len(rest) <= 1}
+            'enable': len(rest) <= 1, 'new': len(rest) == 1}
     if not fits.get(cmd) or not os.path.isdir(argv[3]):
         print(USAGE, file=sys.stderr)
         return 2
@@ -719,6 +757,8 @@ def main(argv):
         return cmd_check(root, resolve, rest[1] if rest else None)
     if cmd == 'enable':
         return cmd_enable(root, resolve, rest[0] if rest else None)
+    if cmd == 'new':
+        return cmd_new(root, resolve, rest[0])
     return cmd_generate(root, resolve)
 
 

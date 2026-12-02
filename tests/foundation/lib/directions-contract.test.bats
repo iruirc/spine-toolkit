@@ -24,6 +24,10 @@ setup() {
   [ -z "$output" ] || { echo "check printed: $output"; return 1; }
 }
 
+@test "the template has no stage placeholder" {
+  ! grep -qF '{{STAGE_NAME}}' "$TPL"
+}
+
 @test "the template carries the four required sections and the markers" {
   for h in '## Goal' '## Stages' '## Tasks' '## Journal'; do
     grep -qxF "$h" "$TPL" || { echo "the template has no $h"; return 1; }
