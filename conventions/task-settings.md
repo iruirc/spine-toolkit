@@ -36,12 +36,12 @@ nearest directory holding either name. The resolver's `json` carries the selecte
 consumer that needs the file itself — not a value from it — takes the path from there rather than
 looking the name up a second time. `raw` reads the same file `json` selects.
 
-A task reached through a symlink — a `Tasks` link from a checkout into a shared task repository,
+A task reached through a symlink — a link at the task root from a checkout into a shared task repository,
 or a chain of them — is looked up along the path as given: the walk upward passes the link, not
 its target, and `project_config` names the file under the link. So a shared task repository with
 no config of its own takes the config of whichever checkout the task was opened through. Opened
 directly, it has no config above it and the resolver stops; the orchestrator never hands it such a
-path, because Resolution step 1 spells the task folder through the session's `Tasks`
+path, because Resolution step 1 spells the task folder through the session's task root
 (`scripts/task-dir.sh`). Give the task repository its own `SPINE.md` and the settings stop depending
 on the way in. The relative paths of
 `## Paths` are another matter. They are resolved from the directory holding the config, the way the
@@ -194,8 +194,15 @@ answers.
 | `model_tiers` | — | `[MODEL_TIERS]`, entries `fast@<runtime>: <model>`; the project config only | tier `fast`; a runtime with a `runtimes/<id>.json`; a model of that runtime's `models`, not one it reads as `session`, or `session` itself | none: a `fast` with no line for the runtime reads as `session` |
 | `effort` | `[EFFORT]` | `[EFFORT]`, entries `<key>: <value>` | the runtime's `effort` list (`runtimes/<id>.json`); `session` always | `session` |
 | `long_run` | `[LONG_RUN]` | `[LONG_RUN]`, entries `<key>: <minutes>` | keys `stall` `max`, a whole number of minutes > 0 | `stall: 5, max: 30` |
-| `known_failures` | — | `## Paths`, line `- Known failures: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `<project root>/Tasks/KnownFailures.md`; `""` with no config |
+| `tasks_root` | — | `## Paths`, line `- Tasks: <path>` | a path from the project root, a leading `/` included, inside the project, not the project root, not the `Directions` folder or inside it; never `~` | `<project root>/Tasks`; `""` with no config |
+| `known_failures` | — | `## Paths`, line `- Known failures: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `KnownFailures.md` in the task root; `""` with no config |
 | `scene_data` | — | `## Paths`, line `- Scene data: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `""`: no line, an empty one, or no config |
+
+`<Tasks>` is the task root: the absolute path in the `tasks_root` field (`resolve-settings.sh json`) or
+printed by `resolve-settings.sh tasks-root`. `- Tasks:` in `## Paths` sets it; with no line it is
+`<project root>/Tasks`. The status folders lie directly in it. Every skill, convention, command and doc
+writes the task root as `<Tasks>`, and a lint (`tests/foundation/lib/tasks-root-text.test.bats`) keeps
+the default root spelled as a path out of them.
 
 `driver` walks this same chain but never rides the Outbound Contract: a workflow script must not
 gate on it, so it stays a pre-flight concern of the orchestrator alone

@@ -83,7 +83,7 @@ The required minimum, eight parts:
 7. **How to reproduce it, and where the raw data is.**
 8. **Sources.**
 
-The source task is named by its **full slug** (`conventions/docs-components.md` → "A name, not a path"), never by a path `Tasks/<STATUS>/…`: that path breaks the day the folder moves to `DONE/`. The lint checks that the report names the task folder.
+The source task is named by its **full slug** (`conventions/docs-components.md` → "A name, not a path"), never by a path `<Tasks>/<STATUS>/…`: that path breaks the day the folder moves to `DONE/`. The lint checks that the report names the task folder.
 
 The project owns everything beyond the minimum: a header (`Status`, `Synced`, `Owner`, `Source of truth`), further sections, the style of the tables. The style rules every task artifact follows are in the `artifact-reader` skill, and the report follows them too.
 

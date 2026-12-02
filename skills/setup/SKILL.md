@@ -1,7 +1,7 @@
 ---
 name: setup
 description: |
-  Configures spine-toolkit in an existing project: picks the platform plugin that serves it, creates SPINE.md from the template, inserts an @./ import line into CLAUDE.md, creates the Tasks/ structure, offers the documentation registry and asks once whether to keep directions, and hands the platform half its own blocks. Migrates projects on the legacy single-file CLAUDE.md layout, on the pre-split config name, on the 1.x block format, and renames the pre-multi-runtime CLAUDE-spine-toolkit.md to SPINE.md on request.
+  Configures spine-toolkit in an existing project: picks the platform plugin that serves it, creates SPINE.md from the template, inserts an @./ import line into CLAUDE.md, creates the task folders in the task root, offers the documentation registry and asks once whether to keep directions, and hands the platform half its own blocks. Migrates projects on the legacy single-file CLAUDE.md layout, on the pre-split config name, on the 1.x block format, and renames the pre-multi-runtime CLAUDE-spine-toolkit.md to SPINE.md on request.
   Use when (en): "set up spine-toolkit", "configure spine-toolkit", "install toolkit in project", "add spine-toolkit to project", "init toolkit here", "/setup"
   Use when (ru): "настрой spine-toolkit", "подключи spine-toolkit", "установи toolkit в проект", "добавь spine-toolkit к проекту", "инициализируй toolkit здесь", "/setup"
 ---
@@ -337,14 +337,19 @@ anything — which is what lets F, G and C take the language and the platform fr
    ↓ state F → do not invoke it either: that state asks nothing, and its ## Stack already holds
      the answers.
 
-6. Optional Tasks/ structure (orthogonal to state, except F):
+6. Optional task folders (orthogonal to state, except F):
    ↓ state F → skip; that state asks nothing (step 4(e)).
-   If Tasks/ does not exist:
+   `<Tasks>` is the task root (`conventions/task-settings.md`): run
+   `<core root>/scripts/resolve-settings.sh tasks-root` from the project root and take what it prints.
+   Setup writes no `Tasks:` line and asks for none: the line is the user's to write, and a line already
+   in `## Paths` is carried verbatim. Exit 2 (the line is refused) → print its message and skip this step;
+   tasks_status = `tasks_status_skipped`.
+   If <Tasks> does not exist:
      AUQ using key `auq_create_tasks_structure`, unless the input's `tasks` already answers it.
-     ↓ Yes, or `tasks = create` → mkdir -p Tasks/{TODO,ACTIVE,DONE,BACKLOG,RESEARCH,CHECK,UNABLE_FIX};
+     ↓ Yes, or `tasks = create` → mkdir -p <Tasks>/{TODO,ACTIVE,DONE,BACKLOG,RESEARCH,CHECK,UNABLE_FIX};
        .gitkeep in each; tasks_status = `tasks_status_created`.
      ↓ No, or `tasks = skip` → skip; tasks_status = `tasks_status_skipped`.
-   If Tasks/ exists (folder, symlink, or file) → tasks_status = `tasks_status_already_existed`
+   If <Tasks> exists (folder, symlink, or file) → tasks_status = `tasks_status_already_existed`
    (existing layouts, including manual symlinks, are NEVER overwritten).
 
 6a. Optional directions (orthogonal to state, except F and G):
@@ -358,7 +363,7 @@ anything — which is what lets F, G and C take the language and the platform fr
      directions_status = `directions_status_already_on`. The script's output lines go in `{notes}`.
    Otherwise, AUQ using key `auq_enable_directions`, unless the input's `directions` already answers it.
    **Options.** The labels of the question are the ones on the key's `Options:` line, in order:
-   the first is yes, with `/Directions`; the second is no. A custom path comes through the free-text
+   the first is yes, in the default folder: `/Directions`, or `directions` beside a configured task root, as `enable` decides; the second is no. A custom path comes through the free-text
    "Other" answer. Setup's other questions keep their own layouts; this key's text is the one
    `direction-new` shows, byte for byte.
      ↓ Yes, or `directions = <path>` → `<core root>/scripts/directions.sh enable <project root> [<path>]`: no `<path>` after the
@@ -768,7 +773,7 @@ In `templates/claude-md-stub/<lang>.md`:
   Cancel on the AUQ in state C runs step 6c and step 6d, then step 6e, and changes nothing else: in Claude Code
   that is no change at all unless step 6d or step 6e is answered yes (each asks before it changes anything). Keep the old name in
   state G is not a cancel: the config and CLAUDE.md stay as they are, and steps 6c, 6d and 6e still run.
-- **Tasks/ already exists** → no overwrite; report `tasks_status_already_existed`.
+- **<Tasks> already exists** → no overwrite; report `tasks_status_already_existed`.
 - **The registry already exists** → no overwrite; report `docs_map_status_already_existed`.
 
 ## What this skill does NOT do

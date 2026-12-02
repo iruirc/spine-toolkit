@@ -16,14 +16,14 @@ Yes | Cancel
 SPINE.md template not found. Check the spine-toolkit plugin root's `templates/` or the active host's installed plugin/cache templates.
 
 ## auq_create_tasks_structure
-Create the `Tasks/` structure for managing tasks? [Yes / No]
+Create the task folders for managing tasks? [Yes / No]
 
 ## auq_create_docs_map
 Create `DocsMap.md`, the registry of this project's documentation components? [Yes / No]
 
 ## auq_enable_directions
-Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config.
-Options: Yes, in /Directions | No
+Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config. The folder is `/Directions`, or `directions` beside the task root when `- Tasks:` sets one.
+Options: Yes, in the default folder | No
 
 ## auq_lang_label
 Toolkit language for prompts
@@ -94,7 +94,7 @@ Kept `CLAUDE-spine-toolkit.md`; the toolkit keeps reading it as before. Run `/se
   - Progress: {progress}
   - Language: {lang}
 
-Tasks/ structure: {tasks_status}
+Task folders: {tasks_status}
 DocsMap.md: {docs_map_status}
 Directions: {directions_status}
 {notes}

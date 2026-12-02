@@ -46,7 +46,7 @@ section() {
 }
 
 @test "the outbound contract carries known_failures, a path to the project's registry" {
-  grep -qxF 'known_failures=/Users/<user>/App/Tasks/KnownFailures.md' "$SKILL" \
+  grep -qxF 'known_failures=/Users/<user>/App/Work/tasks/KnownFailures.md' "$SKILL" \
     || { echo "no filled known_failures= line in the contract block"; return 1; }
   para="$(awk '/^`known_failures` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
   [ -n "$para" ] || { echo "no \`known_failures\` paragraph in the Outbound Contract"; return 1; }
@@ -56,7 +56,7 @@ section() {
 }
 
 @test "tasks_root is a documented contract field" {
-  grep -qxF 'tasks_root=/Users/<user>/App/Tasks' "$SKILL" \
+  grep -qxF 'tasks_root=/Users/<user>/App/Work/tasks' "$SKILL" \
     || { echo "no filled tasks_root= line in the contract block"; return 1; }
   para="$(awk '/^`tasks_root` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
   [ -n "$para" ] || { echo "no \`tasks_root\` paragraph in the Outbound Contract"; return 1; }
@@ -69,7 +69,7 @@ section() {
 }
 
 @test "the contract's task_dir example sits under the task root it names" {
-  grep -qxF 'task_dir=/Users/<user>/App/Tasks/ACTIVE/001-feature-search' "$SKILL" \
+  grep -qxF 'task_dir=/Users/<user>/App/Work/tasks/ACTIVE/001-feature-search' "$SKILL" \
     || { echo "task_dir example does not sit under tasks_root"; return 1; }
 }
 
@@ -267,12 +267,12 @@ section() {
 @test "both artifact checks after a REVIEW that moved the task run at its new path" {
   # The rule lives once, in the budget paragraph; the language check runs at the budget's path.
   para="$(awk '/^\*\*Artifact budget\.\*\*/{f=1} f&&/^On a non-zero exit/{exit} f' "$SKILL")"
-  for token in '`moved-to-done`' 'Tasks/DONE/<folder>' 'both checks'; do
+  for token in '`moved-to-done`' '<Tasks>/DONE/<folder>' 'both checks'; do
     grep -qF -- "$token" <<<"$para" || { echo "the Artifact budget paragraph does not name $token"; return 1; }
   done
   lang="$(awk '/^\*\*Artifact language\.\*\*/{f=1} f&&/^On exit 1/{exit} f' "$SKILL")"
   grep -qF 'at the path the budget measured' <<<"$lang" || { echo "the language check does not share the budget's path"; return 1; }
-  if grep -qF 'Tasks/DONE/<folder>' <<<"$lang"; then echo "the language paragraph keeps its own copy of the rule"; return 1; fi
+  if grep -qF '<Tasks>/DONE/<folder>' <<<"$lang"; then echo "the language paragraph keeps its own copy of the rule"; return 1; fi
 }
 
 @test "an epic's auto Method A range stops at Plan so its steps are measured before they run" {
@@ -690,9 +690,9 @@ section() {
   for token in 'stage-leftovers.sh snap' 'stage-leftovers.sh diff' 'stage-leftovers.sh kill' 'stage-leftovers.sh watch' \
                '`roots`' '`status: interrupted`' '`TaskStop`' 'stage_error_prompt' \
                '`run_in_background`' '`mcp__*`' 'long_run.stall' '`added` file in a root is shown, never removed' \
-               "--task-dir '…/Tasks/*/<task folder>'" "--exclude '<tasks folder>/_calibration'" '--project <project root>' '`## EnvironmentWrites`' 'leftovers_option_remove_added' 'whose `root` is the task folder' 'A path in double quotes' 'A path that ends in `/`' \
+               "--task-dir '<Tasks>/*/<task folder>'" "--exclude '<Tasks>/_calibration'" '--project <project root>' '`## EnvironmentWrites`' 'leftovers_option_remove_added' 'whose `root` is the task folder' 'A path in double quotes' 'A path that ends in `/`' \
                'Act on nothing before the user answers' 'Method B has no watch' 'stage_watch_failed' \
-               "status directory is replaced by \`*\`" "'…/Tasks/*/<task folder>'" '--since <now>' \
+               "status directory is replaced by \`*\`" "'<Tasks>/*/<task folder>'" '--since <now>' \
                'stage-leftovers.sh restore' 'stage-leftovers.sh leave' 'stage-leftovers.sh held' 'again=1' \
                'leftover_tree_again' 'leftovers_option_restore_again' 'leftovers_held' \
                'the `root` of its line' 'When `restore` exits non-zero' \
@@ -739,10 +739,10 @@ section() {
   check="$(grep -bo 'stage-leftovers.sh foreign' <<<"$para" | head -1 | cut -d: -f1)"
   add="$(grep -bo 'add -A X' <<<"$para" | head -1 | cut -d: -f1)"
   [ "$check" -lt "$add" ] || { echo "the foreign check comes after add -A"; return 1; }
-  cal="$(grep -bo '<tasks folder>/_calibration' <<<"$para" | head -1 | cut -d: -f1)"
+  cal="$(grep -bo '<Tasks>/_calibration' <<<"$para" | head -1 | cut -d: -f1)"
   [ -n "$cal" ] && [ "$cal" -lt "$add" ] \
     || { echo "the calibration logs Done writes are not added to the task's documents commit"; return 1; }
-  for token in 'rev-parse --show-toplevel' 'check-ignore -q <tasks folder>/_calibration'; do
+  for token in 'rev-parse --show-toplevel' 'check-ignore -q <Tasks>/_calibration'; do
     grep -qF -- "$token" <<<"$para" || { echo "the task's documents paragraph does not name $token"; return 1; }
   done
   gate="$(grep -bo 'rev-parse` fails' <<<"$para" | head -1 | cut -d: -f1)"

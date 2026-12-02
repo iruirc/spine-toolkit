@@ -149,7 +149,7 @@ brief carries these rules in full under either method:
    experiment will touch, and read what you need from the task folder before switching anything.
    If a tracked file outside the task folder has uncommitted changes, do not start:
    `experiment.status` is `blocked`, `experiment.reason` says why, nothing is changed.
-2. **Branch.** `experiment/<task>`, `<task>` being the task folder's path below `Tasks/<STATUS>/`,
+2. **Branch.** `experiment/<task>`, `<task>` being the task folder's path below `<Tasks>/<STATUS>/`,
    cut from the current HEAD — the same name in every checkout touched. If it exists, switch to it
    and continue on top. The branch is never merged.
 3. **Commits.** Only the experiment's code, staged by explicit path; the task folder never goes on

@@ -12,7 +12,7 @@ that does not exist is the same as no line. The scripts are `scripts/directions.
 
 ## The rule: a status lives in the task's folder
 
-The status of a task is its folder, `Tasks/<STATUS>/<NNN-slug>/`, and for a step of an epic the
+The status of a task is its folder, `<Tasks>/<STATUS>/<NNN-slug>/`, and for a step of an epic the
 `[STATUS]` line of its `Task.md`. Nowhere else. A direction file never states a status: it names a
 task by its slug, and the table of statuses is generated from the folders. A second place that
 says `[x]` or `DONE` is a place that falls behind the first.
@@ -108,7 +108,7 @@ reads it.
 
 `directions.sh generate <project-root>` rewrites the block between `<!-- spine:direction:begin -->`
 and `<!-- spine:direction:end -->`, each on a line of its own. It reads every task folder of
-`Tasks/<STATUS>/` once and rewrites the block of every direction file, since a dependency can stand
+`<Tasks>/<STATUS>/` once and rewrites the block of every direction file, since a dependency can stand
 in another direction. A marker shown inside fenced code is not the pair. The marker name is
 `spine:direction`, not `spine:steps`: while the `progress` genre of `DocsMap.md` lives, two
 generators must not write into one block.
@@ -176,7 +176,7 @@ Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDIN
 file without a valid marker pair, and exits 1 on a refusal. It never creates a direction file: one
 named by `[DIRECTION]` and missing is a finding of `check`; `directions.sh new` creates a new file from the template. A
 block that did not change leaves the file untouched. Text outside the markers stays byte for byte.
-The folder, and `Tasks`, may be symlinks into another repository; paths are resolved after the
+The folder, and the task root, may be symlinks into another repository; paths are resolved after the
 links are followed, and `directions.sh dir <project-root>` prints the real folder.
 
 ## The check
@@ -188,7 +188,7 @@ links are followed, and `directions.sh dir <project-root>` prints the real folde
 ```
 
 `<where>` is `<file>:<line>` for a direction file and the task folder for a task. The kinds are
-ten:
+eleven:
 
 | Kind | When |
 |---|---|
@@ -202,11 +202,12 @@ ten:
 | `missing-direction` | `[DIRECTION]` names a file that does not exist |
 | `unknown-dependency` | `[DEPENDS]` names a slug or a step that does not exist |
 | `cycle` | the dependencies form a cycle; the chain is printed, `640 → 641 → 640` |
+| `directions-location` | the directions folder lies inside the task root, whose folders are task statuses; the message names the root, `Directions lies inside the task root <path>` |
 
 Checks only report. They never block a stage, a move or a commit.
 
 With `--task` the argument is a root task folder, or a step folder of an epic, which stands for its
-epic. A folder that is not a task under `Tasks/<STATUS>/`, a task at the `Tasks/` root for one, prints
+epic. A folder that is not a task under `<Tasks>/<STATUS>/`, a task directly in the task root for one, prints
 nothing and exits 0, as `--task` does with directions off. Only the findings of that task and of its direction file are printed, then one line
 `N more findings elsewhere — run directions.sh check` (the exit is 1 when that line is all it prints), so that a project with hundreds of old
 tasks without a direction does not get them on every Done.
@@ -247,16 +248,22 @@ and refuses without one before it creates anything.
 - A `Directions:` line is already there and its folder exists: `enable` prints the folder and changes
   nothing. The line is there and the folder is not: the folder is created at the line's path, and
   `<path>` is ignored.
-- Otherwise the layout follows `Tasks`. A plain folder, or no `Tasks`: a plain folder at `<path>`.
-  `Tasks` is a symlink and `<path>` is the default: the real folder `directions` beside the target of
-  the link, and a relative symlink `Directions` in the project root pointing at it; where
-  `<root>/Directions` already exists, folder or link, it is the folder and nothing is created for it.
-  `Tasks` is a symlink and `<path>` is the user's own: a plain folder at `<path>`, no link.
+- The `- Tasks:` line names a task root other than `<project root>/Tasks`, and `<path>` is the
+  default: the folder `directions` beside the task root, in the folder that holds it
+  (`- Tasks: /Work/tasks` gives `/Work/directions`), written as that path in `## Paths`, with no link.
+  A `<path>` of the user's own is used as it is.
+- Otherwise the layout follows `Tasks` in the project root. A plain folder, or no `Tasks`: a plain
+  folder at `<path>`. `Tasks` is a symlink and `<path>` is the default: the real folder `directions`
+  beside the target of the link, and a relative symlink `Directions` in the project root pointing at
+  it; where `<root>/Directions` already exists, folder or link, it is the folder and nothing is created
+  for it. `Tasks` is a symlink and `<path>` is the user's own: a plain folder at `<path>`, no link.
   `Tasks` is a symlink to the root of a git repository (the target is that repository's toplevel):
   the default path does not put a sibling outside that repository; it falls back to the plain
   folder `<root>/Directions` inside the project, with no link, as for a plain `Tasks`.
-- It refuses when the folder would lie inside `Tasks`, after links are followed, since the folders
-  there are task statuses, and when a file is in the way of the folder or of one of its parents.
+- It refuses when the folder would lie inside the task root, after links are followed, since the
+  folders there are task statuses, and when a file is in the way of the folder or of one of its parents.
+  The config side of the same rule is the refusal of a `- Tasks:` value equal to the directions path
+  or inside it, and `check` reports a directions folder inside the task root.
 - The last step appends `- Directions: <path>` at the end of the `## Paths` block, after a blank line
   when the block ends with a note paragraph, and appends the block when there is none. A note
   `(optional: …)` of the template stays as it is. The line is written only after the folder exists.
@@ -267,6 +274,9 @@ after:   code/Tasks      -> ../x-tasks/tasks
          code/Directions -> ../x-tasks/directions
          x-tasks/directions/
 ```
+
+With a configured root there is no link: `- Tasks: /Work/tasks` and `code/Work -> ../x-tasks` give
+`x-tasks/directions/`, and `- Directions: /Work/directions` is written.
 
 It prints one line per action; where directions are already on and the folder exists, it prints the
 folder's real path and changes nothing:
@@ -307,8 +317,10 @@ old file until a person removes it, and that finding is how it is noticed.
 
 ## Layout
 
-Keep `Tasks/` and the directions folder in one repository, apart from the code, and link both from
-the code root: a symlink `Tasks` and a symlink at the path `Directions:` names. The code repository
-then holds no task state, and a direction file changes in the same commit as the task folder that
-moved it. Where the folder lies in another repository than the tasks, a person commits the direction
+Keep `<Tasks>/` and the directions folder in one repository, apart from the code. The recommended
+layout is one entry into that repository: a symlink `Work -> ../x-tasks` in the code root, `tasks/`
+and `directions/` inside it, and `- Tasks: /Work/tasks` and `- Directions: /Work/directions` in
+`## Paths` (`docs/configuration.md` has the recipe). Two symlinks, `Tasks` and one at the path
+`Directions:` names, still work. The code repository then holds no task state,
+and a direction file changes in the same commit as the task folder that moved it. Where the folder lies in another repository than the tasks, a person commits the direction
 files after Done.

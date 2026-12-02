@@ -512,7 +512,7 @@ In AI-assisted mode, break actual down **per leverage class** (`mechanical` / `p
 
 ### Calibration log write-back
 
-Every retrospective MUST record one row in the project's calibration log at **`Tasks/_calibration/estimation-log.md`** (create the file with a header if absent). One row per finished feature/epic: date, task id, estimated range, actual (human ?? proxy with its source label), and — in AI-assisted mode — the per-class observed divisors. A Done that runs again corrects its own task's row instead of appending a second, and folds any duplicate rows an older release left for the same task into that one row. This file is the durable evidence base; a single `## Estimate retrospective` in one `Done.md` is not enough to calibrate against after it scrolls out of context.
+Every retrospective MUST record one row in the project's calibration log at **`<Tasks>/_calibration/estimation-log.md`** (create the file with a header if absent). One row per finished feature/epic: date, task id, estimated range, actual (human ?? proxy with its source label), and — in AI-assisted mode — the per-class observed divisors. A Done that runs again corrects its own task's row instead of appending a second, and folds any duplicate rows an older release left for the same task into that one row. This file is the durable evidence base; a single `## Estimate retrospective` in one `Done.md` is not enough to calibrate against after it scrolls out of context.
 
 The log is a single Markdown table with a **fixed, parseable column order** so the mean-per-knob computation can read it back mechanically. When the file is absent, create it with exactly this header (verbatim, in this order); never reorder or rename columns:
 

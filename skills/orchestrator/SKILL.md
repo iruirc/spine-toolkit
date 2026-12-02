@@ -8,7 +8,7 @@ description: |
 
 # Orchestrator
 
-Single entry point for routing tasks from `Tasks/<STATUS>/<task_id>-*/` into the corresponding profile workflow. The skill accepts a minimal input (only `task_id`), fills in the remaining parameters via a deterministic algorithm, and hands control to `spine-toolkit:workflow-*` via a structured contract.
+Single entry point for routing tasks from `<Tasks>/<STATUS>/<task_id>-*/` into the corresponding profile workflow. The skill accepts a minimal input (only `task_id`), fills in the remaining parameters via a deterministic algorithm, and hands control to `spine-toolkit:workflow-*` via a structured contract.
 
 The skill itself does not perform the work of stages — it only resolves parameters, validates the command, confirms with the user (in `manual` mode), and dispatches control to the profile workflow.
 
@@ -135,7 +135,7 @@ the rest is the orchestrator's, once a return's `last_completed_stage` is `Done`
 is deleted and a catch-up's task is back in `DONE/`, so the commit holds the folder as the run leaves
 it, `Walkthrough.md` included. A folder where `git -C <task dir> rev-parse` fails, or
 `check-ignore -q .` matches, is not committed: announce `info_task_docs_uncommitted` (`{path}`).
-Both checks run with `-C <task dir>`, never from the project root: when the tasks folder is
+Both checks run with `-C <task dir>`, never from the project root: when the task root is
 a repository of its own, the project's `.gitignore` listing it does not reach that repository and is
 no reason to skip — the commit goes there. No stage decides the folder is ignored; `Done.md` does not
 say so, and this commit runs whatever it says.
@@ -154,9 +154,9 @@ commit and is announced as is. A path in double quotes is one whose name holds a
 quoted as git quotes it: it is shown, never removed and never excluded, and `foreign` reports it again
 until someone renames it. A path that ends in `/` is a folder holding a repository of its own: it is
 excluded like any path, but never removed — it may hold work pushed nowhere. When
-`<tasks folder>/_calibration` exists, `git -C <task dir> rev-parse --show-toplevel` prints what
-`git -C <tasks folder>/_calibration rev-parse --show-toplevel` prints, and
-`git -C <task dir> check-ignore -q <tasks folder>/_calibration` does not match, append that folder's
+`<Tasks>/_calibration` exists, `git -C <task dir> rev-parse --show-toplevel` prints what
+`git -C <Tasks>/_calibration rev-parse --show-toplevel` prints, and
+`git -C <task dir> check-ignore -q <Tasks>/_calibration` does not match, append that folder's
 absolute path to `X`: the calibration logs Done wrote go into the same commit, and nothing else
 commits them. Then run `git -C <task dir> add -A X`, then
 `git -C <task dir> commit -m '<message>' X` — one `docs` commit by `conventions/commit-messages.md`,
@@ -227,7 +227,7 @@ State Detection is **profile-aware** and **purely file-existence driven** — th
 
 Algorithm:
 
-1. Task folder is in `Tasks/DONE/` OR `Done.md` exists → the task has been finished once. For FEATURE, BUG, REFACTOR, TEST and QUICK, first run `bash "<core root>/scripts/task-ranges.sh" ranges <task dir> --since done`:
+1. Task folder is in `<Tasks>/DONE/` OR `Done.md` exists → the task has been finished once. For FEATURE, BUG, REFACTOR, TEST and QUICK, first run `bash "<core root>/scripts/task-ranges.sh" ranges <task dir> --since done`:
    - every repository at 0 commits → finished: AUQ to confirm a full restart (=`action=restart-full`), reopen (move back into `ACTIVE/`), or exit;
    - any repository with commits after its `[DONE_COMMIT]` (a marker is read wherever it stands in `Done.md`, the first match per repository) → AUQ using key `auq_catch_up_question` with `{counts}` (repository: commits, one per line), `catch-up` first (key `auq_catch_up_option`, =`action=catch-up`), then the three options above;
    - otherwise, a repository `unknown` because `Done.md` predates the record → the same AUQ with the three options above first and `catch-up` last, the option carrying `warn_catch_up_whole_task`.
@@ -252,18 +252,19 @@ Algorithm:
    • If task_id is not provided → error using key `error_no_task_id` and stop.
    • Otherwise — one call, with the task_id or the path the request gave:
        bash "<core root>/scripts/task-dir.sh" <task_id or path> --from <the session's folder>
-     It looks in the nearest Tasks at or above the session's folder — a folder named <task_id> or <task_id>-* at
-     the top or in a status folder, and a step's <step_id>, <step_id>.step or <step_id>-*.step at any depth — and
-     turns a path into its spelling through Tasks, the physical path behind a linked Tasks included. A path
-     must name a folder that holds a Task.md: Tasks itself or a status folder is exit 2.
+     It looks in the task root the nearest project config at or above the session's folder names — a folder named
+     <task_id> or <task_id>-* at the top or in a status folder, and a step's <step_id>, <step_id>.step or
+     <step_id>-*.step at any depth — and turns a path into its spelling through the task root, the physical path
+     behind a linked task root included. A path must name a folder that holds a Task.md: the task root itself or a
+     status folder is exit 2.
    • An epic's step — an epic's push dispatch, or a `pending_steps` entry — comes with its task_dir: pass that
      path, never the bare step_id. Every epic has a 2.step, and by name alone the second epic makes it ambiguous.
    • The path it prints is task_dir for every later step, the Outbound Contract and Run.json — never a path the
-     request spelled another way: the config is found along task_dir, and a task repository behind a Tasks link
-     has none above its physical path.
+     request spelled another way: the config is found along task_dir, and a task repository behind a link at the task
+     root has none above its physical path.
    ↓ exit 3 → error using key `error_task_not_found` with placeholder `{task_id}`
    ↓ exit 4 → error using key `error_task_ambiguous`: `{task_id}`, `{matches}` = the lines it printed
-   ↓ exit 5 → error using key `error_task_outside_tasks`: `{path}` as given, `{tasks}` = the session's Tasks
+   ↓ exit 5 → error using key `error_task_outside_tasks`: `{path}` as given, `{tasks}` = the session's task root
    ↓ exit 2 → report the script's own stderr
    ↓ any non-zero exit is a stop: dispatch nothing
 
@@ -568,7 +569,7 @@ Method A passes `need_test` and `need_review` as JSON booleans (`true`/`false`),
 
 ```
 task_id=001
-task_dir=/Users/<user>/App/Tasks/ACTIVE/001-feature-search
+task_dir=/Users/<user>/App/Work/tasks/ACTIVE/001-feature-search
 profile=feature
 action=run|continue|redo|restart|restart-full|catch-up|fix-review
 start_stage=Plan
@@ -609,8 +610,8 @@ effort={walkthrough: session, done: session, architect: session, developer: sess
 long_run={stall: 5, max: 30}
 plugin_root=/Users/<user>/.claude/plugins/cache/<marketplace>/spine-toolkit/<version>
 roots=[/Users/<user>/App, /Users/<user>/Packages/Net]
-known_failures=/Users/<user>/App/Tasks/KnownFailures.md
-tasks_root=/Users/<user>/App/Tasks
+known_failures=/Users/<user>/App/Work/tasks/KnownFailures.md
+tasks_root=/Users/<user>/App/Work/tasks
 review_since=reviewed
 validation_ranges={"task": {"since": "base", "repos": {".": {"range": "9f8e7d6..HEAD", "commits": 5, "state": "ok"}}}, "rerun": {"since": "validated", "repos": {".": {"range": "4c5d6e7..HEAD", "commits": 1, "state": "ok"}}}}
 fix_findings=[]
@@ -620,7 +621,7 @@ user_directive=""
 run_settings={}
 progress=quiet|normal|live
 method_reason=""
-archive_paths=[Tasks/ACTIVE/001-profile/_archive/Plan-2026-04-25T143022.md, Tasks/ACTIVE/001-profile/_archive/Research-2026-04-25T143022.md]
+archive_paths=[<Tasks>/ACTIVE/001-profile/_archive/Plan-2026-04-25T143022.md, <Tasks>/ACTIVE/001-profile/_archive/Research-2026-04-25T143022.md]
 ```
 
 Semantics of `stage_scope`:
@@ -654,7 +655,7 @@ Semantics of `stage_scope`:
 
 `estimation_from` — where `estimation` was set: the `sources.estimation` of the same run of `resolve-settings.sh json`, one of `run`, `task`, `epic`, `project`, `default`, `scale`. `scale` is what `auto` was derived from, so it says nobody chose the value and a plan that raises the scale turns the estimate on with it; any other value is somebody's choice, which the scale never overrides. Always filled, for every profile. `auto` never reaches the contract here either: the orchestrator passes the resolved `estimation` and this field, never the raw setting.
 
-`walkthrough_current` — whether `Walkthrough.md` already names the task's newest commit, so that a Done which commits nothing outside the tasks folder leaves its writer nothing to do. Measured right before the dispatch by `<core root>/scripts/lint-walkthrough.sh --current <task dir>`: exit 0 is `true`, any other exit `false`; a `style` finding does not count there. Always filled, for every profile; `false` without running the script wherever `walkthrough` is `off` or the stage range does not reach Done. Method A passes it as a JSON boolean. It travels in the contract for the reason `walkthrough` does — a Method A script gates on it and has no filesystem to read it from; a Method B run asks the same script after Done instead.
+`walkthrough_current` — whether `Walkthrough.md` already names the task's newest commit, so that a Done which commits nothing outside the task root leaves its writer nothing to do. Measured right before the dispatch by `<core root>/scripts/lint-walkthrough.sh --current <task dir>`: exit 0 is `true`, any other exit `false`; a `style` finding does not count there. Always filled, for every profile; `false` without running the script wherever `walkthrough` is `off` or the stage range does not reach Done. Method A passes it as a JSON boolean. It travels in the contract for the reason `walkthrough` does — a Method A script gates on it and has no filesystem to read it from; a Method B run asks the same script after Done instead.
 
 `docs` — whether this run has any documentation to route. Resolved by asking `<core root>/scripts/docs-route.sh state <project root> --task-dir <task dir>`, which walks the same chain the mechanism itself walks, in order: the lever resolves like every other field — the task's own `[DOCS]` decides alone when it is present, in either direction; for a `.step/` folder the epic's `[DOCS]` reaches it next; failing both, the project's `[DOCS]` decides (`conventions/task-settings.md`); and only if the run is on at all does the answer depend on whether anything is declared, in the project's registry or in one at any external package root. A registry that exists but does not parse answers `on`, deliberately — the run then meets the error by name instead of skipping a registry someone meant to be read. It travels in the contract for the reason `walkthrough` does — a Method A run has no filesystem access and cannot read the value for itself. The script is the single authority on the answer; do not re-derive it by reading the config, because the check spans the project's registry and one at every external package root.
 
@@ -721,7 +722,7 @@ size belongs to the task, not to one dispatch.
 
 `known_failures` — the project's registry of failures outside a task (`conventions/known-failures.md`): the absolute path of the file `## Paths` names under `Known failures` — written from the project root, a leading `/` included, or from the home folder with `~` — else `KnownFailures.md` in the task root (`tasks_root`); `""` when there is no project config. Printed by the same run of `resolve-settings.sh json`; always a string, for every profile. A path that does not exist is an empty registry. Method A passes it as a JSON string, Method B as the `key=value` line above; either way the Validation stage names it to the validator, which only reads it. Only the orchestrator writes the registry (**Gating** → After Validation: failures outside the task).
 
-`tasks_root` — the folder that holds the tasks, `<STATUS>` folders and `_calibration/`: the absolute path the `- Tasks:` line of `## Paths` names (a leading `/` is the config's folder), else `Tasks` in the config's folder. Printed by the same run of `resolve-settings.sh json`; always a string, for every profile. A dispatched contract never carries an empty `tasks_root`: with no project config the orchestrator stops before it builds one, and a workflow script treats an empty value as a missing one. Required: a workflow script spells the root through it and refuses to start without it, so a run whose contract lacks it is not dispatched. An EPIC passes its own value on to every step it pushes. Method A passes it as a JSON string, Method B as the `key=value` line above; either way it is the root `task_dir` sits under, and the one place a stage names the folder of the tasks.
+`tasks_root` — the folder that holds the tasks, `<STATUS>` folders and `_calibration/`: the absolute path the `- Tasks:` line of `## Paths` names (a leading `/` is the config's folder), else `Tasks` in the config's folder. Printed by the same run of `resolve-settings.sh json`; always a string, for every profile. A dispatched contract never carries an empty `tasks_root`: with no project config the orchestrator stops before it builds one, and a workflow script treats an empty value as a missing one. Required: a workflow script spells the root through it and refuses to start without it, so a run whose contract lacks it is not dispatched. An EPIC passes its own value on to every step it pushes. Method A passes it as a JSON string, Method B as the `key=value` line above; either way it is the root `task_dir` sits under, and the one place a stage names the folder of the tasks. It is what `<Tasks>` stands for in every skill text (`conventions/task-settings.md`).
 
 `review_since` — the base Review counts its ranges from: `base`, `reviewed` or `done`, the word `task-ranges.sh since` printed in Resolution step 5.6. Review runs `task-ranges.sh ranges` with it itself, as its first step (`conventions/task-ranges.md`), so no count taken before a stage that changes code reaches it. `""` when the range holds neither Review nor a catch-up, and for RESEARCH, REVIEW and EPIC. Method A passes it as a string; Method B names it and that command in the Review stage's prompt (`conventions/stage-dispatch.md`).
 
@@ -1008,7 +1009,7 @@ durations inside an `auto` run do not exist; do not invent them.
 - `auto`: count the rows of the `Plan.md` progress table whose id is `R<n>` — a row titled `Review fixes <n>` with no such id counts too, as a `Plan.md` written before the id was fixed has them — whose `<n>` is above the `[REVIEW_FIXES]` line of `Done.md`, read wherever it stands in the file — every Done writes it, so a catch-up never inherits the rounds of the run before; with no `Done.md` count them all, and with a `Done.md` that predates the line count those below the last `Catch-up: commits after Done` row (all of them when there is none) — and count the `fix-review` rounds this session has dispatched for the task since its last Done; the larger is the rounds spent, so the loop never goes past `fix_rounds` of them whatever `Plan.md` shows. After a round, a `Plan.md` without the new `R<n>` row, `<n>` being the `fix_round` it was dispatched with, means the fix phase went unrecorded: announce `warn_fix_round_unrecorded` with that `{n}` and stop the loop with `auq_fix_rounds_spent`. With fewer than `fix_rounds` spent, announce `info_fix_round` with `{n}` — the rounds spent plus one, not `fix_round` — `{max}` — `fix_rounds` — and `{count}`, then dispatch `action=fix-review` with every finding. Otherwise announce `auq_fix_rounds_spent` with `{findings}` and show **The fix choice.** with `fix_choice_outcomes_rounds_spent`: a reply naming findings, or "all", is one more `fix-review` with them; "go on" stops, and the owner fixes the code and runs `redo Review`; "stop" stops.
 - `manual`: **The fix choice.** with `fix_choice_outcomes_blocking`. `fix_rounds` does not apply: the owner chooses each round.
 
-A `fix-review` carries `fix_findings` — the findings chosen, verbatim; `fix_round` — every `R<n>` row of `Plan.md` plus one, the rows counted as `auto` counts them, so no phase id repeats; and `after_done` — whether `Done.md` exists. With `after_done` the task moves out of and back into `Tasks/DONE/` as for a `catch-up`. `fix_findings` hold the findings verbatim: no decision, note or gloss is written into them; the owner's decision on a finding reaches the agent only through `user_directive`, from typed text. The same holds before them: **The fix choice.** lists each finding by its id and title only, and a way to fix one reaches the agent only in the owner's typed reply.
+A `fix-review` carries `fix_findings` — the findings chosen, verbatim; `fix_round` — every `R<n>` row of `Plan.md` plus one, the rows counted as `auto` counts them, so no phase id repeats; and `after_done` — whether `Done.md` exists. With `after_done` the task moves out of and back into `<Tasks>/DONE/` as for a `catch-up`. `fix_findings` hold the findings verbatim: no decision, note or gloss is written into them; the owner's decision on a finding reaches the agent only through `user_directive`, from typed text. The same holds before them: **The fix choice.** lists each finding by its id and title only, and a way to fix one reaches the agent only in the owner's typed reply.
 
 **After Review: `APPROVED` with findings.** FEATURE, BUG, REFACTOR, TEST and QUICK. An approving review may still list findings below Major. The owner may have some of them fixed:
 
@@ -1080,7 +1081,7 @@ Templates). Without a flag it measures a `lite` task's own artifacts, and exits 
 profile with no implementing stage, and on a `lite` task inside its ceilings.
 A non-zero exit prints one line per finding. When a
 REVIEW result reports `moved-to-done` (`action_taken` under Method A, `moved-to-DONE` in the notes
-under Method B), the folder has moved: both checks run at the task's new `Tasks/DONE/<folder>` path.
+under Method B), the folder has moved: both checks run at the task's new `<Tasks>/DONE/<folder>` path.
 
 → references/epic.md, **Artifact budget: an epic's step documents**
 
@@ -1148,7 +1149,7 @@ in front of the user. Run this script and the budget's both before sending eithe
 name one file, the language goes first: a trim is easier in the language the file keeps.
 
 **Walkthrough integrity.** At the same boundaries, run `<core root>/scripts/lint-walkthrough.sh` on
-every folder the language check measures there — the moved `Tasks/DONE/<folder>`, each step folder of
+every folder the language check measures there — the moved `<Tasks>/DONE/<folder>`, each step folder of
 an EPIC range. It checks `Walkthrough.md` against the task's history and against its own header: a
 commit a reset or a squash dropped, a section the file's depth requires, a `deep` section holding
 several commits, a commit of a declared range the body never names — and, as class `style`, how its
@@ -1178,12 +1179,12 @@ its session after `unavailable`, a read-only SQLite open rewrites a committed fi
 rather than trust the report. Before every dispatch, Method A or B, run
 `<core root>/scripts/stage-leftovers.sh snap --out "${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.snap"`
 with `--root` for every entry of the contract's `roots` and `--exclude` with `<task_dir>` whose
-status directory is replaced by `*`, quoted (`'…/Tasks/*/<task folder>'`), so the task's own files
+status directory is replaced by `*`, quoted (`'<Tasks>/*/<task folder>'`), so the task's own files
 stay out under whichever status directory the stage moves the folder to, and
-`--task-dir '…/Tasks/*/<task folder>'`, the same glob: what the task folder may not hold — a log, a
+`--task-dir '<Tasks>/*/<task folder>'`, the same glob: what the task folder may not hold — a log, a
 long-run sidecar, anything outside the allowlist the script names — comes back as an `added` line
-whose `root` is the task folder. Add `--exclude '<tasks folder>/_calibration'` as well,
-`<tasks folder>` being the folder that holds the status directories: Done writes the calibration logs
+whose `root` is the task folder. Add `--exclude '<Tasks>/_calibration'` as well,
+`<Tasks>` being the folder that holds the status directories: Done writes the calibration logs
 there by design (`run-forecast`, `feature-estimation`), and the commit of the task's documents takes
 them in. Add `--project <project root>`, the folder that holds the project config: a file its
 `## EnvironmentWrites` block names is one the environment rewrites on every build, a lockfile a local
@@ -1256,7 +1257,7 @@ printed, do not restart it, and let the stage go on. Method B has no watch: the 
 
 **Per-phase commits vs flow-level commits.** The "commit always confirmed with user" rule applies ONLY to flow-level wrap commits the orchestrator itself initiates (squash, merge, push) — these are user-confirmed regardless of mode. **Per-phase commits inside a workflow-* multi-phase stage (Refactor / Execute / Fix / Write) are autonomous** — the workflow-* skill creates one commit per green phase without a user prompt, in both manual and auto modes. The orchestrator MUST NOT misread "does not confirm commit with user" inside workflow-* skills as "does not commit at all"; per-phase commits are mandatory for the phase invariant ("each phase independently buildable+test-passing+committed") to hold against interrupts.
 
-**Backup before overwriting / removing an artifact:** copy to `Tasks/<STATUS>/<task_id>-*/_archive/<stage>-<timestamp>.md`, where `<timestamp>` is ISO-8601 without colons (`2026-04-25T143022`). The orchestrator makes the backup BEFORE calling workflow-* and passes the paths via `archive_paths` in the outbound contract.
+**Backup before overwriting / removing an artifact:** copy to `<Tasks>/<STATUS>/<task_id>-*/_archive/<stage>-<timestamp>.md`, where `<timestamp>` is ISO-8601 without colons (`2026-04-25T143022`). The orchestrator makes the backup BEFORE calling workflow-* and passes the paths via `archive_paths` in the outbound contract.
 
 In `manual` mode, a structured confirmation is mandatory before the backup / removal.
 

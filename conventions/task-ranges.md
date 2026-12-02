@@ -10,9 +10,9 @@ record themselves.
 The git toplevel of the project root, and of every folder `## Paths` names under `External
 packages` or `Roots`; a listed folder that is not a repository contributes the checkouts directly
 inside it. A repository is named by its toplevel relative to the project root — `.` for the
-project itself. A repository at or inside the tasks folder is never one of them: the task's own
+project itself. A repository at or inside the task root is never one of them: the task's own
 artifacts are not work to review. For the same reason a commit that touches only files inside the
-tasks folder is never counted, when the project repository tracks that folder.
+task root is never counted, when the project repository tracks that folder.
 Every checkout those globs reach counts, touched by the task or not, so pulling a dependency after
 Done offers a catch-up.
 
@@ -36,7 +36,7 @@ One line per repository, in this form:
 
 `[BASE_DIRTY] = <repository>: <sha1>` is a fingerprint of what that repository held uncommitted
 when the base was recorded: one sha1 over the path and content of every uncommitted path outside
-the tasks folder, untracked files included, staged or not alike. It is how `dirty` tells an
+the task root, untracked files included, staged or not alike. It is how `dirty` tells an
 environment the project keeps uncommitted — dependencies switched to local checkouts, say — from
 work of the task.
 
@@ -79,13 +79,13 @@ repository is `unknown`, never measured from a merge base, because a Validation 
 PASSED or PASSED_WITH_FLAKES has validated nothing.
 
 `dirty` prints the name of each repository that has uncommitted changes, untracked files included,
-outside the tasks folder (a tasks folder inside the repository is left out of the check), one per
+outside the task root (a task root inside the repository is left out of the check), one per
 line, and nothing when every repository is clean. A repository whose uncommitted state is still the
 one its `[BASE_DIRTY]` line recorded is left out: that state was there before the task. Any change to
 it after `record` — a new path, a path with other content, one gone — names the repository again; so
 does uncommitted state in a repository with no `[BASE_DIRTY]` line, a `Base.md` written before the
 line existed, or no `Base.md`. `count <repo> <sha>` prints the number of commits
-in `<sha>..HEAD` outside the tasks folder, counted the way `ranges` counts; `rewritten` when `<sha>`
+in `<sha>..HEAD` outside the task root, counted the way `ranges` counts; `rewritten` when `<sha>`
 is not a commit of that repository or is not an ancestor of `HEAD`, and exit 2 when `<repo>` is not
 a repository of the task. They are what the validation-scope lint, `scripts/lint-validation-scope.sh`, measures with.
 The lint judges a `carried` row per repository: modules of one repository may be carried from
@@ -114,7 +114,7 @@ tasks repository included, holds both ends. It is how `scripts/lint-walkthrough.
 ranges `Walkthrough.md` declares.
 
 `last` prints `<repository> <sha>` for each repository of the task that holds a commit of its own
-in `base..HEAD` outside the tasks folder: the newest such commit along the first parent, or
+in `base..HEAD` outside the task root: the newest such commit along the first parent, or
 `unknown` where the base is missing or `rewritten`. A repository with no such commit is left out.
 It is what `scripts/lint-walkthrough.sh --current` checks `Walkthrough.md` against.
 

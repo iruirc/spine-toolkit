@@ -62,7 +62,7 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
 @test "The document requires the slug, not a task path" {
   d="$(skill_section '## The document')"
   [ -n "$d" ] || { echo "no ## The document"; return 1; }
-  for token in 'slug' 'Tasks/<STATUS>' 'Where sources disagree' '`artifact-reader`' \
+  for token in 'slug' '<Tasks>/<STATUS>' 'Where sources disagree' '`artifact-reader`' \
                'examples/report.en.md' 'examples/report.ru.md'; do
     grep -qF -- "$token" <<<"$d" || { echo "## The document does not name $token"; return 1; }
   done

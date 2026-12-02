@@ -46,8 +46,43 @@ feeds every task: the folders `## Paths` names under `External packages` and `Ro
 with the project root, are the only places a stage agent may search for a file. A second one:
 `Known failures` names the project's registry of failures outside a task (`conventions/known-failures.md`),
 written from the project root as `External packages` is, a leading `/` included, or from the home
-folder with `~`, and `Tasks/KnownFailures.md` when left out; the resolver prints its absolute path
+folder with `~`, and `<Tasks>/KnownFailures.md` when left out; the resolver prints its absolute path
 as `known_failures`.
+
+`Tasks` names the task root, the folder that holds the status folders (`TODO`, `ACTIVE`, `DONE` and the
+rest) and `_calibration/`: `- Tasks: /Work/tasks`. Every skill and stage writes it as `<Tasks>`
+([`../conventions/task-settings.md`](../conventions/task-settings.md)); the resolver prints its absolute
+path as `tasks_root`, and `scripts/resolve-settings.sh tasks-root` prints it alone. The value is written
+from the project root with a leading `/`, as `External packages` is, and the name of its last folder is
+free. Without the line, or with an empty one, the root is `Tasks` in the project root, as before. The root
+lies inside the project, through a symlink if need be; the line is refused, never replaced by the default,
+when the value starts with `~`, leaves the project, is the project folder itself, or is the `Directions`
+folder or lies inside it (`/setup` never writes the line and never asks for it: it creates the status
+folders in the root it finds). A refusal stops the script that read the line with exit 2 and a message that
+starts `## Paths: Tasks '<value>'`.
+
+A project whose tasks and directions live in a repository of their own can reach both through one link
+instead of two. From the project root, with the task repository `x-tasks` beside it holding `tasks/` and
+`directions/`, and `Tasks` and `Directions` today links into it (`rm` on a link removes the link, not what it
+points to):
+
+```
+rm Tasks Directions
+ln -s ../x-tasks Work
+```
+
+then write these two lines in `## Paths`:
+
+```
+- Tasks: /Work/tasks
+- Directions: /Work/directions
+```
+
+and check that a task is found through the new link: `scripts/task-dir.sh <id>` prints
+`<project root>/Work/tasks/<STATUS>/<id>-…`. A `mv` is needed only when the folders of the task repository
+are not named `tasks` and `directions`. One link to the root of the task repository itself
+(`Tasks -> ../x-tasks`) does not do: `directions/`, `.git` and its files would stand among the status
+folders.
 
 `Directions` names the folder of the project's direction files (`conventions/directions.md`), written
 from the project root with a leading `/`, as `External packages` is: `- Directions: /Directions`.
@@ -55,9 +90,19 @@ Without the line, directions are off: `task-new` does not ask for a direction an
 `directions.sh dir`, `generate`, `check` and `tasks` do nothing and exit 0, `new` and `assign` refuse (exit 1) and `enable` turns directions on; a folder that does not exist counts as no line. The
 folder may be a symlink into another repository. To turn directions on, answer the question of
 `/setup`, run `/direction-new <name>`, or run `scripts/directions.sh enable <project-root> [<path>]`;
-each creates the folder and writes the line, the default path being `/Directions`. Beside a symlinked
-`Tasks`, the default folder is the real `directions` next to the target of `Tasks`, linked from the
-project as `Directions`, unless `Tasks` links to the root of a git repository: then the folder is a plain `Directions` inside the project, with no link. The line is the one key of `## Paths` that the toolkit writes itself.
+each creates the folder and writes the line, the default path being `/Directions`. With a `Tasks` line
+that names a root other than `Tasks` in the project root, the default folder is `directions` in the
+folder that holds the root (`/Work/directions` for `- Tasks: /Work/tasks`), with no link. Otherwise,
+beside a symlinked `Tasks`, the default folder is the real `directions` next to the target of `Tasks`,
+linked from the project as `Directions`, unless `Tasks` links to the root of a git repository: then the
+folder is a plain `Directions` inside the project, with no link. A folder inside the task root is
+refused, and `directions.sh check` reports one that is already there. The line is the one key of `## Paths`
+that the toolkit writes itself.
+
+For a task repository of its own the recommended layout is one entry: the link `Work -> ../x-tasks`, the
+lines `- Tasks: /Work/tasks` and `- Directions: /Work/directions`, and `tasks/` beside `directions/` in
+the task repository. That is the layout `enable` writes by default for a configured root. The two-link
+layout, `Tasks` and `Directions` each a link into the task repository, keeps working.
 
 Validation reads that registry and never writes it. Its status line takes four values: `PASSED`,
 `PASSED_WITH_FLAKES`, `FAILED` and `FLAKY`. `PASSED_WITH_FLAKES` means the task's own checks passed
@@ -439,7 +484,7 @@ The unit of the estimate. A project without this line gets `agent-run`; nothing 
 - `agent-run`: how long the agents' run from Execute to Review takes, as a best and a worst scenario, and how many
   gates it stops at. The `run-forecast` skill writes it as `### Run forecast` under `## Estimation` in `Plan.md`, and
   at Done the retrospective sets the measured run against it and logs a row in
-  `Tasks/_calibration/agent-run-log.md`.
+  `<Tasks>/_calibration/agent-run-log.md`.
 - `days`: the estimate in engineering days, by the `feature-estimation` skill, as before.
 - `both`: both, in the one `## Estimation` section and the one retrospective.
 
@@ -627,7 +672,7 @@ The keys are `execute_per_phase` (default 8–20), `validation_per_module` (5–
 default and leaves the others alone; a malformed row, an unknown key or a placeholder is ignored, and the plan's
 `### Assumptions` says which default stood in. The forecast's confidence is `Low (uncalibrated)` while any
 coefficient it used is a default. `scripts/run-calibration.sh` proposes rows from
-`Tasks/_calibration/agent-run-log.md` once it holds three usable rows; the architect shows the proposal to the
+`<Tasks>/_calibration/agent-run-log.md` once it holds three usable rows; the architect shows the proposal to the
 owner at Plan, and nothing is written to the config without the owner.
 
 ## Redact

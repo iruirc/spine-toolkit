@@ -15,7 +15,7 @@ setup() {
   [ -f "$CONV" ] || { echo "no conventions/known-failures.md"; return 1; }
   grep -qxF '| ID | Repository | Module | Tests | Kind | Cause | Passes where | Accepted | Remove when |' "$CONV" \
     || { echo "the registry header changed"; return 1; }
-  for t in '`permanent`' '`flaky`' '`KF-<N>`' '## Removed' 'never reused' '`known_failures`' '`- Known failures:' 'Tasks/KnownFailures.md' 'A missing registry is an empty one'; do
+  for t in '`permanent`' '`flaky`' '`KF-<N>`' '## Removed' 'never reused' '`known_failures`' '`- Known failures:' '<Tasks>/KnownFailures.md' 'A missing registry is an empty one'; do
     grep -qF -- "$t" "$CONV" || { echo "the convention lost: $t"; return 1; }
   done
 }

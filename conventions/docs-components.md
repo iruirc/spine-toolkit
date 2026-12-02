@@ -33,7 +33,7 @@ covers:
 with it. `progress` — what was done and in what order; a derived layer fed by task folders.
 
 The third genre — the history of decisions, what was considered and rejected and why at the
-time — is **not declarable**, because it is `Tasks/`, which the toolkit already owns. Two
+time — is **not declarable**, because it is the task root, `<Tasks>`, which the toolkit already owns. Two
 declarable genres is the point: a fourth place for the same statement to live is a fourth place
 for it to diverge.
 
@@ -41,7 +41,7 @@ for it to diverge.
 
 The name is the only way to refer to a component. A path can move and a repository can change;
 the name does not. The same reason a task is referred to by its full slug and not by
-`Tasks/ACTIVE/<slug>` — the path breaks on the day the task closes.
+`<Tasks>/ACTIVE/<slug>` — the path breaks on the day the task closes.
 
 ## One component, one home
 

@@ -1,6 +1,6 @@
 ---
 name: artifact-reader
-description: "Use when writing, refreshing or rewriting any task artifact in Tasks/ — Walkthrough.md, ManualChecks.md, Done.md, Plan.md, Review.md, Questions.md, Research.md, Validation.md, Docs.md. The reader is someone who was not on the task and does not know this area of the code. The single source of the reader, the style rules for every artifact an agent writes, and the fresh reader's check of Done.md and Plan.md."
+description: "Use when writing, refreshing or rewriting any task artifact in the task root — Walkthrough.md, ManualChecks.md, Done.md, Plan.md, Review.md, Questions.md, Research.md, Validation.md, Docs.md. The reader is someone who was not on the task and does not know this area of the code. The single source of the reader, the style rules for every artifact an agent writes, and the fresh reader's check of Done.md and Plan.md."
 ---
 
 # Artifact Reader

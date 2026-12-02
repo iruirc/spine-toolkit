@@ -478,7 +478,7 @@ marketplace, or say in your README that `spine-toolkit` is installed first.
 ```bash
 cd /some/kotlin/project
 # /setup            → asks which platform serves this project, writes SPINE.md
-# /task-new         → creates Tasks/ACTIVE/001-…/Task.md
+# /task-new         → creates <Tasks>/ACTIVE/001-…/Task.md (<Tasks> is the task root, `Tasks` unless SPINE.md says otherwise)
 # /task-run 001     → the orchestrator resolves your manifest and dispatches your agents
 # /agent-status     → which agents ran, what they cost
 ```

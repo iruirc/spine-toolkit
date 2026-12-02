@@ -35,6 +35,7 @@ Exit codes: 0 success or a no-op, 1 a refusal or a finding, 2 usage. A refusal i
 
 ## Process
 
+0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<Tasks>`, the task root (`conventions/task-settings.md`).
 1. **Which direction.**
    - Called by `direction-new` (`from_new: true`): the name is given and its file was just created; skip the rest of this step.
    - `<core root>/scripts/directions.sh dir <project root>` prints nothing: directions are off. Say so with key `error_directions_off` and stop.

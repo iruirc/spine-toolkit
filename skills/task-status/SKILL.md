@@ -8,7 +8,7 @@ description: |
 
 # Task Status
 
-Read-only overview of task progress in `Tasks/`. Shows the current stage, phase progress from `Plan.md`, the resume point, and a list of existing artifacts. Without `task_id` — a compact summary of every task in `Tasks/ACTIVE/`.
+Read-only overview of task progress in the task root. Shows the current stage, phase progress from `Plan.md`, the resume point, and a list of existing artifacts. Without `task_id` — a compact summary of every task in `<Tasks>/ACTIVE/`.
 
 ## Language Resolution
 
@@ -31,13 +31,18 @@ Bilingual triggers are listed in the frontmatter `description:`. The skill is in
 
 | Field | Type | Description |
 |---|---|---|
-| `task_id` | string, optional | Task number or slug (e.g. `026`, `001-profile-screen`). If absent — produce a summary across every `Tasks/ACTIVE/*/`. |
+| `task_id` | string, optional | Task number or slug (e.g. `026`, `001-profile-screen`). If absent — produce a summary across every `<Tasks>/ACTIVE/*/`. |
 
 ## Algorithm
 
 ```
+0. Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root (`<core root>` is the toolkit
+   root this skill belongs to, resolved the way `task-new` resolves it). Exit 2 → there is no project config or the
+   `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<Tasks>`, the task
+   root (`conventions/task-settings.md`); every `<Tasks>` below is that folder.
+
 1. If task_id is provided:
-   a. Locate Tasks/<STATUS>/<task_id>-*/ (scan every STATUS folder + Tasks/<task_id>-*).
+   a. Locate <Tasks>/<STATUS>/<task_id>-*/ (scan every STATUS folder + <Tasks>/<task_id>-*).
       ↓ if the folder is not found → render the error using key `error_task_not_found` with placeholder {task_id}.
    b. Read Task.md → [TASK_TYPE], [WORKFLOW_MODE] (if present), [NEED_TEST], [NEED_REVIEW], [STATUS] (for steps).
    c. If Done.md exists → the task is complete; render the card using key `card_done_template` with placeholders {task_id}, {profile}, {mode}, {date}, {artifacts}.
@@ -54,7 +59,7 @@ Bilingual triggers are listed in the frontmatter `description:`. The skill is in
       Resume = value from key `resume_first_stage_research`.
 
 2. If task_id is not provided:
-   a. List every Tasks/ACTIVE/*/.
+   a. List every <Tasks>/ACTIVE/*/.
       ↓ if empty → render the error using key `error_no_active_tasks`.
    b. For each folder, run steps 1.b–1.f and collect rows for the table.
    c. Render the compact table:
@@ -79,8 +84,8 @@ User-facing card and table layouts are defined as locale keys (see `locales/<lan
 - `Task.md` without `[TASK_TYPE]` → render the error using key `error_profile_undefined`.
 - `Plan.md` without a progress table or with a corrupted one → render Progress as `error_plan_unparseable`; Resume = `resume_dash`.
 - Task folder not found → render the error using key `error_task_not_found` with placeholder `{task_id}`.
-- `Tasks/ACTIVE/` is empty → render the error using key `error_no_active_tasks`.
-- Step task (`<id>.step` inside an epic) → search by the full path `Tasks/**/<parent>-*/.../<id>.step/`; in the status row also display the step's `[STATUS]` (PENDING / IN_PROGRESS / DONE / DEFERRED / BLOCKED / SKIPPED).
+- `<Tasks>/ACTIVE/` is empty → render the error using key `error_no_active_tasks`.
+- Step task (`<id>.step` inside an epic) → search by the full path `<Tasks>/**/<parent>-*/.../<id>.step/`; in the status row also display the step's `[STATUS]` (PENDING / IN_PROGRESS / DONE / DEFERRED / BLOCKED / SKIPPED).
 - Multiple tasks match `task_id` (should not happen in practice) → list the matching paths and ask the user to disambiguate.
 
 ## What this skill does NOT do

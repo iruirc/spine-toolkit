@@ -123,7 +123,7 @@ artifact has:
 
 Two lines keep their place: the status line `[REVIEW_STATUS] = …` is line 1 of `Review.md`, and
 `[COVERS]` is line 2 of `Walkthrough.md`. A reader takes a marker at any position, first match per
-repository, because `Tasks/DONE` holds files that carry the markers on top; `scripts/task-ranges.sh`
+repository, because `<Tasks>/DONE` holds files that carry the markers on top; `scripts/task-ranges.sh`
 is that reader, and a malformed marker anywhere is still an error. The readability lint skips the closing block
 (`scripts/lint-artifact-readability.sh`).
 

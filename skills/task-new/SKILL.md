@@ -1,7 +1,7 @@
 ---
 name: task-new
 description: |
-  Creates and fills a Task.md scaffold in Tasks/STATUS/NNN-slug/ (or nested as .step inside an epic). Formalizes the user's description and fills sections; does not implement anything or research the codebase.
+  Creates and fills a Task.md scaffold in the task root, in STATUS/NNN-slug/ (or nested as .step inside an epic). Formalizes the user's description and fills sections; does not implement anything or research the codebase.
   Use when (en): "create task", "new task", "ft", "create sub-task for N", "step for N", "named step for N"
   Use when (ru): "создай задачу", "новая задача", "ft", "создай под-задачу для N", "step для N", "шаг для N", "создай шаг NAME для N"
 ---
@@ -63,6 +63,7 @@ For reference, the templates contain these placeholders:
 
 ## Process — root task
 
+0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<Tasks>`, the task root (`conventions/task-settings.md`); every `<Tasks>` below is that folder.
 1. **Choose the start status** by keywords (default `ACTIVE/`); the same intent in any language maps to the same status:
    - "plan it" / "in TODO" / "later" → `TODO/`
    - "to backlog" / "future idea" → `BACKLOG/`
@@ -71,10 +72,10 @@ For reference, the templates contain these placeholders:
    - Default → `ACTIVE/`
    - Explicit "create in <STATUS>" → that STATUS folder
 2. **Get the next NNN** (numbers are unique across ALL statuses, including `DONE/`):
-   - List each status directory explicitly (`ls Tasks/<STATUS>/` for every status folder that exists). Do NOT rely on a recursive glob or `find` without `-L`: in some projects `Tasks/` is a symlink, and non-following traversal silently returns nothing — a partial scan is exactly what produces duplicate numbers.
+   - List each status directory explicitly (`ls <Tasks>/<STATUS>/` for every status folder that exists). Do NOT rely on a recursive glob or `find` without `-L`: in some projects `<Tasks>` is a symlink or lies under one, and non-following traversal silently returns nothing — a partial scan is exactly what produces duplicate numbers.
    - Collect all entries starting with a number (`^\d{3}`, with or without a `-slug` suffix — a malformed bare-number folder still occupies its number), take the max, add 1.
-   - **Collision check**: verify no `Tasks/*/<NNN>-*` (or bare `Tasks/*/<NNN>`) exists for the chosen NNN; if it does — increment and re-check. Re-run this check right before creating the folder: a parallel session may have taken the number in the meantime.
-3. **Make the folder**: `Tasks/STATUS/NNN-slug/`.
+   - **Collision check**: verify no `<Tasks>/*/<NNN>-*` (or bare `<Tasks>/*/<NNN>`) exists for the chosen NNN; if it does — increment and re-check. Re-run this check right before creating the folder: a parallel session may have taken the number in the meantime.
+3. **Make the folder**: `<Tasks>/STATUS/NNN-slug/`.
 4. **Decide `{{TASK_TYPE}}`** by intent (matched across languages):
    - The user named the type QUICK — the words in locale key `task_type_quick_keywords` → `QUICK`. Checked first, and only ever on the user's own word: QUICK removes Reproduce, the investigation and Plan, so no description of the work selects it (`conventions/task-scale.md` → QUICK).
    - "bug" / "crash" / "doesn't work" / "regression" → `BUG`
@@ -100,7 +101,7 @@ For reference, the templates contain these placeholders:
 7. **Read the template, substitute placeholders, write the result** as a single mechanical pass:
    - Read the template via the file-read mechanism. Do NOT retype it. Do NOT paraphrase it. Do NOT translate any character of it.
    - Substitute `{{DATE}}`, `{{NNN_SLUG}}`, `{{TASK_TYPE}}`, `{{NEED_TEST}}`, `{{NEED_REVIEW}}` with the values determined above. Touch ONLY the `{{...}}` tokens; every other character is preserved exactly.
-   - Write the result via the file-write mechanism to `<project>/Tasks/<STATUS>/<NNN-slug>/Task.md`.
+   - Write the result via the file-write mechanism to `<Tasks>/<STATUS>/<NNN-slug>/Task.md`.
 8. **Fill section bodies** with the user's prose using the file-edit mechanism (one targeted edit per section). Append text under each H2 heading without changing the heading itself:
    - File paths, screenshot paths → `## 1. [Files]`
    - Context / current behavior / problem → `## 2. [Description]`
@@ -185,8 +186,9 @@ For reference, the templates contain these placeholders:
 
 ## Process — step task (sub-task of an epic)
 
+0. **The task root.** As step 0 of the root-task process: `<core root>/scripts/resolve-settings.sh tasks-root`, stop on exit 2 with its message; `<Tasks>` is the printed folder.
 1. **Identify the parent** — by number ("for 052"), slug ("for checkout-redesign"), or current conversation context. Ambiguous → ask the user via the structured question mechanism using key `ambiguous_parent_question` with placeholder `{candidates}` (the matching folder names).
-2. **Find the parent folder**: `052-*` in any STATUS folder (explicit per-status `ls Tasks/<STATUS>/`; a recursive glob may not follow a symlinked `Tasks/`).
+2. **Find the parent folder**: `052-*` in any STATUS folder (explicit per-status `ls <Tasks>/<STATUS>/`; a recursive glob may not follow a symlinked `<Tasks>` or a link under it).
 3. **Choose the step name**:
    - Numeric: find the max existing `N.step` in the parent (including sibling steps in nested epics), increment by 1 → `<N+1>.step`.
    - Named: the user said "step address-form" → `address-form.step`.

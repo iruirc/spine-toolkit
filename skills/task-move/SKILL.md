@@ -8,7 +8,7 @@ description: |
 
 # Task Move
 
-Moves a root task between STATUS subdirectories in `Tasks/`, or changes the `[STATUS]` field of a step task (no physical move for steps).
+Moves a root task between STATUS subdirectories of the task root, or changes the `[STATUS]` field of a step task (no physical move for steps).
 
 ## Language Resolution
 
@@ -42,7 +42,7 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 | `BACKLOG` | Deferred, low priority |
 | `CHECK` | Awaiting review/verification |
 | `UNABLE_FIX` | Blocked / unfixable |
-| root (`Tasks/`) | Unclassified |
+| the task root itself | Unclassified |
 
 ## Available Step Statuses (`[STATUS]` field)
 
@@ -50,11 +50,12 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 
 ## Process — root task
 
+0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<Tasks>`, the task root (`conventions/task-settings.md`); every `<Tasks>` below is that folder.
 1. **Identify the task** by number, slug, or current context. Ambiguous → ask.
-2. **Find the task folder** by searching `Tasks/*/NNN-slug/` across every status subfolder (and `Tasks/NNN-slug/` at root). If no match → render the error using key `error_task_not_found` with placeholder `{task_id}`.
+2. **Find the task folder** by searching `<Tasks>/*/NNN-slug/` across every status subfolder (and `<Tasks>/NNN-slug/` at root). If no match → render the error using key `error_task_not_found` with placeholder `{task_id}`.
 3. **Identify the target status** from the user's message. Missing → ask. Unknown value → render the error using key `error_invalid_status` with placeholder `{status}`.
-4. **Move**: `mv Tasks/<source>/NNN-slug Tasks/<target>/`.
-   - If the target is "root" → `mv Tasks/<source>/NNN-slug Tasks/`.
+4. **Move**: `mv <Tasks>/<source>/NNN-slug <Tasks>/<target>/`.
+   - If the target is "root" → `mv <Tasks>/<source>/NNN-slug <Tasks>/`.
 5. **If the root task is an epic**, its nested `.step` folders move with it (they are inside the epic folder — no extra action needed).
 6. **If the target is DONE and Plan.md still has unchecked phases**, warn the user but still move if the original request confirmed it.
 7. **Report** the move using key `report_moved_root` with placeholders `{task_id}`, `{from}`, `{to}`.
@@ -62,8 +63,9 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 
 ## Process — step
 
+0. **The task root.** As step 0 of the root process: `<core root>/scripts/resolve-settings.sh tasks-root`, stop on exit 2 with its message; `<Tasks>` is the printed folder.
 1. **Locate the step folder** — find the parent epic first, then the `.step` inside it.
-   Path example: `Tasks/ACTIVE/052-checkout-redesign/2.step/`.
+   Path example: `<Tasks>/ACTIVE/052-checkout-redesign/2.step/`.
 2. **Open the step's Task.md**.
 3. **Update the `[STATUS]` line** to the new value. Preserve the rest of the file.
 4. **Update the parent epic's Plan.md** — find the progress table row for this step, update the status cell and icon (see icon map).

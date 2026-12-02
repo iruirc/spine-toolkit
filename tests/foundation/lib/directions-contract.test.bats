@@ -56,10 +56,10 @@ setup() {
   done
 }
 
-@test "the convention's table of kinds is the script's ten, no more" {
+@test "the convention's table of kinds is the script's eleven, no more" {
   kinds="$(awk '/^\| Kind \| When \|$/{f=1;next} f&&/^\|---/{next} f&&/^\|/{print; next} f{exit}' "$CONV" \
     | sed -n 's/^| `\([a-z-]*\)`.*/\1/p')"
-  [ "$(wc -l <<<"$kinds" | tr -d ' ')" -eq 10 ] || { echo "the table has: $kinds"; return 1; }
+  [ "$(wc -l <<<"$kinds" | tr -d ' ')" -eq 11 ] || { echo "the table has: $kinds"; return 1; }
   for kind in $kinds; do
     grep -qF "'$kind'" "$ROOT/scripts/lib/directions.py" || { echo "the script has no kind $kind"; return 1; }
   done
@@ -249,7 +249,8 @@ setup() {
 
 @test "the convention states the layout rule of enable" {
   grep -qF '`Tasks` is a symlink' "$CONV" || { echo "the convention does not state the symlinked Tasks layout"; return 1; }
-  grep -qF 'inside `Tasks`' "$CONV" || { echo "the convention does not state the refusal inside Tasks"; return 1; }
+  grep -qF 'inside the task root' "$CONV" || { echo "the convention does not state the refusal inside the task root"; return 1; }
+  grep -qF 'directions-location' "$CONV" || { echo "the convention does not name the directions-location finding"; return 1; }
 }
 
 @test "the default folder is /Directions in every doc" {

@@ -4,7 +4,7 @@
 Specify task number, e.g. `run 026` / `/spine-toolkit:task-run 026`.
 
 ## error_task_not_found
-Task `{task_id}` not found in `Tasks/`. Check the id and the project; to create a new task, run `/task-new <description>`.
+Task `{task_id}` not found in the task root. Check the id and the project; to create a new task, run `/task-new <description>`.
 
 ## error_task_ambiguous
 More than one task matches `{task_id}`:
@@ -12,7 +12,7 @@ More than one task matches `{task_id}`:
 Name it by its full folder name or path.
 
 ## error_task_outside_tasks
-`{path}` is not a task under `{tasks}`. Open the task through this project's `Tasks` folder.
+`{path}` is not a task under `{tasks}`. Open the task through this project's task root.
 
 ## error_no_project_config
 This project has no `SPINE.md`, so nothing says which platform serves it — and without a platform there is no agent to dispatch a stage to. Run `/setup` to attach the toolkit to this project (it also migrates a config left over from an earlier toolkit version), or the platform plugin's project-init entry point if the project itself does not exist yet. Then run the task again.
@@ -237,7 +237,7 @@ Run through the skill (Method B)
 No agent implements the `{role}` role on this platform, so stage {stage} runs here, in the main context.
 
 ## routing_project_init
-Creating a project from scratch belongs to the platform plugin — run its project-init entry point (the agent it maps to the `init` role, usually behind its own slash command). The orchestrator drives tasks under `Tasks/`, not bootstrapping.
+Creating a project from scratch belongs to the platform plugin — run its project-init entry point (the agent it maps to the `init` role, usually behind its own slash command). The orchestrator drives tasks under the task root, not bootstrapping.
 
 ## scale_escalated
 Scale raised to `full` at stage {stage}: {reason}. `[SCALE] = [full]` is now in `Task.md`; the remaining stages run at full depth.

@@ -16,14 +16,14 @@ Yes | Cancel
 Шаблон SPINE.md не найден. Проверь `templates/` в корне плагина spine-toolkit или установленные plugin/cache-шаблоны текущего хоста.
 
 ## auq_create_tasks_structure
-Создать `Tasks/` структуру для управления задачами? [Yes / No]
+Создать папки задач для управления задачами? [Yes / No]
 
 ## auq_create_docs_map
 Создать `DocsMap.md` — реестр компонентов документации проекта? [Yes / No]
 
 ## auq_enable_directions
-Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта.
-Варианты: Да, в /Directions | Нет
+Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта. Папка — `/Directions` или `directions` рядом с корнем задач, если его задаёт `- Tasks:`.
+Варианты: Да, в папке по умолчанию | Нет
 
 ## auq_lang_label
 Язык подсказок toolkit
@@ -94,7 +94,7 @@ Migrate-and-backup | Cancel
   - Прогресс: {progress}
   - Язык: {lang}
 
-Tasks/ структура: {tasks_status}
+Папки задач: {tasks_status}
 DocsMap.md: {docs_map_status}
 Directions: {directions_status}
 {notes}

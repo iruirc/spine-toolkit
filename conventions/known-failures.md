@@ -10,7 +10,7 @@ No script parses it.
 One file per project, wherever its working copies are. The line `- Known failures: <path>` in the
 project config's `## Paths` names it from the project root, a leading `/` included as in `External
 packages`, or from the home folder with `~`; without the line it is
-`<project root>/Tasks/KnownFailures.md`. The resolved absolute path reaches every stage as the
+`<Tasks>/KnownFailures.md`. The resolved absolute path reaches every stage as the
 contract field `known_failures` (`conventions/task-settings.md`). A missing registry is an empty one,
 never an error.
 

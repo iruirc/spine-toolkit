@@ -7,6 +7,9 @@ project actually has — an empty file is a valid registry and means the mechani
 A package with its own documentation declares it in its own `DocsMap.md`, at the package root,
 with paths relative to that root. Every project holding that package reads the same record.
 
+A `fed_by` pattern is matched against the path of each task folder from the project root, so a pattern
+that starts with `**/` fits wherever the task root is; one that names the root spells its path out.
+
 ## Example-State
 
 genre: state
@@ -23,4 +26,4 @@ strictness: advisory
 places:
   - Progress/Example-Progress.md
 fed_by:
-  - Tasks/*/*-example-*
+  - **/*-example-*

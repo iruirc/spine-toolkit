@@ -199,7 +199,7 @@ Under `both`, Done writes both retrospectives and both log rows; the days follow
 
 ## Calibration log
 
-The log is `Tasks/_calibration/agent-run-log.md`, separate from the log of the estimate in days.
+The log is `<Tasks>/_calibration/agent-run-log.md`, separate from the log of the estimate in days.
 When it is absent, create it with exactly this header; never reorder or rename a column:
 
 ```markdown
@@ -253,7 +253,7 @@ duration and gate column the sum of the steps' rows, `driver = yes` when any ste
 At Plan, before the forecast, run from the project root, where the log path resolves:
 
 ```
-<core root>/scripts/run-calibration.sh Tasks/_calibration/agent-run-log.md
+<core root>/scripts/run-calibration.sh <Tasks>/_calibration/agent-run-log.md
 ```
 
 It reads the rows with `source = workflow` and a `type` other than `EPIC`, and prints one line per
