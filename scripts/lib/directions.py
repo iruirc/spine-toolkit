@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
-                   load_tasks)
+                   find_step, load_tasks, walk_steps)
 
 BEGIN = '<!-- spine:direction:begin -->'
 END = '<!-- spine:direction:end -->'
@@ -132,18 +132,17 @@ def parse_direction(path):
 
 
 def dependency(dep, tasks):
-    """(met, unable_to_fix) for a [DEPENDS] item: `<slug>` or `<slug>/<step>`. Only DONE meets it.
-    An item that names nothing is unmet; `check` reports it."""
+    """(met, unable_to_fix) for a [DEPENDS] item: `<slug>` or `<slug>/<step path>`, the path being
+    the names of a step and its parents joined with `/`. Only DONE meets it, a step that has steps
+    included. An item that names nothing is unmet; `check` reports it."""
     slug, _, step = dep.partition('/')
     t = tasks.get(slug)
     if t is None:
         return False, False
     if not step:
         return t.status == 'DONE', t.status == 'UNABLE_FIX'
-    for s in t.steps:
-        if s.name == step:
-            return s.status == 'DONE', False
-    return False, False
+    s = find_step(t, step)
+    return (s.status == 'DONE', False) if s is not None else (False, False)
 
 
 def short_ref(dep):
@@ -277,9 +276,10 @@ def cmd_generate(root, resolve):
 # ---- check ----
 
 REQUIRED = ('Goal', 'Stages', 'Tasks', 'Journal')
-# A task reference in running text: a slug, optionally followed by /<step>. `Task.md` after a slug
-# is a path, not a step.
-REF = re.compile(SLUG.pattern + r'(?:/([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w/-]|\.\w))?')
+# A task reference in running text: a slug, optionally followed by /<step>, or /<step>/<step> for a
+# step of a step. `Task.md` after a slug is a path, not a step.
+_NAME = r'[a-z0-9]+(?:-[a-z0-9]+)*'
+REF = re.compile(SLUG.pattern + r'(?:/(' + _NAME + r'(?:/' + _NAME + r')*)(?![\w/-]|\.\w))?')
 # A task written by its number alone on a stage's Tasks: line: `503`, `503/2`.
 BARE = re.compile(r'\d+(?:/[\w.-]+)?')
 MARK = re.compile(r'\[[xX ]\]\s*(?:`?' + SLUG.pattern + r'|`\d{3}`)')
@@ -378,14 +378,14 @@ def check_direction(d, label, tasks):
             if t is None:
                 hint = ': write the full slug' if BARE.fullmatch(slug) else ''
                 add(n, 'unknown-task', 'no task %s%s' % (slug, hint))
-            elif step and step not in [s.name for s in t.steps]:
+            elif step and find_step(t, step) is None:
                 add(n, 'unknown-task', 'no step %s/%s' % (slug, step))
     return out
 
 
 def _node_where(tasks, node):
     slug, _, step = node.partition('/')
-    return tasks[slug].path + ('/%s.step' % step if step else '')
+    return tasks[slug].path + ''.join('/%s.step' % name for name in step.split('/') if name)
 
 
 def find_cycles(tasks):
@@ -393,8 +393,8 @@ def find_cycles(tasks):
     graph = {}
     for t in tasks.values():
         graph[t.slug] = t.depends
-        for s in t.steps:
-            graph['%s/%s' % (t.slug, s.name)] = s.depends
+        for path, _, s in walk_steps(t.steps):
+            graph['%s/%s' % (t.slug, path)] = s.depends
     graph = {n: sorted({d for d in deps if d in graph}) for n, deps in graph.items()}
 
     def reach(start):
@@ -439,13 +439,14 @@ def check_tasks(tasks, direction_names, shown):
             add(t.path, 'missing-direction', '[DIRECTION] names %s, and %s is not there' % (
                 t.direction, os.path.join(shown or '', t.direction + '.md')))
         for where, deps in [(t.path, t.depends)] + [
-                ('%s/%s.step' % (t.path, s.name), s.depends) for s in t.steps]:
+                (_node_where(tasks, '%s/%s' % (t.slug, path)), s.depends)
+                for path, _, s in walk_steps(t.steps)]:
             for dep in deps:
                 slug, _, step = dep.partition('/')
                 if slug not in tasks:
                     hint = ': write the full slug' if re.fullmatch(r'\d{3}', dep) else ''
                     add(where, 'unknown-dependency', '[DEPENDS] names %s, which is no task%s' % (dep, hint))
-                elif step and step not in [s.name for s in tasks[slug].steps]:
+                elif step and find_step(tasks[slug], step) is None:
                     add(where, 'unknown-dependency',
                         '[DEPENDS] names %s, which is no step of %s' % (dep, slug))
     for start, chain in find_cycles(tasks):
@@ -456,9 +457,11 @@ def check_tasks(tasks, direction_names, shown):
 
 
 def task_folder(path):
-    """A task folder given as a path; an epic's step folder stands for its epic."""
+    """A task folder given as a path; a step folder, however deep, stands for its epic."""
     path = path.rstrip('/')
-    return os.path.dirname(path) if path.endswith('.step') else path
+    while path.endswith('.step'):
+        path = os.path.dirname(path)
+    return path
 
 
 def task_slug(path):

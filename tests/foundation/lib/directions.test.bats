@@ -23,13 +23,13 @@ task() {
   { printf '# %s\n\n**Date:** 2026-01-02\n\n' "$slug"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$PROJ/Tasks/$status/$slug/Task.md"
 }
 
-# step <slug> <name> <status> [Task.md line ...]
+# step <slug> <name or path> <status> [Task.md line ...]: 3d/01 is 3d.step/01.step, its parent made first
 step() {
   local slug="$1" name="$2" status="$3" dir
   shift 3
-  dir="$(ls -d "$PROJ"/Tasks/*/"$slug")"
-  mkdir -p "$dir/$name.step"
-  { printf '[STATUS] = [%s]\n' "$status"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$dir/$name.step/Task.md"
+  dir="$(ls -d "$PROJ"/Tasks/*/"$slug")/$(printf '%s' "$name" | sed 's|/|.step/|g').step"
+  mkdir -p "$dir"
+  { printf '[STATUS] = [%s]\n' "$status"; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$dir/Task.md"
 }
 
 # direction <name>: the stages (stdin) go into a complete file with the markers under ## Tasks
@@ -731,5 +731,91 @@ EOF2
   [ "$status" -eq 1 ]
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
   has "$output" 'Tasks/ACTIVE/001-epic-x/1.step: unknown-dependency: [DEPENDS] names 009-gone-x, which is no task'
+  has "$output" '1 more findings elsewhere — run directions.sh check'
+}
+
+@test "a dependency on a nested step is met only by DONE" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 3d PENDING
+  step 001-epic-x 3d/01 DONE
+  step 001-epic-x 3d/02 PENDING
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/3d/01]'
+  task TODO 003-c-c '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/3d/02]'
+  task TODO 004-d-d '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/3d]'
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  printf '%s\n' "$out" | grep -F ' 002-b-b ' | grep -qF '001/3d/01 ✓' || { echo "$out"; return 1; }
+  printf '%s\n' "$out" | grep -F ' 003-c-c ' | grep -qF '001/3d/02 ✗' || { echo "$out"; return 1; }
+  printf '%s\n' "$out" | grep -F ' 004-d-d ' | grep -qF '001/3d ✗' || { echo "$out"; return 1; }
+}
+
+@test "an unknown nested step in DEPENDS is an unknown dependency" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/3d/99]'
+  step 001-epic-x 3d PENDING
+  step 001-epic-x 3d/01 PENDING '[DEPENDS] = [001-epic-x/3d/98]'
+  direction audio </dev/null
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
+  has "$output" 'Tasks/ACTIVE/001-epic-x: unknown-dependency: [DEPENDS] names 001-epic-x/3d/99, which is no step of 001-epic-x'
+  has "$output" 'Tasks/ACTIVE/001-epic-x/3d.step/01.step: unknown-dependency: [DEPENDS] names 001-epic-x/3d/98, which is no step of 001-epic-x'
+}
+
+@test "nested step references in the text are checked" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 3d PENDING
+  step 001-epic-x 3d/01 DONE
+  cat >"$PROJ/directions/audio.md" <<'EOF2'
+> Status: LIVE
+> Last reviewed with Tasks: 2026-01-02
+
+# audio
+
+## Goal
+
+See 001-epic-x/3d/01 and 001-epic-x/3d/99 and 001-epic-x/Task.md here.
+
+## Stages
+
+### 1. First
+Tasks: 001-epic-x
+Exit: e
+
+## Tasks
+<!-- spine:direction:begin -->
+<!-- spine:direction:end -->
+
+## Journal
+- 2026-01-02 — a note
+EOF2
+  gen
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 1 ] || { echo "$output"; return 1; }
+  [ "${output#*: unknown-task: }" = 'no step 001-epic-x/3d/99' ] || { echo "$output"; return 1; }
+}
+
+@test "a cycle through a nested step" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 3d PENDING
+  step 001-epic-x 3d/01 PENDING '[DEPENDS] = [002-b-b]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-epic-x/3d/01]'
+  direction audio </dev/null
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$output" = 'Tasks/ACTIVE/001-epic-x/3d.step/01.step: cycle: cycle: 001/3d/01 → 002 → 001/3d/01' ] || { echo "$output"; return 1; }
+}
+
+@test "--task takes a nested step folder as the epic" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 3d PENDING
+  step 001-epic-x 3d/01 PENDING '[DEPENDS] = [009-gone-x]'
+  task TODO 002-b-b
+  direction audio </dev/null
+  run "$DS" check "$PROJ" --task "$PROJ/Tasks/ACTIVE/001-epic-x/3d.step/01.step"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
+  has "$output" 'Tasks/ACTIVE/001-epic-x/3d.step/01.step: unknown-dependency: [DEPENDS] names 009-gone-x, which is no task'
   has "$output" '1 more findings elsewhere — run directions.sh check'
 }
