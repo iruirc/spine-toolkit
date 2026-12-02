@@ -239,3 +239,22 @@ setup() {
   grep -qF '{paths}' <(awk '/^## info_directions_uncommitted$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/en.md") || { echo "no {paths}"; return 1; }
   grep -qF '{paths}' <(awk '/^## info_directions_uncommitted$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/ru.md") || { echo "ru: no {paths}"; return 1; }
 }
+
+@test "the script header and the convention name every subcommand" {
+  for c in dir generate check enable new tasks assign; do
+    grep -qF "directions.sh $c" "$DS" || { echo "the script header does not name directions.sh $c"; return 1; }
+    grep -qF "directions.sh $c" "$CONV" || { echo "the convention does not name directions.sh $c"; return 1; }
+  done
+}
+
+@test "the convention states the layout rule of enable" {
+  grep -qF '`Tasks` is a symlink' "$CONV" || { echo "the convention does not state the symlinked Tasks layout"; return 1; }
+  grep -qF 'inside `Tasks`' "$CONV" || { echo "the convention does not state the refusal inside Tasks"; return 1; }
+}
+
+@test "the default folder is /Directions in every doc" {
+  for f in "$ROOT/templates/spine-md/en.md" "$ROOT/docs/configuration.md"; do
+    grep -qF -- '- Directions: /Directions' "$f" || { echo "$f does not show - Directions: /Directions"; return 1; }
+    ! grep -qF -- '- Directions: /directions' "$f" || { echo "$f shows the lowercase default"; return 1; }
+  done
+}

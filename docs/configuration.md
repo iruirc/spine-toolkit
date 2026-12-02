@@ -50,10 +50,14 @@ folder with `~`, and `Tasks/KnownFailures.md` when left out; the resolver prints
 as `known_failures`.
 
 `Directions` names the folder of the project's direction files (`conventions/directions.md`), written
-from the project root with a leading `/`, as `External packages` is. Without the line, directions
-are off: `task-new` does not ask for a direction and `scripts/directions.sh` does nothing and exits
-0; a folder that does not exist counts as no line. The folder may be a symlink into another
-repository.
+from the project root with a leading `/`, as `External packages` is: `- Directions: /Directions`.
+Without the line, directions are off: `task-new` does not ask for a direction and
+`scripts/directions.sh` does nothing and exits 0; a folder that does not exist counts as no line. The
+folder may be a symlink into another repository. To turn directions on, answer the question of
+`/setup`, run `/direction-new <name>`, or run `scripts/directions.sh enable <project-root> [<path>]`;
+each creates the folder and writes the line, the default path being `/Directions`. Beside a symlinked
+`Tasks`, the default folder is the real `directions` next to the target of `Tasks`, linked from the
+project as `Directions`. The line is the one key of `## Paths` that the toolkit writes itself.
 
 Validation reads that registry and never writes it. Its status line takes four values: `PASSED`,
 `PASSED_WITH_FLAKES`, `FAILED` and `FLAKY`. `PASSED_WITH_FLAKES` means the task's own checks passed

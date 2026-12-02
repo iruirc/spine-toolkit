@@ -174,7 +174,7 @@ Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDIN
 
 `generate` prints `regenerated <path>` for each file it changed and `refused <path>: <reason>` for a
 file without a valid marker pair, and exits 1 on a refusal. It never creates a direction file: one
-named by `[DIRECTION]` and missing is a finding of `check`; a new file starts from the template. A
+named by `[DIRECTION]` and missing is a finding of `check`; `directions.sh new` creates a new file from the template. A
 block that did not change leaves the file untouched. Text outside the markers stays byte for byte.
 The folder, and `Tasks`, may be symlinks into another repository; paths are resolved after the
 links are followed, and `directions.sh dir <project-root>` prints the real folder.
@@ -222,12 +222,85 @@ Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused f
 | Where | What |
 |---|---|
 | `task-new` | with `Directions:` set, asks for the direction (the folder's files, or none) unless the user named one or the folder holds only `README.md`, and writes `[DIRECTION]`; writes `[DEPENDS]` whenever the user named dependencies, directions on or off, never otherwise; then `directions.sh generate` |
+| `/setup` step 6a | asks whether to turn directions on and, on yes, runs `directions.sh enable`; the `Directions:` line is the one key of `## Paths` that `/setup` writes, on the user's answer |
+| `/direction-new` | runs `directions.sh enable` when directions are off, then `directions.sh new <name>`; fills the goal and the stages with the user |
+| `/direction-assign` | lists the open tasks with `directions.sh tasks`, proposes a direction for each, and on the user's word runs `directions.sh assign` |
 | `task-move` | after a folder move or a step's `[STATUS]` change: `directions.sh generate`; the automatic move to REVIEW goes the same way |
 | Done, every profile | `directions.sh generate`, then `directions.sh check --task <task-folder>`; findings go into the stage's report |
 | the commit of the task's documents | when the directions folder shares the task folder's repository, the orchestrator commits every changed file under it, hand edits included, not only what `generate` rewrote; else it names them in the note about an uncommitted file |
 
 Generation sits on the move, not only on Done: Done does not move the task to `DONE/`, `task-move`
 does, and at Done the task is still in `ACTIVE/`.
+
+## Turning directions on
+
+Four subcommands of `scripts/directions.sh` do what a person would otherwise do by hand. None asks a
+question; the skills and `/setup` ask, then call them. Each checks everything first and then writes,
+so a refusal leaves the disk as it was. Exit codes: 0 success or a no-op, 1 a refusal, 2 usage. The
+commands never commit: a skill reports the files it changed by repository.
+
+`directions.sh enable <project-root> [<path>]` turns directions on. `<path>` is written as it goes
+into `## Paths`: from the project root, with a leading `/`, no `..` component, not `/` alone;
+the default is `/Directions`. It needs a project config (`SPINE.md`, or `CLAUDE-spine-toolkit.md`),
+and refuses without one before it creates anything.
+
+- A `Directions:` line is already there and its folder exists: `enable` prints the folder and changes
+  nothing. The line is there and the folder is not: the folder is created at the line's path, and
+  `<path>` is ignored.
+- Otherwise the layout follows `Tasks`. A plain folder, or no `Tasks`: a plain folder at `<path>`.
+  `Tasks` is a symlink and `<path>` is the default: the real folder `directions` beside the target of
+  the link, and a relative symlink `Directions` in the project root pointing at it; where
+  `<root>/Directions` already exists, folder or link, it is the folder and nothing is created for it.
+  `Tasks` is a symlink and `<path>` is the user's own: a plain folder at `<path>`, no link.
+- It refuses when the folder would lie inside `Tasks`, after links are followed, since the folders
+  there are task statuses, and when a file is in the way of the folder or of one of its parents.
+- The last step appends `- Directions: <path>` at the end of the `## Paths` block, after a blank line
+  when the block ends with a note paragraph, and appends the block when there is none. A note
+  `(optional: …)` of the template stays as it is. The line is written only after the folder exists.
+
+```
+before:  code/Tasks      -> ../x-tasks/tasks
+after:   code/Tasks      -> ../x-tasks/tasks
+         code/Directions -> ../x-tasks/directions
+         x-tasks/directions/
+```
+
+It prints one line per action; where directions are already on and the folder exists, it prints the
+folder's real path and changes nothing:
+
+```
+created <path> (repository <repo>)
+linked <link> -> <target> (repository <repo>)
+wrote - Directions: <path> to <config>
+refused: <reason>
+```
+
+`<repo>` is the `git rev-parse --show-toplevel` of the folder, or `none`. A path under the project
+root is shown relative to it, any other one absolute, links followed. The repository is how a skill
+tells the user which repository holds the new folder, and so where the commit belongs.
+
+`directions.sh new <project-root> <name>` creates `<Directions>/<name>.md` from
+`templates/directions/direction.md`, with today's date and the name filled in and no stage yet; the
+file passes `check` as it is. A name is lowercase letters, digits and hyphens, starting with a letter
+or a digit, and is never `readme`. It refuses when directions are off or the file exists. It prints
+`created <path> (repository <repo>)`, then runs `generate` and returns its exit code: the file is
+written even when the exit is 1, which happens when another direction file has no marker pair.
+
+`directions.sh tasks <project-root>` reads only. It prints a line per open root task, by number,
+`<slug>`, a tab, `<STATUS>`, a tab, the direction or `—` when the task has no `[DIRECTION]` line.
+Directions off: nothing, exit 0.
+
+`directions.sh assign <project-root> <name|none> <slug>…` writes `[DIRECTION] = [<name>]` into the
+`Task.md` of each open root task named. It refuses as a whole, with one `refused: <reasons>` line
+and nothing written, when a slug is unknown, is a step, or names a closed task, when `<name>` is not
+`none` and has no file, when directions are off, or when no slug is given. A slug given twice is
+written once. A `[DIRECTION]` line at the start of a line is replaced in place. Without one, the
+line goes right after `[NEED_REVIEW]`, as `task-new` writes it, and the commented line of the
+template stays. It prints `assigned <slug>: <old|—> → <new>` per task, a task already in the
+direction included (`assigned 001-a-a: audio → audio`), then runs `generate` and returns its exit code
+as `new` does, then prints the `stage-foreign` findings of the tasks it moved. `assign` never edits
+the `Tasks:` lines of the stages: a task moved away from a direction stays listed in the stage of the
+old file until a person removes it, and that finding is how it is noticed.
 
 ## Layout
 
