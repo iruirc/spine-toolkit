@@ -87,7 +87,9 @@ Exit: the fix is merged; checks 1-3 pass
 
 The stages live in the file, not in a task field: stages are reshuffled more often than tasks are.
 A slug on a `Tasks:` line carries no status, so it cannot drift. Only slug-shaped items count on a
-`Tasks:` line; a placeholder such as `—` or `TBD` is allowed. The condition of an `Exit:` line is
+`Tasks:` line, and each is a full slug: a bare number such as `503` or `503/2` is not a task name and
+`check` flags it as `unknown-task`, with the hint to write the full slug. A placeholder such as `—`,
+`-`, `TBD` or `(not filed yet)` is allowed and stays silent. The condition of an `Exit:` line is
 judged by a person; the generator only counts closed tasks.
 
 `README.md` in the folder is the folder's index, not a direction. `generate` and `check` skip it and
@@ -157,7 +159,7 @@ ten:
 | `section` | a direction file lacks `## Goal`, `## Stages`, `## Tasks`, `## Journal`, or a `> Status:` line in the leading `>` block; the status value and `Last reviewed with Tasks` are not checked |
 | `markers` | the marker pair is missing or malformed |
 | `status-mark` | `[x]` or `[ ]` right before a slug or a backticked number in the handwritten text, or a table row with a slug and a separate cell that is a status word; not reported for a file whose marker pair is broken, which gets only `markers` |
-| `unknown-task` | the handwritten text names a slug or a step that does not exist; a slug is `\d{3}-` and at least two words joined by hyphens |
+| `unknown-task` | the handwritten text names a slug or a step that does not exist, or a `Tasks:` line of a stage names a task by its bare number; a slug is `\d{3}-` and at least two words joined by hyphens, the first word starting with a letter, so `555-123-4567` is a phone number, not a task |
 | `stage-twice` | a task stands in two stages |
 | `stage-foreign` | a stage lists a task whose `[DIRECTION]` is another one |
 | `no-direction` | an open root task has no `[DIRECTION]` line |
@@ -168,7 +170,8 @@ ten:
 Checks only report. They never block a stage, a move or a commit.
 
 With `--task` the argument is a root task folder, or a step folder of an epic, which stands for its
-epic. Only the findings of that task and of its direction file are printed, then one line
+epic. A folder that is not a task under `Tasks/<STATUS>/`, a task at the `Tasks/` root for one, prints
+nothing and exits 0, as `--task` does with directions off. Only the findings of that task and of its direction file are printed, then one line
 `N more findings elsewhere — run directions.sh check` (the exit is 1 when that line is all it prints), so that a project with hundreds of old
 tasks without a direction does not get them on every Done.
 
@@ -185,7 +188,7 @@ Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused f
 | `task-new` | with `Directions:` set, asks for the direction (the folder's files, or none) unless the user named one or the folder holds only `README.md`, and writes `[DIRECTION]`; writes `[DEPENDS]` whenever the user named dependencies, directions on or off, never otherwise; then `directions.sh generate` |
 | `task-move` | after a folder move or a step's `[STATUS]` change: `directions.sh generate`; the automatic move to REVIEW goes the same way |
 | Done, every profile | `directions.sh generate`, then `directions.sh check --task <task-folder>`; findings go into the stage's report |
-| the commit of the task's documents | adds the changed direction files when they are in the repository of the task folder, else names them in the note about an uncommitted file |
+| the commit of the task's documents | when the directions folder shares the task folder's repository, the orchestrator commits every changed file under it, hand edits included, not only what `generate` rewrote; else it names them in the note about an uncommitted file |
 
 Generation sits on the move, not only on Done: Done does not move the task to `DONE/`, `task-move`
 does, and at Done the task is still in `ACTIVE/`.

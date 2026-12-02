@@ -293,6 +293,13 @@ EOF
   [ "$output" = "$(cd "$PROJ/directions" && pwd -P)" ]
 }
 
+@test "dir prints nothing when the configured directions folder does not exist" {
+  rmdir "$PROJ/directions"
+  run "$DS" dir "$PROJ"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 @test "symlinked Tasks and directions resolve" {
   rm -rf "$PROJ/Tasks" "$PROJ/directions"
   mkdir -p "$BATS_TEST_TMPDIR/repo/tasks/TODO/001-a-a" "$BATS_TEST_TMPDIR/repo/directions"
@@ -656,6 +663,22 @@ EOF2
   [ -z "$output" ]
 }
 
+@test "a bare task number on a Tasks line is an unknown task with a hint" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a, 503, 503/2, —
+
+### 2. Second
+Tasks: -, TBD, (not filed yet)
+EOF2
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
+  case "$output" in *': unknown-task: no task 503: write the full slug'*) ;; *) echo "$output"; return 1 ;; esac
+  case "$output" in *': unknown-task: no task 503/2: write the full slug'*) ;; *) echo "$output"; return 1 ;; esac
+}
+
 @test "a file with broken markers gets one markers finding and no status marks" {
   task DONE 001-a-a '[DIRECTION] = [audio]'
   direction audio </dev/null
@@ -683,6 +706,18 @@ EOF2
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   run "$DS" check "$PROJ" --task "Tasks/TODO/001-a-a"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "--task on a folder that is not under Tasks/STATUS is silent and exits 0" {
+  task TODO 001-a-a
+  mkdir -p "$PROJ/Tasks/002-b-b"
+  direction audio </dev/null
+  run "$DS" check "$PROJ" --task "$PROJ/Tasks/002-b-b"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run "$DS" check "$PROJ" --task "Tasks/002-b-b"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }

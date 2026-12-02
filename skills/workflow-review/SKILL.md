@@ -160,11 +160,11 @@ The table lists every stop the script makes, apart from a role's handback and an
 ## 6. What workflow-review does NOT do
 
 - Does NOT start other workflows. If `[REVIEW_STATUS] = CHANGES_REQUESTED`, workflow-review **does not initiate** workflow-feature / workflow-bug / workflow-refactor to address the comments — that decision is the user's (e.g. through `task-new` or `action=redo` on the original task).
-- Does NOT modify project code. The only filesystem changes allowed are `Review.md`, `Done.md` / `ChangesRequested.md`, `Questions.md`, and moving the task folder via `task-move`.
+- Does NOT modify project code. The only filesystem changes allowed are `Review.md`, `Done.md` / `ChangesRequested.md`, `Questions.md`, moving the task folder via `task-move`, and the generated block of the direction files that `directions.sh generate` rewrites.
 - Does NOT parse `Review.md` by content — auto-move decides only by the structured `[REVIEW_STATUS]` field on the first line. Substring search ("approved", "LGTM", "changes requested" in the body) is forbidden as unreliable.
 - Does NOT switch its `stage_scope` — it is always `single`. Any `forward` / `all` from the orchestrator is ignored (return `{status: error, reason: "stage_scope must be single for REVIEW"}`).
 - Does NOT route — profile selection happens in the orchestrator before the call.
 - Does NOT read `Task.md` to determine stack/mode — everything arrives in `args`.
 - Does NOT create backups in `_archive/` — the orchestrator did so before handing off control; the paths are already in `archive_paths`.
 - Does NOT ask the user — auto-move runs after Review in both modes with no confirmation.
-- Does NOT modify production source code — only `Review.md`, `Done.md`/`ChangesRequested.md`, `Questions.md`, and the folder move via `task-move`. Workflow-review may commit those docs-only changes autonomously without a user prompt. The orchestrator handles user-facing commit confirmation only for any flow-level wrap commit it initiates (squash, merge, push). **"Does NOT confirm with user" means "does not interrupt to ask", NOT "does not commit".**
+- Does NOT modify production source code — only `Review.md`, `Done.md`/`ChangesRequested.md`, `Questions.md`, the folder move via `task-move`, and the generated direction blocks. Workflow-review may commit those docs-only changes autonomously without a user prompt. The orchestrator handles user-facing commit confirmation only for any flow-level wrap commit it initiates (squash, merge, push). **"Does NOT confirm with user" means "does not interrupt to ask", NOT "does not commit".**

@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 sys.dont_write_bytecode = True
 
 TASK_NAME = re.compile(r'^\d{3}(-|$)')
-# A slug in running text: a number and at least two words. "100-track" is a phrase, not a task.
-SLUG = re.compile(r'(?<![\w-])\d{3}-[a-z0-9]+(?:-[a-z0-9]+)+(?![\w-])')
+# A slug in running text: a number and at least two words, the first starting with a letter.
+# "100-track" is a phrase, not a task; "256-bit-aes" and "555-123-4567" are numbers, not tasks.
+SLUG = re.compile(r'(?<![\w-])\d{3}-[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?![\w-])')
 
 ROOT_STATUSES = ('TODO', 'ACTIVE', 'DONE', 'BACKLOG', 'RESEARCH', 'CHECK', 'UNABLE_FIX')
 STEP_STATUSES = ('PENDING', 'IN_PROGRESS', 'DONE', 'DEFERRED', 'BLOCKED', 'SKIPPED')

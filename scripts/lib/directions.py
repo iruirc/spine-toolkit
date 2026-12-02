@@ -60,9 +60,12 @@ def configured_dir(root, resolve):
 
 
 def directions_dir(root, resolve):
-    """The directions folder with links followed (it may live in another repository), or None."""
+    """The directions folder with links followed (it may live in another repository), or None when
+    directions are off: no line, or a folder that is not there."""
     path = configured_dir(root, resolve)
-    return os.path.realpath(path) if path else None
+    real = os.path.realpath(path) if path else None
+    # A folder that is not there is the same as no line (generate and check do the same).
+    return real if real and os.path.isdir(real) else None
 
 
 def _split_lines(text):
@@ -277,6 +280,8 @@ REQUIRED = ('Goal', 'Stages', 'Tasks', 'Journal')
 # A task reference in running text: a slug, optionally followed by /<step>. `Task.md` after a slug
 # is a path, not a step.
 REF = re.compile(SLUG.pattern + r'(?:/([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w/-]|\.\w))?')
+# A task written by its number alone on a stage's Tasks: line: `503`, `503/2`.
+BARE = re.compile(r'\d+(?:/[\w.-]+)?')
 MARK = re.compile(r'\[[xX ]\]\s*(?:`?' + SLUG.pattern + r'|`\d{3}`)')
 STATUS_WORDS = set(ROOT_STATUSES) | set(STEP_STATUSES)
 
@@ -355,9 +360,13 @@ def check_direction(d, label, tasks):
             add(n, 'status-mark', 'status written in the file (%s): the status of a task is in its '
                 'folder, the table shows it' % mark)
         if n in stage_lines:
-            # A placeholder on a Tasks: line (—, TBD) is not a reference.
+            # A placeholder on a Tasks: line (—, TBD) is not a reference; a bare number is one
+            # that is written short.
             refs = [(s.partition('/')[0], s.partition('/')[2]) for s in stage_lines[n]
                     if REF.fullmatch(s)]
+            for s in stage_lines[n]:
+                if BARE.fullmatch(s) and (s, '') not in refs:
+                    refs.append((s, ''))
         else:
             refs = [(m.group(0).partition('/')[0], m.group(1) or '') for m in REF.finditer(text)]
         seen = set()
@@ -367,7 +376,8 @@ def check_direction(d, label, tasks):
             seen.add((slug, step))
             t = tasks.get(slug)
             if t is None:
-                add(n, 'unknown-task', 'no task %s' % slug)
+                hint = ': write the full slug' if BARE.fullmatch(slug) else ''
+                add(n, 'unknown-task', 'no task %s%s' % (slug, hint))
             elif step and step not in [s.name for s in t.steps]:
                 add(n, 'unknown-task', 'no step %s/%s' % (slug, step))
     return out
@@ -445,12 +455,14 @@ def check_tasks(tasks, direction_names, shown):
     return out
 
 
-def task_slug(path):
-    """The slug of a task folder given as a path; an epic's step folder stands for its epic."""
+def task_folder(path):
+    """A task folder given as a path; an epic's step folder stands for its epic."""
     path = path.rstrip('/')
-    if path.endswith('.step'):
-        path = os.path.dirname(path)
-    return os.path.basename(path)
+    return os.path.dirname(path) if path.endswith('.step') else path
+
+
+def task_slug(path):
+    return os.path.basename(task_folder(path))
 
 
 def cmd_check(root, resolve, task_arg=None):
@@ -464,6 +476,12 @@ def cmd_check(root, resolve, task_arg=None):
     only = None
     if task_arg is not None:
         only = task_slug(task_arg)
+        status = os.path.basename(os.path.dirname(task_folder(task_arg)))
+        # Not a task under Tasks/<STATUS>/ (one at the Tasks/ root, say): nothing to report.
+        if only in tasks and status != tasks[only].status:
+            return 0
+        if only not in tasks and status not in ROOT_STATUSES:
+            return 0
         if only not in tasks:
             print('directions.sh: no task %s in %s' % (only, root), file=sys.stderr)
             return 2

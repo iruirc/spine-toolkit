@@ -54,6 +54,12 @@ print(tasks.load_tasks('$PROJ').keys())"
   [ "$output" = "['a', 'b', 'c/2'] [] []" ]
 }
 
+@test "SLUG needs a letter to start the first word" {
+  run py "print(tasks.SLUG.findall('001-foo-bar 555-123-4567 100-1-2 042-9lives-x 120-a1-b2'))"
+  [ "$status" -eq 0 ]
+  [ "$output" = "['001-foo-bar', '120-a1-b2']" ]
+}
+
 @test "SLUG ignores one-word numbers" {
   run py "print(tasks.SLUG.findall('001-foo-bar 100-track x001-foo-bar see 002-a-b-c.'))"
   [ "$status" -eq 0 ]
