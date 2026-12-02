@@ -170,27 +170,37 @@ setup() {
     for w in 'directions.sh generate' 'directions.sh check' '--task'; do
       grep -qF -- "$w" <<<"$note" || { echo "$f: DIRECTIONS_NOTE does not name $w"; return 1; }
     done
-    grep -qE 'DEVICE_NOTE\}\$\{DIRECTIONS_NOTE\}$' "$f" || { echo "$f does not interpolate DIRECTIONS_NOTE after DEVICE_NOTE"; return 1; }
+    grep -qF "\${DEVICE_NOTE}\${stage === 'Done' ? DIRECTIONS_NOTE : ''}" "$f" || { echo "$f does not interpolate DIRECTIONS_NOTE after DEVICE_NOTE for Done only"; return 1; }
+    [ "$(grep -c '\${DIRECTIONS_NOTE}' "$f")" -eq 0 ] || { echo "$f interpolates DIRECTIONS_NOTE bare"; return 1; }
   done
   [ "$(ls "$ROOT"/skills/workflow-*/SKILL.md | wc -l | tr -d ' ')" -eq 8 ]
   for f in "$ROOT"/skills/workflow-*/SKILL.md; do
-    sect="$(awk '/^## 2c\. Directions$/{f=1;next} f&&/^## /{exit} f' "$f")"
-    [ -n "$sect" ] || { echo "no '## 2c. Directions' in $f"; return 1; }
+    sect="$(awk '/^## 2[cd]\. Directions$/{f=1;next} f&&/^## /{exit} f' "$f")"
+    [ -n "$sect" ] || { echo "no Directions section in $f"; return 1; }
     for w in 'directions.sh generate' 'check' '--task'; do
-      grep -qF -- "$w" <<<"$sect" || { echo "$f: 2c does not name $w"; return 1; }
+      grep -qF -- "$w" <<<"$sect" || { echo "$f: the Directions section does not name $w"; return 1; }
     done
   done
 }
 
-@test "the Directions section sits right after Documentation and says the same in every skill" {
+@test "the Directions section sits right after Documentation, or after Experiment in research, and says the same in every skill" {
   ref=""
   for f in "$ROOT"/skills/workflow-*/SKILL.md; do
-    next="$(awk '/^## 2b\. Documentation$/{f=1;next} f&&/^## /{print; exit}' "$f")"
-    [ "$next" = '## 2c. Directions' ] || { echo "$f: 2b is followed by '$next'"; return 1; }
-    body="$(awk '/^## 2c\. Directions$/{f=1;next} f&&/^## /{exit} f' "$f")"
+    case "$f" in
+      */workflow-research/*) before='## 2c. Experiment'; here='## 2d. Directions' ;;
+      *) before='## 2b. Documentation'; here='## 2c. Directions' ;;
+    esac
+    next="$(awk -v b="$before" '$0==b{f=1;next} f&&/^## /{print; exit}' "$f")"
+    [ "$next" = "$here" ] || { echo "$f: '$before' is followed by '$next'"; return 1; }
+    body="$(awk -v h="$here" '$0==h{f=1;next} f&&/^## /{exit} f' "$f")"
     [ -z "$ref" ] && ref="$body"
     [ "$body" = "$ref" ] || { echo "$f drifted from the shared text"; return 1; }
   done
+}
+
+@test "every reference to the experiment section of workflow-research still names section 2c" {
+  grep -qxF '## 2c. Experiment' "$ROOT/skills/workflow-research/SKILL.md" || { echo "Experiment is not 2c"; return 1; }
+  ! git -C "$ROOT" grep -nE '§ ?2d' -- skills workflows conventions docs || { echo "a reference points at 2d"; return 1; }
 }
 
 @test "findings never stop the stage and the script decides whether directions are on" {
@@ -215,6 +225,10 @@ setup() {
   grep -qF 'rev-parse --show-toplevel' <<<"$para" || { echo "no toplevel comparison"; return 1; }
   grep -qF 'status --porcelain' <<<"$para" || { echo "no status --porcelain"; return 1; }
   grep -qF 'info_directions_uncommitted' <<<"$para" || { echo "no info_directions_uncommitted"; return 1; }
+  grep -qF 'two-letter status code' <<<"$para" || { echo "does not say how to read the porcelain line"; return 1; }
+  grep -qF 'new name' <<<"$para" || { echo "does not say which name a rename gives"; return 1; }
+  grep -qF 'is not empty' <<<"$para" || { echo "announces on an empty list"; return 1; }
+  grep -qF 'no git repository' <<<"$para" || { echo "no word for a folder outside git"; return 1; }
   for l in en ru; do
     grep -qxF '## info_directions_uncommitted' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no key"; return 1; }
   done

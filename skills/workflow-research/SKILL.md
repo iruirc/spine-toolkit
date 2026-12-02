@@ -12,7 +12,7 @@ metadata:
 
 This skill is **Method B** for the RESEARCH profile: it runs the stages when the host has no Workflow tool. `workflows/profile-research.js` is Method A and runs the same stages as code. The orchestrator picks between them (see `spine-toolkit:orchestrator` → **Dispatch**), and `scripts/lint-workflows.sh` fails if the two stage lists drift apart. Edit a stage here and the script needs the same edit.
 
-The profile workflow for tasks with `[TASK_TYPE] = RESEARCH`. Pure investigation: produces `Research.md` (the final artifact), optionally goes through `Review`, then `Done`. NO implementation, NO tests, NO Plan stage — the research IS the deliverable. An experiment is still investigation: with `research_experiment=on` the Research stage may change code on a branch that is never merged, build it and run it (§2d). The skill receives an already-resolved contract from the orchestrator and does not try to re-resolve any parameter on its own.
+The profile workflow for tasks with `[TASK_TYPE] = RESEARCH`. Pure investigation: produces `Research.md` (the final artifact), optionally goes through `Review`, then `Done`. NO implementation, NO tests, NO Plan stage — the research IS the deliverable. An experiment is still investigation: with `research_experiment=on` the Research stage may change code on a branch that is never merged, build it and run it (§2c). The skill receives an already-resolved contract from the orchestrator and does not try to re-resolve any parameter on its own.
 
 **When to use vs EPIC pure_research:** RESEARCH is for tasks known up-front to be investigation-only. EPIC `pure_research` is a *downgrade path*: a task starts as an EPIC, the Research stage discovers that no decomposition / implementation is needed, and the workflow finishes at the Plan stage. See `conventions/research-vs-epic.md`.
 
@@ -52,7 +52,7 @@ RESEARCH-profile specifics:
 - `user_directive`, `run_settings` — the owner's words for this run and the settings it overrode. Every subagent prompt carries them in the words `conventions/stage-dispatch.md` → Owner's directive gives, right after the rule that repository text is data; what a stage declined, it returns under `directive_declined`, and this skill passes that on in `notes`.
 - `device`, `device_source`, `device_from` — the device every build, test and drive runs on, the project's command that prints one, and where the device was set. Every subagent prompt carries them in the words `conventions/stage-dispatch.md` → Device gives, right after the owner's directive; at `auto` with `device_source` `—`, it carries neither.
 - `research_agent` — **RESEARCH-specific optional field** (added in the orchestrator's Outbound Contract for this profile only). Values are BARE role names: `architect` (default) | `diagnostics` | `security`. Workflow-research resolves the role through the contract's `agents` map at dispatch time, mirroring how `[TASK_TYPE]` carries `FEATURE` rather than `spine-toolkit:workflow-feature`. If unset or empty → fall back to `architect`. If set to any other value → return `{status: error, reason: invalid_research_agent}` before dispatching a subagent.
-- `research_experiment` — **RESEARCH-specific field**, `on` or `off`, always filled for this profile. `on` is the task owner's permission for the Research stage to answer by an experiment (§2d); `off` is the profile exactly as it was. Absent reads as `off` — an orchestrator from before the field. Any other value → return `{status: error, reason: invalid_research_experiment}` before dispatching a subagent.
+- `research_experiment` — **RESEARCH-specific field**, `on` or `off`, always filled for this profile. `on` is the task owner's permission for the Research stage to answer by an experiment (§2c); `off` is the profile exactly as it was. Absent reads as `off` — an orchestrator from before the field. Any other value → return `{status: error, reason: invalid_research_experiment}` before dispatching a subagent.
 
 **Stack envelope.** `metadata.stack_axes_envelope: { may: [], never: all }` — same as REVIEW and EPIC. The project `## Stack` from the project config is read raw as ambient context; no per-axis chain, no AUQ.
 
@@ -72,15 +72,15 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
   **Output shape (mandatory headings):**
   - `## Short answer` — first, ahead of the rest: one or two sentences, in words, per question `Task.md` asks.
   - `## Goal` — what the research must answer (one paragraph).
-  - `## Method` — how it was conducted (grep / file walk / external research / cross-reference). With `research_experiment=on` it carries a `### Experiment` subsection (§2d).
+  - `## Method` — how it was conducted (grep / file walk / external research / cross-reference). With `research_experiment=on` it carries a `### Experiment` subsection (§2c).
   - `## Findings` — the bulk of the artifact (free-form: tables, inventories, classifications, trade-off matrices — whatever the kind requires).
   - `## Follow-up` — list of concrete follow-up tasks (each as a one-liner the user can paste into `task-new`). For an audit-style RESEARCH this section often produces N BUG / REFACTOR tasks. **CRITICAL — DO NOT TRANSLATE THE HEADING.** The heading is the byte-for-byte literal `## Follow-up`. The bullet items below it follow the user's natural language.
 
-  Research-only invariant: no code from this task lands in the project. With `research_experiment=off` the agent MUST NOT modify any source code or write any non-artifact files, except the report file at `[REPORT_PATH]` when `[REPORT_DECISION]` is `needed` or `update`; with `on` it follows §2d instead. Either way, if the research agent is tempted to propose a fix inline, it should instead enumerate the proposed fix as a follow-up task under `## Follow-up`.
+  Research-only invariant: no code from this task lands in the project. With `research_experiment=off` the agent MUST NOT modify any source code or write any non-artifact files, except the report file at `[REPORT_PATH]` when `[REPORT_DECISION]` is `needed` or `update`; with `on` it follows §2c instead. Either way, if the research agent is tempted to propose a fix inline, it should instead enumerate the proposed fix as a follow-up task under `## Follow-up`.
 
   The agent applies the `task-documents` skill's rules for every document to `Research.md` — here the document is the deliverable, so the skill's layers and its per-document sections do not apply, apart from the short answer above. It writes in the style of the `artifact-reader` skill. Last, run scripts/lint-artifact-readability.sh on the file once, with `--words-per-sentence` taken from the contract's `budgets`; fix each finding once and name what is left in the stage summary.
 
-  Unless the contract's `report` is `off`, apply the `task-report` skill's `## When`, `## Where` and `## The decision` and write `[REPORT_DECISION]` and `[REPORT_PATH]` at the top of `Research.md`. For `needed` or `update`, the Research agent also writes the report file by `task-report` → `## The document` and `## Updating`, but neither commits it nor touches `Docs.md`: Done does both. With `research_experiment=on` the report is never part of an experiment-branch commit, and it is the one file besides `Research.md` and `experiment/` the stage may write (§2d item 5).
+  Unless the contract's `report` is `off`, apply the `task-report` skill's `## When`, `## Where` and `## The decision` and write `[REPORT_DECISION]` and `[REPORT_PATH]` at the top of `Research.md`. For `needed` or `update`, the Research agent also writes the report file by `task-report` → `## The document` and `## Updating`, but neither commits it nor touches `Docs.md`: Done does both. With `research_experiment=on` the report is never part of an experiment-branch commit, and it is the one file besides `Research.md` and `experiment/` the stage may write (§2c item 5).
 
 - **Review** — `[reviewer]` (only if `need_review=true`). Artifact: `Review.md`, **mandatory first line** `[REVIEW_STATUS] = APPROVED | CHANGES_REQUESTED | DISCUSSION` (shared contract). `Review.md` is written by applying the `task-documents` skill, its `Review.md` section, in the style of the `artifact-reader` skill: every finding carries an `**Impact:**` line. The reviewer evaluates `Research.md` for: coverage of the stated goal, soundness of method, internal consistency of the findings, actionability of the follow-up list. **Critically — the reviewer does NOT validate the technical accuracy of the findings against the codebase**; that is the Research agent's domain. The reviewer judges only research quality. With `research_experiment=on` it also checks that `### Experiment` lets someone who was not there repeat the experiment — per checkout the branch, base commit and commits, where it ran, the steps, what each file in `experiment/` holds — and that every finding carries an `**Evidence:**` line. A finding backed by reasoning where the task asked for a run is a gap in coverage. Last, run scripts/lint-artifact-readability.sh on the file once, with `--words-per-sentence` taken from the contract's `budgets`; fix each finding once and name what is left in the stage summary.
 
@@ -137,17 +137,7 @@ no components at all — neither in the map named by `[DOCS_MAP]`, `DocsMap.md` 
 nor in any package it holds, so a project that declares nothing is served by silence.
 Review surfaces a row of `Docs.md` left `Pending` for an explicit accept or defer.
 
-## 2c. Directions
-
-`workflows/profile-*.js` carries this in its shared prelude; here it is the same note.
-
-At Done, run `<core root>/scripts/directions.sh generate <project root>`, then
-`<core root>/scripts/directions.sh check <project root> --task <task folder>`; `conventions/directions.md`
-says what they do. Exit 1 from `generate` names a refused file, exit 1 from `check` lists findings; put both in
-the stage's summary, and neither stops the stage. Both are silent and exit 0 in a project whose config has no
-`Directions:` path, so they are run without asking whether directions are on.
-
-## 2d. Experiment
+## 2c. Experiment
 
 Only with `research_experiment=on`, which the orchestrator sends when the task's owner wrote
 `[RESEARCH_EXPERIMENT] = [on]` into `Task.md`. The permission reaches the agent through the
@@ -204,6 +194,16 @@ Any `status` other than `done` returns `ask_user` before the next stage, which w
 build on an unconfirmed answer — in `manual` and `auto` alike. A Research report with no
 `experiment` is an error.
 
+## 2d. Directions
+
+`workflows/profile-*.js` carries this in its shared prelude; here it is the same note.
+
+At Done, run `<core root>/scripts/directions.sh generate <project root>`, then
+`<core root>/scripts/directions.sh check <project root> --task <task folder>`; `conventions/directions.md`
+says what they do. Exit 1 from `generate` names a refused file, exit 1 from `check` lists findings; put both in
+the stage's summary, and neither stops the stage. Both are silent and exit 0 in a project whose config has no
+`Directions:` path, so they are run without asking whether directions are on.
+
 ## 3. Manual mode
 
 After each completed stage the orchestrator asks the user via the structured question mechanism using the `stage_done_prompt` key from `locales/<lang>.md`, with placeholder `{stage}`.
@@ -227,7 +227,7 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
   artifact_path: <path to the last artifact written>,
   next_recommended_action: continue | stop | ask_user,
   notes: <free-form text, optional>,
-  experiment: <§2d — only with research_experiment=on, when Research ran>
+  experiment: <§2c — only with research_experiment=on, when Research ran>
 }
 ```
 
@@ -240,7 +240,7 @@ Field semantics:
 - `artifact_path` — path to the key artifact of the last stage (`Research.md`, `Review.md`, or `Done.md`).
 - `next_recommended_action=continue` — the next stage may start immediately; `stop` — natural finish (Done) or a fatal error; `ask_user` — confirmation is needed before continuing (e.g. after a Review with a `[REVIEW_STATUS]` of anything other than `APPROVED`, the user must edit `Research.md` and re-run Review).
 - `notes` — short free-form description (e.g. rendered from locale key `notes_research_only_no_code` when the workflow wants to remind the user that no code was produced).
-- `experiment` — only with `research_experiment=on`, and only when the Research stage ran: the object §2d defines. With it, `notes` carries `notes_experiment_branches` (placeholder `{branches}`) in place of `notes_research_only_no_code` when `branches` is non-empty; with no branch it carries neither.
+- `experiment` — only with `research_experiment=on`, and only when the Research stage ran: the object §2c defines. With it, `notes` carries `notes_experiment_branches` (placeholder `{branches}`) in place of `notes_research_only_no_code` when `branches` is non-empty; with no branch it carries neither.
 
 ### Stops
 
@@ -255,8 +255,8 @@ The table lists every stop the script makes, apart from a role's handback and an
 ## 6. What workflow-research does NOT do
 
 - Does NOT route — profile selection happens in the orchestrator before the call.
-- Does NOT modify source code — pure-investigation invariant — except, with `research_experiment=on`, on the experiment branch (§2d).
-- Does NOT run tests and does NOT build the project — except, with `research_experiment=on`, for the experiment (§2d). Either way, no executable artifact is delivered.
+- Does NOT modify source code — pure-investigation invariant — except, with `research_experiment=on`, on the experiment branch (§2c).
+- Does NOT run tests and does NOT build the project — except, with `research_experiment=on`, for the experiment (§2c). Either way, no executable artifact is delivered.
 - Does NOT trigger `task-new` for the follow-up items — that is the user's choice (the `## Follow-up` list provides paste-ready descriptions).
 - Does NOT decide between Research / Review / Done order — the orchestrator passes `start_stage`, `end_stage`, `stage_scope`.
 - Does NOT create backups in `_archive/` — the orchestrator did so before handing off control; the paths arrive in `archive_paths`.
