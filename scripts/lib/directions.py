@@ -701,7 +701,8 @@ def cmd_enable(root, resolve, path=None):
         real = os.path.realpath(here)
     tasks_real = os.path.realpath(tasks)
     if _under(real, tasks_real):
-        print('refused: %s lies inside Tasks, whose folders are task statuses' % _shown(real, root))
+        print('refused: %s lies inside the task root (%s), whose folders are task statuses'
+              % (_shown(real, root), os.path.relpath(tasks, root)))
         return 1
     # The nearest part of the path that exists must be a folder: a file there is in the way,
     # either as the folder itself or as a parent of it.

@@ -368,7 +368,7 @@ END = '<!-- spine:steps:end -->'
 def steps_table(dirs):
     rows = ['| Step | Status | Opened | Covers |', '|---|---|---|---|']
     for rel in dirs:
-        parts = rel.split('/')
+        status, slug = rel.split('/')[-2:]
         opened, covers = task_date(os.path.join(ROOT, rel)) or '', ''
         try:
             for line in open(os.path.join(ROOT, rel, 'Walkthrough.md'), encoding='utf-8'):
@@ -378,7 +378,7 @@ def steps_table(dirs):
                     break
         except OSError:
             pass
-        rows.append('| %s | %s | %s | %s |' % (parts[2], parts[1], opened or '—', covers or '—'))
+        rows.append('| %s | %s | %s | %s |' % (slug, status, opened or '—', covers or '—'))
     return '\n'.join(rows)
 
 
@@ -435,7 +435,8 @@ if CMD == 'progress':
         for rel in folders:
             if rel in claimed:
                 continue
-            if any(matcher(pat)(rel) for pat in c['fed_by']):
+            legacy = 'Tasks/' + '/'.join(rel.split('/')[-2:])
+            if any(matcher(pat)(rel) or matcher(pat)(legacy) for pat in c['fed_by']):
                 mine.append(rel)
                 claimed.add(rel)
         for place in c['places']:

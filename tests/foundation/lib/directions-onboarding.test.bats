@@ -144,7 +144,7 @@ block() {
   before="$(tree_sum "$PROJ")"; sum="$(cksum <"$PROJ/SPINE.md")"
   run "$DS" enable "$PROJ" /Tasks/directions
   [ "$status" -eq 1 ]
-  case "$output" in refused:*) ;; *) echo "$output"; return 1 ;; esac
+  case "$output" in refused:*'lies inside the task root (Tasks)'*) ;; *) echo "$output"; return 1 ;; esac
   [ "$(tree_sum "$PROJ")" = "$before" ]
   [ "$(cksum <"$PROJ/SPINE.md")" = "$sum" ]
 }

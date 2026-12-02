@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills workflows conventions templates commands
+# changed: sweep skills workflows conventions templates commands docs runtimes
 # The task root is written as the placeholder <Tasks>, defined once in conventions/task-settings.md.
 # A bare Tasks/ path in a text sends an agent to <project>/Tasks even when the project configures
 # another root, so the texts are held to the placeholder.
@@ -16,6 +16,8 @@ setup() {
 import re, sys
 sys.dont_write_bytecode = True
 pat = re.compile(r"(?<![<\w-])Tasks/")
+# The legacy spelling a fed_by pattern keeps matching is named on purpose.
+legacy = re.compile(r"Tasks/(<status>/<slug>|\*/)")
 hits = []
 for path in sys.stdin.read().split("\n"):
     if not path:
@@ -25,7 +27,7 @@ for path in sys.stdin.read().split("\n"):
     except (UnicodeDecodeError, OSError):
         continue
     for n, line in enumerate(text.splitlines(), 1):
-        if pat.search(line):
+        if pat.search(legacy.sub("", line)):
             hits.append("%s:%d" % (path, n))
 print("\n".join(hits))
 sys.exit(1 if hits else 0)

@@ -262,7 +262,7 @@ Algorithm:
    • The path it prints is task_dir for every later step, the Outbound Contract and Run.json — never a path the
      request spelled another way: the config is found along task_dir, and a task repository behind a link on the way to the task
      root has none above its physical path.
-   ↓ exit 3 → error using key `error_task_not_found` with placeholder `{task_id}`
+   ↓ exit 3 → error using key `error_task_not_found`: `{task_id}`, `{tasks}` = the session's task root
    ↓ exit 4 → error using key `error_task_ambiguous`: `{task_id}`, `{matches}` = the lines it printed
    ↓ exit 5 → error using key `error_task_outside_tasks`: `{path}` as given, `{tasks}` = the session's task root
    ↓ exit 2 → report the script's own stderr

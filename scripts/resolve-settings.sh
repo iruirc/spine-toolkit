@@ -85,7 +85,7 @@ except TasksRootError as e:
 PY
 fi
 
-[ "$#" -ge 2 ] || { echo "usage: $0 json|show|open <task-dir> [--all] [--set <field>=<value>]... | raw <dir> <block>" >&2; exit 2; }
+[ "$#" -ge 2 ] || { echo "usage: $0 json|show|open <task-dir> [--all] [--set <field>=<value>]... | raw <dir> <block> | tasks-root [<dir>]" >&2; exit 2; }
 if [ "$1" = open ] && [ "$2" = --contract ]; then
   [ "$#" -ge 3 ] || { echo "usage: $0 open --contract <file|-> --method A|B" >&2; exit 2; }
   # The script below is python's stdin, so a contract on stdin goes to a file first.

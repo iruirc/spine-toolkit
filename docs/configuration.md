@@ -85,6 +85,11 @@ are not named `tasks` and `directions`. One link to the root of the task reposit
 (`Tasks -> ../x-tasks`) does not do: `directions/`, `.git` and its files would stand among the status
 folders.
 
+In the code repository the old links no longer belong there: replace `Tasks` and `Directions` with `Work` in
+`.gitignore`, or, if the old links are tracked, `git rm Tasks Directions` and commit the `Work` link. A
+`fed_by` pattern written as `Tasks/*/351-*` keeps matching the task folders after the move, because
+`fed_by` also matches the legacy `Tasks/<status>/<slug>` spelling; no registry edit is needed.
+
 `Directions` names the folder of the project's direction files (`conventions/directions.md`), written
 from the project root with a leading `/`, as `External packages` is: `- Directions: /Directions`.
 Without the line, directions are off: `task-new` does not ask for a direction and

@@ -16,6 +16,9 @@
 #   sweep_findings <file> what is wrong with the file's mark, one finding per line; none when right
 
 SWEEP_DIRS="skills conventions templates workflows commands"
+# Directories a mark may also name: a test that reads them lists them by hand, so the lint does not
+# require them of every walk of the repository root, and does not check the file for a walk of them.
+SWEEP_EXTRA="docs runtimes"
 
 sweep_expr() {   # <dir>
   local d="$1" re deep='[^ "]*'
@@ -82,7 +85,7 @@ sweep_findings() {   # <file>
     for w in "$@"; do
       case " $SWEEP_DIRS " in
         *" $w "*) grep -qx "$w" <<<"$walked" || echo "the mark names $w, which the file never walks" ;;
-        *) echo "the mark has an unknown word '$w' (directories: $SWEEP_DIRS)" ;;
+        *) case " $SWEEP_EXTRA " in *" $w "*) ;; *) echo "the mark has an unknown word '$w' (directories: $SWEEP_DIRS $SWEEP_EXTRA)" ;; esac ;;
       esac
     done
   else

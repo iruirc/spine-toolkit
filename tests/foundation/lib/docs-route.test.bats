@@ -1067,3 +1067,40 @@ EOF
   case "$output" in "## Paths: Tasks '/' "*) ;; *) echo "$output"; return 1 ;; esac
   ! grep -q 'Traceback' <<<"$output"
 }
+
+# a project whose task folders are reached through one link, Work -> ../x-tasks, with - Tasks: /Work/tasks
+work_layout() {
+  mkdir -p "$BATS_TEST_TMPDIR/x-tasks/tasks/DONE/351-a-snap" "$BATS_TEST_TMPDIR/x-tasks/tasks/ACTIVE/410-b-other"
+  ln -s ../x-tasks "$PROJ/Work"
+  printf '\n## Paths\n\n- Tasks: /Work/tasks\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '**Date:** 2026-08-07\n# s\n' >"$PROJ/Work/tasks/DONE/351-a-snap/Task.md"
+  printf '**Date:** 2026-09-01\n# o\n' >"$PROJ/Work/tasks/ACTIVE/410-b-other/Task.md"
+  mkdir -p "$PROJ/Progress"
+  printf '# S\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/Snapping.md"
+}
+
+@test "on a Work layout a progress row carries the slug and the status, not the folders above them" {
+  work_layout
+  map <<'EOF2'
+## Snapping-Progress
+
+genre: progress
+places:
+  - Progress/Snapping.md
+fed_by:
+  - Work/tasks/*/351-*
+EOF2
+  run "$DR" progress "$PROJ"
+  [ "$status" -eq 0 ]
+  grep -q '^| 351-a-snap | DONE | 2026-08-07 |' "$PROJ/Progress/Snapping.md"
+  ! grep -q '410-b-other' "$PROJ/Progress/Snapping.md"
+}
+
+@test "a fed_by in the legacy Tasks spelling keeps feeding after the task root moves" {
+  work_layout
+  progress_map
+  run "$DR" progress "$PROJ"
+  [ "$status" -eq 0 ]
+  grep -q '^| 351-a-snap | DONE | 2026-08-07 |' "$PROJ/Progress/Snapping.md"
+  ! grep -q '410-b-other' "$PROJ/Progress/Snapping.md"
+}

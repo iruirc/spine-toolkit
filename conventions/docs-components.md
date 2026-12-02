@@ -88,6 +88,11 @@ is Markdown, and a format that reads every dash as data cannot carry a sentence.
 A pattern with no glob character matches the path itself and everything under it, so a bare
 directory need not remember its trailing slash. `**` crosses separators; `*` does not.
 
+A `fed_by` pattern is matched against a task folder two ways, and the folder is fed when either
+matches: its path from the project root (`Work/tasks/DONE/351-a-snap` when the task root is
+`/Work/tasks`), and the legacy spelling `Tasks/<status>/<slug>` whatever the root is. A registry
+written when the root was always `Tasks` therefore keeps working after the root moves, with no edit.
+
 Globs and exact files mix in one `covers` list, and both are needed. A glob covers a domain cut
 along directories. An explicit list of files covers an entity spread across someone else's
 layout — three unrelated branches of one package, where a glob either misses or over-reaches.
