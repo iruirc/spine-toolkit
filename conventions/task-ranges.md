@@ -92,6 +92,8 @@ The lint judges a `carried` row per repository: modules of one repository may be
 different Validations, so it reports a repository only when every `carried` row of it has commits
 after its sha and the repository has no `ran` row. A `carried` sha that is not an ancestor of `HEAD`
 (`rewritten`) is a finding of its own row.
+A `none` row covers its repository where the change reaches no module, and the lint prints a
+`reach` line for it, for Review to confirm from the diff.
 
 `unreachable <sha>…` prints each sha that no repository of the task holds in `base..HEAD` —
 reachable from `HEAD` alone where `Base.md` has no line or the base is `rewritten`. A sha a local

@@ -86,3 +86,12 @@ subsection() { # $1 file, $2 heading text: the body up to the next ## or ### hea
     grep -qF -- "$t" <<<"$sec" || { echo "Validation.md section lost: $t"; return 1; }
   done
 }
+
+@test "task-documents names the none row, its fixed cells and who confirms it" {
+  sec="$(section "$ROOT/skills/task-documents/SKILL.md" 'Validation.md')"
+  for t in '`| <repo> | — | no module reached | none | 0 | <sha> | — |`' 'the only row of its repository' \
+    'Review confirms it from the diff'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "Validation.md section lacks: $t"; return 1; }
+  done
+  grep -qF 'A `none` row covers its repository' "$ROOT/conventions/task-ranges.md" || { echo "task-ranges.md lacks the none row"; return 1; }
+}
