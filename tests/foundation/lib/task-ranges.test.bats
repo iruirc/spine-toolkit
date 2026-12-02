@@ -2,6 +2,8 @@
 # Every range Review reads and every catch-up offer comes from this script. A repository it
 # misses is a delta nobody reviews; a commit it miscounts is a task reopened for nothing.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   TR="$ROOT/scripts/task-ranges.sh"
@@ -421,6 +423,33 @@ track_tasks() { # the tasks folder tracked by the project repository instead of 
   echo "new" >"$PROJ/new.txt"
   run "$TR" dirty "$TASK"
   [ "$output" = "." ] || { echo "$output"; return 1; }
+}
+
+@test "dirty leaves out the whole task root the config names, whatever the folder is called" {
+  P2="$BATS_TEST_TMPDIR/named"
+  mkdir -p "$P2/Work/tasks/ACTIVE/001-x" "$P2/Work/tasks/ACTIVE/002-y"
+  printf '## Paths\n\n- Tasks: /Work/tasks\n' >"$P2/SPINE.md"
+  git -C "$P2" init -q -b main
+  printf 'a\n' >"$P2/Work/tasks/ACTIVE/002-y/Plan.md"
+  git -C "$P2" add -A
+  git -C "$P2" -c user.name=t -c user.email=t@t commit -qm init
+  echo "note" >>"$P2/Work/tasks/ACTIVE/002-y/Plan.md"
+  run "$TR" dirty "$P2/Work/tasks/ACTIVE/001-x"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+  echo "new" >"$P2/new.txt"
+  run "$TR" dirty "$P2/Work/tasks/ACTIVE/001-x"
+  [ "$output" = "." ] || { echo "$output"; return 1; }
+}
+
+@test "a refused Tasks line is exit 2 with its message" {
+  P2="$BATS_TEST_TMPDIR/refused"
+  mkdir -p "$P2/Tasks/ACTIVE/001-x"
+  printf '## Paths\n\n- Tasks: ~/tasks\n' >"$P2/SPINE.md"
+  git -C "$P2" init -q -b main
+  run --separate-stderr "$TR" dirty "$P2/Tasks/ACTIVE/001-x"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  grep -qF "## Paths: Tasks '~/tasks' " <<<"$stderr" || { echo "$stderr"; return 1; }
 }
 
 @test "record keeps a fingerprint of each repository's uncommitted state, a clean one has none" {

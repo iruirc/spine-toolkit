@@ -44,7 +44,7 @@ from urllib.parse import unquote
 
 task, root, scripts = sys.argv[1], sys.argv[2], sys.argv[3]
 # The resolver gets the folder as given (GIVEN): it finds the project config along that path, and a task
-# behind a linked Tasks has none above its physical one.
+# behind a linked task root has none above its physical one.
 GIVEN, task = task, os.path.realpath(task)
 DECISIONS = ('needed', 'update', 'not-needed', 'unplaced')
 

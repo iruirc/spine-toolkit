@@ -1,13 +1,15 @@
 #!/usr/bin/env bats
-# A task repository behind a Tasks link, the project's SPINE.md above the link and nothing above the
+# A task repository behind a link at the task root, the project's SPINE.md above the link and nothing above the
 # task's physical path. Through the link every core script that takes a task folder finds the
-# config; the physical path, spelled through Tasks by task-dir.sh, is the same task; handed on bare,
+# config; the physical path, spelled through the task root by task-dir.sh, is the same task; handed on bare,
 # the resolver stops. A lint that resolved the path itself before asking task-ranges.sh or the
 # resolver lost the config on every Validation and Review of such a task.
 #
-# Two layouts, the link pointing down and up:
+# Three layouts, the link pointing down and up, and a root the config names:
 #   down/proj/Tasks -> ../proj-tasks
 #   up/a/b/proj/Tasks -> ../../Tasks
+#   work/proj/Work -> ../x-tasks, with "- Tasks: /Work/tasks" in proj/SPINE.md: the task root is the
+#   folder "tasks" in the repository behind the link, the physical path is work/x-tasks/tasks
 
 bats_require_minimum_version 1.5.0
 
@@ -15,8 +17,9 @@ setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   S="$ROOT/scripts"
   W="$BATS_TEST_TMPDIR/work space"
-  build "$W/down/proj" "$W/down/proj-tasks" ../proj-tasks
-  build "$W/up/a/b/proj" "$W/up/a/Tasks" ../../Tasks
+  build "$W/down/proj" "$W/down/proj-tasks" Tasks ../proj-tasks "$W/down/proj-tasks"
+  build "$W/up/a/b/proj" "$W/up/a/Tasks" Tasks ../../Tasks "$W/up/a/Tasks"
+  build "$W/work/proj" "$W/work/x-tasks/tasks" Work ../x-tasks "$W/work/x-tasks" '- Tasks: /Work/tasks'
 }
 
 repo() { git -C "$1" init -q -b main; commit "$1" "$2"; }
@@ -27,37 +30,45 @@ commit() {
   git -C "$1" -c user.name=t -c user.email=t@t commit -qm "$2"
 }
 
-# build <project root> <physical task repository> <link target>: both repositories, the task, its
-# Base.md, and one commit in the project after it.
+# build <project root> <physical task root> <link name> <link target> <physical task repository>
+# [<Paths line>]: both repositories, the task, its Base.md, and one commit in the project after it.
 build() {
-  local p="$1" r="$2"
+  local p="$1" r="$2" g="$5"
   mkdir -p "$p/Docs" "$r/ACTIVE/007-alpha"
-  ln -s "$3" "$p/Tasks"
+  ln -s "$4" "$p/$3"
   printf '# Project\n' >"$p/SPINE.md"
-  printf 'Tasks\n' >"$p/.gitignore"
+  [ -z "${6:-}" ] || printf '\n## Paths\n\n%s\n' "$6" >>"$p/SPINE.md"
+  printf '%s\n' "$3" >"$p/.gitignore"
   printf '# Report\n\nTask 007-alpha.\n\n## Where sources disagree\n\nNothing.\n' >"$p/Docs/Report.md"
   git -C "$p" init -q -b main
   git -C "$p" add SPINE.md .gitignore Docs
   git -C "$p" -c user.name=t -c user.email=t@t commit -qm init
   printf '[TASK_TYPE] = [FEATURE]\n' >"$r/ACTIVE/007-alpha/Task.md"
-  repo "$r" tasks.txt
-  "$S/task-ranges.sh" record "$p/Tasks/ACTIVE/007-alpha"
+  repo "$g" tasks.txt
+  "$S/task-ranges.sh" record "$(logical "$p" "$3" "$r" "$g")/ACTIVE/007-alpha"
   commit "$p" a.txt
 }
 
-# layouts: "<project root>|<physical task repository>"
-layouts() { printf '%s\n' "$W/down/proj|$W/down/proj-tasks" "$W/up/a/b/proj|$W/up/a/Tasks"; }
+# logical <project root> <link name> <physical task root> <physical task repository>: the task root
+# spelled through the link: <project>/<link>, plus the folder the root holds inside the repository.
+logical() { printf '%s\n' "$1/$2${3#"$4"}"; }
 
-@test "task-dir.sh spells the physical path through Tasks" {
-  while IFS='|' read -r P R; do
+# layouts: "<project root>|<physical task root>|<task root through the link>"
+layouts() {
+  printf '%s\n' "$W/down/proj|$W/down/proj-tasks|$W/down/proj/Tasks" "$W/up/a/b/proj|$W/up/a/Tasks|$W/up/a/b/proj/Tasks" \
+    "$W/work/proj|$W/work/x-tasks/tasks|$W/work/proj/Work/tasks"
+}
+
+@test "task-dir.sh spells the physical path through the task root" {
+  while IFS='|' read -r P R T; do
     run --separate-stderr "$S/task-dir.sh" "$R/ACTIVE/007-alpha" --from "$P"
-    [ "$status" -eq 0 ] && [ "$output" = "$P/Tasks/ACTIVE/007-alpha" ] || { echo "$P: $status $output $stderr"; return 1; }
+    [ "$status" -eq 0 ] && [ "$output" = "$T/ACTIVE/007-alpha" ] || { echo "$P: $status $output $stderr"; return 1; }
   done < <(layouts)
 }
 
 @test "the resolver: the project's config through the link, a stop on the physical path" {
-  while IFS='|' read -r P R; do
-    run --separate-stderr "$S/resolve-settings.sh" json "$P/Tasks/ACTIVE/007-alpha"
+  while IFS='|' read -r P R T; do
+    run --separate-stderr "$S/resolve-settings.sh" json "$T/ACTIVE/007-alpha"
     [ "$status" -eq 0 ] || { echo "$P: $status $stderr"; return 1; }
     cfg="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["project_config"])' <<<"$output")"
     [ "$cfg" -ef "$P/SPINE.md" ] || { echo "$P: $cfg"; return 1; }
@@ -68,8 +79,8 @@ layouts() { printf '%s\n' "$W/down/proj|$W/down/proj-tasks" "$W/up/a/b/proj|$W/u
 }
 
 @test "task-ranges.sh ranges answers through the link" {
-  while IFS='|' read -r P R; do
-    run --separate-stderr "$S/task-ranges.sh" ranges "$P/Tasks/ACTIVE/007-alpha" --since base
+  while IFS='|' read -r P R T; do
+    run --separate-stderr "$S/task-ranges.sh" ranges "$T/ACTIVE/007-alpha" --since base
     [ "$status" -eq 0 ] || { echo "$P: $status $stderr"; return 1; }
     python3 -c 'import json,sys; r=json.load(sys.stdin)["repos"]; sys.exit(0 if r["."]["commits"] == 1 else 1)' <<<"$output" \
       || { echo "$P: $output"; return 1; }
@@ -77,8 +88,8 @@ layouts() { printf '%s\n' "$W/down/proj|$W/down/proj-tasks" "$W/up/a/b/proj|$W/u
 }
 
 @test "lint-validation-scope.sh answers through the link" {
-  while IFS='|' read -r P R; do
-    t="$P/Tasks/ACTIVE/007-alpha"
+  while IFS='|' read -r P R T; do
+    t="$T/ACTIVE/007-alpha"
     printf '[VALIDATION_STATUS] = FAILED\n\n## Regression set\n\n| Repository | Module | Why | Run | Tests | HEAD | Log |\n|---|---|---|---|---|---|---|\n' >"$t/Validation.md"
     run --separate-stderr "$S/lint-validation-scope.sh" "$t"
     [ "$status" -eq 1 ] || { echo "$P: $status $output $stderr"; return 1; }
@@ -87,8 +98,8 @@ layouts() { printf '%s\n' "$W/down/proj|$W/down/proj-tasks" "$W/up/a/b/proj|$W/u
 }
 
 @test "lint-report-links.sh finds the project root through the link" {
-  while IFS='|' read -r P R; do
-    t="$P/Tasks/ACTIVE/007-alpha"
+  while IFS='|' read -r P R T; do
+    t="$T/ACTIVE/007-alpha"
     printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = Docs/Report.md\n' >"$t/Plan.md"
     run --separate-stderr "$S/lint-report-links.sh" "$t"
     [ "$status" -ne 2 ] || { echo "$P: $status $output $stderr"; return 1; }

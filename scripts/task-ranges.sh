@@ -24,10 +24,14 @@ paths="$("$resolver" raw "$2" Paths)" || exit 2
 # — "no script but the resolver parses the config file").
 home="$("$resolver" json "$2" | python3 -c 'import json,sys; r=json.load(sys.stdin)["roots"]; print(r[0] if r else "")')" || exit 2
 
-python3 - "$paths" "$home" "$@" <<'PY'
+python3 - "$paths" "$home" "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" "$@" <<'PY'
 import glob, hashlib, json, os, re, subprocess, sys
 
-PATHS, HOME_ARG, CMD, TASK, OPTS = sys.argv[1], sys.argv[2], sys.argv[3], os.path.realpath(sys.argv[4]), sys.argv[5:]
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(sys.argv[3], 'lib'))
+from tasks import TasksRootError, find_config, tasks_root
+
+PATHS, HOME_ARG, CMD, TASK, OPTS = sys.argv[1], sys.argv[2], sys.argv[4], os.path.realpath(sys.argv[5]), sys.argv[6:]
 KINDS = {'base': ('BASE', 'Base.md'), 'reviewed': ('REVIEWED', 'Review.md'), 'done': ('DONE', 'Done.md'),
          'validated': ('VALIDATED', 'Validation.md')}
 RECORD = re.compile(r'^\[(BASE|REVIEWED|DONE|VALIDATED)_COMMIT\]\s*=\s*(.*)$')
@@ -49,14 +53,6 @@ def git(repo, *args):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def ancestors(d):
-    while True:
-        yield d
-        if os.path.dirname(d) == d:
-            return
-        d = os.path.dirname(d)
-
-
 def inside(path, folder):
     return path == folder or path.startswith(folder + os.sep)
 
@@ -65,7 +61,14 @@ def inside(path, folder):
 HOME = os.path.realpath(HOME_ARG) if HOME_ARG else None
 if not HOME:
     die('no project config (SPINE.md) at or above %s' % TASK)
-TASKS = next((d for d in ancestors(TASK) if os.path.basename(d) == 'Tasks'), TASK)
+# TASK is the physical path, so the root of the config found above is spelled physically too. A task
+# folder outside that root is its own tasks folder.
+try:
+    TASKS = os.path.realpath(tasks_root(find_config(HOME_ARG)))
+except TasksRootError as e:
+    die(str(e))
+if not inside(TASK, TASKS):
+    TASKS = TASK
 
 
 def repositories():

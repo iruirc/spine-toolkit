@@ -56,7 +56,7 @@ python3 - "$HERE/task-ranges.sh" "$1" <<'PY'
 import json, os, re, subprocess, sys
 
 # task-ranges.sh gets the folder as given: it finds the project config along that path, and a task
-# behind a linked Tasks has none above its physical one. The physical path is for this script's own
+# behind a linked task root has none above its physical one. The physical path is for this script's own
 # comparisons only.
 RANGES, GIVEN, TASK = sys.argv[1], sys.argv[2], os.path.realpath(sys.argv[2])
 HEADER = ['Repository', 'Module', 'Why', 'Run', 'Tests', 'HEAD', 'Log']

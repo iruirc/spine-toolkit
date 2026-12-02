@@ -4,6 +4,7 @@
 # the resolver runs the task on nothing: this script is where every way of naming a task becomes the
 # one spelling the rest of the run uses.
 #
+# The root is the one the project config names (- Tasks: in ## Paths, <config folder>/Tasks by default).
 # Two layouts, the link pointing down and up:
 #   down/proj/Tasks -> ../proj-tasks
 #   up/a/b/proj/Tasks -> ../../Tasks
@@ -116,15 +117,61 @@ layouts() { printf '%s\n' "$W/down/proj|$W/down/proj-tasks" "$W/up/a/b/proj|$W/u
   done < <(layouts)
 }
 
-@test "no Tasks at or above --from is exit 2" {
+@test "no config at or above --from is exit 2" {
   run --separate-stderr "$TD" 007 --from "$W"
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
-  grep -qF "no Tasks folder at or above $W" <<<"$stderr" || { echo "$stderr"; return 1; }
+  [ "$stderr" = "no project config (SPINE.md) at or above $W" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a root not named Tasks is found by its config line" {
+  mkdir -p "$W/named/proj/src" "$W/named/x-tasks/tasks/ACTIVE/007-alpha"
+  ln -s ../x-tasks "$W/named/proj/Work"
+  printf '## Paths\n\n- Tasks: /Work/tasks\n' >"$W/named/proj/SPINE.md"
+  : >"$W/named/x-tasks/tasks/ACTIVE/007-alpha/Task.md"
+  P="$W/named/proj"
+  for given in 007 "$P/Work/tasks/ACTIVE/007-alpha" "$W/named/x-tasks/tasks/ACTIVE/007-alpha"; do
+    run --separate-stderr "$TD" "$given" --from "$P/src"
+    [ "$status" -eq 0 ] || { echo "$given: $status $stderr"; return 1; }
+    [ "$output" = "$P/Work/tasks/ACTIVE/007-alpha" ] || { echo "$given: $output"; return 1; }
+  done
+  run --separate-stderr "$TD" 999 --from "$P"
+  [ "$status" -eq 3 ] && [ "$stderr" = "not found: 999 under $P/Work/tasks" ] || { echo "$status $stderr"; return 1; }
+  run --separate-stderr "$TD" "$W/named/x-tasks" --from "$P"
+  [ "$status" -eq 5 ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "a folder called Tasks is not the root when the config names another" {
+  mkdir -p "$W/named/proj/Tasks/ACTIVE/007-alpha" "$W/named/proj/Work/ACTIVE/008-beta"
+  printf '## Paths\n\n- Tasks: /Work\n' >"$W/named/proj/SPINE.md"
+  run --separate-stderr "$TD" 007 --from "$W/named/proj"
+  [ "$status" -eq 3 ] || { echo "$status $output $stderr"; return 1; }
+  run --separate-stderr "$TD" 008 --from "$W/named/proj"
+  [ "$status" -eq 0 ] && [ "$output" = "$W/named/proj/Work/ACTIVE/008-beta" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "a dangling Work link stops with exit 2" {
+  mkdir -p "$W/named/proj"
+  ln -s missing "$W/named/proj/Work"
+  printf '## Paths\n\n- Tasks: /Work/tasks\n' >"$W/named/proj/SPINE.md"
+  run --separate-stderr "$TD" 007 --from "$W/named/proj"
+  [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$stderr" = "$W/named/proj/Work/tasks is not a folder" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a refused Tasks line exits 2 with its message" {
+  mkdir -p "$W/named/proj/Tasks/ACTIVE/007-alpha"
+  for value in '~/tasks' '/' '/../x' '/Directions/t'; do
+    printf '## Paths\n\n- Directions: /Directions\n- Tasks: %s\n' "$value" >"$W/named/proj/SPINE.md"
+    run --separate-stderr "$TD" 007 --from "$W/named/proj"
+    [ "$status" -eq 2 ] || { echo "$value: $status $output $stderr"; return 1; }
+    grep -qF "## Paths: Tasks '$value' " <<<"$stderr" || { echo "$value: $stderr"; return 1; }
+  done
 }
 
 @test "a dangling Tasks link and a loop under Tasks end with a diagnosis, not a hang" {
   mkdir -p "$W/broken"
   ln -s missing "$W/broken/Tasks"
+  : >"$W/broken/SPINE.md"
   run --separate-stderr "$TD" 007 --from "$W/broken"
   [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
   ln -s . "$W/down/proj-tasks/ACTIVE/loop"
@@ -165,6 +212,8 @@ layouts() { printf '%s\n' "$W/down/proj|$W/down/proj-tasks" "$W/up/a/b/proj|$W/u
 @test "a dangling Tasks is a stop, not a reason to take a Tasks further up" {
   mkdir -p "$W/outer/Tasks/ACTIVE/007-alpha" "$W/outer/inner"
   ln -s missing "$W/outer/inner/Tasks"
+  : >"$W/outer/SPINE.md"
+  : >"$W/outer/inner/SPINE.md"
   run --separate-stderr "$TD" 007 --from "$W/outer/inner"
   [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
   grep -qF "$W/outer/inner/Tasks is not a folder" <<<"$stderr" || { echo "$stderr"; return 1; }

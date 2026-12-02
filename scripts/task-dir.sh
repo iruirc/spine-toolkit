@@ -1,27 +1,29 @@
 #!/usr/bin/env bash
-# Resolution step 1 of the orchestrator: find a task folder and spell it through the session's Tasks.
+# Resolution step 1 of the orchestrator: find a task folder and spell it through the session's task root.
 #
-# A task repository reached through a Tasks link has no project config above its physical path, and
-# resolve-settings.sh walks the path as given: handed the physical path, it finds nothing and stops.
-# This script turns every way of naming a task — its id, a path through the link, the physical path
-# — into the one spelling through Tasks, so the contract and every stage carry that. It never reads
-# the project config: finding the folder and reading the settings stay apart.
+# A task repository reached through a link at the task root has no project config above its physical
+# path, and resolve-settings.sh walks the path as given: handed the physical path, it finds nothing
+# and stops. This script turns every way of naming a task — its id, a path through the link, the
+# physical path — into the one spelling through the task root, so the contract and every stage carry
+# that. It reads no settings of the project config: only where the task root is, the `- Tasks:` line of
+# ## Paths (and the `- Directions:` line it must stay clear of), through scripts/lib/tasks.py.
 #
-# The Tasks folder is the nearest entry named Tasks (a folder, or a link to one) at or above --from,
-# the current directory by default. An argument with a "/" is a path, relative to the current
-# directory; any other is a task id, matched as <id>-* at the top of Tasks and in a status folder,
-# and as <id>.step or <id>-*.step at any depth below. A folder whose whole name is the id — a root task
-# by its full name, an epic's 2.step — wins over the folders it only begins. A path names a task only
-# where it holds a Task.md, and a status folder that cannot be read is passed over. A Tasks that is a
-# dangling link is a stop: a Tasks further up belongs to another project.
+# The task root is the one the nearest project config at or above --from (the current directory by
+# default) names: Tasks in the config's folder unless its `- Tasks:` line says otherwise, a folder or
+# a link to one, spelled with the link kept. An argument with a "/" is a path, relative to the
+# current directory; any other is a task id, matched as <id>-* at the top of the root and in a status
+# folder, and as <id>.step or <id>-*.step at any depth below. A folder whose whole name is the id — a
+# root task by its full name, an epic's 2.step — wins over the folders it only begins. A path names a
+# task only where it holds a Task.md, and a status folder that cannot be read is passed over. A root
+# that is not a folder, a dangling link included, is a stop: no other folder stands in for it.
 #
 # Usage: scripts/task-dir.sh <task_id | path> [--from <dir>]
-# Exit:  0 the task folder on stdout, absolute, through Tasks;
-#        2 usage, no Tasks at or above --from, a Tasks that is not a folder, or a path that is not one
-#          or holds no Task.md;
+# Exit:  0 the task folder on stdout, absolute, through the task root;
+#        2 usage, no project config at or above --from, a refused `- Tasks:` line, a task root that is
+#          not a folder, or a path that is not one or holds no Task.md;
 #        3 no folder for the id;
 #        4 more than one folder for the id — every one on stdout, a line each;
-#        5 a path under neither the Tasks folder nor the folder it links to.
+#        5 a path under neither the task root nor the folder it links to.
 set -euo pipefail
 
 usage() { echo "usage: $0 <task_id | path> [--from <dir>]" >&2; exit 2; }
@@ -36,10 +38,13 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$arg" ] || usage
 
-exec python3 - "$arg" "$from" <<'PY'
+exec python3 - "$arg" "$from" "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib" <<'PY'
 import os, sys
 
 ARG, FROM = sys.argv[1], sys.argv[2]
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[3])
+from tasks import TasksRootError, find_config, tasks_root
 
 
 def fail(code, msg):
@@ -51,22 +56,21 @@ def under(path, folder):
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
-def tasks_root(start):
-    """The nearest Tasks at or above start, written lexically: the link is kept, not followed."""
-    d = os.path.normpath(os.path.abspath(start))
-    while True:
-        tasks = os.path.join(d, 'Tasks')
-        if os.path.isdir(tasks):
-            return tasks
-        if os.path.lexists(tasks):
-            fail(2, '%s is not a folder' % tasks)
-        parent = os.path.dirname(d)
-        if parent == d:
-            fail(2, 'no Tasks folder at or above %s' % os.path.abspath(start))
-        d = parent
+def task_root(start):
+    """The root the nearest project config names, written lexically: the link is kept, not followed."""
+    config = find_config(start)
+    if config is None:
+        fail(2, 'no project config (SPINE.md) at or above %s' % os.path.abspath(start))
+    try:
+        root = tasks_root(config)
+    except TasksRootError as e:
+        fail(2, str(e))
+    if not os.path.isdir(root):
+        fail(2, '%s is not a folder' % root)
+    return root
 
 
-TASKS = tasks_root(FROM)
+TASKS = task_root(FROM)
 
 if '/' in ARG:
     if not os.path.isdir(ARG):
@@ -82,7 +86,7 @@ if '/' in ARG:
             fail(5, '%s is not under %s' % (ARG, TASKS))
         rest = os.path.relpath(real, real_tasks)
         found = TASKS if rest == '.' else os.path.join(TASKS, rest)
-    # Tasks itself, a status folder, an _archive: under Tasks, but nothing a run can be given.
+    # The root itself, a status folder, an _archive: under the root, but nothing a run can be given.
     if not os.path.isfile(os.path.join(found, 'Task.md')):
         fail(2, 'not a task folder, no Task.md: %s' % ARG)
     print(found)
@@ -103,7 +107,7 @@ def listing(folder):
         return []
 
 
-# A child of Tasks with a Task.md is a root task, not a status folder: its subfolders are not tasks by id.
+# A child of the root with a Task.md is a root task, not a status folder: its subfolders are not tasks by id.
 for depth in (TASKS, *(os.path.join(TASKS, s) for s in listing(TASKS))):
     if not os.path.isdir(depth) or (depth != TASKS and os.path.isfile(os.path.join(depth, 'Task.md'))):
         continue
@@ -111,7 +115,7 @@ for depth in (TASKS, *(os.path.join(TASKS, s) for s in listing(TASKS))):
         if not name.endswith('.step') and (name == ARG or name.startswith(ARG + '-')) \
                 and os.path.isdir(os.path.join(depth, name)):
             keep(os.path.join(depth, name), name)
-# Links below Tasks are followed — a status folder may be one — and each folder is entered once, so a
+# Links below the root are followed — a status folder may be one — and each folder is entered once, so a
 # loop cannot hang the search.
 seen = set()
 for top, dirs, _ in os.walk(TASKS, followlinks=True):
