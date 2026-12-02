@@ -140,3 +140,11 @@ state_b() { awk '/^   STATE B /{f=1;next} f&&/^   STATE C /{exit} f' "$SKILL"; }
 @test "step 7 passes the directions status to the report" {
   grep -qF '{directions_status}' <<<"$(algorithm_step 7)" || { echo "step 7 lacks {directions_status}"; return 1; }
 }
+
+@test "step 6a calls directions.sh through the core root, never bare" {
+  step="$(algorithm_step 6a)"
+  grep -qF '<core root>/scripts/directions.sh' <<<"$step" || { echo "step 6a does not name <core root>/scripts/directions.sh"; return 1; }
+  all="$(grep -oF 'directions.sh enable' <<<"$step" | wc -l)"
+  pre="$(grep -oF '<core root>/scripts/directions.sh enable' <<<"$step" | wc -l)"
+  [ "$all" -gt 0 ] && [ "$all" -eq "$pre" ] || { echo "a directions.sh enable in step 6a lacks the <core root>/scripts/ prefix"; return 1; }
+}

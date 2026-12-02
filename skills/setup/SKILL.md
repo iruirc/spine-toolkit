@@ -350,10 +350,10 @@ anything — which is what lets F, G and C take the language and the platform fr
 6a. Optional directions (orthogonal to state, except F and G):
    ↓ state F → skip; that state asks nothing (step 4(e)).
    ↓ state G → skip; every value is already in the file (step 4 G(e)).
-   The mechanics are `scripts/directions.sh enable <root> [<path>]` (`conventions/directions.md` →
+   The mechanics are `<core root>/scripts/directions.sh enable <project root> [<path>]` (`conventions/directions.md` →
    Turning directions on); setup writes nothing in `## Paths` itself, and it runs after the config
    exists, in a state C reconfigure after the config was rewritten.
-   ↓ the config holds a `Directions:` line in `## Paths` → no question: run `directions.sh enable <root>`
+   ↓ the config holds a `Directions:` line in `## Paths` → no question: run `<core root>/scripts/directions.sh enable <project root>`
      (it creates the folder when it is missing and changes nothing when it is there);
      directions_status = `directions_status_already_on`. The script's output lines go in `{notes}`.
    Otherwise, AUQ using key `auq_enable_directions`, unless the input's `directions` already answers it.
@@ -361,7 +361,7 @@ anything — which is what lets F, G and C take the language and the platform fr
    the first is yes, with `/Directions`; the second is no. A custom path comes through the free-text
    "Other" answer. Setup's other questions keep their own layouts; this key's text is the one
    `direction-new` shows, byte for byte.
-     ↓ Yes, or `directions = <path>` → `directions.sh enable <root> [<path>]`: no `<path>` after the
+     ↓ Yes, or `directions = <path>` → `<core root>/scripts/directions.sh enable <project root> [<path>]`: no `<path>` after the
        first option, the path of the "Other" answer or of `directions = <path>` otherwise;
        directions_status = `directions_status_created`; each line the script prints goes in `{notes}`.
      ↓ No, or `directions = skip` → skip; directions_status = `directions_status_skipped`, which
