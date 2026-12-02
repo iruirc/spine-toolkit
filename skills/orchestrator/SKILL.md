@@ -255,12 +255,12 @@ Algorithm:
      It looks in the task root the nearest project config at or above the session's folder names — a folder named
      <task_id> or <task_id>-* at the top or in a status folder, and a step's <step_id>, <step_id>.step or
      <step_id>-*.step at any depth — and turns a path into its spelling through the task root, the physical path
-     behind a linked task root included. A path must name a folder that holds a Task.md: the task root itself or a
+     behind a link on the way to the task root included. A path must name a folder that holds a Task.md: the task root itself or a
      status folder is exit 2.
    • An epic's step — an epic's push dispatch, or a `pending_steps` entry — comes with its task_dir: pass that
      path, never the bare step_id. Every epic has a 2.step, and by name alone the second epic makes it ambiguous.
    • The path it prints is task_dir for every later step, the Outbound Contract and Run.json — never a path the
-     request spelled another way: the config is found along task_dir, and a task repository behind a link at the task
+     request spelled another way: the config is found along task_dir, and a task repository behind a link on the way to the task
      root has none above its physical path.
    ↓ exit 3 → error using key `error_task_not_found` with placeholder `{task_id}`
    ↓ exit 4 → error using key `error_task_ambiguous`: `{task_id}`, `{matches}` = the lines it printed

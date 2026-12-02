@@ -10,7 +10,8 @@ setup() {
 
 @test "bare Tasks/ paths are gone from the texts" {
   cd "$ROOT"
-  files="$(find skills conventions commands docs templates workflows workflow-src -type f ! -path 'docs/migrations/*')"
+  files="$(find skills conventions commands docs templates workflows workflow-src runtimes -type f ! -path 'docs/migrations/*')"
+  files="$files"$'\n'"README.md"$'\n'"AGENTS.md"
   run python3 -c '
 import re, sys
 sys.dont_write_bytecode = True
@@ -32,6 +33,6 @@ sys.exit(1 if hits else 0)
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
-@test "the placeholder is defined once, in the task-settings convention" {
+@test "the <Tasks> placeholder is defined in the task-settings convention" {
   grep -qF '`<Tasks>` is the task root' "$ROOT/conventions/task-settings.md"
 }

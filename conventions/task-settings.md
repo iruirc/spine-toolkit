@@ -36,7 +36,7 @@ nearest directory holding either name. The resolver's `json` carries the selecte
 consumer that needs the file itself — not a value from it — takes the path from there rather than
 looking the name up a second time. `raw` reads the same file `json` selects.
 
-A task reached through a symlink — a link at the task root from a checkout into a shared task repository,
+A task reached through a symlink — a link on the way to the task root from a checkout into a shared task repository,
 or a chain of them — is looked up along the path as given: the walk upward passes the link, not
 its target, and `project_config` names the file under the link. So a shared task repository with
 no config of its own takes the config of whichever checkout the task was opened through. Opened

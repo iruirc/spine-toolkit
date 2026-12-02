@@ -242,7 +242,7 @@ commands never commit: a skill reports the files it changed by repository.
 
 `directions.sh enable <project-root> [<path>]` turns directions on. `<path>` is written as it goes
 into `## Paths`: from the project root, with a leading `/`, no `..` component, not `/` alone;
-the default is `/Directions`. It needs a project config (`SPINE.md`, or `CLAUDE-spine-toolkit.md`),
+the default is `/Directions`, or `directions` beside a configured task root (below). It needs a project config (`SPINE.md`, or `CLAUDE-spine-toolkit.md`),
 and refuses without one before it creates anything.
 
 - A `Directions:` line is already there and its folder exists: `enable` prints the folder and changes

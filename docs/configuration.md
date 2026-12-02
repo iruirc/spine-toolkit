@@ -71,7 +71,8 @@ rm Tasks Directions
 ln -s ../x-tasks Work
 ```
 
-then write these two lines in `## Paths`:
+then add `- Tasks: /Work/tasks` to `## Paths` and replace the `Directions:` line already there (the first match
+wins, so a second one would leave the old line in force) with the new one:
 
 ```
 - Tasks: /Work/tasks

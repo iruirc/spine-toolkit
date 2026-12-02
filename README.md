@@ -27,7 +27,7 @@ Then, in a project:
 ```
 
 `setup` writes `SPINE.md` in the project root, inserts an
-`@./SPINE.md` import into your `CLAUDE.md`, and offers to create `Tasks/` and the
+`@./SPINE.md` import into your `CLAUDE.md`, and offers to create the task folders and the
 `DocsMap.md` registry — it asks before creating either, and never touches an existing one. It
 asks which platform plugin serves this project — the candidates are the installed plugins that
 expose a `manifest` skill, and with one installed it asks you to confirm that one — and writes
@@ -78,7 +78,7 @@ artifacts and questions are the same.
 
 ## How a task runs
 
-A task lives in `Tasks/<STATUS>/<id>-<slug>/`. Its `Task.md` names a `[TASK_TYPE]`, which selects one
+A task lives in `<Tasks>/<STATUS>/<id>-<slug>/`, where `<Tasks>` is the task root: `Tasks` in the project root unless the `- Tasks:` line of `## Paths` in `SPINE.md` names another folder (`docs/configuration.md`). Its `Task.md` names a `[TASK_TYPE]`, which selects one
 of eight profiles:
 
 | Profile | Stages |

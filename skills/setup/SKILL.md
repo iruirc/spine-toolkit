@@ -342,7 +342,7 @@ anything — which is what lets F, G and C take the language and the platform fr
    `<Tasks>` is the task root (`conventions/task-settings.md`): run
    `<core root>/scripts/resolve-settings.sh tasks-root` from the project root and take what it prints.
    Setup writes no `Tasks:` line and asks for none: the line is the user's to write, and a line already
-   in `## Paths` is carried verbatim. Exit 2 (the line is refused) → print its message and skip this step;
+   in `## Paths` is carried verbatim. Exit 2 (no project config or the line is refused) → print its message and skip this step;
    tasks_status = `tasks_status_skipped`.
    If <Tasks> does not exist:
      AUQ using key `auq_create_tasks_structure`, unless the input's `tasks` already answers it.
