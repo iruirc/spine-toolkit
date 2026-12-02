@@ -19,6 +19,15 @@ END = '<!-- spine:direction:end -->'
 DASH = '—'
 MET, UNMET, ARROW = '✓', '✗', '↳'
 UNSTAGED = 1 << 30
+BLOCKED_ICON = '⛔'
+# Status -> icon, in the order the legend and a counter row list them.
+ICONS = {'DONE': '✅', 'SKIPPED': '⏭️', 'UNABLE_FIX': '❌', 'ACTIVE': '🔵', 'IN_PROGRESS': '🔵',
+         'TODO': '⚪', 'PENDING': '⚪', 'DEFERRED': '⏸️', 'BACKLOG': '💤', 'RESEARCH': '🔍',
+         'CHECK': '🧪', 'BLOCKED': BLOCKED_ICON}
+LEGEND = [('✅', 'DONE'), ('⏭️', 'SKIPPED'), ('❌', 'UNABLE_FIX'), ('🔵', 'ACTIVE/IN_PROGRESS'),
+          ('⚪', 'TODO/PENDING'), ('⏸️', 'DEFERRED'), ('💤', 'BACKLOG'), ('🔍', 'RESEARCH'),
+          ('🧪', 'CHECK'), (BLOCKED_ICON, 'waits for an unmet dependency')]
+INDENT = '\u2003\u2003'  # two em spaces per level of depth beyond the first
 
 
 @dataclass
@@ -174,36 +183,80 @@ def render_block(direction, tasks):
     mine.sort(key=order)
     rows = ['| Stage | Task | Status | Waits for | Opened |', '|---|---|---|---|---|']
     ready, blocked = [], []
+    shown = set()  # the icons that stand in the block, for the legend
+
+    def row(*cells):
+        return '|' + '|'.join(' %s ' % c if c else ' ' for c in cells) + '|'
 
     def waits(deps):
         return ', '.join('%s %s' % (short_ref(d), MET if dependency(d, tasks)[0] else UNMET)
                          for d in deps) or DASH
 
-    def sort_out(label, ref, deps, ready_ok, closed):
+    def status_cell(status, is_blocked):
+        icon = BLOCKED_ICON if is_blocked else ICONS.get(status, '')
+        if icon:
+            shown.add(icon)
+        return '%s %s' % (icon, status or DASH) if icon else (status or DASH)
+
+    def sort_out(label, deps, ready_ok, closed):
+        """Files an item under Ready or Blocked; True when it lands in Blocked."""
         unmet = [d for d in deps if not dependency(d, tasks)[0]]
         if closed:
-            return
+            return False
         if unmet:
             names = ', '.join(short_ref(d) + (' unable to fix' if dependency(d, tasks)[1] else '')
                               for d in unmet)
             blocked.append('%s (%s)' % (label, names))
-        elif ready_ok:
+            return True
+        if ready_ok:
             ready.append(label)
+        return False
+
+    def counter(steps, depth):
+        counts = {}
+        for s in steps:
+            counts[s.status] = counts.get(s.status, 0) + 1
+        keys = [k for k in ICONS if k in counts]  # DONE and SKIPPED lead ICONS
+        keys += sorted(k for k in counts if k is not None and k not in ICONS)
+        keys += [None] * (None in counts)
+        parts = []
+        for k in keys:
+            icon = ICONS.get(k, '')
+            if icon:
+                shown.add(icon)
+            parts.append('%d %s' % (counts[k], icon or k or DASH))
+        text = '%s %d %s: %s' % (ARROW, len(steps), 'step' if len(steps) == 1 else 'steps',
+                                 ' · '.join(parts))
+        return row('', INDENT * (depth - 1) + text, '', '', '')
+
+    def render_steps(t, steps, prefix, depth):
+        for s in steps:
+            path = prefix + s.name
+            ref = '%s/%s' % (t.number, path)
+            closed = s.status in STEP_CLOSED
+            is_blocked = sort_out(ref, s.depends, s.status == 'PENDING', closed)
+            rows.append(row('', '%s%s %s' % (INDENT * (depth - 1), ARROW, ref),
+                            status_cell(s.status, is_blocked),
+                            waits(s.depends), DASH))
+            if not s.steps:
+                continue
+            # A closed node closes everything under it: nothing there is runnable or blocked.
+            if closed:
+                rows.append(counter(s.steps, depth + 1))
+            else:
+                render_steps(t, s.steps, path + '/', depth + 1)
 
     for t in mine:
         st = where.get(t.slug)
         cell = st.number if st else DASH
-        rows.append('| %s | %s | %s | %s | %s |' % (cell, t.slug, t.status, waits(t.depends),
-                                                    t.opened or DASH))
-        sort_out(t.slug, t.number, t.depends, t.status == 'TODO', t.status in ROOT_CLOSED)
-        for s in t.steps:
-            ref = '%s/%s' % (t.number, s.name)
-            rows.append('| %s | %s %s | %s | %s | %s |' % (cell, ARROW, ref, s.status or DASH,
-                                                          waits(s.depends), DASH))
-            # A closed epic closes its steps: nothing in it is runnable, so nothing is blocked.
-            sort_out(ref, ref, s.depends,
-                     s.status == 'PENDING' and t.status not in ROOT_CLOSED,
-                     s.status in STEP_CLOSED or t.status in ROOT_CLOSED)
+        closed = t.status in ROOT_CLOSED
+        is_blocked = sort_out(t.slug, t.depends, t.status == 'TODO', closed)
+        rows.append(row(cell, t.slug, status_cell(t.status, is_blocked), waits(t.depends),
+                        t.opened or DASH))
+        if t.steps and closed:
+            rows.append(counter(t.steps, 1))
+        elif t.steps:
+            render_steps(t, t.steps, '', 1)
 
     stages = []
     for st in direction.stages:
@@ -211,10 +264,12 @@ def render_block(direction, tasks):
         done = sum(1 for t in listed if t.status in ROOT_CLOSED)
         stages.append('%s %s' % (st.number, 'done' if listed and done == len(listed)
                                  else '%d/%d' % (done, len(listed))))
+    legend = ' · '.join('%s %s' % (icon, label) for icon, label in LEGEND if icon in shown)
     return '\n'.join(rows + ['',
                              'Ready: ' + (', '.join(ready) or DASH),
                              'Blocked: ' + (', '.join(blocked) or DASH),
-                             'Stages: ' + (' · '.join(stages) or DASH)])
+                             'Stages: ' + (' · '.join(stages) or DASH),
+                             'Legend: ' + (legend or DASH)])
 
 
 def regenerate(direction, tasks):

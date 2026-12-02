@@ -85,10 +85,11 @@ EOF
   out="$(block audio)"
   has "$out" '| Stage | Task | Status | Waits for | Opened |'
   has "$out" '|---|---|---|---|---|'
-  has "$out" '| 1 | 001-a-a | TODO | — | 2026-01-02 |'
+  has "$out" '| 1 | 001-a-a | ⚪ TODO | — | 2026-01-02 |'
   has "$out" 'Ready: 001-a-a'
   has "$out" 'Blocked: —'
   has "$out" 'Stages: 1 0/1'
+  has "$out" 'Legend: ⚪ TODO/PENDING'
   [ -z "$(printf '%s\n' "$out" | sed -n '4p')" ] || { echo "$out"; return 1; }
 }
 
@@ -104,9 +105,9 @@ Exit: e
 EOF
   gen
   out="$(block audio)"
-  case "$(printf '%s\n' "$out" | sed -n '3p')" in '| 1 | 001-epic-x | ACTIVE | —'*) ;; *) echo "$out"; return 1 ;; esac
-  case "$(printf '%s\n' "$out" | sed -n '4p')" in '| 1 | ↳ 001/1 | DONE | '*) ;; *) echo "$out"; return 1 ;; esac
-  case "$(printf '%s\n' "$out" | sed -n '5p')" in '| 1 | ↳ 001/address-form | PENDING | '*) ;; *) echo "$out"; return 1 ;; esac
+  case "$(printf '%s\n' "$out" | sed -n '3p')" in '| 1 | 001-epic-x | 🔵 ACTIVE | —'*) ;; *) echo "$out"; return 1 ;; esac
+  case "$(printf '%s\n' "$out" | sed -n '4p')" in '| | ↳ 001/1 | ✅ DONE | '*) ;; *) echo "$out"; return 1 ;; esac
+  case "$(printf '%s\n' "$out" | sed -n '5p')" in '| | ↳ 001/address-form | ⚪ PENDING | '*) ;; *) echo "$out"; return 1 ;; esac
   case "$(printf '%s\n' "$out" | sed -n '6p')" in '| — | 002-b-b | '*) ;; *) echo "$out"; return 1 ;; esac
 }
 
@@ -116,7 +117,7 @@ EOF
   task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a, 003-c-c]'
   direction audio </dev/null
   gen
-  has "$(block audio)" '| — | 002-b-b | TODO | 001 ✓, 003 ✗ | 2026-01-02 |'
+  has "$(block audio)" '| — | 002-b-b | ⛔ TODO | 001 ✓, 003 ✗ | 2026-01-02 |'
 }
 
 @test "ready is TODO with all dependencies met" {
@@ -145,6 +146,193 @@ EOF
   has "$(block audio)" 'Ready: —'
 }
 
+# a step folder whose Task.md has no [STATUS] line: step <slug> <name> writes one, this does not
+nostatus_step() {
+  local dir
+  dir="$(ls -d "$PROJ"/Tasks/*/"$1")/$2.step"
+  mkdir -p "$dir"
+  printf '# a step without a status\n' >"$dir/Task.md"
+}
+
+@test "the status cell carries its icon" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  task ACTIVE 002-b-b '[DIRECTION] = [audio]'
+  task DONE 003-c-c '[DIRECTION] = [audio]'
+  task BACKLOG 004-d-d '[DIRECTION] = [audio]'
+  task RESEARCH 005-e-e '[DIRECTION] = [audio]'
+  task CHECK 006-f-f '[DIRECTION] = [audio]'
+  task UNABLE_FIX 007-g-g '[DIRECTION] = [audio]'
+  task ACTIVE 008-epic-x '[DIRECTION] = [audio]'
+  step 008-epic-x 1 PENDING
+  step 008-epic-x 2 IN_PROGRESS
+  step 008-epic-x 3 DONE
+  step 008-epic-x 4 DEFERRED
+  step 008-epic-x 5 BLOCKED
+  step 008-epic-x 6 SKIPPED
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" '| — | 001-a-a | ⚪ TODO | — | 2026-01-02 |'
+  has "$out" '| — | 002-b-b | 🔵 ACTIVE | — | 2026-01-02 |'
+  has "$out" '| — | 003-c-c | ✅ DONE | — | 2026-01-02 |'
+  has "$out" '| — | 004-d-d | 💤 BACKLOG | — | 2026-01-02 |'
+  has "$out" '| — | 005-e-e | 🔍 RESEARCH | — | 2026-01-02 |'
+  has "$out" '| — | 006-f-f | 🧪 CHECK | — | 2026-01-02 |'
+  has "$out" '| — | 007-g-g | ❌ UNABLE_FIX | — | 2026-01-02 |'
+  has "$out" '| | ↳ 008/1 | ⚪ PENDING | — | — |'
+  has "$out" '| | ↳ 008/2 | 🔵 IN_PROGRESS | — | — |'
+  has "$out" '| | ↳ 008/3 | ✅ DONE | — | — |'
+  has "$out" '| | ↳ 008/4 | ⏸️ DEFERRED | — | — |'
+  has "$out" '| | ↳ 008/5 | ⛔ BLOCKED | — | — |'
+  has "$out" '| | ↳ 008/6 | ⏭️ SKIPPED | — | — |'
+}
+
+@test "an open item with an unmet dependency shows the blocked icon" {
+  task ACTIVE 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a]'
+  task DONE 003-c-c '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a]'
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" '| — | 002-b-b | ⛔ TODO | 001 ✗ | 2026-01-02 |'
+  has "$out" '| — | 003-c-c | ✅ DONE | 001 ✗ | 2026-01-02 |'
+  has "$out" 'Blocked: 002-b-b (001)'
+}
+
+@test "a step without a status renders a dash" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  nostatus_step 001-epic-x 1
+  direction audio </dev/null
+  gen
+  has "$(block audio)" '| | ↳ 001/1 | — | — | — |'
+}
+
+@test "a step without a status that waits for something is blocked and shows the blocked icon" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  nostatus_step 001-epic-x 1
+  printf '[DEPENDS] = [002-b-b]\n' >>"$(ls -d "$PROJ"/Tasks/*/001-epic-x)/1.step/Task.md"
+  task ACTIVE 002-b-b '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  gen
+  has "$(block audio)" '| | ↳ 001/1 | ⛔ — | 002 ✗ | — |'
+  has "$(block audio)" 'Blocked: 001/1 (002)'
+}
+
+@test "steps are indented by depth and leave the stage empty" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 PENDING
+  step 001-epic-x 3d IN_PROGRESS
+  step 001-epic-x 3d/01 PENDING
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-epic-x
+Exit: e
+EOF2
+  gen
+  em="$(printf '\xe2\x80\x83\xe2\x80\x83')"
+  out="$(block audio)"
+  has "$out" '| 1 | 001-epic-x | 🔵 ACTIVE | — | 2026-01-02 |'
+  has "$out" '| | ↳ 001/1 | ⚪ PENDING | — | — |'
+  has "$out" '| | ↳ 001/3d | 🔵 IN_PROGRESS | — | — |'
+  has "$out" "$(printf '| | %s↳ 001/3d/01 | ⚪ PENDING | — | — |' "$em")"
+  has "$out" 'Ready: 001/1, 001/3d/01'
+}
+
+@test "a closed epic folds its steps into a counter" {
+  task DONE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 DONE
+  step 001-epic-x 2 DONE
+  step 001-epic-x 3 SKIPPED
+  task UNABLE_FIX 002-epic-y '[DIRECTION] = [audio]'
+  step 002-epic-y 1 DONE
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" '| — | 001-epic-x | ✅ DONE | — | 2026-01-02 |'
+  has "$out" '| | ↳ 3 steps: 2 ✅ · 1 ⏭️ | | | |'
+  has "$out" '| | ↳ 1 step: 1 ✅ | | | |'
+  [ "$(printf '%s\n' "$out" | grep -cF '↳ 001/')" -eq 0 ]
+  # the counter follows its epic
+  [ "$(printf '%s\n' "$out" | sed -n '4p')" = '| | ↳ 3 steps: 2 ✅ · 1 ⏭️ | | | |' ]
+}
+
+@test "a counter lists DONE and SKIPPED first, then the rest, a missing status last" {
+  task DONE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 1 PENDING
+  step 001-epic-x 2 SKIPPED
+  step 001-epic-x 3 DONE
+  step 001-epic-x 4 DEFERRED
+  step 001-epic-x 5 BLOCKED
+  step 001-epic-x 6 PENDING
+  nostatus_step 001-epic-x 7
+  direction audio </dev/null
+  gen
+  has "$(block audio)" '| | ↳ 7 steps: 1 ✅ · 1 ⏭️ · 2 ⚪ · 1 ⏸️ · 1 ⛔ · 1 — | | | |'
+}
+
+@test "an open epic shows closed steps and folds a closed step's own steps" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 01 DONE
+  step 001-epic-x 01/a DONE
+  step 001-epic-x 01/b DONE
+  step 001-epic-x 02 PENDING
+  direction audio </dev/null
+  gen
+  em="$(printf '\xe2\x80\x83\xe2\x80\x83')"
+  out="$(block audio)"
+  [ "$(printf '%s\n' "$out" | sed -n '4,6p')" = "$(printf '%s\n' \
+    '| | ↳ 001/01 | ✅ DONE | — | — |' \
+    "| | ${em}↳ 2 steps: 2 ✅ | | | |" \
+    '| | ↳ 001/02 | ⚪ PENDING | — | — |')" ] || { echo "$out"; return 1; }
+  [ "$(printf '%s\n' "$out" | grep -cF '001/01/a')" -eq 0 ]
+}
+
+@test "steps under a closed step are neither ready nor blocked" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 01 DONE
+  step 001-epic-x 01/a PENDING '[DEPENDS] = [002-b-b]'
+  step 001-epic-x 01/b PENDING
+  task ACTIVE 002-b-b '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" 'Ready: —'
+  has "$out" 'Blocked: —'
+  has "$out" '| | ↳ 001/01 | ✅ DONE | — | — |'
+}
+
+@test "a nested step is ready and blocked by its number and path" {
+  task ACTIVE 001-epic-x '[DIRECTION] = [audio]'
+  step 001-epic-x 3d IN_PROGRESS
+  step 001-epic-x 3d/01 PENDING
+  step 001-epic-x 3d/02 PENDING '[DEPENDS] = [001-epic-x/3d/01]'
+  direction audio </dev/null
+  gen
+  out="$(block audio)"
+  has "$out" 'Ready: 001/3d/01'
+  has "$out" 'Blocked: 001/3d/02 (001/3d/01)'
+  printf '%s\n' "$out" | grep -qF '↳ 001/3d/02 | ⛔ PENDING | 001/3d/01 ✗ |'
+}
+
+@test "the legend lists only the icons present" {
+  task DONE 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  direction empty </dev/null
+  gen
+  has "$(block audio)" 'Legend: ✅ DONE · ⚪ TODO/PENDING'
+  has "$(block empty)" 'Legend: —'
+}
+
+@test "the legend names the blocked icon and follows the order of the icons" {
+  task ACTIVE 001-a-a '[DIRECTION] = [audio]'
+  task TODO 002-b-b '[DIRECTION] = [audio]' '[DEPENDS] = [001-a-a]'
+  task CHECK 003-c-c '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  gen
+  has "$(block audio)" 'Legend: 🔵 ACTIVE/IN_PROGRESS · 🧪 CHECK · ⛔ waits for an unmet dependency'
+}
+
 @test "blocked names the dependency and unable to fix" {
   task ACTIVE 003-c-c '[DIRECTION] = [audio]'
   task UNABLE_FIX 005-e-e '[DIRECTION] = [audio]'
@@ -164,8 +352,8 @@ EOF
   direction audio </dev/null
   gen
   out="$(block audio)"
-  has "$out" '| — | 002-b-b | TODO | 001/2 ✗ | 2026-01-02 |'
-  has "$out" '| — | 003-c-c | TODO | 001/3 ✓ | 2026-01-02 |'
+  has "$out" '| — | 002-b-b | ⛔ TODO | 001/2 ✗ | 2026-01-02 |'
+  has "$out" '| — | 003-c-c | ⚪ TODO | 001/3 ✓ | 2026-01-02 |'
 }
 
 @test "a named step dependency renders as short ref" {
@@ -175,8 +363,8 @@ EOF
   direction audio </dev/null
   gen
   out="$(block audio)"
-  has "$out" '| — | 002-b-b | TODO | 001/address-form ✓ | 2026-01-02 |'
-  printf '%s\n' "$out" | grep -qF '↳ 001/address-form | DONE'
+  has "$out" '| — | 002-b-b | ⚪ TODO | 001/address-form ✓ | 2026-01-02 |'
+  printf '%s\n' "$out" | grep -qF '↳ 001/address-form | ✅ DONE'
 }
 
 @test "a dependency in another direction is resolved" {
@@ -185,7 +373,7 @@ EOF
   direction audio </dev/null
   direction video </dev/null
   gen
-  has "$(block audio)" '| — | 002-b-b | TODO | 001 ✓ | 2026-01-02 |'
+  has "$(block audio)" '| — | 002-b-b | ⚪ TODO | 001 ✓ | 2026-01-02 |'
   [ "$(block video | grep -c '001-a-a')" -eq 1 ]
 }
 
@@ -313,7 +501,7 @@ EOF
   run "$DS" generate "$PROJ"
   [ "$status" -eq 0 ]
   [ "$output" = "regenerated directions/audio.md" ]
-  grep -qF '| — | 001-a-a | TODO | — | 2026-01-02 |' "$BATS_TEST_TMPDIR/repo/directions/audio.md"
+  grep -qF '| — | 001-a-a | ⚪ TODO | — | 2026-01-02 |' "$BATS_TEST_TMPDIR/repo/directions/audio.md"
 }
 
 @test "CRLF and trailing spaces parse like LF" {
@@ -370,7 +558,7 @@ EOF
   } >"$PROJ/directions/audio.md"
   gen
   [ "$output" = "regenerated directions/audio.md" ]
-  has "$(block audio)" '| — | 001-a-a | TODO | — | 2026-01-02 |'
+  has "$(block audio)" '| — | 001-a-a | ⚪ TODO | — | 2026-01-02 |'
   # the example above the real block is untouched
   [ "$(sed -n '8,9p' "$PROJ/directions/audio.md" | grep -c 'spine:direction')" -eq 2 ]
   [ "$(sed -n '10p' "$PROJ/directions/audio.md")" = '```' ]
@@ -466,7 +654,7 @@ Exit: e
 ```
 EOF2
   gen
-  has "$(block audio)" '| 1 | 001-a-a | DONE | — | 2026-01-02 |'
+  has "$(block audio)" '| 1 | 001-a-a | ✅ DONE | — | 2026-01-02 |'
   run "$DS" check "$PROJ"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -z "$output" ]

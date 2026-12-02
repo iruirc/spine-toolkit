@@ -23,12 +23,13 @@ Two optional fields in the `Task.md` of a root task, after `[NEED_REVIEW]`:
 
 ```
 [DIRECTION] = [audio]
-[DEPENDS] = [182-ui-application-api/21, 184-provider-config-trust]
+[DEPENDS] = [182-ui-application-api/21, 182-ui-application-api/3d/01, 184-provider-config-trust]
 ```
 
 - `[DIRECTION]` is the name of a direction file without `.md`, or `none`.
-- `[DEPENDS]` is a comma-separated list of full task slugs, or `<epic slug>/<step>`, where `<step>`
-  is the name of the step's folder without `.step`. A short number such as `503` is not a
+- `[DEPENDS]` is a comma-separated list of full task slugs, or `<epic slug>/<step>[/<step>…]`, where
+  each `<step>` is the name of a step's folder without `.step`, a step of a step written with the
+  names of its parents before it: `182-ui-application-api/3d/01`. A short number such as `503` is not a
   dependency: write the slug. Spaces and an empty item are ignored. A task with no dependencies has
   no line. What a task blocks is never written; it is computed.
 - A step of an epic has no `[DIRECTION]`: it belongs to the direction of its epic. It may carry
@@ -115,25 +116,59 @@ generators must not write into one block.
 ```
 | Stage | Task | Status | Waits for | Opened |
 |---|---|---|---|---|
-| 1 | 001-bug-audio-session | DONE | — | 2026-01-02 |
-| 2 | 002-feature-record-state | ACTIVE | 001 ✓ | 2026-01-05 |
-| 2 | 003-epic-editor-audio | TODO | — | 2026-01-06 |
-| 2 | ↳ 003/mixer | PENDING | 002 ✗ | — |
-| — | 004-test-audio-device | TODO | — | 2026-01-07 |
+| 1 | 001-epic-audio-engine | ✅ DONE | — | 2026-01-02 |
+| | ↳ 3 steps: 2 ✅ · 1 ⏭️ | | | |
+| 2 | 002-epic-editor-audio | 🔵 ACTIVE | 001 ✓ | 2026-01-05 |
+| | ↳ 002/01-model | ✅ DONE | — | — |
+| |   ↳ 2 steps: 2 ✅ | | | |
+| | ↳ 002/02-ui | 🔵 IN_PROGRESS | — | — |
+| |   ↳ 002/02-ui/01-toolbar | ⚪ PENDING | — | — |
+| | ↳ 002/03-export | ⛔ PENDING | 004 ✗ | — |
+| 3 | 004-feature-record-state | ⚪ TODO | — | 2026-01-07 |
+| — | 005-test-audio-device | ⚪ TODO | — | 2026-01-08 |
 
-Ready: 003-epic-editor-audio, 004-test-audio-device
-Blocked: 003/mixer (002)
-Stages: 1 done · 2 0/2
+Ready: 002/02-ui/01-toolbar, 004-feature-record-state, 005-test-audio-device
+Blocked: 002/03-export (004)
+Stages: 1 done · 2 0/1 · 3 0/1
+Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDING · ⛔ waits for an unmet dependency
 ```
 
 - Rows go by stage number, then task number. A task of the direction outside every stage comes last
   with `—` in the Stage column. A task outside every stage is not a finding: the row shows it.
-- A step of an epic is a row `↳ <epic number>/<step>` under its epic, with the step's `[STATUS]`.
-- `Waits for` shows each dependency by its short number (`182/21` for a step) and `✓` when met, `✗`
-  when not.
+- The status cell is `<icon> <STATUS>`; the word stays. A status the table does not know has no
+  icon, and a step without a `[STATUS]` shows `—`:
+
+  | Icon | For |
+  |---|---|
+  | ✅ | `DONE` |
+  | ⏭️ | `SKIPPED` |
+  | ❌ | `UNABLE_FIX` |
+  | 🔵 | `ACTIVE`, `IN_PROGRESS` |
+  | ⚪ | `TODO`, `PENDING` |
+  | ⏸️ | `DEFERRED` |
+  | 💤 | `BACKLOG` |
+  | 🔍 | `RESEARCH` |
+  | 🧪 | `CHECK` |
+  | ⛔ | an open task or step that lands in `Blocked`, in place of its status icon, and a step in `BLOCKED` |
+
+  A closed task or step is never ⛔, whatever it waits for.
+- A step of an epic is a row `↳ <epic number>/<step path>` under its epic, with the step's
+  `[STATUS]`. A step's own steps follow it, one more indent in: two em spaces (U+2003) per level of
+  depth beyond the first, which survive the parsing of a table cell and show as an indent in the raw
+  file too. The Stage cell of a step row is empty.
+- A closed node, a task in `DONE` or `UNABLE_FIX` or a step in `DONE` or `SKIPPED`, has no rows for
+  its steps. One counter row stands in, one level in, with the count of its direct steps by status:
+  `↳ 30 steps: 28 ✅ · 2 ⏭️`, `↳ 1 step: 1 ✅`, in the order DONE, SKIPPED, then the icons above, a
+  step without a status last as `—`. Its other cells are empty. An open epic lists all its steps,
+  closed ones too, and a closed step inside it folds the same way.
+- `Waits for` shows each dependency by its short number (`182/21` for a step, `182/3d/01` for a step
+  of a step) and `✓` when met, `✗` when not.
 - `Ready` lists the ready tasks and steps. `Blocked` lists open ones with an unmet dependency, and
-  names it: `515 (503)`, `518 (503 unable to fix)`. The steps of a closed epic are not blocked.
+  names it: `515 (503)`, `518 (503 unable to fix)`. A closed node closes everything under it, as a
+  closed epic closes its steps: a step under one is neither ready nor blocked.
 - `Stages` shows `done` or `<closed>/<total>` for each stage.
+- `Legend` names the icons that stand in the block, in the order of the table above:
+  `✅ DONE · ⚪ TODO/PENDING`. A block with no icon reads `Legend: —`.
 - The labels are English whatever the project's language.
 
 `generate` prints `regenerated <path>` for each file it changed and `refused <path>: <reason>` for a
