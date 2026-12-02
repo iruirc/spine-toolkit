@@ -321,3 +321,24 @@ setup() {
     [ "$a" = "$b" ] || { echo "$l: setup and direction-new differ"; return 1; }
   done
 }
+
+@test "the skills take option labels from the key's Options line and name options by position" {
+  for s in direction-new direction-assign; do
+    f="$ROOT/skills/$s/SKILL.md"
+    grep -qF '**Options.**' "$f" || { echo "$s: no statement of where the labels come from"; return 1; }
+    grep -qF 'the `Options:` line' "$f" || { echo "$s: does not name the Options: line"; return 1; }
+    ! grep -qE 'options (are|is) `(Yes|No|Later|Write|none)' "$f" || { echo "$s: hard-codes option labels"; return 1; }
+    for l in en ru; do
+      for k in $(grep -E '^## auq_' "$ROOT/skills/$s/locales/$l.md" | sed 's/^## //'); do
+        awk -v k="$k" '$0=="## "k{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/$s/locales/$l.md" | grep -qE '^(Options|Варианты): .+ \| .+' \
+          || [ "$k" = auq_direction_pick ] || { echo "$s $l: $k has no options line"; return 1; }
+      done
+    done
+  done
+}
+
+@test "direction-assign skips an assign call whose slug list is empty" {
+  f="$ROOT/skills/direction-assign/SKILL.md"
+  grep -qF 'skipped when its slug list is empty' "$f" || { echo "no rule for an empty slug list"; return 1; }
+  grep -qF 'the `<name>` call as well as the `none` call' "$f" || { echo "the rule does not cover both calls"; return 1; }
+}

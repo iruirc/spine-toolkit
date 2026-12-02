@@ -31,11 +31,13 @@ Caching: resolve `<lang>` once per skill invocation; do not re-read the project 
 
 Exit codes: 0 success or a no-op, 1 a refusal or a finding, 2 usage. A refusal is one line `refused: <reason>` and nothing was written. Read the output, not the exit code alone: `new` prints its own lines and then runs `generate`, so exit 1 can follow a successful write. A `created` line means the file exists.
 
+**Options.** The options of every structured question are the labels on the `Options:` line of the question's key in `<lang>` (`Варианты:` in `locales/ru.md`), offered in that order, never the English words this file uses for them. Below, an option is named by its position and meaning, such as "the first option (yes)". The user's choice is matched by position, so a label in either language counts as that option.
+
 ## Process
 
-1. **Directions on or off.** Run `<core root>/scripts/directions.sh dir <project root>`. A printed folder means directions are on: go to step 2. Nothing printed means they are off: ask the user via the structured question mechanism using key `auq_enable_directions`; its options are `Yes, in /Directions` and `No`, and the user gives a path of their own through the free-text "Other" answer.
-   - `Yes` → run `<core root>/scripts/directions.sh enable <project root>`; with a path from "Other", `<core root>/scripts/directions.sh enable <project root> <path>`. Keep its `created`, `linked` and `wrote` lines for the report. A `refused:` line → report it with key `report_refused` with placeholder `{reason}` and stop.
-   - `No` → stop; nothing was changed.
+1. **Directions on or off.** Run `<core root>/scripts/directions.sh dir <project root>`. A printed folder means directions are on: go to step 2. Nothing printed means they are off: ask the user via the structured question mechanism using key `auq_enable_directions`; its options are the first (yes, in `/Directions`) and the second (no), and the user gives a path of their own through the free-text "Other" answer.
+   - The first option (yes) → run `<core root>/scripts/directions.sh enable <project root>`; with a path from "Other", `<core root>/scripts/directions.sh enable <project root> <path>`. Keep its `created`, `linked` and `wrote` lines for the report. A `refused:` line → report it with key `report_refused` with placeholder `{reason}` and stop.
+   - The second option (no) → stop; nothing was changed.
 2. **The name.** The name is the word the user wrote right after the command. Without one, ask in plain text with key `ask_direction_name` and wait for the answer. Run `<core root>/scripts/directions.sh new <project root> <name>`. A `refused:` line → report it with key `report_refused` with placeholder `{reason}` and stop. Otherwise the `created <path> (repository <repo>)` line is the file; keep it for the report.
    - Exit 1 together with `refused <file>: <reason>` lines means `generate` found another direction file without its marker pair. The new file is written. Carry on, and report those files with key `report_directions_refused` with placeholder `{files}`.
 3. **The user's words.** Put what the user said into the new file with the file-edit mechanism, one targeted edit each, and nothing beyond it:
