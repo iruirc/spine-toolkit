@@ -658,7 +658,8 @@ def cmd_enable(root, resolve, path=None):
     if os.path.islink(tasks) and path == DEFAULT_DIR:
         # Tasks lives in another folder; the directions go beside it and the project links them.
         link = here
-        real = (os.path.realpath(link) if os.path.islink(link)
+        # A link or folder already at <root>/Directions is the folder, whatever it is.
+        real = (os.path.realpath(link) if os.path.lexists(link)
                 else os.path.join(os.path.dirname(os.path.realpath(tasks)), 'directions'))
     else:
         real = os.path.realpath(here)
@@ -666,27 +667,32 @@ def cmd_enable(root, resolve, path=None):
     if _under(real, tasks_real):
         print('refused: %s lies inside Tasks, whose folders are task statuses' % _shown(real, root))
         return 1
-    if os.path.exists(real) and not os.path.isdir(real):
-        print('refused: %s is a file, not a folder' % _shown(real, root))
-        return 1
-    if link is not None and os.path.lexists(link) and not os.path.islink(link) \
-            and not os.path.isdir(link):
-        print('refused: %s is a file, not a folder' % _shown(link, root))
+    # The nearest part of the path that exists must be a folder: a file there is in the way,
+    # either as the folder itself or as a parent of it.
+    nearest = real
+    while not os.path.lexists(nearest) and os.path.dirname(nearest) != nearest:
+        nearest = os.path.dirname(nearest)
+    if not os.path.isdir(nearest):
+        print('refused: %s is a file, not a folder' % _shown(nearest, root))
         return 1
 
-    if not os.path.isdir(real):
-        os.makedirs(real)
-        print('created %s (repository %s)' % (_shown(real, root), repo_of(real)))
-    if link is not None and not os.path.lexists(link):
-        target = os.path.relpath(real, os.path.realpath(root))
-        os.symlink(target, link)
-        print('linked %s -> %s (repository %s)' % (os.path.relpath(link, root), target,
-                                                   repo_of(real)))
-    if configured is None:
-        text = _with_line(_read(config), '- Directions: %s' % path)
-        with open(config, 'w', encoding='utf-8', newline='') as fh:
-            fh.write(text)
-        print('wrote - Directions: %s to %s' % (path, _shown(config, root)))
+    try:
+        if not os.path.isdir(real):
+            os.makedirs(real)
+            print('created %s (repository %s)' % (_shown(real, root), repo_of(real)))
+        if link is not None and not os.path.lexists(link):
+            target = os.path.relpath(real, os.path.realpath(root))
+            os.symlink(target, link)
+            print('linked %s -> %s (repository %s)' % (os.path.relpath(link, root), target,
+                                                       repo_of(real)))
+        if configured is None:
+            text = _with_line(_read(config), '- Directions: %s' % path)
+            with open(config, 'w', encoding='utf-8', newline='') as fh:
+                fh.write(text)
+            print('wrote - Directions: %s to %s' % (path, _shown(config, root)))
+    except OSError as err:
+        print('refused: %s' % err)
+        return 1
     return 0
 
 

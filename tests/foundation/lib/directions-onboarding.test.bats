@@ -247,3 +247,36 @@ linked_tasks() {
     [ "$status" -eq 2 ] || { echo "$later: $status"; return 1; }
   done
 }
+
+@test "enable reuses a plain Directions folder under a symlinked Tasks" {
+  linked_tasks
+  mkdir "$PROJ/Directions"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -L "$PROJ/Directions" ]
+  [ ! -e "$BASE/x-tasks/directions" ]
+  [ "$(printf '%s\n' "$output" | grep -c '^\(created\|linked\)')" -eq 0 ]
+  has "$output" 'wrote - Directions: /Directions to SPINE.md'
+  grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md"
+  run "$DS" dir "$PROJ"
+  [ "$output" = "$PROJ/Directions" ]
+}
+
+@test "enable refuses a path below a file and changes nothing" {
+  touch "$PROJ/a"
+  before="$(tree_sum "$PROJ")"; sum="$(cksum <"$PROJ/SPINE.md")"
+  run "$DS" enable "$PROJ" /a/b
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  case "$output" in refused:*) ;; *) echo "$output"; return 1 ;; esac
+  [ "$(tree_sum "$PROJ")" = "$before" ]
+  [ "$(cksum <"$PROJ/SPINE.md")" = "$sum" ]
+}
+
+@test "enable refuses a folder it cannot create without a traceback" {
+  chmod 555 "$PROJ"
+  run "$DS" enable "$PROJ" /sub/dir
+  chmod 755 "$PROJ"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  case "$output" in refused:*) ;; *) echo "$output"; return 1 ;; esac
+  ! grep -q 'Directions:' "$PROJ/SPINE.md"
+}
