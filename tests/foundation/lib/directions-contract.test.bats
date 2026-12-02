@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep conventions templates
+# changed: sweep skills workflows conventions templates
 # The direction file format has four copies: the script that parses it, the convention that states
 # it, the template a project starts from, and the config docs that name the folder. A template that
 # does not pass the script is the copy a project actually gets, so it is checked by running the
@@ -200,7 +200,7 @@ setup() {
 
 @test "every reference to the experiment section of workflow-research still names section 2c" {
   grep -qxF '## 2c. Experiment' "$ROOT/skills/workflow-research/SKILL.md" || { echo "Experiment is not 2c"; return 1; }
-  ! git -C "$ROOT" grep -nE '§ ?2d' -- skills workflows conventions docs || { echo "a reference points at 2d"; return 1; }
+  ! grep -rnE '§ ?2d' "$ROOT/skills" "$ROOT/workflows" "$ROOT/conventions" "$ROOT/docs" || { echo "a reference points at 2d"; return 1; }
 }
 
 @test "findings never stop the stage and the script decides whether directions are on" {
