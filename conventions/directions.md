@@ -282,8 +282,8 @@ tells the user which repository holds the new folder, and so where the commit be
 `directions.sh new <project-root> <name>` creates `<Directions>/<name>.md` from
 `templates/directions/direction.md`, with today's date and the name filled in and no stage yet; the
 file passes `check` as it is. A name is lowercase letters, digits and hyphens, starting with a letter
-or a digit, and is never `readme`. It refuses when directions are off or the file exists. It prints
-`created <path> (repository <repo>)`, then runs `generate` and returns its exit code: the file is
+or a digit, and is never `readme`. It refuses when directions are off or the file exists; a missing `<name>` is a usage error, exit 2. It
+prints `created <path> (repository <repo>)`, then runs `generate` and returns its exit code: the file is
 written even when the exit is 1, which happens when another direction file has no marker pair.
 
 `directions.sh tasks <project-root>` reads only. It prints a line per open root task, by number,
@@ -293,8 +293,8 @@ Directions off: nothing, exit 0.
 `directions.sh assign <project-root> <name|none> <slug>…` writes `[DIRECTION] = [<name>]` into the
 `Task.md` of each open root task named. It refuses as a whole, with one `refused: <reasons>` line
 and nothing written, when a slug is unknown, is a step, or names a closed task, when `<name>` is not
-`none` and has no file, when directions are off, or when no slug is given. A slug given twice is
-written once. A `[DIRECTION]` line at the start of a line is replaced in place. Without one, the
+`none` and has no file, or when directions are off. A missing `<name>` or slug is not a refusal but a
+usage error: the usage line on stderr and exit 2. A slug given twice is written once. A `[DIRECTION]` line at the start of a line is replaced in place. Without one, the
 line goes right after `[NEED_REVIEW]`, as `task-new` writes it, and the commented line of the
 template stays. It prints `assigned <slug>: <old|—> → <new>` per task, a task already in the
 direction included (`assigned 001-a-a: audio → audio`), then runs `generate` and returns its exit code
