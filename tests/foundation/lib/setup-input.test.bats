@@ -96,3 +96,47 @@ state_b() { awk '/^   STATE B /{f=1;next} f&&/^   STATE C /{exit} f' "$SKILL"; }
     || { echo "state C asks qMS although the config answers it"; return 1; }
   grep -qF 'A config that holds the line keeps its value' <<<"$c" || { echo "state C does not carry the value over"; return 1; }
 }
+
+@test "Input has an answer for the directions question" {
+  input_section | grep -qE '^directions[[:space:]]+= <path> \| skip[[:space:]]' || { echo "no directions field"; return 1; }
+}
+
+@test "step 6a enables through the script and takes its answer from the input" {
+  step="$(algorithm_step 6a)"
+  [ -n "$step" ] || { echo "no step 6a at the start of a line"; return 1; }
+  for want in 'directions.sh enable' '`directions = skip`' 'auq_enable_directions' 'state F' 'state G' 'already' '`{notes}`'; do
+    grep -qF -- "$want" <<<"$step" || { echo "step 6a lacks $want"; return 1; }
+  done
+}
+
+@test "step 6a never stops setup" {
+  step="$(algorithm_step 6a)"
+  grep -qF 'directions_status_refused' <<<"$step" || { echo "step 6a names no refusal status"; return 1; }
+  grep -qF 'continues' <<<"$step" || { echo "step 6a does not say setup continues"; return 1; }
+}
+
+@test "the directions statuses exist in both locales and setup_done shows them" {
+  for l in en ru; do
+    f="$ROOT/skills/setup/locales/$l.md"
+    for key in auq_enable_directions directions_status_created directions_status_already_on directions_status_skipped directions_status_refused; do
+      grep -qxF "## $key" "$f" || { echo "$l.md has no $key"; return 1; }
+    done
+    awk '/^## setup_done$/{f=1;next} f&&/^## /{exit} f' "$f" | grep -qF '{directions_status}' \
+      || { echo "$l.md: setup_done has no {directions_status}"; return 1; }
+    awk '/^## directions_status_skipped$/{f=1;next} f&&/^## /{exit} f' "$f" | grep -qF '/direction-new' \
+      || { echo "$l.md: the skipped status does not name /direction-new"; return 1; }
+    awk '/^## directions_status_refused$/{f=1;next} f&&/^## /{exit} f' "$f" | grep -qF '{reason}' \
+      || { echo "$l.md: the refused status takes no {reason}"; return 1; }
+  done
+}
+
+@test "step 4(d) names the one line setup adds to Paths" {
+  step="$(awk '/^4[.] Branch by state/{f=1;next} /^5[.] /{exit} f' "$SKILL")"
+  [ -n "$step" ] || { echo "step 4 not found"; return 1; }
+  grep -qF '`Directions:`' <<<"$step" || { echo "step 4 does not name the Directions: line"; return 1; }
+  grep -qF 'directions.sh enable' <<<"$step" || { echo "step 4 does not name directions.sh enable"; return 1; }
+}
+
+@test "step 7 passes the directions status to the report" {
+  grep -qF '{directions_status}' <<<"$(algorithm_step 7)" || { echo "step 7 lacks {directions_status}"; return 1; }
+}

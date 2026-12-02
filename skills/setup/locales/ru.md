@@ -21,6 +21,10 @@ Yes | Cancel
 ## auq_create_docs_map
 Создать `DocsMap.md` — реестр компонентов документации проекта? [Yes / No]
 
+## auq_enable_directions
+Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта.
+Варианты: Да, в /Directions | Нет
+
 ## auq_lang_label
 Язык подсказок toolkit
 
@@ -92,6 +96,7 @@ Migrate-and-backup | Cancel
 
 Tasks/ структура: {tasks_status}
 DocsMap.md: {docs_map_status}
+Directions: {directions_status}
 {notes}
 Следующие шаги:
   - создать первую задачу: /task-new <описание>
@@ -147,6 +152,18 @@ DocsMap.md: {docs_map_status}
 
 ## docs_map_status_skipped
 пропущен
+
+## directions_status_created
+включены: папка и строка `Directions:` на месте
+
+## directions_status_already_on
+уже включены, оставлены как были
+
+## directions_status_skipped
+пропущены (включить позже можно через `/direction-new`)
+
+## directions_status_refused
+не включены: {reason}
 
 ## report_agents_md_created
 Создан `AGENTS.md`: через него Codex читает конфиг проекта.

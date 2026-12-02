@@ -21,6 +21,10 @@ Create the `Tasks/` structure for managing tasks? [Yes / No]
 ## auq_create_docs_map
 Create `DocsMap.md`, the registry of this project's documentation components? [Yes / No]
 
+## auq_enable_directions
+Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config.
+Options: Yes, in /Directions | No
+
 ## auq_lang_label
 Toolkit language for prompts
 
@@ -92,6 +96,7 @@ Kept `CLAUDE-spine-toolkit.md`; the toolkit keeps reading it as before. Run `/se
 
 Tasks/ structure: {tasks_status}
 DocsMap.md: {docs_map_status}
+Directions: {directions_status}
 {notes}
 Next steps:
   - create your first task: /task-new <description>
@@ -147,6 +152,18 @@ already existed, left untouched
 
 ## docs_map_status_skipped
 skipped
+
+## directions_status_created
+enabled: the folder and the `Directions:` line are in place
+
+## directions_status_already_on
+already on, left as it was
+
+## directions_status_skipped
+skipped (turn on later with `/direction-new`)
+
+## directions_status_refused
+not turned on: {reason}
 
 ## report_agents_md_created
 Created `AGENTS.md`: Codex reads the project config through it.

@@ -1,7 +1,7 @@
 ---
 name: setup
 description: |
-  Configures spine-toolkit in an existing project: picks the platform plugin that serves it, creates SPINE.md from the template, inserts an @./ import line into CLAUDE.md, creates the Tasks/ structure and offers the documentation registry, and hands the platform half its own blocks. Migrates projects on the legacy single-file CLAUDE.md layout, on the pre-split config name, on the 1.x block format, and renames the pre-multi-runtime CLAUDE-spine-toolkit.md to SPINE.md on request.
+  Configures spine-toolkit in an existing project: picks the platform plugin that serves it, creates SPINE.md from the template, inserts an @./ import line into CLAUDE.md, creates the Tasks/ structure, offers the documentation registry and asks once whether to keep directions, and hands the platform half its own blocks. Migrates projects on the legacy single-file CLAUDE.md layout, on the pre-split config name, on the 1.x block format, and renames the pre-multi-runtime CLAUDE-spine-toolkit.md to SPINE.md on request.
   Use when (en): "set up spine-toolkit", "configure spine-toolkit", "install toolkit in project", "add spine-toolkit to project", "init toolkit here", "/setup"
   Use when (ru): "настрой spine-toolkit", "подключи spine-toolkit", "установи toolkit в проект", "добавь spine-toolkit к проекту", "инициализируй toolkit здесь", "/setup"
 ---
@@ -36,6 +36,7 @@ platform = plugin name                # skips Platform Discovery
 stack    = {axis: value, …} | —       # forwarded to the platform half in step 5; — skips step 5
 tasks    = create | skip              # skips step 6's question
 docs_map = create | skip              # skips step 6b's question
+directions = <path> | skip            # skips step 6a's question
 ```
 
 Every field is optional; an absent one means the question is asked as usual, so an empty input is
@@ -206,7 +207,10 @@ anything — which is what lets F, G and C take the language and the platform fr
           the block it followed in the old file, and a block the old file lacks stays the template's.
           Setup asks nothing about them: they hold what the project wrote, `## Paths`
           above all, whose `Known failures` line is the only place the registry's path is read
-          from.
+          from. One exception: the `Directions:` line of `## Paths` is added by `directions.sh enable`
+          (step 6a), on the user's answer, and every other line of the block is carried verbatim.
+          Step 6a runs after the config is rewritten, so the line is appended to the `## Paths`
+          already carried.
           Of a project block, the template's note — the paragraphs from a line opening with `(` to
           a line closing with `)`, such as `## Paths`' `(optional: …)` — is replaced by the new
           template's, so a note a newer toolkit rewrote reaches a configured project; its other
@@ -343,6 +347,29 @@ anything — which is what lets F, G and C take the language and the platform fr
    If Tasks/ exists (folder, symlink, or file) → tasks_status = `tasks_status_already_existed`
    (existing layouts, including manual symlinks, are NEVER overwritten).
 
+6a. Optional directions (orthogonal to state, except F and G):
+   ↓ state F → skip; that state asks nothing (step 4(e)).
+   ↓ state G → skip; every value is already in the file (step 4 G(e)).
+   The mechanics are `scripts/directions.sh enable <root> [<path>]` (`conventions/directions.md` →
+   Turning directions on); setup writes nothing in `## Paths` itself, and it runs after the config
+   exists, in a state C reconfigure after the config was rewritten.
+   ↓ the config holds a `Directions:` line in `## Paths` → no question: run `directions.sh enable <root>`
+     (it creates the folder when it is missing and changes nothing when it is there);
+     directions_status = `directions_status_already_on`. The script's output lines go in `{notes}`.
+   Otherwise, AUQ using key `auq_enable_directions`, unless the input's `directions` already answers it.
+   **Options.** The labels of the question are the ones on the key's `Options:` line, in order:
+   the first is yes, with `/Directions`; the second is no. A custom path comes through the free-text
+   "Other" answer. Setup's other questions keep their own layouts; this key's text is the one
+   `direction-new` shows, byte for byte.
+     ↓ Yes, or `directions = <path>` → `directions.sh enable <root> [<path>]`: no `<path>` after the
+       first option, the path of the "Other" answer or of `directions = <path>` otherwise;
+       directions_status = `directions_status_created`; each line the script prints goes in `{notes}`.
+     ↓ No, or `directions = skip` → skip; directions_status = `directions_status_skipped`, which
+       names `/direction-new` as the way to turn directions on later.
+   ↓ `enable` refuses (`refused: <reason>`, exit 1) → the reason goes in `{notes}`,
+     directions_status = `directions_status_refused` with `{reason}`; a refusal changes nothing on
+     disk, and setup continues with the next step.
+
 6b. Optional documentation registry (orthogonal to state, except F):
    ↓ state F → skip; that state asks nothing (step 4(e)).
    If the registry named by [DOCS_MAP] does not exist:
@@ -368,7 +395,7 @@ anything — which is what lets F, G and C take the language and the platform fr
 
 7. Render the report:
    - States A/B/C/E → key `setup_done` with placeholders {platform}, {stack}, {mode},
-     {progress}, {lang}, {tasks_status}, {docs_map_status}, {notes}.
+     {progress}, {lang}, {tasks_status}, {docs_map_status}, {directions_status}, {notes}.
      State C adds `report_reconfigure_kept_blocks` with {kept_blocks} — the blocks step 4(d)
      carried, which leaves out a project block holding only the template's lines, Persona and
      Rules included when kept — on a line of its own after `setup_done`;

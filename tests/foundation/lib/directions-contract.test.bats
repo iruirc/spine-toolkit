@@ -313,7 +313,6 @@ setup() {
 }
 
 @test "auq_enable_directions reads the same in setup and direction-new" {
-  skip "setup's key arrives with Task 6; unskip there"
   for l in en ru; do
     a="$(awk '/^## auq_enable_directions$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/setup/locales/$l.md")"
     b="$(awk '/^## auq_enable_directions$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/direction-new/locales/$l.md")"
