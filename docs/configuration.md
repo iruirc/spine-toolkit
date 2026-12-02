@@ -41,7 +41,7 @@ The config's line is the project's default for these fields, and the task's own 
 
 Every other block of the file — `## Persona`, `## Rules`, `## Platform`, `## Agents`, `## Stack`,
 `## Modules`, `## EstimationDeltas`, `## DeliveryMode`, `## AILeverage`, `## Paths`, `## Redact`,
-`## Orchestration` — is read by a skill for its own purposes and holds no resolved field. One exception
+`## EnvironmentWrites`, `## Orchestration` — is read by a skill for its own purposes and holds no resolved field. One exception
 feeds every task: the folders `## Paths` names under `External packages` and `Roots`,
 with the project root, are the only places a stage agent may search for a file. A second one:
 `Known failures` names the project's registry of failures outside a task (`conventions/known-failures.md`),
@@ -76,7 +76,7 @@ written anew from the template, and `## Stack` and `## Modules` by the platform,
 `## Modules` by hand does not outlive a reconfigure. `## Persona` and `## Rules` come from the
 template: when the project has edited them, `/setup` asks whether to keep the edit or take the new
 template. The project's own blocks — `## Agents`, `## EstimationDeltas`, `## DeliveryMode`,
-`## AILeverage`, `## Paths`, `## Redact`, and any block the project adds — are filled by hand and
+`## AILeverage`, `## Paths`, `## Redact`, `## EnvironmentWrites`, and any block the project adds — are filled by hand and
 survive `/setup` verbatim. Only the template's note in parentheses inside one of the five the template writes is renewed
 from the new template; a block the project adds is kept whole.
 
@@ -647,6 +647,29 @@ lines only: a line that does not parse — prose, a note in parentheses, a regex
 or one that matches the empty string — stops `evidence.sh` with exit 2 and names the config line, so
 no pattern is skipped in silence. Leave the block out, or empty, when the script's rules are enough.
 `evidence.sh` reads it through `scripts/resolve-settings.sh raw <task dir> Redact`.
+
+## EnvironmentWrites
+
+A block of the project config, not a field: the files the project's environment rewrites on every
+build, whose change the orchestrator's leftovers check (`skills/orchestrator/SKILL.md` → Stage
+leftovers) should not ask about after each stage of each task. A lockfile that a local dependency
+mode rewrites is the case it exists for.
+
+```markdown
+## EnvironmentWrites
+- `App.xcworkspace/swiftpm/Package.resolved`
+- `*/Package.resolved`
+```
+
+Every line is a list line, a path in single backticks: ``- `<path>` ``, written from the project root,
+the folder that holds the config; a leading `/` is that root too, and `..` reaches a checkout beside
+it. `*` stands for any run of characters inside one path component, never across a `/`; every other
+character is itself. A change to such a file is not shown and not restored: it is remembered as
+left, and the report at Done names it while it still differs from HEAD, so it never reaches a commit
+unseen. Unlike a platform's `## Build traces`, the file is not excluded, because its content matters.
+A line that does not parse is reported and skipped, and that file is asked about as before.
+`scripts/stage-leftovers.sh snap --project <project root>` reads the block through
+`scripts/resolve-settings.sh raw <project root> EnvironmentWrites`.
 
 ## Older spellings
 

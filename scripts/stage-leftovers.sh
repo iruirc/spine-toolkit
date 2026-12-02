@@ -3,6 +3,7 @@
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → Stage leftovers.
 #
 # Usage: scripts/stage-leftovers.sh snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>]
+#                                       [--project <dir>]
 #        scripts/stage-leftovers.sh diff [--out] <file>
 #        scripts/stage-leftovers.sh foreign <task dir>
 #        scripts/stage-leftovers.sh kill <pid>:<start>…
@@ -15,8 +16,8 @@
 #       watch 4 stalled call, 5 idle, 6 session gone. 2: usage, any subcommand.
 set -uo pipefail
 
-[ $# -ge 1 ] || { sed -n '5,15p' "$0" >&2; exit 2; }
-exec python3 - "$0" "$@" <<'PY'
+[ $# -ge 1 ] || { sed -n '5,16p' "$0" >&2; exit 2; }
+exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
 import fnmatch, glob, hashlib, json, os, re, signal, subprocess, sys, time, unicodedata
 from datetime import datetime
 
@@ -315,20 +316,54 @@ def age(seconds):
     return "%dh%02dm" % (m // 60, m % 60) if m >= 60 else "%dm" % m
 
 
+# Files the environment rewrites (the `## EnvironmentWrites` block of the project config): a lockfile a
+# local dependency mode rewrites on every build. Its content matters, so it is never excluded like a
+# build trace; a change to it is left without a question, remembered, and named at Done by held.
+def environment_writes(project):
+    """The block's entries as path regexes. An entry is ``- `<path>` `` from the project root, a leading
+    `/` being that root too; `*` stands for any run of characters inside one path component, and every
+    other character for itself. A line that does not parse is reported and skipped: the worst it costs
+    is the question it would have spared."""
+    run = subprocess.run([os.path.join(os.path.dirname(SCRIPT), "resolve-settings.sh"), "raw", project,
+                          "EnvironmentWrites"], capture_output=True, text=True)
+    if run.returncode != 0:
+        sys.stderr.write(run.stderr)
+        print("stage-leftovers: ## EnvironmentWrites not read for %s" % project, file=sys.stderr)
+        return []
+    base = os.path.realpath(project)
+    out = []
+    for entry in run.stdout.splitlines():
+        m = re.fullmatch(r"- `/?([^`]+)`", entry.strip())
+        if not m or m.group(1).strip() in ("", ".", "*"):
+            print("stage-leftovers: ## EnvironmentWrites: %s is not a - `<path>` line" % entry.strip(),
+                  file=sys.stderr)
+            continue
+        full = os.path.normpath(os.path.join(base, m.group(1)))
+        out.append("/".join("[^/]*".join(re.escape(p) for p in c.split("*")) for c in full.split("/")))
+    return out
+
+
+def env_written(root, path, writes):
+    full = os.path.normpath(os.path.join(os.path.realpath(root), path))
+    return any(re.fullmatch(w, full) for w in writes)
+
+
 def snap(args):
-    out, roots, excludes, task_dir = None, [], [], None
+    out, roots, excludes, task_dir, project = None, [], [], None, None
     while args:
         flag = args.pop(0)
-        if flag in ("--out", "--root", "--exclude", "--task-dir") and args:
+        if flag in ("--out", "--root", "--exclude", "--task-dir", "--project") and args:
             val = args.pop(0)
             if flag == "--out":
                 out = val
             elif flag == "--task-dir":
                 task_dir = os.path.abspath(val)
+            elif flag == "--project":
+                project = os.path.abspath(val)
             else:
                 (roots if flag == "--root" else excludes).append(os.path.abspath(val))
         else:
-            usage("snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>]")
+            usage("snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>] [--project <dir>]")
     if not out:
         usage("snap needs --out")
     table = procs()
@@ -338,7 +373,8 @@ def snap(args):
            "session": sess, "excludes": excludes,
            "procs": {str(p): table[p][1] for p in below},
            "roots": {r: dirty(r, excludes) for r in roots},
-           "task_dir": task_dir, "task_files": []}
+           "task_dir": task_dir, "task_files": [],
+           "writes": environment_writes(project) if project else []}
     if task_dir:
         doc["task_files"] = sorted({p for d in resolve_task_dirs(task_dir) for p in task_candidates(d)})
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
@@ -539,7 +575,7 @@ def diff(args):
     hits = new_roots(doc, table)
     hits += shell_orphans(doc, table)
     hits += registry_orphans(doc, table, set(hits))
-    lines = []
+    lines, quiet = [], []
     for pid in hits:
         ppid, start, _cpu, cmd = table[pid][:4]
         lines.append("process pid=%d start=%d age=%s parent=%d cmd=%s"
@@ -551,6 +587,9 @@ def diff(args):
                 continue
             change = ("added" if xy in ("??", "A ") and path not in before
                       else "deleted" if digest is None else "modified")
+            if checkable(quoted(path)) and env_written(root, path, doc.get("writes") or []):
+                quiet.append((root, path))
+                continue
             again = (change == "modified" and digest is not None
                      and (memo.get(root) or {}).get(path, {}).get("restored") == digest)
             lines.append("tree root=%s path=%s change=%s%s"
@@ -562,6 +601,13 @@ def diff(args):
         for path in task_candidates(resolved):
             if path not in known and not lawful(path):
                 lines.append("tree root=%s path=%s change=added" % (resolved, quoted(path)))
+    # What the environment rewrote is left as the user would leave it, so held names it at Done.
+    for root, path in quiet:
+        entry = memo.setdefault(root, {}).setdefault(path, {})
+        entry["left"] = True
+        entry.pop("restored", None)
+    if quiet:
+        save_memo(args[0], memo)
     print("\n".join(lines))
     sys.exit(1 if lines else 0)
 

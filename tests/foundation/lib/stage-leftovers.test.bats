@@ -270,6 +270,73 @@ tree root=$T/repo path=new change=added" ] || { echo "$output"; return 1; }
   [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
+# A lockfile a local dependency mode rewrites on every build was asked about once per task, every
+# task: the project names it once, and its change is left without a question and named at Done.
+lockrepo() {
+  repo
+  mkdir -p App.xcworkspace/swiftpm pkg && printf 'pins\n' >App.xcworkspace/swiftpm/Package.resolved
+  printf 'pins\n' >pkg/Package.resolved
+  git add . && git -c user.email=t@t -c user.name=t commit -qm lock
+  { printf '# Project\n\n## EnvironmentWrites\n\n'; printf '%s\n' "$@"; } >SPINE.md
+}
+
+@test "a file the project's EnvironmentWrites names is left without a question and held at Done" {
+  before; lockrepo '- `*.xcworkspace/swiftpm/Package.resolved`'
+  snap --root "$T/repo" --project "$T/repo"
+  printf 'local\n' >App.xcworkspace/swiftpm/Package.resolved; printf 'shm\n' >fixture.sqlite
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [ "$output" = "tree root=$T/repo path=fixture.sqlite change=modified" ] \
+    || { echo "$output"; return 1; }
+  run "$SL" held "$T/snap"
+  [ "$status" -eq 1 ] && [ "$output" = "held root=$T/repo path=App.xcworkspace/swiftpm/Package.resolved" ] \
+    || { echo "$output"; return 1; }
+}
+
+@test "an EnvironmentWrites change alone makes diff say nothing" {
+  before; lockrepo '- `/App.xcworkspace/swiftpm/Package.resolved`'
+  snap --root "$T/repo" --project "$T/repo"
+  rm App.xcworkspace/swiftpm/Package.resolved
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "an EnvironmentWrites star stays inside one path component" {
+  before; lockrepo '- `*/Package.resolved`'
+  snap --root "$T/repo" --project "$T/repo"
+  printf 'local\n' >App.xcworkspace/swiftpm/Package.resolved; printf 'local\n' >pkg/Package.resolved
+  run "$SL" diff "$T/snap"
+  [ "$output" = "tree root=$T/repo path=App.xcworkspace/swiftpm/Package.resolved change=modified" ] \
+    || { echo "$output"; return 1; }
+}
+
+@test "an EnvironmentWrites entry reaches a root beside the project" {
+  before; lockrepo '- `../repo/pkg/Package.resolved`'
+  mkdir -p "$T/proj" && mv SPINE.md "$T/proj/"
+  snap --root "$T/repo" --project "$T/proj"
+  printf 'local\n' >pkg/Package.resolved
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "an EnvironmentWrites line that does not parse is reported, and the file is asked about" {
+  before; lockrepo 'App.xcworkspace/swiftpm/Package.resolved' '- `*`'
+  run --separate-stderr "$SL" snap --out "$T/snap" --root "$T/repo" --project "$T/repo"
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  [[ "$stderr" == *"EnvironmentWrites: App.xcworkspace/swiftpm/Package.resolved is not"* ]] \
+    && [[ "$stderr" == *'EnvironmentWrites: - `*` is not'* ]] || { echo "$stderr"; return 1; }
+  printf 'local\n' >App.xcworkspace/swiftpm/Package.resolved
+  run "$SL" diff "$T/snap"
+  [ "$output" = "tree root=$T/repo path=App.xcworkspace/swiftpm/Package.resolved change=modified" ] \
+    || { echo "$output"; return 1; }
+}
+
+@test "a project with no config or no EnvironmentWrites block asks as before" {
+  before; repo; snap --root "$T/repo" --project "$T/repo"
+  printf 'shm\n' >fixture.sqlite
+  run "$SL" diff "$T/snap"
+  [ "$output" = "tree root=$T/repo path=fixture.sqlite change=modified" ] || { echo "$output"; return 1; }
+}
+
 @test "the task folder is excluded" {
   before; repo; mkdir -p Tasks/ACTIVE/042; snap --root "$T/repo" --exclude "$T/repo/Tasks/ACTIVE/042"
   printf 'x\n' >Tasks/ACTIVE/042/Validation.md

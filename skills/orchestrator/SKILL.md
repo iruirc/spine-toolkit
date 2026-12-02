@@ -1182,7 +1182,12 @@ long-run sidecar, anything outside the allowlist the script names — comes back
 whose `root` is the task folder. Add `--exclude '<tasks folder>/_calibration'` as well,
 `<tasks folder>` being the folder that holds the status directories: Done writes the calibration logs
 there by design (`run-forecast`, `feature-estimation`), and the commit of the task's documents takes
-them in. For every folder `<dir>`
+them in. Add `--project <project root>`, the folder that holds the project config: a file its
+`## EnvironmentWrites` block names is one the environment rewrites on every build, a lockfile a local
+dependency mode writes, and asking about it after every task only spends the user's answers. `diff`
+prints no line for it and records it as left in the task's memory, so it is never restored and the
+report at Done names it under `leftovers_held` while it differs from HEAD. A line of the block that
+does not parse is reported on stderr at `snap`, and that file is asked about as any other. For every folder `<dir>`
 the `dirs` row of the platform manifest's `## Build traces` names, if it has one, add
 `--exclude '<root>/<dir>'` and `--exclude '<root>/*/<dir>'` for each root: the build's own traces
 are not leftovers (`conventions/platform-contract.md` → `## Build traces`). After the stage
