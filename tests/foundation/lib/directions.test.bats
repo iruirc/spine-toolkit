@@ -1007,3 +1007,11 @@ EOF2
   has "$output" 'Tasks/ACTIVE/001-epic-x/3d.step/01.step: unknown-dependency: [DEPENDS] names 009-gone-x, which is no task'
   has "$output" '1 more findings elsewhere — run directions.sh check'
 }
+
+@test "generate exits 2 with the reason when the Tasks line is refused" {
+  printf '## Project settings\n\n## Paths\n\n- Directions: /directions\n- Tasks: /directions\n' >"$PROJ/SPINE.md"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 2 ]
+  case "$output" in "## Paths: Tasks '/directions' "*) ;; *) echo "$output"; return 1 ;; esac
+  ! grep -q 'Traceback' <<<"$output"
+}

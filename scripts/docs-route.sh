@@ -45,7 +45,7 @@ RESOLVE = sys.argv[1]
 # would otherwise leave scripts/lib/__pycache__ in the plugin.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(RESOLVE), 'lib'))
-from tasks import task_date, task_field, task_folders
+from tasks import TasksRootError, task_date, task_field, task_folders
 ARGV = sys.argv[2:]
 CMD = ARGV[0]
 ROOT = os.path.abspath(ARGV[1])
@@ -422,7 +422,10 @@ if CMD == 'progress':
     comps, errors = load_registry()
     if errors:
         die(errors)
-    folders = task_folders(ROOT)
+    try:
+        folders = task_folders(ROOT)
+    except TasksRootError as err:
+        die([str(err)])
     claimed = set()
     refused = False
     for c in comps:

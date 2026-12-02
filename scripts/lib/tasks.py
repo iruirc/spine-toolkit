@@ -1,4 +1,6 @@
-"""The tasks of a project, read from Tasks/<STATUS>/<id>-<slug>/.
+"""The tasks of a project, read from <tasks root>/<STATUS>/<id>-<slug>/.
+
+The tasks root is Tasks unless the `- Tasks:` line of ## Paths in the project config says otherwise.
 
 One reader for every script that needs to know which tasks exist, what state each is in and what
 it waits for: docs-route and directions both stand on it. Standard library only.
@@ -46,12 +48,94 @@ class Task:
     steps: 'list[Step]' = field(default_factory=list)
 
 
+class TasksRootError(ValueError):
+    """The `- Tasks:` line of ## Paths names a folder that cannot be the task root. `str(e)` is
+    the one-line reason, starting `## Paths: Tasks '<value>' `. A refused value is never replaced
+    by the default: the project would write its tasks somewhere its owner did not say."""
+
+
+def find_config(start):
+    """The project config: in the nearest folder at or above `start` holding SPINE.md, else
+    CLAUDE-spine-toolkit.md, that file's path; None when no folder holds either. The spelling is
+    os.path.abspath's, as resolve-settings.sh spells it."""
+    d = os.path.abspath(start)
+    while True:
+        for name in ('SPINE.md', 'CLAUDE-spine-toolkit.md'):
+            path = os.path.join(d, name)
+            if os.path.isfile(path):
+                return path
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+
+
+def paths_value(config, label):
+    """The value of the first `- <label>: <value>` line under `## Paths` of the config, stripped,
+    or None when there is no such line. The parenthetical guidance a template block carries, which
+    may run over several lines, is not a line of the list."""
+    inside = paren = False
+    with open(config, encoding='utf-8') as fh:
+        for line in fh:
+            if line.startswith('## '):
+                if inside:
+                    break
+                inside = line.strip() == '## Paths'
+                continue
+            if not inside or not line.strip():
+                continue
+            if paren or line.lstrip().startswith('('):
+                paren = not line.rstrip().endswith(')')
+                continue
+            m = re.match(r'^[ \t]*-[ \t]*' + re.escape(label) + r':[ \t]*(.*?)[ \t]*$', line.rstrip('\r\n'))
+            if m:
+                return m.group(1)
+    return None
+
+
+def _under(path, folder):
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def tasks_root(config):
+    """The task root, absolute, as the config's `- Tasks:` line spells it: `/Work/tasks` is the
+    config's folder plus Work/tasks, and a missing or empty line is <config folder>/Tasks. Links
+    are kept (normpath, never realpath): Tasks is often a link to another repository, and every
+    path derived from the root must read the same through it. Refuses what would put the tasks
+    outside the project, on the project itself, or among the directions."""
+    home = os.path.dirname(os.path.abspath(config))
+    value = paths_value(config, 'Tasks')
+    if not value:
+        return os.path.join(home, 'Tasks')
+
+    def refuse(why):
+        raise TasksRootError("## Paths: Tasks '%s' %s" % (value, why))
+
+    if value.startswith('~'):
+        refuse('starts with ~; write it from the project folder, as /Tasks')
+    root = os.path.normpath(os.path.join(home, value.lstrip('/')))
+    if root == home:
+        refuse('is the project folder itself')
+    if not _under(root, home):
+        refuse('is outside the project folder')
+    directions = paths_value(config, 'Directions')
+    if directions and directions.strip('/ '):
+        folder = os.path.normpath(os.path.join(home, directions.lstrip('/')))
+        if _under(root, folder):
+            refuse('is the Directions folder or inside it')
+    return root
+
+
 def task_folders(root):
-    """Every task folder, as Tasks/<status>/<id>-<slug>, in sorted order. Tasks/ can be its own
-    repository, so a hidden or underscored folder (.git, _calibration) is never a status, and a
-    task is only a folder named the way task-new numbers one — a glob of Tasks/*/* matches the
-    rest just as readily."""
-    base = os.path.join(root, 'Tasks')
+    """Every task folder, as <tasks root>/<status>/<id>-<slug> relative to `root`, in sorted
+    order; the tasks root is Tasks unless the project config's ## Paths says otherwise, and a
+    refused value raises TasksRootError. The tasks folder can be its own repository, so a hidden
+    or underscored folder (.git, _calibration) is never a status, and a task is only a folder
+    named the way task-new numbers one — a glob of Tasks/*/* matches the rest just as readily."""
+    root = os.path.abspath(root)
+    config = find_config(root)
+    base = tasks_root(config) if config else os.path.join(root, 'Tasks')
+    rel = os.path.relpath(base, root)
     out = []
     for status in sorted(os.listdir(base)) if os.path.isdir(base) else []:
         d = os.path.join(base, status)
@@ -59,7 +143,7 @@ def task_folders(root):
             continue
         for name in sorted(os.listdir(d)):
             if TASK_NAME.match(name) and os.path.isdir(os.path.join(d, name)):
-                out.append('Tasks/%s/%s' % (status, name))
+                out.append('%s/%s/%s' % (rel, status, name))
     return out
 
 
@@ -144,7 +228,7 @@ def load_tasks(root):
     """Every task of the project, keyed by slug (the folder name)."""
     tasks = {}
     for rel in task_folders(root):
-        _tasks, status, slug = rel.split('/')
+        status, slug = rel.split('/')[-2:]
         d = os.path.join(root, rel)
         tasks[slug] = Task(slug=slug, number=slug[:3], status=status, path=rel,
                            direction=task_field(d, 'DIRECTION'),

@@ -1058,3 +1058,12 @@ EOF
     grep -qF -- "$token" <<<"$s" || { echo "docs-route skill lacks: $token"; return 1; }
   done
 }
+
+@test "progress exits 2 with the reason when the Tasks line is refused" {
+  progress_map
+  printf '\n## Paths\n\n- Tasks: /\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$DR" progress "$PROJ"
+  [ "$status" -eq 2 ]
+  case "$output" in "## Paths: Tasks '/' "*) ;; *) echo "$output"; return 1 ;; esac
+  ! grep -q 'Traceback' <<<"$output"
+}

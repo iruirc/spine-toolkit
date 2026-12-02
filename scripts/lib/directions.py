@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
-                   find_step, load_tasks, walk_steps)
+                   TasksRootError, find_step, load_tasks, walk_steps)
 
 BEGIN = '<!-- spine:direction:begin -->'
 END = '<!-- spine:direction:end -->'
@@ -862,6 +862,16 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     resolve, root = argv[1], os.path.abspath(argv[3])
+    # Every command that reads the tasks stands on load_tasks; a refused `- Tasks:` line is the
+    # owner's to fix, so it ends the run with its reason and no traceback.
+    try:
+        return _run(cmd, rest, root, resolve)
+    except TasksRootError as err:
+        print(err, file=sys.stderr)
+        return 2
+
+
+def _run(cmd, rest, root, resolve):
     if cmd == 'dir':
         path = directions_dir(root, resolve)
         if path:
