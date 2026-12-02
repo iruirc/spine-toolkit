@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills workflows conventions templates
+# changed: sweep skills workflows conventions templates commands
 # The direction file format has four copies: the script that parses it, the convention that states
 # it, the template a project starts from, and the config docs that name the folder. A template that
 # does not pass the script is the copy a project actually gets, so it is checked by running the
@@ -256,5 +256,68 @@ setup() {
   for f in "$ROOT/templates/spine-md/en.md" "$ROOT/docs/configuration.md"; do
     grep -qF -- '- Directions: /Directions' "$f" || { echo "$f does not show - Directions: /Directions"; return 1; }
     ! grep -qF -- '- Directions: /directions' "$f" || { echo "$f shows the lowercase default"; return 1; }
+  done
+}
+
+@test "both skills call the script through the core root" {
+  for s in direction-new direction-assign; do
+    f="$ROOT/skills/$s/SKILL.md"
+    grep -qF '<core root>/scripts/directions.sh' "$f" || { echo "$s: no <core root>/scripts/directions.sh"; return 1; }
+    ! grep -qF 'plugins/cache' "$f" || { echo "$s names a plugin-cache path"; return 1; }
+  done
+}
+
+@test "direction-new names each subcommand it runs and hands off to direction-assign" {
+  f="$ROOT/skills/direction-new/SKILL.md"
+  for w in 'directions.sh dir' 'directions.sh enable' 'directions.sh new' 'spine-toolkit:direction-assign' 'from_new'; do
+    grep -qF -- "$w" "$f" || { echo "direction-new does not name $w"; return 1; }
+  done
+}
+
+@test "direction-assign follows the spec's dialogue" {
+  f="$ROOT/skills/direction-assign/SKILL.md"
+  for w in 'directions.sh tasks' 'directions.sh assign' 'auq_rest' 'auq_move_from_others' 'auq_confirm' \
+           'stage-foreign' '[DEPENDS]' 'never commits'; do
+    grep -qF -- "$w" "$f" || { echo "direction-assign does not name $w"; return 1; }
+  done
+}
+
+@test "every key the skills use exists in both locales" {
+  for s in direction-new direction-assign; do
+    keys="$(grep -oE '`((auq|report|error|ask|list)_[a-z_]+|summary)`' "$ROOT/skills/$s/SKILL.md" | tr -d '`' | sort -u)"
+    [ -n "$keys" ] || { echo "$s uses no key"; return 1; }
+    for k in $keys; do
+      for l in en ru; do
+        grep -qxF "## $k" "$ROOT/skills/$s/locales/$l.md" || { echo "$s $l: no $k"; return 1; }
+      done
+    done
+  done
+}
+
+@test "every key of the two skills is used by the skill and has a value" {
+  for s in direction-new direction-assign; do
+    for l in en ru; do
+      for k in $(grep -E '^## ' "$ROOT/skills/$s/locales/$l.md" | sed 's/^## //'); do
+        grep -qF "\`$k\`" "$ROOT/skills/$s/SKILL.md" || { echo "$s $l: $k is never used"; return 1; }
+      done
+    done
+  done
+}
+
+@test "direction-assign and direction-new have a command and a visible Codex entry" {
+  for s in direction-new direction-assign; do
+    grep -qF "spine-toolkit:$s" "$ROOT/commands/$s.md" || { echo "commands/$s.md does not activate the skill"; return 1; }
+    grep -qE '^description: ".* / .*"$' "$ROOT/commands/$s.md" || { echo "commands/$s.md has no bilingual description"; return 1; }
+    [ -f "$ROOT/skills/$s/agents/openai.yaml" ] || { echo "no openai.yaml for $s"; return 1; }
+  done
+}
+
+@test "auq_enable_directions reads the same in setup and direction-new" {
+  skip "setup's key arrives with Task 6; unskip there"
+  for l in en ru; do
+    a="$(awk '/^## auq_enable_directions$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/setup/locales/$l.md")"
+    b="$(awk '/^## auq_enable_directions$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/direction-new/locales/$l.md")"
+    [ -n "$a" ] && [ -n "$b" ] || { echo "$l: the key is missing"; return 1; }
+    [ "$a" = "$b" ] || { echo "$l: setup and direction-new differ"; return 1; }
   done
 }

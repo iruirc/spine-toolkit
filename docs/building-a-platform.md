@@ -336,7 +336,7 @@ per-axis question fills it one task at a time.
 Do **not** name that skill `setup`. It would collide with core's own in every natural-language
 trigger — which is exactly why the binding goes through this table instead of a naming convention.
 The same applies to every other core skill name: `orchestrator`, `stack-detect`, `lang`,
-`agent-status`, `task-new`, `task-move`, `task-status`, `task-walkthrough`, `workflow-*`,
+`agent-status`, `task-new`, `task-move`, `task-status`, `direction-new`, `direction-assign`, `task-walkthrough`, `workflow-*`,
 `feature-*`, `run-forecast`, `ops-risks`, `manual-checks`, `phase-verification`, `security-lens`, `task-documents`, `artifact-reader`.
 The `workflow-*` skills and their `profile-*` Workflow scripts are named in pairs that stay stable; the
 list is in `conventions/platform-contract.md` → `## Naming core's skills`.

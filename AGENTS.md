@@ -22,13 +22,13 @@ en
 
 ## Repository layout
 
-- `skills/` — `orchestrator`, `stack-detect`, `setup`, `workflow-*`, `task-*`, `feature-*`,
+- `skills/` — `orchestrator`, `stack-detect`, `setup`, `workflow-*`, `task-*`, `direction-*`, `feature-*`,
   `run-forecast`, `ops-risks`, `manual-checks`, `phase-verification`, `task-documents`, `artifact-reader`, `agent-status`, `lang`,
   `docs-route`, `task-report`
 - `workflows/` — one `profile-*.js` orchestration script per profile
 - `workflow-src/` — `prelude.js`, the prelude every `profile-*.js` shares; edit it here, then
   `scripts/sync-workflow-prelude.sh`
-- `commands/` — `/task-*`, `/setup`, `/agent-status`, `/lang`
+- `commands/` — `/task-*`, `/direction-*`, `/setup`, `/agent-status`, `/lang`
 - `conventions/` — `i18n.md`, `stage-dispatch.md`, `platform-contract.md`, `driver-contract.md`,
   `docs-components.md` and the rest
 - `docs/` — `building-a-platform.md`, `building-a-driver.md`, the how-tos for platform and driver

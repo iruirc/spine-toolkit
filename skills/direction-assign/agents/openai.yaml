@@ -1,0 +1,4 @@
+interface:
+  display_name: "Direction Assign"
+  short_description: "Help with Direction Assign tasks"
+  default_prompt: "Use $direction-assign to handle Direction Assign work."

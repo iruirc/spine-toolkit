@@ -35,11 +35,12 @@ the answer into `## Platform`. Nothing is inferred from the repository, and no b
 you to fill in by hand.
 
 From there, tasks are managed with `/spine-toolkit:task-new`, `:task-run`, `:task-continue`,
-`:task-redo`, `:task-restart`, `:task-move`, `:task-status`, or the equivalent natural-language
+`:task-redo`, `:task-restart`, `:task-move`, `:task-status`, and, for directions of work,
+`:direction-new` and `:direction-assign`, or the equivalent natural-language
 phrases ("create task: …", "run 001", "status 001").
 
 Write the `spine-toolkit:` prefix and you are always right. The short `/task-new`, `/task-move`,
-`/task-status`, `/setup`, `/lang` and `/agent-status` also work, because each has a skill of the
+`/task-status`, `/direction-new`, `/direction-assign`, `/setup`, `/lang` and `/agent-status` also work, because each has a skill of the
 same name to catch them;
 `/task-run`, `/task-continue`, `/task-redo` and `/task-restart` are commands with no matching skill,
 and bare they resolve to nothing — verified in both an interactive and a headless session.

@@ -11,7 +11,7 @@ setup() {
           test-authoring ops-risks feature-estimation feature-landscape feature-requirements run-forecast
           stack-detect workflow-bug workflow-epic workflow-feature workflow-quick workflow-refactor
           workflow-research workflow-review workflow-test"
-  VISIBLE="orchestrator setup task-new task-move task-status lang agent-status"
+  VISIBLE="orchestrator setup task-new task-move task-status lang agent-status direction-new direction-assign"
 }
 
 @test "the Codex manifest is valid and agrees with the Claude one" {

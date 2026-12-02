@@ -1,0 +1,4 @@
+interface:
+  display_name: "Direction New"
+  short_description: "Help with Direction New tasks"
+  default_prompt: "Use $direction-new to handle Direction New work."
