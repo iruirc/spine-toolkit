@@ -1471,6 +1471,7 @@ if (runs('Execute')) {
       plugin_root: A.plugin_root,
       roots: ROOTS,
       known_failures: KNOWN_FAILURES,
+      tasks_root: TASKS,
     })
 
     // Strictly sequential, and a step that cannot run stops the walk: the steps are ordered

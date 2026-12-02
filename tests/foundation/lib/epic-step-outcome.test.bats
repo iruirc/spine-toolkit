@@ -88,3 +88,11 @@ BUG_OK='"workflow:spine-toolkit:profile-bug": {"status": "ok", "next_recommended
   node -e 'const r = JSON.parse(process.argv[1]).result
     if (/Done waits/.test(r.notes) || !/bug step\(s\) 3\.step wait to run/.test(r.notes) || r.pending_steps.map((s) => s.step_id).join() !== "3.step") { console.log(JSON.stringify(r)); process.exit(1) }' "$out"
 }
+
+@test "a pushed step's contract carries the epic's tasks_root" {
+  contract="${CONTRACT/\/p\/Tasks\"/\/p\/Work\/tasks\"}"
+  out="$(node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-epic.js" "$contract" \
+    "{$STEPS, \"workflow:spine-toolkit:profile-bug\": {\"status\": \"ok\", \"next_recommended_action\": \"stop\"}}")"
+  node -e 'const o = JSON.parse(process.argv[1]); const c = o.calls.filter((x) => /^workflow:/.test(x.label))
+    if (!c.length || c.some((x) => x.args.tasks_root !== "/p/Work/tasks")) { console.log(JSON.stringify(c.map((x) => x.args.tasks_root))); process.exit(1) }' "$out"
+}
