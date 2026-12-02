@@ -470,3 +470,14 @@ core7() { head7 "$PROJ/Packages/Core"; }
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = "Validation.md: reach: 1 commits in . since base, confirm the diff reaches no module (row .)" ] || { echo "$output"; return 1; }
 }
+
+@test "a none row on a base that cannot be measured names its state, not a count" {
+  rm "$TASK/Base.md"
+  git -C "$PROJ/Packages/Core" checkout -q --orphan fresh
+  commit "$PROJ/Packages/Core" c.txt
+  vmd FAILED "$(app_row)" "$(none_row Packages/Core "$(core7)")"
+  run "$LINT" "$TASK"
+  ! grep -q 'None' <<<"$output" || { echo "$output"; return 1; }
+  grep -qx 'Validation.md: reach: base unknown in Packages/Core, confirm the diff reaches no module (row Packages/Core)' <<<"$output" \
+    || { echo "$output"; return 1; }
+}

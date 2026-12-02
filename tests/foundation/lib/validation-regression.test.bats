@@ -89,7 +89,7 @@ subsection() { # $1 file, $2 heading text: the body up to the next ## or ### hea
 
 @test "task-documents names the none row, its fixed cells and who confirms it" {
   sec="$(section "$ROOT/skills/task-documents/SKILL.md" 'Validation.md')"
-  for t in '`| <repo> | — | no module reached | none | 0 | <sha> | — |`' 'the only row of its repository' \
+  for t in '`| <repo> | — | no module reached | none | 0 | <sha> | — |`' 'the only row of its repository' '`ships <module>` or `no module reached`' \
     'Review confirms it from the diff'; do
     grep -qF -- "$t" <<<"$sec" || { echo "Validation.md section lacks: $t"; return 1; }
   done

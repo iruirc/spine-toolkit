@@ -34,7 +34,8 @@ set -euo pipefail
 # Module and Log "—", Why "no module reached", Tests 0, HEAD the sha the validator decided on. It
 # covers its repository for missing and record, it is the only row of its repository, its HEAD ages
 # as a ran row's does, and it prints a reach line, "reach: <n> commits in <repo> since base, confirm
-# the diff reaches no module (row <repo>)", for Review to confirm from the diff.
+# the diff reaches no module (row <repo>)", for Review to confirm from the diff; where the base cannot
+# be measured, "base <state> in <repo>" stands for the count.
 #
 # The table format is in skills/task-documents/SKILL.md, in its Validation.md section.
 #
@@ -174,7 +175,8 @@ others = {r[0] for r in rows if r[3] != 'none'}
 found += ['section: none is the only row of its repository (%s)' % wheres[0]
           for repo, wheres in nones.items() if len(wheres) > 1 or repo in others]
 
-reach = ['reach: %s commits in %s since base, confirm the diff reaches no module (row %s)' % (known[repo]['commits'], repo, repo)
+reach = [('reach: %s commits in %s since base' % (known[repo]['commits'], repo) if known[repo]['state'] == 'ok'
+          else 'reach: base %s in %s' % (known[repo]['state'], repo)) + ', confirm the diff reaches no module (row %s)' % repo
          for repo in nones]
 for repo, held in carried.items():
     whole = repo not in ran and all(n != '0' for n, _, _, _, _ in held)
