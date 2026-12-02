@@ -53,21 +53,22 @@ build() {
 # spelled through the link: <project>/<link>, plus the folder the root holds inside the repository.
 logical() { printf '%s\n' "$1/$2${3#"$4"}"; }
 
-# layouts: "<project root>|<physical task root>|<task root through the link>"
+# layouts: "<project root>|<physical task root>|<task root through the link>|<task repository>"
 layouts() {
-  printf '%s\n' "$W/down/proj|$W/down/proj-tasks|$W/down/proj/Tasks" "$W/up/a/b/proj|$W/up/a/Tasks|$W/up/a/b/proj/Tasks" \
-    "$W/work/proj|$W/work/x-tasks/tasks|$W/work/proj/Work/tasks"
+  printf '%s\n' "$W/down/proj|$W/down/proj-tasks|$W/down/proj/Tasks|$W/down/proj-tasks" \
+    "$W/up/a/b/proj|$W/up/a/Tasks|$W/up/a/b/proj/Tasks|$W/up/a/Tasks" \
+    "$W/work/proj|$W/work/x-tasks/tasks|$W/work/proj/Work/tasks|$W/work/x-tasks"
 }
 
 @test "task-dir.sh spells the physical path through the task root" {
-  while IFS='|' read -r P R T; do
+  while IFS='|' read -r P R T G; do
     run --separate-stderr "$S/task-dir.sh" "$R/ACTIVE/007-alpha" --from "$P"
     [ "$status" -eq 0 ] && [ "$output" = "$T/ACTIVE/007-alpha" ] || { echo "$P: $status $output $stderr"; return 1; }
   done < <(layouts)
 }
 
 @test "the resolver: the project's config through the link, a stop on the physical path" {
-  while IFS='|' read -r P R T; do
+  while IFS='|' read -r P R T G; do
     run --separate-stderr "$S/resolve-settings.sh" json "$T/ACTIVE/007-alpha"
     [ "$status" -eq 0 ] || { echo "$P: $status $stderr"; return 1; }
     cfg="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["project_config"])' <<<"$output")"
@@ -79,7 +80,7 @@ layouts() {
 }
 
 @test "task-ranges.sh ranges answers through the link" {
-  while IFS='|' read -r P R T; do
+  while IFS='|' read -r P R T G; do
     run --separate-stderr "$S/task-ranges.sh" ranges "$T/ACTIVE/007-alpha" --since base
     [ "$status" -eq 0 ] || { echo "$P: $status $stderr"; return 1; }
     python3 -c 'import json,sys; r=json.load(sys.stdin)["repos"]; sys.exit(0 if r["."]["commits"] == 1 else 1)' <<<"$output" \
@@ -88,7 +89,7 @@ layouts() {
 }
 
 @test "lint-validation-scope.sh answers through the link" {
-  while IFS='|' read -r P R T; do
+  while IFS='|' read -r P R T G; do
     t="$T/ACTIVE/007-alpha"
     printf '[VALIDATION_STATUS] = FAILED\n\n## Regression set\n\n| Repository | Module | Why | Run | Tests | HEAD | Log |\n|---|---|---|---|---|---|---|\n' >"$t/Validation.md"
     run --separate-stderr "$S/lint-validation-scope.sh" "$t"
@@ -98,11 +99,50 @@ layouts() {
 }
 
 @test "lint-report-links.sh finds the project root through the link" {
-  while IFS='|' read -r P R T; do
+  while IFS='|' read -r P R T G; do
     t="$T/ACTIVE/007-alpha"
     printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = Docs/Report.md\n' >"$t/Plan.md"
     run --separate-stderr "$S/lint-report-links.sh" "$t"
     [ "$status" -ne 2 ] || { echo "$P: $status $output $stderr"; return 1; }
     ! grep -qF 'no project config' <<<"$output$stderr" || { echo "$P: $output $stderr"; return 1; }
   done < <(layouts)
+}
+
+@test "the task repository is one of the task's: names, unreachable, commits, owners" {
+  while IFS='|' read -r P R T G; do
+    t="$T/ACTIVE/007-alpha"
+    # two commits that touch this task's folder, the way a phase-closing commit does
+    rel="${R#"$G"}"; rel="${rel#/}"; note="${rel:+$rel/}ACTIVE/007-alpha/Note.md"
+    commit "$G" "$note"
+    a="$(git -C "$G" rev-parse HEAD)"
+    commit "$G" "$note"
+    b="$(git -C "$G" rev-parse HEAD)"
+    run --separate-stderr "$S/task-ranges.sh" names "$t"
+    [ "$status" -eq 0 ] || { echo "$P: $status $stderr"; return 1; }
+    [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 2 ] && [ "$(sed -n 1p <<<"$output")" = "proj ." ] \
+      && [[ "$(sed -n 2p <<<"$output")" == "$(basename "$G") "* ]] || { echo "$P: $output"; return 1; }
+    run --separate-stderr "$S/task-ranges.sh" unreachable "$t" "$a" "$b"
+    [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$P: unreachable $status $output $stderr"; return 1; }
+    run --separate-stderr "$S/task-ranges.sh" commits "$t" "$a..$b"
+    [ "$status" -eq 0 ] && [ "$output" = "$(printf '%s\n%s' "$a" "$b")" ] || { echo "$P: commits $status $output $stderr"; return 1; }
+    run --separate-stderr "$S/task-ranges.sh" owners "$t" "$b"
+    [ "$status" -eq 0 ] && [ "$output" = "$b $(basename "$G")" ] || { echo "$P: owners $status $output $stderr"; return 1; }
+  done < <(layouts)
+}
+
+@test "a Tasks folder inside the code repository is not a second repository" {
+  p="$W/plain/proj"
+  mkdir -p "$p/Tasks/ACTIVE/007-alpha"
+  printf '# Project\n' >"$p/SPINE.md"
+  printf '[TASK_TYPE] = [FEATURE]\n' >"$p/Tasks/ACTIVE/007-alpha/Task.md"
+  git -C "$p" init -q -b main
+  git -C "$p" add -A
+  git -C "$p" -c user.name=t -c user.email=t@t commit -qm init
+  "$S/task-ranges.sh" record "$p/Tasks/ACTIVE/007-alpha"
+  commit "$p" a.txt
+  head="$(git -C "$p" rev-parse HEAD)"
+  run --separate-stderr "$S/task-ranges.sh" names "$p/Tasks/ACTIVE/007-alpha"
+  [ "$status" -eq 0 ] && [ "$output" = "proj ." ] || { echo "$status $output $stderr"; return 1; }
+  run --separate-stderr "$S/task-ranges.sh" unreachable "$p/Tasks/ACTIVE/007-alpha" "$head"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output $stderr"; return 1; }
 }

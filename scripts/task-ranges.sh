@@ -22,16 +22,15 @@ paths="$("$resolver" raw "$2" Paths)" || exit 2
 # roots[0] is the config's own directory (resolve-settings.sh: search_roots) — empty when
 # no config was found; task-ranges.sh never reads for the file itself (settings-resolver.test.bats
 # — "no script but the resolver parses the config file").
-home="$("$resolver" json "$2" | python3 -c 'import json,sys; r=json.load(sys.stdin)["roots"]; print(r[0] if r else "")')" || exit 2
+settings="$("$resolver" json "$2")" || exit 2
+home="$(python3 -c 'import json,sys; r=json.load(sys.stdin)["roots"]; print(r[0] if r else "")' <<<"$settings")"
+# tasks_root: the folder the config's - Tasks: line names, absolute and spelled through its links.
+tasks="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tasks_root") or "")' <<<"$settings")"
 
-python3 - "$paths" "$home" "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" "$@" <<'PY'
+python3 - "$paths" "$home" "$tasks" "$@" <<'PY'
 import glob, hashlib, json, os, re, subprocess, sys
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(sys.argv[3], 'lib'))
-from tasks import TasksRootError, find_config, tasks_root
-
-PATHS, HOME_ARG, CMD, TASK, OPTS = sys.argv[1], sys.argv[2], sys.argv[4], os.path.realpath(sys.argv[5]), sys.argv[6:]
+PATHS, HOME_ARG, TASKS_ARG, CMD, TASK, OPTS = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], os.path.realpath(sys.argv[5]), sys.argv[6:]
 KINDS = {'base': ('BASE', 'Base.md'), 'reviewed': ('REVIEWED', 'Review.md'), 'done': ('DONE', 'Done.md'),
          'validated': ('VALIDATED', 'Validation.md')}
 RECORD = re.compile(r'^\[(BASE|REVIEWED|DONE|VALIDATED)_COMMIT\]\s*=\s*(.*)$')
@@ -63,10 +62,7 @@ if not HOME:
     die('no project config (SPINE.md) at or above %s' % TASK)
 # TASK is the physical path, so the root of the config found above is spelled physically too. A task
 # folder outside that root is its own tasks folder.
-try:
-    TASKS = os.path.realpath(tasks_root(find_config(HOME_ARG)))
-except TasksRootError as e:
-    die(str(e))
+TASKS = os.path.realpath(TASKS_ARG)
 if not inside(TASK, TASKS):
     TASKS = TASK
 
@@ -182,9 +178,13 @@ def elsewhere(top, sha):
 
 def with_own():
     # The tasks repository is never a range to review, but its phase-closing commits are the task's.
+    # It holds the root or lies inside it (a root that is a folder of a task repository), and is
+    # not a code repository already listed: a Tasks folder inside the project's own repository
+    # does not make that one a second.
     own, out = git(TASK, 'rev-parse', '--show-toplevel'), dict(REPOS)
-    if own and inside(os.path.realpath(own), TASKS):
-        out[None] = os.path.realpath(own)
+    own = own and os.path.realpath(own)
+    if own and (inside(own, TASKS) or inside(TASKS, own)) and own not in REPOS.values():
+        out[None] = own
     return out
 
 

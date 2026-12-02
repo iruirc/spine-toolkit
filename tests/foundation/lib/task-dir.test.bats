@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# Resolution step 1 finds the task folder and spells it through the session's Tasks. A task repository
-# reached through a Tasks link has no config above its physical path, so a physical path handed on to
+# Resolution step 1 finds the task folder and spells it through the session's task root. A task repository
+# reached through a link at the task root has no config above its physical path, so a physical path handed on to
 # the resolver runs the task on nothing: this script is where every way of naming a task becomes the
 # one spelling the rest of the run uses.
 #
