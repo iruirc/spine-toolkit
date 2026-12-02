@@ -13,7 +13,7 @@ setup() {
 PAIRS="bug:Fix feature:Execute refactor:Refactor test:Write"
 
 contract() { # $1 start stage, $2 extra JSON members (leading comma)
-  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "stage_scope": "forward", "review_since": "reviewed"%s}' "$AGENTS" "$1" "$2"
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "stage_scope": "forward", "review_since": "reviewed"%s}' "$AGENTS" "$1" "$2"
 }
 
 replies() { # $1 lower-case stage, $2 committed true|false

@@ -568,7 +568,7 @@ Method A passes `need_test` and `need_review` as JSON booleans (`true`/`false`),
 
 ```
 task_id=001
-task_dir=Tasks/ACTIVE/001-feature-search
+task_dir=/Users/<user>/App/Tasks/ACTIVE/001-feature-search
 profile=feature
 action=run|continue|redo|restart|restart-full|catch-up|fix-review
 start_stage=Plan
@@ -610,6 +610,7 @@ long_run={stall: 5, max: 30}
 plugin_root=/Users/<user>/.claude/plugins/cache/<marketplace>/spine-toolkit/<version>
 roots=[/Users/<user>/App, /Users/<user>/Packages/Net]
 known_failures=/Users/<user>/App/Tasks/KnownFailures.md
+tasks_root=/Users/<user>/App/Tasks
 review_since=reviewed
 validation_ranges={"task": {"since": "base", "repos": {".": {"range": "9f8e7d6..HEAD", "commits": 5, "state": "ok"}}}, "rerun": {"since": "validated", "repos": {".": {"range": "4c5d6e7..HEAD", "commits": 1, "state": "ok"}}}}
 fix_findings=[]
@@ -631,7 +632,7 @@ Semantics of `stage_scope`:
 
 `start_phase` — for phase-level resume inside a stage (e.g. `Execute:phase=2.3`). Filled only when the trigger names a phase ("start from phase 2.3", "redo phase 2.3"); otherwise `null`.
 
-`task_dir` — the resolved task folder, `Tasks/<STATUS>/<task_id>-*/`, without a trailing slash. The orchestrator already holds this path (it archives into it), and passing it explicitly is what keeps two agents from disagreeing about which folder they are working in. Required: a Method A script has no filesystem access and cannot glob for it, and refuses to start without it.
+`task_dir` — the resolved task folder, absolute, `<task root>/<STATUS>/<task_id>-*/` (`task-dir.sh` prints it), without a trailing slash. The orchestrator already holds this path (it archives into it), and passing it explicitly is what keeps two agents from disagreeing about which folder they are working in. Required: a Method A script has no filesystem access and cannot glob for it, and refuses to start without it.
 
 `lang` — the `<lang>` resolved by the Language Resolution section (`ru` | `en`; default `en`). Always filled. The subagent uses it for artifact **prose** and its final report; artifact **structure** stays EN regardless (see `conventions/i18n.md` → "Artifact authoring rule"). Passing it explicitly means workflow-* / subagents never re-read the project config for output language.
 
@@ -719,6 +720,8 @@ size belongs to the task, not to one dispatch.
 `roots` — the folders a stage agent may search for a file, the core root aside: the project root, then every folder `## Paths` in the project config names under `External packages` or `Roots`, absolute. Printed by the same run of `resolve-settings.sh json`; always filled, for every profile. Method A passes the list as real JSON, Method B names it in its dispatch prompt (`conventions/stage-dispatch.md`); either way it becomes the brief's `Search roots:` line, which `conventions/agent-tooling.md` → Finding files turns into a rule. Absent, the brief names only the project root and the core root and the run goes on: unlike a missing `plugin_root`, a shorter list narrows the search without breaking it.
 
 `known_failures` — the project's registry of failures outside a task (`conventions/known-failures.md`): the absolute path of the file `## Paths` names under `Known failures` — written from the project root, a leading `/` included, or from the home folder with `~` — else `Tasks/KnownFailures.md` under the project root; `""` when there is no project config. Printed by the same run of `resolve-settings.sh json`; always a string, for every profile. A path that does not exist is an empty registry. Method A passes it as a JSON string, Method B as the `key=value` line above; either way the Validation stage names it to the validator, which only reads it. Only the orchestrator writes the registry (**Gating** → After Validation: failures outside the task).
+
+`tasks_root` — the folder that holds the tasks, `<STATUS>` folders and `_calibration/`: the absolute path the `- Tasks:` line of `## Paths` names (a leading `/` is the config's folder), else `Tasks` in the config's folder. Printed by the same run of `resolve-settings.sh json`; always a string, for every profile, `""` only when there is no project config. Required: a workflow script spells the root through it and refuses to start without it, so a run whose contract lacks it is not dispatched. Method A passes it as a JSON string, Method B as the `key=value` line above; either way it is the root `task_dir` sits under, and the one place a stage names the folder of the tasks.
 
 `review_since` — the base Review counts its ranges from: `base`, `reviewed` or `done`, the word `task-ranges.sh since` printed in Resolution step 5.6. Review runs `task-ranges.sh ranges` with it itself, as its first step (`conventions/task-ranges.md`), so no count taken before a stage that changes code reaches it. `""` when the range holds neither Review nor a catch-up, and for RESEARCH, REVIEW and EPIC. Method A passes it as a string; Method B names it and that command in the Review stage's prompt (`conventions/stage-dispatch.md`).
 

@@ -18,7 +18,7 @@ setup() {
 }
 
 contract() { # $1 start stage
-  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "stage_scope": "forward"}' "$AGENTS" "$1"
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "stage_scope": "forward"}' "$AGENTS" "$1"
 }
 
 # validation_reply <status> <extra members, leading comma>
@@ -104,7 +104,7 @@ gate() {
 # ── the epic ────────────────────────────────────────────────────────────────
 
 epic_contract() { # $1 start stage
-  printf '{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": %s, "start_stage": "%s", "stage_scope": "forward", "manual_checks_pass": "end"}' "$AGENTS" "$1"
+  printf '{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": %s, "start_stage": "%s", "stage_scope": "forward", "manual_checks_pass": "end"}' "$AGENTS" "$1"
 }
 
 epic() { node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-epic.js" "$1" "$2"; }

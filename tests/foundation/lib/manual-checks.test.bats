@@ -467,7 +467,7 @@ AGENTS='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer
 
 walk_rp() { # $1 profile, $2 extra contract members (leading comma), $3 validation reply members (leading comma), $4 check reply, then JS expressions
   rp "$1" \
-    "{\"task_id\": \"001\", \"task_dir\": \"/p/Tasks/ACTIVE/001-x\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\", \"stage_scope\": \"forward\"$2}" \
+    "{\"task_id\": \"001\", \"task_dir\": \"/p/Tasks/ACTIVE/001-x\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\", \"stage_scope\": \"forward\"$2}" \
     "{\"validation\": {\"validation_status\": \"PASSED\", \"reproduction_status\": \"fixed\", \"artifact_path\": \"v\", \"summary\": \"s\", \"manual_checks\": [\"the icon is new\"], \"manual_checks_path\": \"/p/Tasks/ACTIVE/001-x/ManualChecks.md\"$3}, \"manual-checks:check\": ${4:-$CLEAN}, \"manual-checks:revise\": {\"changed\": true, \"artifact_path\": \"/p/Tasks/ACTIVE/001-x/ManualChecks.md\"}}" \
     "${@:5}"
 }
@@ -505,7 +505,7 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
 @test "the revision reports the file's length before and after, and a longer file is flagged" {
   for p in $PROFILES; do
     rp "$p" \
-      "{\"task_id\": \"001\", \"task_dir\": \"/p/Tasks/ACTIVE/001-x\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\", \"stage_scope\": \"forward\"}" \
+      "{\"task_id\": \"001\", \"task_dir\": \"/p/Tasks/ACTIVE/001-x\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\", \"stage_scope\": \"forward\"}" \
       "{\"validation\": {\"validation_status\": \"PASSED\", \"reproduction_status\": \"fixed\", \"artifact_path\": \"v\", \"summary\": \"s\", \"manual_checks\": [\"a\"], \"manual_checks_path\": \"/p/Tasks/ACTIVE/001-x/ManualChecks.md\"}, \"manual-checks:check\": $SMELL, \"manual-checks:revise\": {\"changed\": true, \"artifact_path\": \"m\", \"lines_before\": 120, \"lines_after\": 98}}" \
       'o.result.notes' 'o.calls[2].prompt'
     grep -qF 'ManualChecks.md check: 1 place(s), revised, 120 → 98 lines.' <<<"${V[0]}" || { echo "profile-$p: ${V[0]}"; return 1; }
@@ -515,7 +515,7 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
       grep -qF -- "$f" <<<"$pr" || { echo "profile-$p: the revision brief lost: $f"; return 1; }
     done
     rp "$p" \
-      "{\"task_id\": \"001\", \"task_dir\": \"/p/Tasks/ACTIVE/001-x\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\", \"stage_scope\": \"forward\"}" \
+      "{\"task_id\": \"001\", \"task_dir\": \"/p/Tasks/ACTIVE/001-x\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\", \"stage_scope\": \"forward\"}" \
       "{\"validation\": {\"validation_status\": \"PASSED\", \"reproduction_status\": \"fixed\", \"artifact_path\": \"v\", \"summary\": \"s\", \"manual_checks\": [\"a\"], \"manual_checks_path\": \"/p/Tasks/ACTIVE/001-x/ManualChecks.md\"}, \"manual-checks:check\": $SMELL, \"manual-checks:revise\": {\"changed\": true, \"artifact_path\": \"m\", \"lines_before\": 98, \"lines_after\": 120}}" \
       'o.result.notes'
     grep -qF 'ManualChecks.md check: 1 place(s), revised, 98 → 120 lines. The revision lengthened the file.' <<<"${V[0]}" || { echo "profile-$p: ${V[0]}"; return 1; }
@@ -547,11 +547,11 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
     walk_rp "$p" '' ', "manual_checks_changed": false' '' "$LABELS"
     [ "${V[0]}" = validation ] || { echo "profile-$p: walked an unchanged file"; return 1; }
     rp "$p" \
-      "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"plugin_root\": \"/core\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\"}" \
+      "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\"}" \
       '{"validation": {"validation_status": "FAILED", "artifact_path": "v", "summary": "s", "manual_checks": ["a"]}}' "$LABELS"
     [ "${V[0]}" = validation ] || { echo "profile-$p: walked after FAILED"; return 1; }
     rp "$p" \
-      "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"plugin_root\": \"/core\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\"}" \
+      "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\"}" \
       '{"validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}}' "$LABELS"
     [ "${V[0]}" = validation ] || { echo "profile-$p: walked a run with no cases"; return 1; }
   done
@@ -617,7 +617,7 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
 @test "a BUG that passed but still reproduces, or was not replayed, is not walked" {
   for status in still-reproduces not-replayed; do
     rp bug \
-      "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"plugin_root\": \"/core\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\"}" \
+      "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"agents\": $AGENTS, \"start_stage\": \"Validation\", \"end_stage\": \"Validation\"}" \
       "{\"validation\": {\"validation_status\": \"PASSED\", \"reproduction_status\": \"$status\", \"artifact_path\": \"v\", \"summary\": \"s\", \"manual_checks\": [\"a\"]}}" "$LABELS"
     [ "${V[0]}" = validation ] || { echo "profile-bug: walked a run whose reproduction is $status"; return 1; }
   done

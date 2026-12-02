@@ -224,3 +224,26 @@ expect_warning() { # $1 = substring of the warning
   mutate profile-review.js "schema: REVIEW," "...{ schema_: REVIEW },"
   expect_violation "workflows/profile-review.js: 13 agent() call(s) but 12 schema: key(s)"
 }
+
+# The Outbound Contract names the task root; no workflow carries the folder's name as a place.
+@test "a contract without tasks_root refuses to start" {
+  AG='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}'
+  for p in "$ROOT"/workflows/profile-*.js; do
+    out="$(node "$ROOT/tests/foundation/helpers/run-profile.js" "$p" \
+      "{\"task_id\": \"1\", \"task_dir\": \"/p/Work/tasks/ACTIVE/1-x\", \"plugin_root\": \"/core\", \"agents\": $AG}" '{}')"
+    node -e 'const o = JSON.parse(process.argv[1]); const r = o.result
+      if (r.status !== "error" || r.reason !== "no-args" || !/task_id, task_dir and tasks_root/.test(r.next) || o.calls.length) { console.log(JSON.stringify(r)); process.exit(1) }' "$out" \
+      || { echo "$p started without tasks_root"; return 1; }
+  done
+}
+
+@test "the Done prompt names the task root from the contract" {
+  AG='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}'
+  contract="{\"task_id\": \"1\", \"task_dir\": \"/p/Work/tasks/ACTIVE/1-x\", \"tasks_root\": \"/p/Work/tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AG, \"start_stage\": \"Done\", \"stage_scope\": \"single\", \"walkthrough\": \"deep\", \"estimation\": \"on\", \"estimation_unit\": \"agent-run\", \"scale\": \"full\"}"
+  out="$(node "$ROOT/tests/foundation/helpers/run-profile.js" "$T/workflows/profile-feature.js" "$contract" '{}')"
+  prompt="$(node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const d = o.calls.find((c) => c.label === "done"); console.log(d ? d.prompt : "")' <<<"$out")"
+  [ -n "$prompt" ] || { echo "no Done dispatch: $out"; return 1; }
+  grep -qF '/p/Work/tasks/_calibration/agent-run-log.md' <<<"$prompt" || { echo "the Done prompt does not name the root's calibration log"; return 1; }
+  grep -qF 'outside /p/Work/tasks' <<<"$prompt" || { echo "the Done prompt does not name the root"; return 1; }
+  case "$prompt" in *"Tasks folder"*|*"Tasks/"*) echo "the Done prompt still names the Tasks folder"; return 1 ;; esac
+}

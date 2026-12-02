@@ -94,7 +94,7 @@ section() { # $1 = file, $2 = heading text without "## "
 stage_prompt() { # $1 = profile, $2 = stage, $3 = label, $4 = scale
   local agents='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"-","diagnostics":"g","init":"-"}'
   node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-$1.js" \
-    "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $agents, \"start_stage\": \"$2\", \"end_stage\": \"$2\", \"stage_scope\": \"forward\", \"walkthrough\": \"off\", \"scale\": \"$4\"}" '{}' \
+    "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $agents, \"start_stage\": \"$2\", \"end_stage\": \"$2\", \"stage_scope\": \"forward\", \"walkthrough\": \"off\", \"scale\": \"$4\"}" '{}' \
     | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const c = o.calls.find((c) => c.label === process.argv[1]); console.log(c ? c.prompt : "")' "$3"
 }
 

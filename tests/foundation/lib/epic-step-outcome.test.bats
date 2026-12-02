@@ -6,7 +6,7 @@
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   AGENTS='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}'
-  CONTRACT='{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "Execute", "stage_scope": "single"}'
+  CONTRACT='{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "Execute", "stage_scope": "single"}'
   STEPS='"execute:read-steps": {"ok": true, "branch": "decomposition", "steps": [{"step_id": "1.step", "task_id": "050.1", "task_type": "BUG", "status": "PENDING"}, {"step_id": "2.step", "task_id": "050.2", "task_type": "REVIEW", "status": "PENDING"}]}'
 }
 
@@ -82,7 +82,7 @@ BUG_OK='"workflow:spine-toolkit:profile-bug": {"status": "ok", "next_recommended
 }
 
 @test "a collective pass that makes a bug step says the bug step waits, not that Done waits for the walk" {
-  contract='{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "Done", "stage_scope": "forward", "manual_checks_pass": "end"}'
+  contract='{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "Done", "stage_scope": "forward", "manual_checks_pass": "end"}'
   replies='"done:read-branch": {"branch": "decomposition"}, "done:acceptance-marks": {"pass_file": true, "unmarked": [], "fails": [{"case": "02/MC-1", "reason": "the list stays empty", "bug_step": null}], "counts": {"PASS": 3, "FAIL": 1}, "writeback": "writeback: 4 mark(s) in 2 file(s)"}, "done:bug-steps": {"ok": true, "branch": "decomposition", "steps": [{"step_id": "3.step", "task_id": "050.3", "task_type": "BUG", "status": "PENDING"}]}'
   out="$(node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-epic.js" "$contract" "{$replies}")"
   node -e 'const r = JSON.parse(process.argv[1]).result

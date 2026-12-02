@@ -405,7 +405,7 @@ const RUNS_ANCHOR = 'return i >= startAt && i <= endAt'
 
 // A setting that adds fields to a schema goes into the second contract, so its largest form is measured.
 const AGENTS = Object.fromEntries('architect developer tester reviewer refactorer validator security diagnostics init'.split(' ').map((r) => [r, r]))
-const BASE = { task_id: '1', task_dir: '/p/Tasks/ACTIVE/1-x', plugin_root: '/core', lang: 'en', mode: 'auto', agents: AGENTS }
+const BASE = { task_id: '1', task_dir: '/p/Tasks/ACTIVE/1-x', tasks_root: '/p/Tasks', plugin_root: '/core', lang: 'en', mode: 'auto', agents: AGENTS }
 const CONTRACTS = [BASE, { ...BASE, estimation: 'on', estimation_unit: 'both', research_experiment: 'on', scale: 'full' }]
 
 // Where the expression starting at i ends: the first comma or unmatched closer outside brackets and quotes.

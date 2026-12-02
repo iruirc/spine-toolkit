@@ -15,7 +15,7 @@ setup() {
 
 # contract <scale> <estimation> <unit> <from> <start stage> <stage members, leading comma>
 contract() {
-  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "lang": "en", "agents": %s, "scale": "%s", "estimation": "%s", "estimation_unit": "%s", "estimation_from": "%s", "start_stage": "%s"%s}' \
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "scale": "%s", "estimation": "%s", "estimation_unit": "%s", "estimation_from": "%s", "start_stage": "%s"%s}' \
     "$AGENTS" "$1" "$2" "$3" "$4" "$5" "$6"
 }
 
@@ -66,7 +66,7 @@ done_only() {
 }
 
 @test "an old config with no estimation unit plans in agent-run, not in days" {
-  rp feature "$(printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "Plan", "end_stage": "Plan"}' "$AGENTS")" \
+  rp feature "$(printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "Plan", "end_stage": "Plan"}' "$AGENTS")" \
     "{\"plan\": {\"ok\": true, \"artifact_path\": \"p\", \"summary\": \"s\", $PHASES}}" \
     "o.calls.find((c) => c.label === 'plan').prompt"
   grep -qF run-forecast <<<"${V[0]}" || { echo "the Plan brief does not name run-forecast"; return 1; }

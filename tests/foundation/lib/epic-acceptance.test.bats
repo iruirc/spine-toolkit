@@ -20,7 +20,7 @@ setup() {
 contract() {
   local pass=''
   [ -n "$2" ] && pass=', "manual_checks_pass": "'"$2"'"'
-  echo '{"task_id": "050", "task_dir": "'"$DIR"'", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "'"$1"'", "stage_scope": "forward"'"$pass"'}'
+  echo '{"task_id": "050", "task_dir": "'"$DIR"'", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "'"$1"'", "stage_scope": "forward"'"$pass"'}'
 }
 
 run_epic() { node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-epic.js" "$(contract "$1" "$2")" "{$3}"; }

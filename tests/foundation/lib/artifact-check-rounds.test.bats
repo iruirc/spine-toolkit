@@ -40,7 +40,7 @@ block() {
 contract() {
   local check=''
   [ -n "$3" ] && check=", \"plan_check\": \"$3\", \"done_check\": \"$3\""
-  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "end_stage": "%s", "stage_scope": "forward", "walkthrough": "off"%s%s}' \
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "end_stage": "%s", "stage_scope": "forward", "walkthrough": "off"%s%s}' \
     "$AGENTS" "$2" "$2" "$check" "${4:-}"
 }
 

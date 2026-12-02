@@ -11,7 +11,7 @@ setup() {
 }
 
 contract() { # $1 start stage
-  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "stage_scope": "single", "scale": "lite", "walkthrough": "off", "report": "off", "need_test": true, "review_since": "base"}' "$AGENTS" "$1"
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "%s", "stage_scope": "single", "scale": "lite", "walkthrough": "off", "report": "off", "need_test": true, "review_since": "base"}' "$AGENTS" "$1"
 }
 
 # $1 profile, $2 stage, $3 phase reply members

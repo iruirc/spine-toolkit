@@ -16,7 +16,7 @@ setup() {
 contract() {
   local report=''
   [ -n "$1" ] && report=", \"report\": \"$1\""
-  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "Plan", "end_stage": "Done", "stage_scope": "forward", "walkthrough": "%s", "walkthrough_when": "stage"%s}' \
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "Plan", "end_stage": "Done", "stage_scope": "forward", "walkthrough": "%s", "walkthrough_when": "stage"%s}' \
     "$AGENTS" "${2:-off}" "$report"
 }
 
@@ -112,7 +112,7 @@ pick() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); c
     globalThis.agent = async () => { throw new Error("dispatched") }
     const run = new (Object.getPrototypeOf(async function () {}).constructor)("args", "log", cut)
     run(JSON.parse(process.argv[2]), () => {}).then((n) => console.log(JSON.stringify(n)))
-  ' "$ROOT/workflows/profile-test.js" '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "agents": {"tester": "—"}, "report": "on"}')"
+  ' "$ROOT/workflows/profile-test.js" '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "agents": {"tester": "—"}, "report": "on"}')"
   grep -qF 'No agent implements the \"tester\" role' <<<"$out" || { echo "$out"; return 1; }
 }
 
@@ -211,7 +211,7 @@ run_stage() {
     const logged = []
     const run = new (Object.getPrototypeOf(async function () {}).constructor)("args", "log", cut)
     run(JSON.parse(process.argv[2]), (m) => logged.push(m)).then((n) => console.log(JSON.stringify({ n, logged })))
-  ' "$ROOT/workflows/profile-test.js" '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "plugin_root": "/core", "agents": {"tester": "t"}, "report": "on"}')"
+  ' "$ROOT/workflows/profile-test.js" '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "agents": {"tester": "t"}, "report": "on"}')"
   grep -qF 'report: socket hang up' <<<"$out" || { echo "$out"; return 1; }
   grep -qF 'report agent returned nothing' <<<"$out"
 }

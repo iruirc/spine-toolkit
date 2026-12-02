@@ -55,6 +55,24 @@ section() {
   done
 }
 
+@test "tasks_root is a documented contract field" {
+  grep -qxF 'tasks_root=/Users/<user>/App/Tasks' "$SKILL" \
+    || { echo "no filled tasks_root= line in the contract block"; return 1; }
+  para="$(awk '/^`tasks_root` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
+  [ -n "$para" ] || { echo "no \`tasks_root\` paragraph in the Outbound Contract"; return 1; }
+  for token in 'resolve-settings.sh json' 'Method A passes it as a JSON string' 'Method B' 'Required' '- Tasks:'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the tasks_root paragraph does not say $token"; return 1; }
+  done
+  # it follows known_failures, in the field list and in the example block
+  [ "$(grep -n '^`known_failures` —' "$SKILL" | cut -d: -f1)" -lt "$(grep -n '^`tasks_root` —' "$SKILL" | cut -d: -f1)" ]
+  [ "$(grep -n '^known_failures=' "$SKILL" | cut -d: -f1)" -lt "$(grep -n '^tasks_root=' "$SKILL" | cut -d: -f1)" ]
+}
+
+@test "the contract's task_dir example sits under the task root it names" {
+  grep -qxF 'task_dir=/Users/<user>/App/Tasks/ACTIVE/001-feature-search' "$SKILL" \
+    || { echo "task_dir example does not sit under tasks_root"; return 1; }
+}
+
 @test "the outbound contract carries scale, and its example line is filled" {
   grep -qxF 'scale=lite|full' "$SKILL" || {
     echo "no filled scale= line in the Outbound Contract block"; return 1

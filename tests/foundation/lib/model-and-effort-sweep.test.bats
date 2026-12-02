@@ -21,7 +21,7 @@ epic_project() {
 epic_walk() {
   AGENTS='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}'
   MODELS='{"light":"session","walkthrough":"session","done":"session","architect":"session","developer":"session","tester":"session","reviewer":"haiku","refactorer":"session","validator":"session","security":"session","diagnostics":"session"}'
-  CONTRACT='{"task_id": "050", "task_dir": "'"$E"'", "plugin_root": "'"$ROOT"'", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "models": '"$MODELS"', "run_settings": {"models.reviewer": "fast"}, "start_stage": "Execute", "stage_scope": "single"}'
+  CONTRACT='{"task_id": "050", "task_dir": "'"$E"'", "tasks_root": "/p/Tasks", "plugin_root": "'"$ROOT"'", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "models": '"$MODELS"', "run_settings": {"models.reviewer": "fast"}, "start_stage": "Execute", "stage_scope": "single"}'
   node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-epic.js" "$CONTRACT" \
     '{"execute:read-steps": {"ok": true, "branch": "decomposition", "steps": ['"$1"']}, "workflow:spine-toolkit:profile-bug": {"status": "ok", "next_recommended_action": "stop", "validation_status": "PASSED", "review_status": "APPROVED"}}'
 }

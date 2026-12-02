@@ -12,7 +12,7 @@ setup() {
 }
 
 contract() { # $1 = start stage
-  echo '{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "'"$1"'", "stage_scope": "single"}'
+  echo '{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "'"$1"'", "stage_scope": "single"}'
 }
 
 run_epic() { # $1 = start stage, $2 = replies

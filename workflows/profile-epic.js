@@ -46,11 +46,11 @@ if (typeof A === 'string') {
     A = null
   }
 }
-if (!A || typeof A !== 'object' || !A.task_id || !A.task_dir) {
+if (!A || typeof A !== 'object' || !A.task_id || !A.task_dir || !A.tasks_root) {
   return {
     status: 'error',
     reason: 'no-args',
-    next: 'This workflow was started without the Outbound Contract it needs (task_id and task_dir at minimum). Nothing ran and nothing was written. Re-dispatch it through spine-toolkit:orchestrator, or fall back to the matching spine-toolkit:workflow-* skill. Do not execute the stages by hand.',
+    next: 'This workflow was started without the Outbound Contract it needs (task_id, task_dir and tasks_root at minimum). Nothing ran and nothing was written. Re-dispatch it through spine-toolkit:orchestrator, or fall back to the matching spine-toolkit:workflow-* skill. Do not execute the stages by hand.',
   }
 }
 if (!A.agents || typeof A.agents !== 'object') {
@@ -90,6 +90,8 @@ const runs = (stage) => {
 }
 
 const DIR = A.task_dir
+// The task root the project config names, absolute; the contract carries it so no prompt spells a folder name.
+const TASKS = A.tasks_root
 const LANG = A.lang || 'en'
 const STACK = A.stack || 'unspecified'
 const DRIVE_APP = A.drive_app === 'off' ? 'off' : 'auto'
@@ -262,7 +264,7 @@ const REVIEW_VALIDATION = RANGED
   : ''
 // Done's share: close what Review left it, stamp where the repositories stand.
 const doneRecord = (handed) =>
-  `\n\nFirst close every item under ## For Done in ${DIR}/Review.md, if the section exists${handed && handed.length ? ` — this run's Review listed them: ${handed.join('; ')}` : ''}. Edit only the task's files, never code; record each item and how you closed it under ## Review findings closed in Done.md, and return the items in closed_findings.${walkthroughWriter() ? ` Never edit ${DIR}/Walkthrough.md: an item about it goes into walkthrough_findings instead, and under ## Review findings closed as handed to the walkthrough writer, who runs after you. Return committed_outside_tasks true when any commit you made changes a file outside the Tasks folder, false when none does: the writer runs only when it has something to do.` : ''} The closing block of Done.md holds the lines "${core('scripts/task-ranges.sh')}" tips ${DIR} --kind done prints, run right before you finish.${CATCH_UP || AFTER_DONE ? ` ${CATCH_UP ? 'This run catches up commits that landed after the previous Done' : 'These fixes follow a catch-up'}: before you rewrite Done.md, run "${core('scripts/task-ranges.sh')}" ranges ${DIR} --since done --fallback base, then append to ${DIR}/Plan.md a phase titled "Catch-up: commits after Done" — a row in the top-level progress table and a detail section — that names the ranges it printed, marked ✅, with a **Verification:** line naming the regression set Validation ran: what it ran and what it carried.` : ''}`
+  `\n\nFirst close every item under ## For Done in ${DIR}/Review.md, if the section exists${handed && handed.length ? ` — this run's Review listed them: ${handed.join('; ')}` : ''}. Edit only the task's files, never code; record each item and how you closed it under ## Review findings closed in Done.md, and return the items in closed_findings.${walkthroughWriter() ? ` Never edit ${DIR}/Walkthrough.md: an item about it goes into walkthrough_findings instead, and under ## Review findings closed as handed to the walkthrough writer, who runs after you. Return committed_outside_tasks true when any commit you made changes a file outside ${TASKS}, false when none does: the writer runs only when it has something to do.` : ''} The closing block of Done.md holds the lines "${core('scripts/task-ranges.sh')}" tips ${DIR} --kind done prints, run right before you finish.${CATCH_UP || AFTER_DONE ? ` ${CATCH_UP ? 'This run catches up commits that landed after the previous Done' : 'These fixes follow a catch-up'}: before you rewrite Done.md, run "${core('scripts/task-ranges.sh')}" ranges ${DIR} --since done --fallback base, then append to ${DIR}/Plan.md a phase titled "Catch-up: commits after Done" — a row in the top-level progress table and a detail section — that names the ranges it printed, marked ✅, with a **Verification:** line naming the regression set Validation ran: what it ran and what it carried.` : ''}`
 // Whether a writer runs after Done to take its items about Walkthrough.md; without one Done closes them.
 const walkthroughWriter = () =>
   !!WALKTHROUGH_AGENT && A.walkthrough !== 'off' && A.walkthrough !== false && !!A.agents[WALKTHROUGH_AGENT] && A.agents[WALKTHROUGH_AGENT] !== '—'
@@ -307,7 +309,7 @@ const ARTIFACT = {
   },
 }
 // Done also says which of Review's done_findings it closed.
-const DONE_ARTIFACT = { ...ARTIFACT, properties: { ...ARTIFACT.properties, closed_findings: { type: 'array', items: { type: 'string' } }, walkthrough_findings: { type: 'array', items: { type: 'string' }, description: 'the ## For Done items about Walkthrough.md, left to its writer' }, committed_outside_tasks: { type: 'boolean', description: 'whether any commit you made changes a file outside the Tasks folder' } }, required: [...ARTIFACT.required, 'committed_outside_tasks'] }
+const DONE_ARTIFACT = { ...ARTIFACT, properties: { ...ARTIFACT.properties, closed_findings: { type: 'array', items: { type: 'string' } }, walkthrough_findings: { type: 'array', items: { type: 'string' }, description: 'the ## For Done items about Walkthrough.md, left to its writer' }, committed_outside_tasks: { type: 'boolean', description: 'whether any commit you made changes a file outside the task root' } }, required: [...ARTIFACT.required, 'committed_outside_tasks'] }
 
 const PLAN = {
   type: 'object',
@@ -842,7 +844,7 @@ Change no production code and no tests.`,
 }
 
 // Review findings about a Walkthrough.md that is already current, after a Done that committed nothing
-// outside the Tasks folder: one patch of the places they name, task-walkthrough → ## Patching. It is
+// outside the task root: one patch of the places they name, task-walkthrough → ## Patching. It is
 // the same version of the file, so no fresh reader follows it at any WALKTHROUGH_CHECK.
 const patchWalkthrough = async (findings) => {
   const agentType = A.agents[WALKTHROUGH_AGENT]
@@ -1809,7 +1811,7 @@ const acceptanceSection = () => {
 const epicRetrospective = () => {
   if (!estimating()) return ''
   const run = forecastsRun()
-    ? `- A ## Estimate retrospective section that rolls up every completed step's measured run, following the run-forecast skill, its EPIC section: the summed forecast of the steps against the summed measured run of the steps, an in-range verdict, and the reason for any variance. Record the rolled-up row, type = EPIC, in Tasks/_calibration/agent-run-log.md as that skill describes: correct the row whose task_id names this epic if the log already has one, otherwise append it. Calibration does not read that row.\n`
+    ? `- A ## Estimate retrospective section that rolls up every completed step's measured run, following the run-forecast skill, its EPIC section: the summed forecast of the steps against the summed measured run of the steps, an in-range verdict, and the reason for any variance. Record the rolled-up row, type = EPIC, in ${TASKS}/_calibration/agent-run-log.md as that skill describes: correct the row whose task_id names this epic if the log already has one, otherwise append it. Calibration does not read that row.\n`
     : ''
   const days = estimatesDays()
     ? `- A ## Estimate retrospective section that rolls up every completed step's own retrospective: the aggregate estimated epic range against the summed actual effort, an in-range verdict, and the reason for any variance. Take actual effort per feature-estimation ## Estimate retrospective — the user's own figure when there is one, otherwise the git proxy, labelled as a proxy, otherwise unknown. Sum step rows only in matching units; never add human-days to proxy values in one total. Record this epic's data point in the calibration log: correct its row — the one whose task_id names this epic, as feature-estimation's Column semantics defines it — if the log already has one, otherwise append it.\n`
@@ -1832,7 +1834,7 @@ if (runs('Done') && !failed_steps.length && !cancelled && !pending_steps.length)
 - Overall progress: X of Y steps complete.
 ${epicRetrospective()}- Objections, aggregated from the steps' Done.md files where the user insisted on a contested decision.${acceptanceSection()}${walkthroughWriter() ? `
 
-Never edit ${DIR}/Walkthrough.md: its writer runs after you, so a commit of yours outside the Tasks folder is still in range when it does.` : ''}`,
+Never edit ${DIR}/Walkthrough.md: its writer runs after you, so a commit of yours outside ${TASKS} is still in range when it does.` : ''}`,
     ),
     { label: 'done', phase: 'Done', agentType: A.agents.architect, schema: ARTIFACT, ...tuning('architect', 'done') },
   )
