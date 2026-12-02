@@ -561,16 +561,149 @@ def cmd_check(root, resolve, task_arg=None):
     return 1 if findings or dropped else 0
 
 
-USAGE = 'usage: directions.sh dir|generate|check <project-root> [--task <task-dir>]'
+# ---- enable ----
+
+DEFAULT_DIR = '/Directions'
+
+
+def config_file(root):
+    """The project config of `root` with links followed: SPINE.md, else the legacy
+    CLAUDE-spine-toolkit.md; None when neither is there."""
+    for name in ('SPINE.md', 'CLAUDE-spine-toolkit.md'):
+        path = os.path.join(root, name)
+        if os.path.isfile(path):
+            return os.path.realpath(path)
+    return None
+
+
+def repo_of(path):
+    """The toplevel of the git repository holding the nearest existing folder of `path`, or
+    'none'."""
+    folder = os.path.realpath(path)
+    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    out = subprocess.run(['git', '-C', folder, 'rev-parse', '--show-toplevel'],
+                         capture_output=True, text=True)
+    top = out.stdout.strip()
+    return os.path.realpath(top) if out.returncode == 0 and top else 'none'
+
+
+def _shown(path, root):
+    """`path` relative to the project root where it lies under it, else absolute, links followed."""
+    real, base = os.path.realpath(path), os.path.realpath(root)
+    return os.path.relpath(real, base) if _under(real, base) else real
+
+
+def _under(path, folder):
+    """True when `path` is `folder` or lies below it (both real)."""
+    return os.path.commonpath([path, folder]) == folder
+
+
+def _path_problem(path):
+    """Why `path` cannot be the directions folder, or None. It is written into `## Paths`: rooted
+    at the project, never `/` alone, never leaving the project, one line."""
+    if not path.startswith('/'):
+        return 'the path %r does not start with /' % path
+    if not path.strip('/'):
+        return 'the path %r names the project root' % path
+    if '..' in path.split('/'):
+        return 'the path %r has a .. component' % path
+    if re.search(r'[\x00-\x1f\x7f]', path) or path != path.strip():
+        return 'the path %r has a control character or edge spaces' % path
+    return None
+
+
+def _with_line(text, line):
+    """`text` with the `- Directions:` line at the end of its `## Paths` block, or a new block."""
+    eol = '\r\n' if '\r\n' in text else '\n'
+    lines = re.split(r'\r\n|\r|\n', text)
+    if lines and lines[-1] == '':
+        lines.pop()
+    start = next((i for i, t in enumerate(lines) if re.match(r'^## Paths\s*$', t)), None)
+    if start is None:
+        lines += ['', '## Paths', '', line]
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')),
+                   len(lines))
+        last = max(i for i in range(start, end) if i == start or lines[i].strip())
+        lines[last + 1:last + 1] = ([] if lines[last].startswith('- ') else ['']) + [line]
+    return eol.join(lines) + eol
+
+
+def cmd_enable(root, resolve, path=None):
+    """Turn directions on: the folder, its link beside a symlinked Tasks, the `## Paths` line.
+    Nothing is changed unless every check passes first."""
+    path = path or DEFAULT_DIR
+    problem = _path_problem(path)
+    if problem:
+        print('refused: %s' % problem)
+        return 1
+    config = config_file(root)
+    if config is None:
+        print('refused: no SPINE.md or CLAUDE-spine-toolkit.md in %s' % root)
+        return 1
+    configured = configured_dir(root, resolve)
+    if configured is not None:
+        real = os.path.realpath(configured)
+        if os.path.isdir(real):
+            print(real)
+            return 0
+        path = '/' + os.path.relpath(configured, root)
+        if _path_problem(path):
+            print('refused: the configured Directions path %r cannot be used' % path)
+            return 1
+    tasks = os.path.join(root, 'Tasks')
+    here = os.path.join(root, path.lstrip('/'))
+    link = None
+    if os.path.islink(tasks) and path == DEFAULT_DIR:
+        # Tasks lives in another folder; the directions go beside it and the project links them.
+        link = here
+        real = (os.path.realpath(link) if os.path.islink(link)
+                else os.path.join(os.path.dirname(os.path.realpath(tasks)), 'directions'))
+    else:
+        real = os.path.realpath(here)
+    tasks_real = os.path.realpath(tasks)
+    if _under(real, tasks_real):
+        print('refused: %s lies inside Tasks, whose folders are task statuses' % _shown(real, root))
+        return 1
+    if os.path.exists(real) and not os.path.isdir(real):
+        print('refused: %s is a file, not a folder' % _shown(real, root))
+        return 1
+    if link is not None and os.path.lexists(link) and not os.path.islink(link) \
+            and not os.path.isdir(link):
+        print('refused: %s is a file, not a folder' % _shown(link, root))
+        return 1
+
+    if not os.path.isdir(real):
+        os.makedirs(real)
+        print('created %s (repository %s)' % (_shown(real, root), repo_of(real)))
+    if link is not None and not os.path.lexists(link):
+        target = os.path.relpath(real, os.path.realpath(root))
+        os.symlink(target, link)
+        print('linked %s -> %s (repository %s)' % (os.path.relpath(link, root), target,
+                                                   repo_of(real)))
+    if configured is None:
+        text = _with_line(_read(config), '- Directions: %s' % path)
+        with open(config, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(text)
+        print('wrote - Directions: %s to %s' % (path, _shown(config, root)))
+    return 0
+
+
+USAGE = ('usage: directions.sh dir|generate|check|enable <project-root> '
+         '[--task <task-dir>] [<path>]')
 
 
 def main(argv):
-    rest = argv[4:]
-    if (len(argv) < 4 or argv[2] not in ('dir', 'generate', 'check') or not os.path.isdir(argv[3])
-            or (rest and not (argv[2] == 'check' and len(rest) == 2 and rest[0] == '--task'))):
+    cmd, rest = (argv[2], argv[4:]) if len(argv) >= 4 else (None, [])
+    # Arity of each subcommand's arguments after <project-root>.
+    fits = {'dir': not rest, 'generate': not rest,
+            'check': not rest or (len(rest) == 2 and rest[0] == '--task'),
+            'enable': len(rest) <= 1}
+    if not fits.get(cmd) or not os.path.isdir(argv[3]):
         print(USAGE, file=sys.stderr)
         return 2
-    resolve, cmd, root = argv[1], argv[2], os.path.abspath(argv[3])
+    resolve, root = argv[1], os.path.abspath(argv[3])
     if cmd == 'dir':
         path = directions_dir(root, resolve)
         if path:
@@ -578,6 +711,8 @@ def main(argv):
         return 0
     if cmd == 'check':
         return cmd_check(root, resolve, rest[1] if rest else None)
+    if cmd == 'enable':
+        return cmd_enable(root, resolve, rest[0] if rest else None)
     return cmd_generate(root, resolve)
 
 
