@@ -64,6 +64,8 @@ The findings of a fix round may still be picked in an AUQ: they reach it as `fix
 of the contract the agent carries out. A way of fixing one is a decision, and it reaches the agent
 only typed, as the directive (`skills/orchestrator/SKILL.md` → The run's own words, **A choice that
 must be typed.**, and Gating, **The fix choice.**).
+A different task picked in an AUQ does not reach the agent either, and the orchestrator does not
+dispatch it (`skills/orchestrator/SKILL.md` → Resolution Algorithm, step 1.5).
 
 A workflow script carries both in its prelude; a Method B skill puts the same words in each stage's
 prompt. `Run.json` in the task folder is the orchestrator's record of the run: a stage neither reads

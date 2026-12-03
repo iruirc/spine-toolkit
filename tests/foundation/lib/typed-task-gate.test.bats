@@ -47,3 +47,19 @@ step15() { section "$S" 'Resolution Algorithm' | awk '/^1\.5\. /{f=1} f&&/^2\. /
   done
   ! grep -qF "$(unescape '\u043d\u0430\u0431\u0438\u0440\u0430\u043b')" <<<"$(key ru dispatch_task_not_typed)"
 }
+
+@test "an AUQ answer never contradicts the typed message" {
+  w="$(section "$S" "The run's own words")"
+  for f in '**An answer that contradicts the typed one.**' 'step 1.5' 'A different task' \
+           'A profile or a stage range the typed message named' 'the stage picker' '`fallback_profile_question`' \
+           'Only the task is checked'; do
+    grep -qF -- "$f" <<<"$w" || { echo "run's own words lost: $f"; return 1; }
+  done
+}
+
+@test "stage-dispatch points the task switch at step 1.5" {
+  w="$(section "$ROOT/conventions/stage-dispatch.md" "Owner's directive")"
+  for f in 'A different task picked in an AUQ' 'Resolution Algorithm, step 1.5'; do
+    grep -qF -- "$f" <<<"$w" || { echo "stage-dispatch lost: $f"; return 1; }
+  done
+}

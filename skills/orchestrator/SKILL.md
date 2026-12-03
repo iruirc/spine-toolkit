@@ -130,6 +130,14 @@ typed request such as "fix review 001 m1 m2". That text is appended to `user_dir
 above — the old directive first, the new last, a line break between, not repeated — and the file is
 rewritten before the dispatch, so every stage of the range sees it.
 
+**An answer that contradicts the typed one.** An AUQ answer never contradicts what the owner's last
+typed message names. A different task reaches a Method A agent only typed: Resolution Algorithm
+step 1.5 dispatches nothing for a task the owner did not type and asks for the command.
+A profile or a stage range the typed message named ("only Review for 226", "as BUG") is not changed
+by an AUQ either: ask the owner to type the new command. One the message left open is the AUQ's to
+pick — the stage picker, `fallback_profile_question`, stage recovery. Only the task is checked
+mechanically; the rest holds as this rule.
+
 **The task's documents.** Stages commit code, and only REVIEW and RESEARCH commit what they wrote;
 the rest is the orchestrator's, once a return's `last_completed_stage` is `Done` — after `Run.json`
 is deleted and a catch-up's task is back in `DONE/`, so the commit holds the folder as the run leaves
