@@ -143,8 +143,8 @@ For reference, the templates contain these placeholders:
      `Task.md` at Review.
 
    One more line goes in the same place and is **not** an override, because the config has no such
-   field: `[DOCS_NEW] = [<name>:<state|progress>, …]` names the components this task **creates**.
-   Write it when the user named a new subsystem or a new line of work; this is the one thing routing
+   field: `[DOCS_NEW] = [<name>, …]` names the components this task **creates**.
+   Write it when the user named a new subsystem; this is the one thing routing
    cannot derive, since a subsystem being born has no `covers` to match against. Declaring is
    not creating: the registry entry and the first file appear at the phase that first answers
    Applicable, when the rule is already in the code.

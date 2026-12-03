@@ -86,9 +86,7 @@ are not named `tasks` and `directions`. One link to the root of the task reposit
 folders.
 
 In the code repository the old links no longer belong there: replace `Tasks` and `Directions` with `Work` in
-`.gitignore`, or, if the old links are tracked, `git rm Tasks Directions` and commit the `Work` link. A
-`fed_by` pattern written as `Tasks/*/351-*` keeps matching the task folders after the move, because
-`fed_by` also matches the legacy `Tasks/<status>/<slug>` spelling; no registry edit is needed.
+`.gitignore`, or, if the old links are tracked, `git rm Tasks Directions` and commit the `Work` link.
 
 `Directions` names the folder of the project's direction files (`conventions/directions.md`), written
 from the project root with a leading `/`, as `External packages` is: `- Directions: /Directions`.
@@ -517,9 +515,9 @@ dispatch, the lens one dispatch of the `security` role.
 the `docs-route` skill
 
 Whether the documentation mechanism runs at all. `off` in the config suspends it project-wide: the
-four commands a run invokes do nothing and say nothing, while `registry` still reads the file, so a
+three commands a run invokes do nothing and say nothing, while `registry` still reads the file, so a
 suspended project can still inspect what it suspended. A task that names `[DOCS]` explicitly
-overrides the project in either direction, and names the components it creates in `[DOCS_NEW]` — a
+overrides the project in either direction, and names the components it creates in `[DOCS_NEW]`, by bare name — a
 `Task.md` field with no config counterpart, since a project does not create a task's components for
 it.
 

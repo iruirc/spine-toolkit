@@ -380,24 +380,6 @@ The table says how much. This says how, and it is the half that decides whether 
 - **The lint measures part of this.** `scripts/lint-walkthrough.sh` reports as class `style` a sentence over 30 words, a code span in `## What changed`, a sentence that opens on an identifier or holds more than two, and a `deep` commit section without its labels. Tables, code blocks, quotes and headings are not measured. Known limit: a full stop after an abbreviation such as `e.g.` or `etc.` never ends a sentence, so a sentence that ends on one is counted together with the next; when the count looks one sentence too long, that is why. Passing the lint is the floor, not the goal: `## Check` reads for what it cannot count.
 - **Code excerpts are allowed and are not diff-restating.** A signature, a doc comment, or the one line that carries the invariant — ≤ 12 lines, and only when the shape *is* the point. A hunk-by-hunk retelling is a different thing and is banned below.
 
-## Feeding a progress component
-
-A project may declare a `progress` component whose `fed_by` matches this task's folder
-(`conventions/docs-components.md`). Then this file is one entry in a longer line of work, and
-the progress component is regenerated at Done from every task folder that matched.
-
-The split is fixed and worth stating, because getting it wrong is what makes a progress file rot:
-
-- **Between `<!-- spine:steps:begin -->` and `<!-- spine:steps:end -->`** — generated: which
-  steps exist, their status, when they opened, which commits they cover. Never hand-edited; the
-  next regeneration overwrites it.
-- **Everywhere else** — handwritten, and never touched by the toolkit: the intent, the limits,
-  the lessons, the shapes that were tried and rejected, the cost of finishing. `## Plan vs.
-  outcome` here is where the material for it comes from; a generator can produce neither.
-
-Nothing in this skill changes because a progress component exists. Write the walkthrough the same way; the
-aggregation reads it.
-
 ## Refreshing
 
 The file is living, not append-once. On a stage that runs it when the file already exists:

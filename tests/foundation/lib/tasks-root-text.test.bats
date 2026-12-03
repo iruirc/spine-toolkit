@@ -16,8 +16,6 @@ setup() {
 import re, sys
 sys.dont_write_bytecode = True
 pat = re.compile(r"(?<![<\w-])Tasks/")
-# The legacy spelling a fed_by pattern keeps matching is named on purpose.
-legacy = re.compile(r"Tasks/(<status>/<slug>|\*/)")
 hits = []
 for path in sys.stdin.read().split("\n"):
     if not path:
@@ -27,7 +25,7 @@ for path in sys.stdin.read().split("\n"):
     except (UnicodeDecodeError, OSError):
         continue
     for n, line in enumerate(text.splitlines(), 1):
-        if pat.search(legacy.sub("", line)):
+        if pat.search(line):
             hits.append("%s:%d" % (path, n))
 print("\n".join(hits))
 sys.exit(1 if hits else 0)

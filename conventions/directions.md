@@ -109,9 +109,7 @@ reads it.
 `directions.sh generate <project-root>` rewrites the block between `<!-- spine:direction:begin -->`
 and `<!-- spine:direction:end -->`, each on a line of its own. It reads every task folder of
 `<Tasks>/<STATUS>/` once and rewrites the block of every direction file, since a dependency can stand
-in another direction. A marker shown inside fenced code is not the pair. The marker name is
-`spine:direction`, not `spine:steps`: while the `progress` genre of `DocsMap.md` lives, two
-generators must not write into one block.
+in another direction. A marker shown inside fenced code is not the pair.
 
 ```
 | Stage | Task | Status | Waits for | Opened |

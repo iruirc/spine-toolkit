@@ -13,9 +13,10 @@ setup() {
   TPL="$ROOT/templates/docs-map/DocsMap.md"
 }
 
-@test "the convention names both declarable genres and no third one" {
-  grep -q '`state`' "$CONV"
-  grep -q '`progress`' "$CONV"
+@test "the convention declares no genre key and names directions as the home of progress" {
+  [ "$(grep -c '^genre:' "$CONV")" = "0" ]
+  [ "$(grep -c '| `genre`' "$CONV")" = "0" ]
+  grep -q 'conventions/directions.md' "$CONV"
 }
 
 @test "the convention names no platform's stack values" {
@@ -144,8 +145,11 @@ EOF
   ! grep -q '^| Done | `progress' "$ROOT/skills/docs-route/SKILL.md"
 }
 
-@test "task-walkthrough states which half of a progress component is generated" {
-  grep -q 'spine:steps' "$ROOT/skills/task-walkthrough/SKILL.md"
+@test "no toolkit file describes the progress genre" {
+  cd "$ROOT"
+  # docs-route.sh names the retired keys in order to refuse them; nothing else has a reason to.
+  run git grep -nE 'fed_by|genre: *progress|spine:steps|docs-route\.sh progress|progress component' -- . ':!tests' ':!scripts/docs-route.sh'
+  [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
 @test "the driver how-to exists and its every step names a real file" {
