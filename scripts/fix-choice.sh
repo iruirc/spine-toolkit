@@ -17,7 +17,7 @@
 #          A mention's own text runs from its end to the next mention (named or unknown, a range
 #          being one) or to the end of the reply; the text before the first mention belongs to every
 #          id. bare=1 when neither holds a word for any mention of the id: punctuation, backticks and
-#          the fillers (ok, yes, too, also, and, both and their Russian kin) are not words, a verb
+#          the fillers (ok, okay, yes, too, also, and, both and their Russian kin) are not words, a verb
 #          like "fix" is.
 #          "unknown token=<t>" for a word shaped like an id whose letters some id of the file has,
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
@@ -113,7 +113,7 @@ mentions.sort()
 
 
 def words(text):
-    return any(w.casefold() not in FILLERS for w in re.findall(r'\w+', text))
+    return any(w.casefold() not in FILLERS for w in re.findall(r'[^\W_]+', text))
 
 
 intro = words(reply[:mentions[0][0]]) if mentions else False

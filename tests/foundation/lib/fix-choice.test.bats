@@ -277,7 +277,7 @@ expect_parse() {
 
 @test "parse does not count fillers, punctuation or backticks as words" {
   grouped
-  for reply in 'm2 ok' 'm2 too' 'm2 OK' '`m2`, also' "m2 $(unescape '\u0442\u043e\u0436\u0435')" "m2 $(unescape '\u0414\u0430')"; do
+  for reply in 'm2 ok' 'm2 okay' 'm2 _' 'm2 too' 'm2 OK' '`m2`, also' "m2 $(unescape '\u0442\u043e\u0436\u0435')" "m2 $(unescape '\u0414\u0430')"; do
     expect_parse "$reply" 'named id=m2 bare=1' || return 1
   done
 }
