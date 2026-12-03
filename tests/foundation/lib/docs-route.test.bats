@@ -924,3 +924,21 @@ EOF2
   case "$output" in *Traceback*) echo "$output"; return 1 ;; esac
   printf '%s\n' "$output" | grep -qxF 'Documents/Guide.md:2: broken-path: Sources/Gone.swift' || { echo "$output"; return 1; }
 }
+
+@test "audit resolves a package document's paths from the package too" {
+  paths_block
+  mkdir -p "$PROJ/Sources" "$PROJ/Packages/Core/Docs" "$PROJ/Packages/Core/Sources/Core"
+  : >"$PROJ/Packages/Core/Sources/Core/X.txt"
+  printf 'Entry: `Sources/Core/X.txt`\n' >"$PROJ/Packages/Core/Docs/a.md"
+  pkg Core <<'EOF2'
+## Core
+
+places:
+  - Docs/
+covers:
+  - Sources/**
+EOF2
+  run bash -c "'$DR' audit '$PROJ' </dev/null"
+  [ "$status" -eq 0 ]
+  case "$output" in *broken-path*) echo "$output"; return 1 ;; esac
+}

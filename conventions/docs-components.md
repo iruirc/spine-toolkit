@@ -108,7 +108,9 @@ wrong. Both commands only report.
   project, for documents shared between them — a path that exists in any one of them is alive;
 - for each value of `External packages` and `Roots`, the folder that holds its first named segment,
   from every one of those checkouts: `/../packages/*` gives `<checkout>/..`. A value written from the
-  home folder with `~` is taken once.
+  home folder with `~` is taken once;
+- for a document under the root of an external package, that package's root too: a package's own
+  documents name its files from there.
 
 **What counts as a path.** The text between a pair of backticks on one line, when:
 
@@ -118,17 +120,22 @@ wrong. Both commands only report.
   something at the top level of a base. `Scripts/build.sh` is a path when the project has
   `Scripts/`; `and/or` is not, because nothing is called `and`.
 
-Lines inside a fenced block (```` ``` ```` or `~~~`) are examples and are not read. Markdown links
+Lines inside a fenced block are examples and are not read. A fence is three or more backticks or
+tildes; it closes on a line of the same character, at least as long, and a backtick fence that holds
+another backtick on its line is inline code, not a fence. Markdown links
 `[text](path)` are not checked.
 
 **Alive.** The path exists, as a file or a folder, from at least one base; links are followed.
 
-**On purpose.** A path that is missing on purpose — a folder inside the installed app, an analysis
-not written yet — carries a marker on its own line:
+**On purpose.** A path that is missing on purpose — a folder the build generates, an analysis not
+written yet — carries a marker on the same line as the path:
 
 ```
-`Documents/Exports` <!-- missing-ok: a folder in the app's container, not in the repository -->
+`Sources/Generated/Model` <!-- missing-ok: written by the build, not in the repository -->
 ```
+
+A token whose first segment is not a top-level name is not a path and needs no marker; a marker on
+such a line is reported as stale.
 
 `<!-- missing-ok` anywhere on the line clears every path of that line; the reason after it is free
 text. The marker lives with the reference and goes when the line goes.

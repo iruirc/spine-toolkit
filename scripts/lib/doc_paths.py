@@ -21,7 +21,9 @@ MARKER = '<!-- missing-ok'
 TOKEN = re.compile(r'`([^`\n]+)`')
 LINE_SUFFIX = re.compile(r':\d+(?:-\d+)?$')
 NOT_A_PATH = (' ', '\t', '*', '...', '<', '>', '{', '$', '://')
-FENCES = ('```', '~~~')
+# A fence as CommonMark has it: three or more of one character, up to three spaces in; a backtick
+# fence's info string holds no backtick, so ```code``` opening a line is inline code, not a fence.
+FENCE = re.compile(r'^ {0,3}(`{3,}(?!.*`)|~{3,})')
 
 
 def _value_base(copy, value):
@@ -68,7 +70,7 @@ class PathChecker:
         for b in self.bases:
             self.tops.update(os.listdir(b))
 
-    def _paths(self, line):
+    def _paths(self, line, tops):
         out = []
         for raw in TOKEN.findall(line):
             if '/' not in raw or raw.startswith(('/', '~')) or any(s in raw for s in NOT_A_PATH):
@@ -77,26 +79,34 @@ class PathChecker:
             while token.startswith('./'):
                 token = token[2:]
             head = token.split('/', 1)[0]
-            if head in ('', '.', '..') or head not in self.tops:
+            if head in ('', '.', '..') or head not in tops:
                 continue
             out.append(token)
         return out
 
-    def _alive(self, token):
-        return any(os.path.exists(os.path.join(b, token)) for b in self.bases)
-
-    def check(self, path):
-        """(line number, kind, path) for every finding of one document, in line order."""
-        out, seen, fenced = [], set(), False
+    def check(self, path, base=None):
+        """(line number, kind, path) for every finding of one document, in line order. `base` is
+        one more folder to look in for this document alone: the root of the package it belongs to,
+        whose documents name their files from there."""
+        bases, tops = self.bases, self.tops
+        if base and os.path.isdir(base):
+            bases = bases + [os.path.realpath(base)]
+            tops = tops | set(os.listdir(base))
+        out, seen, fence = [], set(), None
         with open(path, encoding='utf-8', errors='replace') as fh:
             for n, line in enumerate(fh, 1):
-                if line.strip().startswith(FENCES):
-                    fenced = not fenced
+                m = FENCE.match(line.rstrip('\r\n'))
+                if fence is None and m:
+                    fence = m.group(1)
                     continue
-                if fenced:
+                if fence is not None:
+                    if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) \
+                            and not line.strip().lstrip(fence[0]):
+                        fence = None
                     continue
-                tokens = self._paths(line)
-                broken = [t for t in tokens if not self._alive(t)]
+                tokens = self._paths(line, tops)
+                broken = [t for t in tokens
+                          if not any(os.path.exists(os.path.join(b, t)) for b in bases)]
                 if MARKER in line:
                     if not broken:
                         out.append((n, 'stale-missing-ok', tokens[0] if tokens else ''))

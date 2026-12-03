@@ -428,8 +428,11 @@ if CMD == 'audit':
     # A document describes current state, so a path it names that is gone is drift; the rules are
     # conventions/docs-components.md, "Paths in a document".
     checker = PathChecker(ROOT)
+    pkgs = package_roots()
     for rel in places_files(comps):
-        for n, kind, path in checker.check(os.path.join(ROOT, rel)):
+        home = next((p for p in pkgs if rel.startswith(p.rstrip('/') + '/')), None)
+        for n, kind, path in checker.check(os.path.join(ROOT, rel),
+                                           os.path.join(ROOT, home) if home else None):
             print('%s:%d: %s: %s' % (rel, n, kind, path))
     sys.exit(0)
 

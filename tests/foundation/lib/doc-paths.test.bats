@@ -160,3 +160,25 @@ EOF
   out="$(found)"
   [ "$out" = 'directions/d.md:7: broken-path: Sources/Gone.swift' ] || { echo "$out"; return 1; }
 }
+
+@test "a backtick fence inside a tilde fence does not end it" {
+  doc <<'EOF2'
+~~~markdown
+```text
+`Sources/Gone1.swift`
+```
+`Sources/Gone2.swift`
+~~~
+EOF2
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "inline code that opens a line is not a fence" {
+  doc <<'EOF2'
+```inline``` code first
+`Sources/Gone.swift`
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:8: broken-path: Sources/Gone.swift' ] || { echo "$out"; return 1; }
+}
