@@ -179,3 +179,27 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   done
   grep -qF 'A finding none of the three fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
 }
+
+@test "a checked finding that waits for the owner's decision asks it typed" {
+  g="$(section "$S" 'Gating')"
+  for f in "waits for the owner's decision" '`ways=` of 2 or more' \
+           'an unticked item of the paused `R<n>` row' 'named with `fix_choice_reason_needs_way`' \
+           "When none of the named findings waits for the owner's decision" \
+           'the recommended way or decision of each' 'the step refuses in no other way' \
+           'from its title when there is none'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost the decision step: $f"; return 1; }
+  done
+}
+
+@test "a finding a round left is advised or needs a way, never out of task or cosmetic" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'never `fix_choice_reason_out_of_task` or `fix_choice_reason_cosmetic`' <<<"$g" \
+    || { echo "Gating: a finding a round left may be called out of task"; return 1; }
+}
+
+@test "the ways prompt and its missing reply speak of a decision in both locales" {
+  for k in fix_choice_ways_prompt fix_choice_ways_missing; do
+    key en "$k" | grep -qF 'decision' || { echo "en: $k names no decision"; return 1; }
+    key ru "$k" | grep -qF "$(unescape '\u0440\u0435\u0448\u0435\u043d\u0438')" || { echo "ru: $k names no decision"; return 1; }
+  done
+}
