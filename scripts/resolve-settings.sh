@@ -57,10 +57,9 @@ ROLES="architect developer tester reviewer refactorer validator security diagnos
 # A `platform` left by 1.11.0 reads as if its line were absent, not as `session`, so the key takes
 # its runtime default: for the validator in Claude Code that is the `fast` tier.
 UNSET_MODELS="platform"
-# The per-artifact line ceilings and words-per-sentence, the one key counted in words. workflows/profile-*.js
-# carries the same table as its prelude CAP map, and tests/foundation/lib/artifact-budget.test.bats fails
-# when the two disagree.
-CAPS="Reproduce.md:120 Plan.md:200 Validation.md:100 Review.md:120 Done.md:80 Task.md:100 words-per-sentence:30"
+# [BUDGETS] has one key, words-per-sentence, counted in words. The per-artifact line ceilings it
+# once held are retired (conventions/task-scale.md, Length is not measured).
+CAPS="words-per-sentence:30"
 
 # The task root alone: one argument is enough, and no settings are built.
 if [ "${1:-}" = tasks-root ]; then
@@ -529,7 +528,7 @@ for target, raw in RUN_SET:
     elif key and name in [m[0] for m in MAPS]:
         RUN_MAPS.setdefault(name, {})[key.lower()] = raw
     elif key and name == 'budgets':
-        # A ceiling's name is a file name, and words-per-sentence is a word: the case is the key.
+        # The key keeps its case: a retired ceiling's name is a file name.
         RUN_BUDGETS[key] = raw
     else:
         print('--set %s: not a field a run can set, skipped' % name, file=sys.stderr)
@@ -742,30 +741,32 @@ if lr['stall'] >= lr['max']:
     print('long_run: stall %d is not below max %d, the budget fires first' % (lr['stall'], lr['max']),
           file=sys.stderr)
 
-# [BUDGETS] walks the chain key by key as the maps above do, but its keys are case-sensitive names
-# (Plan.md, words-per-sentence) and its values positive whole numbers.
-caps, budget_source = dict(CAPS), 'default'
+# [BUDGETS] walks the chain as the maps above do. Its one key is words-per-sentence, a positive whole
+# number; the nearest source that names it decides, and a later entry in the same source wins. An
+# entry naming a retired line ceiling is said once per source and entry, whatever its value: the
+# owner can delete it, and nothing reads it.
+RETIRED_CEILINGS = ('Plan.md', 'Reproduce.md', 'Review.md', 'Validation.md', 'Done.md', 'Task.md')
+RETIRED_WARNED = set()
+wps, wps_source = CAPS['words-per-sentence'], None
 found = [('--set budgets', 'run', ['%s: %s' % kv for kv in RUN_BUDGETS.items()])]
 # A bad entry names the file it came from: the step's own Task.md, or its epic's.
 found += [(('epic Task.md [BUDGETS]' if label == 'epic' else 'Task.md [BUDGETS]'), label, task_map_entries(path, 'BUDGETS')) for label, path in task_files()]
 found.append((('%s [BUDGETS]' % CFG), 'project', config_entries('BUDGETS')))
-budget_decided = {}
 for label, source, entries in found:
     for entry in entries:
         m = re.fullmatch(r'(\S+)\s*:\s*(\S+)', entry)
         name, value = (m.group(1), m.group(2)) if m else (entry, '')
-        if name in CAPS and re.fullmatch(r'[0-9]+', value) and int(value) > 0:
-            # The nearest source that names the key decides it; a later entry in the same source wins.
-            if budget_decided.get(name, source) == source:
-                caps[name], budget_decided[name] = int(value), source
-                # Recorded even when the value matches the default: the entry was still an override, and
-                # 'budgets.<name>' is how a caller asks which ceilings were written down at all.
-                sources['budgets.%s' % name] = source
+        if name in RETIRED_CEILINGS:
+            if (label, entry) not in RETIRED_WARNED:
+                RETIRED_WARNED.add((label, entry))
+                print("%s: '%s' is a line ceiling, no longer read; delete the entry" % (label, entry), file=sys.stderr)
+        elif name in CAPS and re.fullmatch(r'[0-9]+', value) and int(value) > 0:
+            if wps_source in (None, source):
+                wps, wps_source = int(value), source
         else:
             warn(label, entry)
-resolved['budgets'], defaults['budgets'] = caps, dict(CAPS)
-order = ['run', 'task', 'epic', 'project']
-sources['budgets'] = min(budget_decided.values(), key=order.index, default=budget_source)
+resolved['words_per_sentence'], defaults['words_per_sentence'] = wps, CAPS['words-per-sentence']
+sources['words_per_sentence'] = wps_source or 'default'
 
 
 
@@ -901,7 +902,7 @@ FIELD_OF = dict((s[0], s[1]) for s in SCALARS)
 def show_rows(show_all):
     """The column's lines, and how many fields it left out."""
     rows, rest = [], 0
-    for name in [s[0] for s in SCALARS] + ['models', 'effort', 'long_run', 'budgets']:
+    for name in [s[0] for s in SCALARS] + ['models', 'effort', 'long_run']:
         value = resolved[name]
         if isinstance(value, dict):
             # A models key whose chain ended at a tier is compared by what was written (the tier),
@@ -936,6 +937,12 @@ def show_rows(show_all):
             text = value
         rows.append(('[%s]' % FIELD_OF.get(name, name.upper()), text,
                      show_source.get(name, sources[name])))
+    # [BUDGETS] keeps its field's spelling: one key, shown as a map row by the same rule.
+    if show_all or sources['words_per_sentence'] == 'run' or (
+            sources['words_per_sentence'] != 'default' and resolved['words_per_sentence'] != defaults['words_per_sentence']):
+        rows.append(('[BUDGETS]', 'words-per-sentence: %d' % resolved['words_per_sentence'], sources['words_per_sentence']))
+    else:
+        rest += 1
     width = max(len(r[0]) for r in rows) if rows else 0
     return ['%-*s = [%s]  # %s' % (width, label, text, source) for label, text, source in rows], rest
 

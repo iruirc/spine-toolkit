@@ -160,7 +160,7 @@ def units(body):
 
 
 def words_per_sentence(directory, lint=None):
-    """The words-per-sentence budget of directory, from scripts/resolve-settings.sh (run, Task.md,
+    """The words-per-sentence limit of directory, the resolver's words_per_sentence, from scripts/resolve-settings.sh (run, Task.md,
     epic, project, default 30). Only the resolver's lines about [BUDGETS] are forwarded to stderr,
     each at most once per process; the rest are other settings' business. A resolver failure
     prints "<lint>: resolve-settings.sh failed for <directory>" and exits 2, the code every
@@ -188,8 +188,7 @@ def words_per_sentence(directory, lint=None):
         fail()
     # An answer that is not the settings json is a failed resolver too, whatever its exit code said.
     try:
-        budgets = json.loads(out.stdout).get('budgets', {})
-        value = budgets.get('words-per-sentence', MAX_WORDS)
+        value = json.loads(out.stdout).get('words_per_sentence', MAX_WORDS)
     except (ValueError, AttributeError):
         fail()
     _BUDGETS[directory] = value if isinstance(value, int) and value > 0 else MAX_WORDS

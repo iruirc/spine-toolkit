@@ -189,8 +189,16 @@ mk() {
   cp "$D/Task.md" "$P/Tasks/ACTIVE/002-y/Task.md"
   run py "print(words_per_sentence('$D')); print(words_per_sentence('$P/Tasks/ACTIVE/002-y'))"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(grep -c "Plan.md: abc' not recognized" <<<"$output")" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$(grep -c "Plan.md: abc' is a line ceiling, no longer read" <<<"$output")" -eq 1 ] || { echo "$output"; return 1; }
   ! grep -q 'MODELS' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "words_per_sentence ignores a retired ceiling" {
+  mk '[TASK_TYPE] = [BUG]
+[BUDGETS] = [Plan.md: 300]'
+  run py "print(words_per_sentence('$D'))"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(tail -1 <<<"$output")" = "30" ] || { echo "$output"; return 1; }
 }
 
 @test "words_per_sentence on a resolver failure names the lint and the directory and exits 2" {
