@@ -264,7 +264,8 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
            'is a `fix-review` with every finding the stop shows except those the Done stage closes' \
            'when those are all it shows, print `fix_choice_done_only` with their `{ids}` and wait for a typed reply, as at step 4' \
            'the bare id is the owner'"'"'s word — a finding the Done stage closes aside —' \
-           'for "all", those `list` printed less the findings the Done stage closes'; do
+           'for "all", those `list` printed less the findings the Done stage closes' \
+           'The reply to `fix_choice_done_only` is read as step 4 reads it, never by this step again'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
