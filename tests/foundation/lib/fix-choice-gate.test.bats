@@ -203,3 +203,12 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
     key ru "$k" | grep -qF "$(unescape '\u0440\u0435\u0448\u0435\u043d\u0438')" || { echo "ru: $k names no decision"; return 1; }
   done
 }
+
+@test "a finding a round left still waits when checked, and its decision parses at the typed stop" {
+  g="$(section "$S" 'Gating')"
+  for f in "the stop's \`Plan.md\` edits follow this step, right before the dispatch" \
+           'written without the id of any other finding' \
+           "A finding that waits for the owner's decision and that it names with no way or decision is not asked again"; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
