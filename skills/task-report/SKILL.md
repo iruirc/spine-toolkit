@@ -113,5 +113,9 @@ What Done does. Under Method A the profile script runs steps 1–2 as one call t
 
 The reviewer reads the report against the task's artifacts.
 
-- A number in `Done.md`, `Research.md` or `Plan.md` that the report does not carry, or that disagrees with it, is a **blocking** finding. It is closed by editing the documents, so it goes in `## For Done`.
+- A number in `Done.md`, `Research.md` or `Plan.md` that the report does not carry, or that disagrees with it, is a finding, and what closes it decides where it goes (`conventions/task-ranges.md` → Review and Done):
+  - the report is right and the copy is not — editing the task's files closes it, so it goes only in `## For Done` and never alone makes the verdict `CHANGES_REQUESTED`. A number Validation or Review changed that the report does not carry yet is this case too: Done adds it, by `## Links` step 1;
+  - the report itself is wrong, or lacks a result the implementing stage measured — the report needs a `docs(...)` commit, so it is a **blocking** finding under `### Findings`, closed by a fix round, and not in `## For Done`.
+
+  Judge which side is right from the sources: `Validation.md`, the raw data the report names, its `Where sources disagree`. When they do not settle it, the report is right.
 - Not blocking: no `[REPORT_DECISION]` field while `report` is not `off`; a disagreement between sources the report does not name in `Where sources disagree`; `not-needed` when a criterion of `## When` held.

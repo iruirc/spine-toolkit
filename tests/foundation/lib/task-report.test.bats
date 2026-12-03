@@ -88,11 +88,16 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   done
 }
 
-@test "Review makes a diverging number blocking" {
+@test "Review routes a diverging number by what closes it" {
   r="$(skill_section '## Review')"
   [ -n "$r" ] || { echo "no ## Review"; return 1; }
-  grep -qF 'blocking' <<<"$r" || { echo "## Review does not make a diverging number blocking"; return 1; }
-  grep -qF '## For Done' <<<"$r" || { echo "## Review does not route the finding to ## For Done"; return 1; }
+  for f in 'conventions/task-ranges.md' 'the report is right and the copy is not' 'goes only in `## For Done`' \
+           'never alone makes the verdict `CHANGES_REQUESTED`' 'by `## Links` step 1' \
+           'the report itself is wrong, or lacks a result the implementing stage measured' '`docs(...)` commit' \
+           '**blocking** finding under `### Findings`' 'not in `## For Done`' \
+           'When they do not settle it, the report is right.'; do
+    grep -qF -- "$f" <<<"$r" || { echo "## Review lost: $f"; return 1; }
+  done
 }
 
 @test "the skill names its neighbours" {
