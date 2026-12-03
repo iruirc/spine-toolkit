@@ -100,6 +100,21 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   done
 }
 
+@test "the reviewer's report line never puts a finding in both lists" {
+  for f in "$ROOT/workflow-src/prelude.js" "$ROOT"/skills/workflow-{feature,bug,refactor,test,quick,research}/SKILL.md; do
+    ! grep -qE 'goes into `?blocking_findings`? and under `?## For Done' "$f" || { echo "$f still puts it in both lists"; return 1; }
+    case "$f" in
+      *.js) l="$(grep -F 'its ## Review section' "$f")"; last='never under ## For Done' ;;
+      *)    l="$(grep -F 'judge the numbers by' "$f")"; last='never both' ;;
+    esac
+    [ -n "$l" ] || { echo "$f: no report line"; return 1; }
+    for p in 'only the copy is wrong' 'the report itself is wrong' "$last"; do
+      grep -qF -- "$p" <<<"$l" || { echo "$f: report line lost: $p"; return 1; }
+    done
+  done
+  grep -qF 'the report itself is wrong' "$ROOT/workflows/profile-feature.js" || { echo "profile-feature.js was not rebuilt"; return 1; }
+}
+
 @test "the skill names its neighbours" {
   for s in docs-route task-documents artifact-reader task-walkthrough; do
     grep -qF -- "- \`$s\`" "$SKILL" || { echo "the Related skills block does not name $s"; return 1; }

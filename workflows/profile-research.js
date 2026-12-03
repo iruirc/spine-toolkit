@@ -872,7 +872,7 @@ const reportPlan = () =>
 const reportReview = () =>
   REPORT === 'off'
     ? ''
-    : `\n\nReport: apply the spine-toolkit:task-report skill, its ## Review section. A number in Done.md, Research.md or Plan.md that the report does not carry, or that disagrees with it, goes into blocking_findings and under ## For Done in Review.md.`
+    : `\n\nReport: apply the spine-toolkit:task-report skill, its ## Review section. A number in Done.md, Research.md or Plan.md that the report does not carry, or that disagrees with it: when only the copy is wrong, it goes into done_findings and under ## For Done in Review.md; when the report itself is wrong or lacks a result the implementing stage measured, it goes into blocking_findings and under ### Findings, never under ## For Done.`
 const REPORT_ARTIFACT = {
   type: 'object',
   additionalProperties: false,
