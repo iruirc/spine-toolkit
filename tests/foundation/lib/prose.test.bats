@@ -183,13 +183,16 @@ mk() {
 
 @test "words_per_sentence forwards a budgets warning once and drops the others" {
   mk '[TASK_TYPE] = [BUG]
-[BUDGETS] = [words-per-sentence: 12, Plan.md: abc]
+[BUDGETS] = [words-per-sentence: 12, Foo.md: abc, Plan.md: abc]
 [MODELS] = [nonsense]'
   mkdir -p "$P/Tasks/ACTIVE/002-y"
   cp "$D/Task.md" "$P/Tasks/ACTIVE/002-y/Task.md"
   run py "print(words_per_sentence('$D')); print(words_per_sentence('$P/Tasks/ACTIVE/002-y'))"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(grep -c "Plan.md: abc' is a line ceiling, no longer read" <<<"$output")" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$(grep -c "Foo.md: abc' not recognized" <<<"$output")" -eq 1 ] || { echo "$output"; return 1; }
+  # A retired ceiling is the owner's to delete; the orchestrator says so once, and a writer running
+  # a lint must not read it as work of its own.
+  ! grep -q "is a line ceiling" <<<"$output" || { echo "$output"; return 1; }
   ! grep -q 'MODELS' <<<"$output" || { echo "$output"; return 1; }
 }
 

@@ -71,3 +71,9 @@ setup() {
   grep -qF '≤ 12 lines' "$S" || { echo "the code excerpt limit is gone"; return 1; }
   ! grep -nE 'Follow-ups.*(≤|at most|up to) *5' "$S" || { echo "Follow-ups is still capped"; return 1; }
 }
+
+@test "task-settings names the run's --set field budgets and the contract field words_per_sentence" {
+  row="$(grep -E '^\| `budgets` \|' "$ROOT/conventions/task-settings.md")"
+  [ -n "$row" ] || { echo "task-settings.md has no budgets row, so --set budgets.words-per-sentence is not a field a run can set"; return 1; }
+  grep -qF '`words_per_sentence`' <<<"$row" || { echo "the budgets row does not name the contract field"; return 1; }
+}

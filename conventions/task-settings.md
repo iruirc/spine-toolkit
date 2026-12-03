@@ -189,7 +189,7 @@ answers.
 | `docs_strictness` | — | `[DOCS_STRICTNESS]` | `blocking` `advisory` `off` | `advisory` |
 | `docs_freshness` | — | `[DOCS_FRESHNESS]` | `on` `off` | `on` |
 | `device_source` | — | `[DEVICE_SOURCE]` | a command run from the project root, `—` | `—` |
-| `words_per_sentence` | `[BUDGETS]`, entry `words-per-sentence: <n>` | `[BUDGETS]`, entry `words-per-sentence: <n>` | key `words-per-sentence` (words), a positive integer; an old line-ceiling key is reported as no longer read | `30` |
+| `budgets` | `[BUDGETS]`, entry `words-per-sentence: <n>` | `[BUDGETS]`, entry `words-per-sentence: <n>` | key `words-per-sentence` (words), a positive integer; a run sets it as `--set budgets.words-per-sentence=<n>`, and the contract and the resolver's `json` carry it as `words_per_sentence`; an old line-ceiling key is reported as no longer read | `30` |
 | `models` | `[MODELS]` | `[MODELS]`, entries `<key>: <value>` | the runtime's `models` list (`runtimes/<id>.json`); `session` always | the runtime's `model_defaults`, `session` elsewhere: in Claude Code `fast` for `light` and `validator`, which `[MODEL_TIERS]` turns into a model |
 | `model_tiers` | — | `[MODEL_TIERS]`, entries `fast@<runtime>: <model>`; the project config only | tier `fast`; a runtime with a `runtimes/<id>.json`; a model of that runtime's `models`, not one it reads as `session`, or `session` itself | none: a `fast` with no line for the runtime reads as `session` |
 | `effort` | `[EFFORT]` | `[EFFORT]`, entries `<key>: <value>` | the runtime's `effort` list (`runtimes/<id>.json`); `session` always | `session` |

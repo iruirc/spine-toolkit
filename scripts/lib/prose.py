@@ -182,6 +182,10 @@ def words_per_sentence(directory, lint=None):
             continue
         if not failed and not line.split(": '", 1)[0].endswith('[BUDGETS]'):
             continue
+        # A retired line ceiling is the owner's to delete: the orchestrator announces it once at
+        # Resolution, and a writer running this lint must not read it as work of its own.
+        if not failed and line.endswith('is a line ceiling, no longer read; delete the entry'):
+            continue
         _WARNED.add(line)
         print(line, file=sys.stderr)
     if failed:

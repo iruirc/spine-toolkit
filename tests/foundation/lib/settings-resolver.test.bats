@@ -519,7 +519,7 @@ FIELDS
   # The depth and its check fall back along the chain, not to the epic's: quick-surfaces.test.bats.
   grep -qF 'walkthrough: stepWalkthrough(st),' "$E" && grep -qF 'walkthrough_check: stepWalkthroughCheck(st),' "$E" \
     || { echo "profile-epic.js does not forward walkthrough to a step"; return 1; }
-  grep -qF 'return its drive_app, device, manual_checks, manual_checks_check, manual_checks_style, manual_checks_pass, phase_verification, security, walkthrough, walkthrough_check, walkthrough_when, plan_check, done_check, estimation, estimation_unit, report and long_run values' "$E" \
+  grep -qF 'return its drive_app, device, manual_checks, manual_checks_check, manual_checks_style, manual_checks_pass, phase_verification, security, walkthrough, walkthrough_check, walkthrough_when, plan_check, done_check, estimation, estimation_unit, report, long_run and words_per_sentence values' "$E" \
     || { echo "read-steps never asks for the step's own depth and check"; return 1; }
   grep -qF "device: st.device === undefined ? DEVICE || 'auto' : st.device," "$E" && grep -qF "device_source: DEVICE_SOURCE || '—'," "$E" \
     || { echo "profile-epic.js does not forward the device to a step"; return 1; }
@@ -570,6 +570,15 @@ FIELDS
   grep -qF 'plugin_root: A.plugin_root,' "$E" || { echo "profile-epic.js does not forward plugin_root"; return 1; }
   grep -qF 'roots: ROOTS,' "$E" || { echo "profile-epic.js does not forward roots"; return 1; }
   grep -qF "long_run: { type: 'object'" "$E" || { echo "the step record has no long_run"; return 1; }
+}
+
+@test "a pushed step takes its own words_per_sentence, the epic's only when it has none" {
+  E="$ROOT/workflows/profile-epic.js"
+  grep -qF "words_per_sentence: st.words_per_sentence === undefined ? WPS : st.words_per_sentence," "$E" \
+    || { echo "profile-epic.js hands every step the epic's words_per_sentence"; return 1; }
+  grep -qF "words_per_sentence: { type: 'integer'" "$E" || { echo "the step record has no words_per_sentence"; return 1; }
+  grep -F 'execute:read-steps' -B12 "$E" | grep -qF 'long_run and words_per_sentence values' \
+    || { echo "the step reader does not return words_per_sentence"; return 1; }
 }
 
 @test "manual_checks_check is on unless a task or the project turns it off, and auto is no value of it" {

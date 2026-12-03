@@ -1139,6 +1139,7 @@ const STEP = {
     walkthrough_when: { type: 'string', enum: ['stage', 'done'] },
     security: { type: 'string', enum: ['auto', 'on', 'off'] },
     long_run: { type: 'object', required: ['stall', 'max'], properties: { stall: { type: 'integer' }, max: { type: 'integer' } } },
+    words_per_sentence: { type: 'integer' },
     models: { type: 'string', description: 'only when the step declares its own [MODELS]: the text between its brackets' },
     resolved_models: { type: 'object', additionalProperties: { type: 'string' } },
     effort: { type: 'string', description: 'only when the step declares its own [EFFORT]: the text between its brackets' },
@@ -1384,7 +1385,7 @@ if (runs('Execute')) {
     const read = await agent(
       brief(
         'Execute',
-        `Read ${DIR}/Plan.md and every <name>.step/ subfolder of ${DIR}. Return the steps in execution order — numeric prefixes ascending, named ones in the order Plan.md locks — each with the [TASK_TYPE], [STATUS], [NEED_TEST] and [NEED_REVIEW] from its own Task.md (a [STATUS] of TODO or ACTIVE is the pre-vocabulary spelling of PENDING or IN_PROGRESS; report it as that; report [NEED_TEST] and [NEED_REVIEW] as booleans), plus its [WORKFLOW_MODE] and ## 4. [Stack] where the step declares its own, its [SCALE] where it declares one, and the text between the brackets of its [MODELS] and [EFFORT] where it declares them. For a RESEARCH step, also its [RESEARCH_AGENT] and [RESEARCH_EXPERIMENT] where its Task.md carries them. For each step folder also run "${CORE}/scripts/resolve-settings.sh json <step folder>${RUN_ARGS}" and return its drive_app, device, manual_checks, manual_checks_check, manual_checks_style, manual_checks_pass, phase_verification, security, walkthrough, walkthrough_check, walkthrough_when, plan_check, done_check, estimation, estimation_unit, report and long_run values, its models value as resolved_models, its sources.device as device_from, and its sources.estimation as estimation_from. Also return the branch recorded in Research.md under "## Decomposition decision". Change nothing on disk.`,
+        `Read ${DIR}/Plan.md and every <name>.step/ subfolder of ${DIR}. Return the steps in execution order — numeric prefixes ascending, named ones in the order Plan.md locks — each with the [TASK_TYPE], [STATUS], [NEED_TEST] and [NEED_REVIEW] from its own Task.md (a [STATUS] of TODO or ACTIVE is the pre-vocabulary spelling of PENDING or IN_PROGRESS; report it as that; report [NEED_TEST] and [NEED_REVIEW] as booleans), plus its [WORKFLOW_MODE] and ## 4. [Stack] where the step declares its own, its [SCALE] where it declares one, and the text between the brackets of its [MODELS] and [EFFORT] where it declares them. For a RESEARCH step, also its [RESEARCH_AGENT] and [RESEARCH_EXPERIMENT] where its Task.md carries them. For each step folder also run "${CORE}/scripts/resolve-settings.sh json <step folder>${RUN_ARGS}" and return its drive_app, device, manual_checks, manual_checks_check, manual_checks_style, manual_checks_pass, phase_verification, security, walkthrough, walkthrough_check, walkthrough_when, plan_check, done_check, estimation, estimation_unit, report, long_run and words_per_sentence values, its models value as resolved_models, its sources.device as device_from, and its sources.estimation as estimation_from. Also return the branch recorded in Research.md under "## Decomposition decision". Change nothing on disk.`,
       ),
       { label: 'execute:read-steps', phase: 'Execute', agentType: A.agents.architect, schema: STEPS, ...tuning('architect', 'mechanical') },
     )
@@ -1427,7 +1428,7 @@ if (runs('Execute')) {
       stack: st.stack || STACK,
       lang: LANG,
       agents: A.agents,
-      words_per_sentence: WPS,
+      words_per_sentence: st.words_per_sentence === undefined ? WPS : st.words_per_sentence,
       models: stepModels(st),
       effort: overlay('effort', st),
       need_test: st.need_test === undefined ? A.need_test : st.need_test,
