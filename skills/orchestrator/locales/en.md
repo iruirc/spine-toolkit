@@ -460,6 +460,9 @@ The Done stage closes {ids}; a fix round cannot. To have a round do more than th
 ## info_fix_round
 Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
 
+## info_fix_done_only
+Review's blocking findings {ids} are closed by the Done stage, not by a fix round: no round runs, and the task goes on to Done.
+
 ## warn_fix_round_unrecorded
 Fix round {n} left no `R{n}` row in Plan.md: the fix phase went unrecorded, so the automatic loop stops here.
 
