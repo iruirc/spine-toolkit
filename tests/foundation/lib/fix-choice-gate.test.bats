@@ -171,13 +171,13 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   done
 }
 
-@test "advice not to fix a finding names one of three reasons" {
+@test "advice not to fix a finding names one of four reasons" {
   g="$(section "$S" 'Gating')"
-  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic; do
+  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic fix_choice_reason_done_closes; do
     grep -qF -- "\`$k\`" <<<"$g" || { echo "Gating: no $k"; return 1; }
     for l in en ru; do grep -qx "## $k" "$L/$l.md" || { echo "$l: no $k"; return 1; }; done
   done
-  grep -qF 'A finding none of the three fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
+  grep -qF 'A finding none of the four fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
 }
 
 @test "a checked finding that waits for the owner's decision asks it typed" {
@@ -195,6 +195,8 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   g="$(section "$S" 'Gating')"
   grep -qF 'never `fix_choice_reason_out_of_task` or `fix_choice_reason_cosmetic`' <<<"$g" \
     || { echo "Gating: a finding a round left may be called out of task"; return 1; }
+  grep -qF 'takes `fix_choice_reason_needs_way` or `fix_choice_reason_done_closes`' <<<"$g" \
+    || { echo "Gating: a finding a round left cannot be left to Done"; return 1; }
 }
 
 @test "the ways prompt and its missing reply speak of a decision in both locales" {
@@ -211,4 +213,25 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
            "A finding that waits for the owner's decision and that it names with no way or decision is not asked again"; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
+}
+
+@test "a finding the Done stage closes is never advised and waits when checked" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a finding the Done stage closes' '`section=For Done`' \
+           'asks a code change as well' \
+           'named with `fix_choice_reason_done_closes`' \
+           'leaves out a finding the Done stage closes' \
+           'is not missing from the reply' \
+           'drops out of the round' \
+           'a round left with no finding dispatches nothing'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost the Done-closes rule: $f"; return 1; }
+  done
+  grep -F 'drops out of the round' <<<"$g" | grep -qF '⊘ left by owner' \
+    || { echo "Gating: a dropped finding at the findings-left stop is not marked left by owner"; return 1; }
+}
+
+@test "the Done-closes reason and the ways prompt name Done in both locales" {
+  key en fix_choice_reason_done_closes | grep -qF 'the Done stage closes it' || { echo "en: reason text"; return 1; }
+  key ru fix_choice_reason_done_closes | grep -qF "$(unescape '\u0437\u0430\u043a\u0440\u043e\u0435\u0442 \u0441\u0442\u0430\u0434\u0438\u044f Done')" || { echo "ru: reason text"; return 1; }
+  for l in en ru; do key "$l" fix_choice_ways_prompt | grep -qF 'Done' || { echo "$l: ways prompt names no Done"; return 1; }; done
 }

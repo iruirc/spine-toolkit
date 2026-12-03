@@ -419,6 +419,9 @@ needs your decision on how to fix it
 ## fix_choice_reason_cosmetic
 cosmetic
 
+## fix_choice_reason_done_closes
+the Done stage closes it
+
 ## fix_choice_auq_findings_header
 Findings {n}/{total}
 
@@ -444,7 +447,7 @@ Go on: leave them to me
 Stop
 
 ## fix_choice_ways_prompt
-Some of the checked findings need your decision — a way to choose, or what a round left them for — and an agent takes it only from your own words. Send the line as it is or write your own:
+Some of the checked findings need your decision — a way to choose, or what a round left them for — and an agent takes it only from your own words. A finding the Done stage closes needs naming only if you want more than that. Send the line as it is or write your own:
 {findings}
 {line}
 
