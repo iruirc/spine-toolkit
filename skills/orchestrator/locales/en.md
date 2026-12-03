@@ -463,6 +463,9 @@ Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
 ## info_fix_done_only
 Review's blocking findings {ids} are closed by the Done stage, not by a fix round: no round runs, and the task goes on to Done.
 
+## info_fix_choice_done_dropped
+The Done stage closes {ids}; they do not go to the fix round.
+
 ## warn_fix_round_unrecorded
 Fix round {n} left no `R{n}` row in Plan.md: the fix phase went unrecorded, so the automatic loop stops here.
 

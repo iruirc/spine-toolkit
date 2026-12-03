@@ -154,7 +154,8 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   for f in 'a finding the Done stage closes, as **The fix choice.** defines it, never goes to a round' \
            'the findings read from `Review.md` alike' \
            'no round runs and none is spent' '`info_fix_done_only` with `{ids}`' \
-           'go on as with no blocking finding' 'with every finding left'; do
+           'go on as with no blocking finding' 'with every finding left' \
+           'Otherwise, when some were left out, announce `info_fix_choice_done_dropped` with `{ids}`, the ones left out, comma-separated; then count the rows'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   for l in en ru; do
