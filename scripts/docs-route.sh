@@ -28,7 +28,7 @@ set -euo pipefail
 #
 # The source goes into a variable and reaches python as -c rather than on stdin the way the other
 # scripts here do it: a heredoc fed to `python3 -` IS stdin, and this script reads the change set
-# from there. lint-artifact-budget.sh never reads stdin, which is why the shape looks safe.
+# from there. lint-step-anchors.sh never reads stdin, which is why the shape looks safe.
 
 [ "$#" -ge 2 ] || { echo "usage: $0 <command> <project-root> [options]" >&2; exit 2; }
 
