@@ -21,7 +21,8 @@ set -euo pipefail
 # `generate` prints `regenerated <path>` per file it changed and `refused <path>: <reason>` per
 # file without a valid marker pair. `check` prints `<where>: <kind>: <message>` per finding; with
 # `--task` only those of the task and its direction file, then `N more findings elsewhere — run
-# directions.sh check`. Directions are off when `## Paths` has no `- Directions:` line or its value is
+# directions.sh check`. Backticked paths in direction files that exist in no checkout are
+# `broken-path` findings (conventions/docs-components.md, "Paths in a document"). Directions are off when `## Paths` has no `- Directions:` line or its value is
 # empty: then `dir`, `generate`, `check` and `tasks` do nothing and exit 0, `new` and `assign` refuse
 # (exit 1), and `enable` turns them on.
 #

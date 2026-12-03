@@ -23,6 +23,9 @@ set -euo pipefail
 # through `reorigin <path-of-the-checkout>` first — that is what lets one phase touch code in one
 # repository and its documentation in another, which is the case this mechanism exists for.
 #
+# `audit` also prints `<doc>:<line>: broken-path: <path>` for a backticked path in a places document
+# that exists in no checkout (conventions/docs-components.md, "Paths in a document").
+#
 # Exit: 0 clean, 1 something the caller must act on, 2 usage or a malformed registry.
 #
 # The source goes into a variable and reaches python as -c rather than on stdin the way the other

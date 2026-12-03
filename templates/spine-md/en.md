@@ -113,7 +113,7 @@ manual
 
 ## Paths
 
-(optional: "- Sources: /Sources", "- Tests: /Tests", "- External packages: /Packages/*", "- Roots: ../design-assets", "- Tasks: /Tasks", "- Known failures: /Docs/Testing/KnownFailures.md", "- Scene data: /Docs/Testing/SceneData.md", "- Directions: /Directions"
+(optional: "- Sources: /Sources", "- Tests: /Tests", "- External packages: /Packages/*", "- Roots: ../design-assets", "- Tasks: /Tasks", "- Known failures: /Docs/Testing/KnownFailures.md", "- Scene data: /Docs/Testing/SceneData.md", "- Directions: /Directions", "- Sibling checkouts: /../*/MyApp"
 
 `External packages` may repeat and its value is a glob resolved from the project root. Every
 directory it resolves to is a checkout the project builds against; a checkout carrying its own
@@ -143,7 +143,10 @@ leading `/` is the project root too — or from the home folder with `~`. Left o
 
 `Scene data` names the document that says which generators and presets in the build give a
 manual-check scene its data, and how the screen names them. It is written as `Known failures` is;
-left out, `manual-checks` looks for them in `CLAUDE.md`.)
+left out, `manual-checks` looks for them in `CLAUDE.md`. `Sibling checkouts` may repeat; its glob,
+written from the project root as `External packages` is, names the other clones of this project, and
+a backticked path in a direction file or a documentation component's `places` counts as alive when it
+exists in any one of them (`conventions/docs-components.md`, "Paths in a document").)
 
 ## Orchestration
 

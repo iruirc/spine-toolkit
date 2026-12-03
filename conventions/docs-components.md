@@ -91,6 +91,60 @@ Globs and exact files mix in one `covers` list, and both are needed. A glob cove
 along directories. An explicit list of files covers an entity spread across someone else's
 layout — three unrelated branches of one package, where a glob either misses or over-reaches.
 
+## Paths in a document
+
+A document that describes current state names files by a backticked path, and a file renamed or
+deleted leaves that path pointing nowhere. Two commands report it, each over the documents it owns:
+`scripts/docs-route.sh audit` over every Markdown file under the `places` of every component, and
+`scripts/directions.sh check` over the direction files (`conventions/directions.md`). Task documents
+are not checked: they are history, and a path in them may stop existing without anything being
+wrong. Both commands only report.
+
+**Bases.** A path is looked for in each of:
+
+- the project root, and every folder the globs of `- Sibling checkouts:` in `## Paths` resolve to.
+  The key may repeat; its value is written from the project root with a leading `/`, as
+  `External packages` is: `- Sibling checkouts: /../*/MyApp`. It names the other clones of the same
+  project, for documents shared between them — a path that exists in any one of them is alive;
+- for each value of `External packages` and `Roots`, the folder that holds its first named segment,
+  from every one of those checkouts: `/../packages/*` gives `<checkout>/..`. A value written from the
+  home folder with `~` is taken once.
+
+**What counts as a path.** The text between a pair of backticks on one line, when:
+
+- it holds a `/` and none of a space, `*`, `...`, `<`, `>`, `{`, `$`, `://`;
+- it does not start with `/` or `~` — an absolute path belongs to one machine;
+- after a leading `./` and a trailing `:12` or `:12-40` are cut, its first segment is the name of
+  something at the top level of a base. `Scripts/build.sh` is a path when the project has
+  `Scripts/`; `and/or` is not, because nothing is called `and`.
+
+Lines inside a fenced block (```` ``` ```` or `~~~`) are examples and are not read. Markdown links
+`[text](path)` are not checked.
+
+**Alive.** The path exists, as a file or a folder, from at least one base; links are followed.
+
+**On purpose.** A path that is missing on purpose — a folder inside the installed app, an analysis
+not written yet — carries a marker on its own line:
+
+```
+`Documents/Exports` <!-- missing-ok: a folder in the app's container, not in the repository -->
+```
+
+`<!-- missing-ok` anywhere on the line clears every path of that line; the reason after it is free
+text. The marker lives with the reference and goes when the line goes.
+
+**Findings,** one line each, the document relative to the project root:
+
+```
+Docs/Overview.md:12: broken-path: Sources/Ledger/Store
+Docs/Overview.md:30: stale-missing-ok: Sources/Ledger/Index
+```
+
+- `broken-path` — a path alive in no base, on a line without the marker. One per document and path,
+  at its first line.
+- `stale-missing-ok` — a line with the marker whose paths are all alive, or that holds none; the
+  first path is printed, or nothing. The marker can go.
+
 ## What the mechanism does not decide
 
 Routing says a component **may** have been touched. Whether documentation is owed is a separate

@@ -88,6 +88,12 @@ folders.
 In the code repository the old links no longer belong there: replace `Tasks` and `Directions` with `Work` in
 `.gitignore`, or, if the old links are tracked, `git rm Tasks Directions` and commit the `Work` link.
 
+`Sibling checkouts` names the other clones of the same project, for documents shared between them: it may
+repeat, and its value is a glob written from the project root with a leading `/`, as `External packages` is,
+`- Sibling checkouts: /../*/MyApp`. Only the check of backticked paths reads it — a path a direction file or a
+documentation component's `places` names is alive when it exists in the project or in any of these clones
+([`../conventions/docs-components.md`](../conventions/docs-components.md), "Paths in a document").
+
 `Directions` names the folder of the project's direction files (`conventions/directions.md`), written
 from the project root with a leading `/`, as `External packages` is: `- Directions: /Directions`.
 Without the line, directions are off: `task-new` does not ask for a direction and

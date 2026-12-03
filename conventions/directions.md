@@ -186,7 +186,7 @@ links are followed, and `directions.sh dir <project-root>` prints the real folde
 ```
 
 `<where>` is `<file>:<line>` for a direction file and the task folder for a task. The kinds are
-eleven:
+thirteen:
 
 | Kind | When |
 |---|---|
@@ -200,6 +200,8 @@ eleven:
 | `missing-direction` | `[DIRECTION]` names a file that does not exist |
 | `unknown-dependency` | `[DEPENDS]` names a slug or a step that does not exist |
 | `cycle` | the dependencies form a cycle; the chain is printed, `640 → 641 → 640` |
+| `broken-path` | a backticked path in a direction file exists in no checkout of the project; the rules are `conventions/docs-components.md`, "Paths in a document" |
+| `stale-missing-ok` | a line carrying `<!-- missing-ok` whose paths all exist, or that holds none |
 | `directions-location` | the directions folder lies inside the task root, whose folders are task statuses; the message names the root, `Directions lies inside the task root <path>` |
 
 Checks only report. They never block a stage, a move or a commit.
@@ -210,7 +212,7 @@ nothing and exits 0, as `--task` does with directions off. Only the findings of 
 `N more findings elsewhere — run directions.sh check` (the exit is 1 when that line is all it prints), so that a project with hundreds of old
 tasks without a direction does not get them on every Done.
 
-Not checked: broken paths in the documents, the format of the journal, the findings of
+Not checked: the format of the journal, the findings of
 `## Not filed` that have since become tasks, and open tasks outside every stage, which the table
 shows as `—` rows.
 

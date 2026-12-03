@@ -47,7 +47,7 @@ setup() {
 
 @test "the convention names every value the script enforces" {
   for kind in markers section status-mark unknown-task missing-direction no-direction \
-              unknown-dependency cycle stage-twice stage-foreign; do
+              unknown-dependency cycle stage-twice stage-foreign broken-path stale-missing-ok; do
     grep -qF "\`$kind\`" "$CONV" || { echo "the convention does not name $kind"; return 1; }
   done
   for v in UNABLE_FIX SKIPPED spine:direction README.md '[DIRECTION]' '[DEPENDS]' \
@@ -56,12 +56,12 @@ setup() {
   done
 }
 
-@test "the convention's table of kinds is the script's eleven, no more" {
+@test "the convention's table of kinds is the scripts' thirteen, no more" {
   kinds="$(awk '/^\| Kind \| When \|$/{f=1;next} f&&/^\|---/{next} f&&/^\|/{print; next} f{exit}' "$CONV" \
     | sed -n 's/^| `\([a-z-]*\)`.*/\1/p')"
-  [ "$(wc -l <<<"$kinds" | tr -d ' ')" -eq 11 ] || { echo "the table has: $kinds"; return 1; }
+  [ "$(wc -l <<<"$kinds" | tr -d ' ')" -eq 13 ] || { echo "the table has: $kinds"; return 1; }
   for kind in $kinds; do
-    grep -qF "'$kind'" "$ROOT/scripts/lib/directions.py" || { echo "the script has no kind $kind"; return 1; }
+    grep -qF "'$kind'" "$ROOT/scripts/lib/directions.py" "$ROOT/scripts/lib/doc_paths.py" || { echo "the script has no kind $kind"; return 1; }
   done
 }
 
