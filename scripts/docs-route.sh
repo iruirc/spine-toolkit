@@ -13,7 +13,6 @@ set -euo pipefail
 #   scripts/docs-route.sh check    <project-root> --task-dir <dir> [--phase <id>] < change set
 #   scripts/docs-route.sh audit    <project-root>                                 < change set
 #   scripts/docs-route.sh reorigin <prefix>                                        < change set
-#   scripts/docs-route.sh progress <project-root>
 #
 # The change set is `git diff --name-status` on stdin. A line with no tab is read as a modified
 # path, so a plan can pipe the paths it intends to touch before any of them exists. Every command
@@ -45,14 +44,16 @@ RESOLVE = sys.argv[1]
 # would otherwise leave scripts/lib/__pycache__ in the plugin.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(RESOLVE), 'lib'))
-from tasks import TasksRootError, task_date, task_field, task_folders
+from tasks import task_field
 ARGV = sys.argv[2:]
 CMD = ARGV[0]
 ROOT = os.path.abspath(ARGV[1])
 
-GENRES = ('state', 'progress')
 LEVELS = ('blocking', 'advisory', 'off')
-LIST_KEYS = ('places', 'covers', 'fed_by')
+LIST_KEYS = ('places', 'covers')
+# Keys an older registry carried. Each is refused by name rather than ignored: a component that
+# still says it feeds task progress would otherwise read as if it did.
+RETIRED = ('genre', 'fed_by')
 
 
 def opt(name, default=None):
@@ -112,13 +113,15 @@ def parse_map(path, prefix, errors):
         head = re.match(r'^## (.+?)\s*$', line)
         if head:
             cur = {'name': head.group(1).strip(), 'source': os.path.relpath(path, ROOT),
-                   'genre': None, 'strictness': None, 'places': [], 'covers': [], 'fed_by': []}
+                   'strictness': None, 'places': [], 'covers': [], 'declared': set()}
             comps.append(cur)
             key = None
             continue
         if cur is None:
             continue
         item = re.match(r'^(\s*)-\s+(.+?)\s*$', line)
+        if item and key in RETIRED:
+            continue
         if item and key in LIST_KEYS:
             if not item.group(1):
                 # A value that lost its indentation reads as prose and would leave the component
@@ -133,7 +136,9 @@ def parse_map(path, prefix, errors):
         field = re.match(r'^([a-z_]+):\s*(.*?)\s*$', line)
         if field:
             key, val = field.group(1), field.group(2)
-            if key in ('genre', 'strictness') and val:
+            if key in RETIRED:
+                cur['declared'].add(key)
+            elif key == 'strictness' and val:
                 cur[key] = val
             elif key in LIST_KEYS and val:
                 cur[key].append(under(prefix, val))
@@ -157,8 +162,7 @@ def package_roots():
 
 
 def load_registry():
-    """Every declared component, project map first, packages after in path order.
-    The order is load-bearing: fed_by resolves to the first component that matched."""
+    """Every declared component, project map first, packages after in path order."""
     comps, errors = [], []
     s = settings(ROOT)
     top = os.path.join(ROOT, s.get('docs_map', 'DocsMap.md'))
@@ -173,18 +177,20 @@ def load_registry():
     seen = {}
     for c in comps:
         where = '%s: component "%s"' % (c['source'], c['name'])
-        if c['genre'] not in GENRES:
-            errors.append('%s declares genre "%s" — one of %s' % (where, c['genre'], '/'.join(GENRES)))
+        if 'genre' in c['declared']:
+            errors.append('%s declares genre — delete the line; a component describes current state, '
+                          'and task progress lives in directions (conventions/directions.md)' % where)
+        if 'fed_by' in c['declared']:
+            errors.append('%s declares fed_by — delete it; task progress lives in directions '
+                          '(conventions/directions.md)' % where)
         if c['strictness'] is None:
             c['strictness'] = default_level
         elif c['strictness'] not in LEVELS:
             errors.append('%s declares strictness "%s" — one of %s' % (where, c['strictness'], '/'.join(LEVELS)))
         if not c['places']:
             errors.append('%s declares no places' % where)
-        if c['genre'] == 'state' and not c['covers']:
-            errors.append('%s is a state component and declares no covers' % where)
-        if c['genre'] == 'progress' and not c['fed_by']:
-            errors.append('%s is a progress component and declares no fed_by' % where)
+        if not c['covers']:
+            errors.append('%s declares no covers' % where)
         if c['name'] in seen:
             errors.append('name "%s" is declared twice: %s and %s — a registry that merges them '
                           'silently produces the divergence this mechanism exists to catch'
@@ -228,8 +234,8 @@ def die(errors):
 HEADER = ('# Docs\n\n'
           '> Routed by spine-toolkit:docs-route. One row per phase and component. Fill Verdict\n'
           '> with Applicable, N/A or Pending; N/A requires a reason in Note.\n\n'
-          '| Phase | Component | Genre | Strictness | Verdict | Note |\n'
-          '|---|---|---|---|---|---|\n')
+          '| Phase | Component | Strictness | Verdict | Note |\n'
+          '|---|---|---|---|---|\n')
 
 
 def read_change_set():
@@ -254,26 +260,27 @@ def docs_enabled(task_dir):
 
 
 def declared_new(task_dir):
-    """[DOCS_NEW] = [Name:genre, Other:progress] — the one thing routing cannot derive, since a
-    subsystem being born has no covers to match against yet."""
+    """[DOCS_NEW] = [Name, Other] — the one thing routing cannot derive, since a subsystem being
+    born has no covers to match against yet. Returns the names and the items refused: a suffix is
+    the genre an older toolkit asked for, and a name read with it attached is a component nobody
+    will ever declare."""
     raw = task_field(task_dir, 'DOCS_NEW') or ''
-    out = []
+    names, errors = [], []
     for item in raw.split(','):
         item = item.strip()
         if not item:
             continue
-        name, _, genre = item.partition(':')
-        out.append((name.strip(), (genre.strip() or 'state')))
-    return out
+        if ':' in item:
+            errors.append('[DOCS_NEW] item "%s" carries a genre — name the component alone' % item)
+            continue
+        names.append(item)
+    return names, errors
 
 
 def affected(comps, changed):
-    """State components only. A progress component is fed by task folders and generated; whether a rule
-    moved is a question only a state component can be asked."""
+    """Every component whose covers matched a changed path."""
     hits = []
     for c in comps:
-        if c['genre'] != 'state':
-            continue
         ms = [matcher(pat) for pat in c['covers']]
         if any(m(p) for p in changed for m in ms):
             hits.append(c)
@@ -283,8 +290,8 @@ def affected(comps, changed):
 def append_rows(task_dir, phase, rows):
     path = os.path.join(task_dir, 'Docs.md')
     text = open(path, encoding='utf-8').read() if os.path.isfile(path) else HEADER
-    for name, genre, level in rows:
-        row = '| %s | %s | %s | %s |  |  |\n' % (phase, name, genre, level)
+    for name, level in rows:
+        row = '| %s | %s | %s |  |  |\n' % (phase, name, level)
         if re.search(r'^\| %s \| %s \|' % (re.escape(phase), re.escape(name)), text, flags=re.M):
             continue
         text += row
@@ -293,25 +300,33 @@ def append_rows(task_dir, phase, rows):
 
 
 def read_rows(task_dir):
-    """Returns the parsed rows and the lines that would not parse. The Note is free text and the
-    last column, so the split stops there and lets it hold pipes of its own; a row that still does
-    not yield six cells is refused rather than dropped, because a silently discarded row is a
-    question nobody is ever asked again."""
+    """Returns the parsed rows, the lines that would not parse, and whether the table carries the
+    Genre column of an older toolkit. The Note is free text and the last column, so the split stops
+    there and lets it hold pipes of its own; a row that still does not yield five cells is refused
+    rather than dropped, because a silently discarded row is a question nobody is ever asked again.
+    An old six-column row would split into five cells with its genre read as the strictness, so
+    that table is refused whole, by its header."""
     path = os.path.join(task_dir, 'Docs.md')
     if not os.path.isfile(path):
-        return [], []
-    rows, bad = [], []
+        return [], [], False
+    rows, bad, legacy = [], [], False
     for line in open(path, encoding='utf-8'):
         if not line.startswith('|') or line.startswith('|---'):
             continue
-        cells = [c.strip() for c in line.strip().strip('|').split('|', 5)]
-        if cells and cells[0] == 'Phase':
+        if [c.strip() for c in line.strip().strip('|').split('|')][:1] == ['Phase']:
+            legacy = legacy or 'Genre' in [c.strip() for c in line.split('|')]
             continue
-        if len(cells) != 6:
+        cells = [c.strip() for c in line.strip().strip('|').split('|', 4)]
+        if len(cells) != 5:
             bad.append(line.strip())
             continue
-        rows.append(dict(zip(('phase', 'name', 'genre', 'strictness', 'verdict', 'note'), cells)))
-    return rows, bad
+        rows.append(dict(zip(('phase', 'name', 'strictness', 'verdict', 'note'), cells)))
+    return rows, bad, legacy
+
+
+def legacy_table(task_dir):
+    return ('%s: written with a Genre column by an older toolkit — delete that column from the '
+            'header, the separator and every row' % os.path.join(task_dir, 'Docs.md'))
 
 
 def writable(places):
@@ -361,99 +376,6 @@ def repo_of(rel):
         p = os.path.dirname(p)
 
 
-BEGIN = '<!-- spine:steps:begin -->'
-END = '<!-- spine:steps:end -->'
-
-
-def steps_table(dirs):
-    rows = ['| Step | Status | Opened | Covers |', '|---|---|---|---|']
-    for rel in dirs:
-        status, slug = rel.split('/')[-2:]
-        opened, covers = task_date(os.path.join(ROOT, rel)) or '', ''
-        try:
-            for line in open(os.path.join(ROOT, rel, 'Walkthrough.md'), encoding='utf-8'):
-                m = re.match(r'^\[COVERS\]\s*=\s*(\S+)', line)
-                if m:
-                    covers = m.group(1)
-                    break
-        except OSError:
-            pass
-        rows.append('| %s | %s | %s | %s |' % (slug, status, opened or '—', covers or '—'))
-    return '\n'.join(rows)
-
-
-def regenerate(path, table):
-    """Only what lies between the markers. Everything a progress file is worth reading for — the
-    intent, the limits, the lessons, the shapes that were rejected — is outside them, because
-    no generation produces it and an attempt produces plausible text instead of true text."""
-    block = '%s\n%s\n%s' % (BEGIN, table, END)
-    if os.path.isfile(path):
-        text = open(path, encoding='utf-8').read()
-    else:
-        text = '# %s\n\n' % os.path.splitext(os.path.basename(path))[0]
-    nb, ne = text.count(BEGIN), text.count(END)
-    if nb or ne:
-        # A file whose markers are missing, doubled or out of order is refused, never reshaped:
-        # one hand-editing slip must not cost the handwritten half.
-        if nb != 1 or ne != 1 or text.index(BEGIN) > text.index(END):
-            return 'markers'
-        head, _, rest = text.partition(BEGIN)
-        _, _, tail = rest.partition(END)
-        new = head + block + tail
-    elif os.path.isfile(path):
-        # A file someone already writes by hand never asked for a generated table: where it
-        # goes is theirs to say, by placing the markers.
-        return 'unmarked'
-    else:
-        new = text.rstrip('\n') + '\n\n' + block + '\n'
-    if not os.path.isfile(path) or new != text:
-        d = os.path.dirname(path)
-        if d and not os.path.isdir(d):
-            os.makedirs(d)
-        with open(path, 'w', encoding='utf-8') as fh:
-            fh.write(new)
-        return True
-    return False
-
-
-if CMD == 'progress':
-    if not docs_enabled(None):
-        sys.exit(0)
-    comps, errors = load_registry()
-    if errors:
-        die(errors)
-    try:
-        folders = task_folders(ROOT)
-    except TasksRootError as err:
-        die([str(err)])
-    claimed = set()
-    refused = False
-    for c in comps:
-        if c['genre'] != 'progress':
-            continue
-        mine = []
-        for rel in folders:
-            if rel in claimed:
-                continue
-            legacy = 'Tasks/' + '/'.join(rel.split('/')[-2:])
-            if any(matcher(pat)(rel) or matcher(pat)(legacy) for pat in c['fed_by']):
-                mine.append(rel)
-                claimed.add(rel)
-        for place in c['places']:
-            r = regenerate(os.path.join(ROOT, place), steps_table(mine))
-            if r == 'markers':
-                print('%s: %s has a malformed marker pair — one %s above one %s is what the '
-                      'format allows. Left untouched: regenerating it would reshape the '
-                      'handwritten half.' % (c['name'], place, BEGIN, END))
-                refused = True
-            elif r == 'unmarked':
-                print('%s: %s has no marker pair. Left untouched: put %s and %s where the step '
-                      'table belongs.' % (c['name'], place, BEGIN, END))
-                refused = True
-            elif r:
-                print('%s: regenerated %d step(s) in %s' % (c['name'], len(mine), place))
-    sys.exit(1 if refused else 0)
-
 if CMD == 'audit':
     if not docs_enabled(None):
         sys.exit(0)
@@ -461,8 +383,6 @@ if CMD == 'audit':
     if errors:
         die(errors)
     for c in comps:
-        if c['genre'] != 'state':
-            continue
         homes = {repo_of(h) for h in (literal_prefix(pl) for pl in c['places']) if h is not None}
         covered = {repo_of(h) for h in (literal_prefix(cv) for cv in c['covers']) if h is not None}
         if homes and covered and not (homes & covered):
@@ -471,7 +391,7 @@ if CMD == 'audit':
                      ' and '.join(sorted(v or '<project>' for v in covered))))
     _changed, created = read_change_set()
     # A path under any component's places is where documentation lives, not a subsystem being
-    # born; progress components' places count as well.
+    # born.
     pats = [matcher(pat) for c in comps for pat in c['covers'] + c['places']]
     loose = [p for p in created if not any(m(p) for m in pats)]
     if loose:
@@ -512,7 +432,7 @@ if CMD == 'registry':
         die(errors)
     paths = '--paths' in ARGV
     for c in comps:
-        print('\t'.join([c['name'], c['genre'], c['strictness'], c['source']]))
+        print('\t'.join([c['name'], c['strictness'], c['source']]))
         if paths:
             for kind in LIST_KEYS:
                 for p in c[kind]:
@@ -532,19 +452,17 @@ if CMD == 'route':
         die(errors)
     changed, _created = read_change_set()
     default_level = settings(ROOT).get('docs_strictness', 'advisory')
-    rows = [(c['name'], c['genre'], c['strictness']) for c in affected(comps, changed)]
+    names, refused = declared_new(task_dir)
+    if refused:
+        die(refused)
+    if read_rows(task_dir)[2]:
+        die([legacy_table(task_dir)])
+    rows = [(c['name'], c['strictness']) for c in affected(comps, changed)]
     known = {c['name'] for c in comps}
-    for n, g in declared_new(task_dir):
-        if n in known:
-            continue
-        if g == 'state':
-            rows.append((n, g, default_level))
-        else:
-            print('%s: declared as a new %s — add its record to the registry; a progress component is '
-                  'generated and never asked' % (n, g))
+    rows += [(n, default_level) for n in names if n not in known]
     if rows:
         append_rows(task_dir, phase, rows)
-        for name, _g, level in rows:
+        for name, level in rows:
             if level == 'off':
                 # Routed and recorded, per the strictness that says so — but not asked.
                 print('%s (off): routed and recorded, not asked.' % name)
@@ -565,9 +483,11 @@ if CMD == 'check':
         die(errors)
     by_name = {c['name']: c for c in comps}
     changed, _created = read_change_set()
-    rows, bad = read_rows(task_dir)
+    rows, bad, legacy = read_rows(task_dir)
+    if legacy:
+        die([legacy_table(task_dir)])
     if bad:
-        die(['%s: malformed row, expected six columns: %s' % (os.path.join(task_dir, 'Docs.md'), b) for b in bad])
+        die(['%s: malformed row, expected five columns: %s' % (os.path.join(task_dir, 'Docs.md'), b) for b in bad])
     blocked = False
     for row in rows:
         if phase and row['phase'] != phase:

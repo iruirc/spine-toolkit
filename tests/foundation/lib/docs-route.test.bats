@@ -23,11 +23,10 @@ paths_block() {
   printf '\n## Paths\n\n- External packages: /Packages/*\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
 }
 
-@test "a state component is read with its genre, strictness, places and covers" {
+@test "a component is read with its strictness, places and covers" {
   map <<'EOF'
 ## Ledger
 
-genre: state
 strictness: blocking
 places:
   - Documents/Ledger/
@@ -37,7 +36,10 @@ covers:
 EOF
   run "$DR" registry "$PROJ"
   [ "$status" -eq 0 ]
-  case "$output" in *"Ledger"*"state"*"blocking"*) ;; *) echo "$output"; return 1 ;; esac
+  [ "$output" = "$(printf 'Ledger\tblocking\tDocsMap.md')" ] || { echo "$output"; return 1; }
+  run "$DR" registry "$PROJ" --paths
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Ledger\tblocking\tDocsMap.md\n\tplaces\tDocuments/Ledger/\n\tcovers\tSources/Ledger/**\n\tcovers\tPackages/LedgerCore/**')" ] || { echo "$output"; return 1; }
 }
 
 @test "a component that declares no strictness inherits the block default" {
@@ -47,7 +49,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -64,26 +65,47 @@ EOF
   [ -z "$(printf '%s' "$output" | tr -d '[:space:]')" ] || { echo "$output"; return 1; }
 }
 
-@test "an unknown genre is a registry error, not a silently skipped component" {
-  map <<'EOF'
-## Ledger
+@test "a component that declares genre is a registry error that names it and the line to delete" {
+  for g in 'genre: state' 'genre: progress' 'genre:'; do
+    printf '## Ledger\n\n%s\nplaces:\n  - Documents/Ledger/\ncovers:\n  - Sources/**\n' "$g" >"$PROJ/DocsMap.md"
+    run "$DR" registry "$PROJ"
+    [ "$status" -eq 2 ] || { echo "$g: status $status"; return 1; }
+    case "$output" in *'component "Ledger" declares genre — delete the line'*) ;; *) echo "$g: $output"; return 1 ;; esac
+  done
+}
 
-genre: prose
+@test "a component that declares fed_by is a registry error" {
+  printf '## Ledger\n\nplaces:\n  - Documents/Ledger/\ncovers:\n  - Sources/**\nfed_by: Tasks/*/351-*\n' >"$PROJ/DocsMap.md"
+  run "$DR" registry "$PROJ"
+  [ "$status" -eq 2 ]
+  case "$output" in *'component "Ledger" declares fed_by'*) ;; *) echo "$output"; return 1 ;; esac
+  printf '## Ledger\n\nplaces:\n  - Documents/Ledger/\ncovers:\n  - Sources/**\nfed_by:\n  - Tasks/*/351-*\n' >"$PROJ/DocsMap.md"
+  run "$DR" registry "$PROJ"
+  [ "$status" -eq 2 ]
+  case "$output" in *'component "Ledger" declares fed_by'*) ;; *) echo "$output"; return 1 ;; esac
+  ! grep -q 'not indented' <<<"$output"
+}
+
+@test "a package registry that declares genre is named by its own file" {
+  paths_block
+  pkg Core <<'EOF'
+## CoreDocs
+
+genre: state
 places:
-  - Documents/Ledger/
+  - Docs/
 covers:
   - Sources/**
 EOF
   run "$DR" registry "$PROJ"
   [ "$status" -eq 2 ]
-  case "$output" in *"prose"*) ;; *) echo "$output"; return 1 ;; esac
+  case "$output" in *'Packages/Core/DocsMap.md: component "CoreDocs" declares genre'*) ;; *) echo "$output"; return 1 ;; esac
 }
 
-@test "a state component with no covers is a registry error" {
+@test "a component with no covers is a registry error" {
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 EOF
@@ -92,24 +114,10 @@ EOF
   case "$output" in *"covers"*) ;; *) echo "$output"; return 1 ;; esac
 }
 
-@test "a progress component with no fed_by is a registry error" {
-  map <<'EOF'
-## Snapping-Progress
-
-genre: progress
-places:
-  - Progress/Snapping.md
-EOF
-  run "$DR" registry "$PROJ"
-  [ "$status" -eq 2 ]
-  case "$output" in *"fed_by"*) ;; *) echo "$output"; return 1 ;; esac
-}
-
 @test "a list value that lost its indentation is an error, not a silently dropped field" {
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -126,7 +134,6 @@ EOF
   pkg Core <<'EOF'
 ## Pricing
 
-genre: state
 places:
   - Documents/Pricing/
 covers:
@@ -144,7 +151,6 @@ EOF
   pkg Core <<'EOF'
 ## Pricing
 
-genre: state
 places:
   - Documents/Pricing/
 covers:
@@ -161,7 +167,6 @@ EOF
   map <<'EOF'
 ## Pricing
 
-genre: state
 places:
   - Documents/Pricing/
 covers:
@@ -170,7 +175,6 @@ EOF
   pkg Core <<'EOF'
 ## Pricing
 
-genre: state
 places:
   - Documents/Pricing/
 covers:
@@ -187,7 +191,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -209,20 +212,12 @@ two_components() {
   map <<'EOF'
 ## Ledger
 
-genre: state
 strictness: blocking
 places:
   - Documents/Ledger/
 covers:
   - Sources/Ledger/**
 
-## Snapping-Progress
-
-genre: progress
-places:
-  - Progress/Snapping.md
-fed_by:
-  - Tasks/*/042-*
 EOF
 }
 
@@ -230,14 +225,7 @@ EOF
   task; two_components
   run bash -c "printf 'M\tSources/Ledger/Resolver.txt\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 3"
   [ "$status" -eq 0 ]
-  grep -q '^| 3 | Ledger | state | blocking |  |  |$' "$TASK/Docs.md"
-}
-
-@test "a progress component is never asked — routing writes no row for it" {
-  task; two_components
-  run bash -c "printf 'M\tSources/Ledger/Resolver.txt\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 3"
-  [ "$status" -eq 0 ]
-  ! grep -q 'Snapping-Progress' "$TASK/Docs.md"
+  grep -q '^| 3 | Ledger | blocking |  |  |$' "$TASK/Docs.md"
 }
 
 @test "a path outside every covers opens no row at all" {
@@ -303,30 +291,52 @@ EOF
   [ "$output" = "$(printf 'R100\t../shared/A/Old.txt\t../shared/A/New.txt')" ]
 }
 
-@test "a progress component named in DOCS_NEW is named but never asked" {
-  task; two_components
-  printf '[TASK_TYPE] = [FEATURE]\n[DOCS_NEW] = [Restock-Progress:progress]\n' >"$TASK/Task.md"
-  run bash -c "printf 'M\tSources/Export/Writer.txt\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 3"
-  [ "$status" -eq 0 ]
-  case "$output" in *"Restock-Progress"*) ;; *) echo "$output"; return 1 ;; esac
-  [ ! -f "$TASK/Docs.md" ] || ! grep -q 'Restock-Progress' "$TASK/Docs.md"
-}
-
 @test "a component named in DOCS_NEW opens a row even though nothing covers it yet" {
   task
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
   - Sources/Ledger/**
 EOF
-  printf '[TASK_TYPE] = [FEATURE]\n[DOCS_NEW] = [StockLevel:state]\n' >"$TASK/Task.md"
+  printf '[TASK_TYPE] = [FEATURE]\n[DOCS_NEW] = [StockLevel]\n' >"$TASK/Task.md"
   run bash -c "printf 'M\tSources/Export/Writer.txt\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 3"
   [ "$status" -eq 0 ]
-  grep -q '^| 3 | StockLevel | state | .* |  |  |$' "$TASK/Docs.md"
+  grep -q '^| 3 | StockLevel | .* |  |  |$' "$TASK/Docs.md"
+}
+
+@test "a DOCS_NEW item with a genre suffix is refused" {
+  task
+  map <<'EOF'
+## Ledger
+
+places:
+  - Documents/Ledger/
+covers:
+  - Sources/Ledger/**
+EOF
+  for item in 'StockLevel:state' 'StockLevel:progress' 'StockLevel:'; do
+    printf '[TASK_TYPE] = [FEATURE]\n[DOCS_NEW] = [%s]\n' "$item" >"$TASK/Task.md"
+    run bash -c "printf 'M\tSources/Ledger/Resolver.txt\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 3"
+    [ "$status" -eq 2 ] || { echo "$item: status $status"; return 1; }
+    case "$output" in *"[DOCS_NEW] item \"$item\" carries a genre"*) ;; *) echo "$item: $output"; return 1 ;; esac
+    [ ! -f "$TASK/Docs.md" ] || { echo "$item: Docs.md written"; return 1; }
+  done
+}
+
+@test "a Docs.md with a Genre column is refused, not misread" {
+  task; two_components
+  printf '# Docs\n\n| Phase | Component | Genre | Strictness | Verdict | Note |\n|---|---|---|---|---|---|\n| 3 | Ledger | state | blocking |  |  |\n' >"$TASK/Docs.md"
+  cp "$TASK/Docs.md" "$BATS_TEST_TMPDIR/docs-before"
+  run bash -c "printf 'M\tSources/Ledger/Resolver.txt\n' | '$DR' check '$PROJ' --task-dir '$TASK' --phase 3"
+  [ "$status" -eq 2 ]
+  case "$output" in *"written with a Genre column by an older toolkit"*) ;; *) echo "$output"; return 1 ;; esac
+  run bash -c "printf 'M\tSources/Ledger/Resolver.txt\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 3"
+  [ "$status" -eq 2 ]
+  case "$output" in *"written with a Genre column by an older toolkit"*) ;; *) echo "$output"; return 1 ;; esac
+  diff "$BATS_TEST_TMPDIR/docs-before" "$TASK/Docs.md"
 }
 
 routed() {
@@ -338,8 +348,8 @@ verdict() {
 import re, sys
 p, v, n = sys.argv[1], sys.argv[2], sys.argv[3]
 t = open(p, encoding='utf-8').read()
-t = re.sub(r'^\| 3 \| Ledger \| state \| (\S+) \|  \|  \|$',
-           lambda m: '| 3 | Ledger | state | %s | %s | %s |' % (m.group(1), v, n),
+t = re.sub(r'^\| 3 \| Ledger \| (\S+) \|  \|  \|$',
+           lambda m: '| 3 | Ledger | %s | %s | %s |' % (m.group(1), v, n),
            t, flags=re.M)
 open(p, 'w', encoding='utf-8').write(t)
 EOF
@@ -366,7 +376,7 @@ EOF
 import re, sys
 p = sys.argv[1]
 t = open(p, encoding='utf-8').read()
-open(p, 'w', encoding='utf-8').write(t.replace('| Ledger | state | blocking |', '| Ledger | state | advisory |'))
+open(p, 'w', encoding='utf-8').write(t.replace('| Ledger | blocking |', '| Ledger | advisory |'))
 EOF
   run bash -c "printf 'M\tSources/Ledger/Resolver.txt\n' | '$DR' check '$PROJ' --task-dir '$TASK' --phase 3"
   [ "$status" -eq 1 ]
@@ -407,7 +417,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 strictness: advisory
 places:
   - Documents/Ledger/
@@ -425,7 +434,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 strictness: blocking
 places:
   - ../elsewhere/Documents/Ledger/
@@ -468,10 +476,10 @@ EOF
 
 @test "a row that does not parse is refused, not skipped" {
   task; two_components; routed
-  printf '| 3 | Ledger | state |\n' >>"$TASK/Docs.md"
+  printf '| 3 | Ledger |\n' >>"$TASK/Docs.md"
   run bash -c "printf 'M\tSources/Ledger/Resolver.txt\n' | '$DR' check '$PROJ' --task-dir '$TASK' --phase 3"
   [ "$status" -eq 2 ]
-  case "$output" in *"malformed row"*) ;; *) echo "$output"; return 1 ;; esac
+  case "$output" in *"malformed row, expected five columns"*) ;; *) echo "$output"; return 1 ;; esac
 }
 
 @test "a component whose strictness is off is never asked" {
@@ -479,7 +487,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 strictness: off
 places:
   - Documents/Ledger/
@@ -498,7 +505,6 @@ EOF
   map <<'EOF'
 ## BarcodeScanner
 
-genre: state
 places:
   - Documents/BarcodeScanner/
 covers:
@@ -517,7 +523,6 @@ EOF
   map <<'EOF'
 ## BarcodeScanner
 
-genre: state
 places:
   - Documents/Barcode/
 covers:
@@ -533,7 +538,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -549,7 +553,6 @@ EOF
   map <<'EOF'
 ## BarcodeScanner
 
-genre: state
 places:
   - Packages/Core/Documents/Barcode/
 covers:
@@ -565,7 +568,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -581,7 +583,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -598,7 +599,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -609,201 +609,10 @@ EOF
   ! grep -q 'Writer.txt' <<<"$output"
 }
 
-progress_map() {
-  map <<'EOF'
-## Snapping-Progress
-
-genre: progress
-places:
-  - Progress/Snapping.md
-fed_by:
-  - Tasks/*/351-*
-EOF
-}
-
 step() {
   d="$PROJ/Tasks/$1/$2"
   mkdir -p "$d"
   printf '**Date:** %s\n# %s\n' "$3" "$2" >"$d/Task.md"
-}
-
-@test "a progress component regenerates the rows between its markers and touches nothing outside" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  cat >"$PROJ/Progress/Snapping.md" <<'EOF'
-# Snapping
-
-Handwritten intent that no generator can produce.
-
-<!-- spine:steps:begin -->
-stale
-<!-- spine:steps:end -->
-
-Handwritten lessons.
-EOF
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  grep -q 'Handwritten intent' "$PROJ/Progress/Snapping.md"
-  grep -q 'Handwritten lessons' "$PROJ/Progress/Snapping.md"
-  grep -q '351-a-snapping-step' "$PROJ/Progress/Snapping.md"
-  ! grep -q 'stale' "$PROJ/Progress/Snapping.md"
-}
-
-@test "a task outside fed_by does not enter the progress component" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  step ACTIVE 410-attachment 2026-09-01
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/Snapping.md"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  ! grep -q '410-attachment' "$PROJ/Progress/Snapping.md"
-}
-
-@test "regenerating twice changes nothing" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/Snapping.md"
-  "$DR" progress "$PROJ"
-  cp "$PROJ/Progress/Snapping.md" "$BATS_TEST_TMPDIR/first"
-  "$DR" progress "$PROJ"
-  diff "$BATS_TEST_TMPDIR/first" "$PROJ/Progress/Snapping.md"
-}
-
-@test "an existing progress file with no markers is refused, not appended to" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\nHandwritten only.\n' >"$PROJ/Progress/Snapping.md"
-  cp "$PROJ/Progress/Snapping.md" "$BATS_TEST_TMPDIR/before"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 1 ]
-  case "$output" in *"no marker pair"*) ;; *) echo "$output"; return 1 ;; esac
-  diff "$BATS_TEST_TMPDIR/before" "$PROJ/Progress/Snapping.md"
-}
-
-@test "a progress file that does not exist yet is created with its markers" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  grep -q 'spine:steps:begin' "$PROJ/Progress/Snapping.md"
-  grep -q '351-a-snapping-step' "$PROJ/Progress/Snapping.md"
-}
-
-@test "only numbered task folders under a visible status are steps — .git and _calibration are not" {
-  map <<'EOF'
-## Changelog
-
-genre: progress
-places:
-  - CHANGELOG.md
-fed_by:
-  - Tasks/*/*
-EOF
-  step DONE 182-ui-api 2026-11-01
-  step ACTIVE 183-contract 2026-11-05
-  mkdir -p "$PROJ/Tasks/.git/hooks" "$PROJ/Tasks/.git/objects" "$PROJ/Tasks/.git/refs" \
-    "$PROJ/Tasks/_calibration/runs" "$PROJ/Tasks/DONE/.cache" "$PROJ/Tasks/DONE/notes"
-  printf '# C\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/CHANGELOG.md"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  case "$output" in *"regenerated 2 step(s)"*) ;; *) echo "$output"; return 1 ;; esac
-  [ "$(grep -c '^| [0-9]' "$PROJ/CHANGELOG.md")" -eq 2 ]
-  ! grep -Eq 'hooks|objects|refs|runs|\.cache|notes' "$PROJ/CHANGELOG.md"
-}
-
-@test "an unclosed marker is refused, not reshaped" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\n<!-- spine:steps:begin -->\nstale\n\nHandwritten lessons after the missing end marker.\n' >"$PROJ/Progress/Snapping.md"
-  cp "$PROJ/Progress/Snapping.md" "$BATS_TEST_TMPDIR/before"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 1 ]
-  case "$output" in *"malformed marker"*) ;; *) echo "$output"; return 1 ;; esac
-  diff "$BATS_TEST_TMPDIR/before" "$PROJ/Progress/Snapping.md"
-}
-
-@test "markers in the wrong order are refused, not reshaped" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\n<!-- spine:steps:end -->\nHandwritten text below a stray end marker.\n<!-- spine:steps:begin -->\n' >"$PROJ/Progress/Snapping.md"
-  cp "$PROJ/Progress/Snapping.md" "$BATS_TEST_TMPDIR/before"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 1 ]
-  diff "$BATS_TEST_TMPDIR/before" "$PROJ/Progress/Snapping.md"
-}
-
-@test "a doubled opening marker is refused, not reshaped" {
-  progress_map
-  step DONE 351-a-snapping-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\n<!-- spine:steps:begin -->\nA\n<!-- spine:steps:begin -->\nB\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/Snapping.md"
-  cp "$PROJ/Progress/Snapping.md" "$BATS_TEST_TMPDIR/before"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 1 ]
-  diff "$BATS_TEST_TMPDIR/before" "$PROJ/Progress/Snapping.md"
-}
-
-@test "one malformed progress component does not stop a well-formed one" {
-  map <<'EOF'
-## Broken
-
-genre: progress
-places:
-  - Progress/Broken.md
-fed_by:
-  - Tasks/*/351-*
-
-## Sound
-
-genre: progress
-places:
-  - Progress/Sound.md
-fed_by:
-  - Tasks/*/410-*
-EOF
-  step DONE 351-a-step 2026-08-07
-  step ACTIVE 410-b-step 2026-09-01
-  mkdir -p "$PROJ/Progress"
-  printf '# B\n\n<!-- spine:steps:begin -->\nunclosed\n' >"$PROJ/Progress/Broken.md"
-  printf '# S\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/Sound.md"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 1 ]
-  grep -q '410-b-step' "$PROJ/Progress/Sound.md"
-}
-
-@test "a task is fed to the first progress component whose pattern matched, not to both" {
-  map <<'EOF'
-## Snapping-Progress
-
-genre: progress
-places:
-  - Progress/Snapping.md
-fed_by:
-  - Tasks/*/351-*
-
-## Catch-All
-
-genre: progress
-places:
-  - Progress/All.md
-fed_by:
-  - Tasks/*/*
-EOF
-  step DONE 351-a-snapping-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  for f in Snapping All; do
-    printf '# t\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/$f.md"
-  done
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  grep -q '351-a-snapping-step' "$PROJ/Progress/Snapping.md"
-  ! grep -q '351-a-snapping-step' "$PROJ/Progress/All.md"
 }
 
 @test "a project lever of off silences routing" {
@@ -823,39 +632,20 @@ EOF
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
-@test "a project lever of off silences audit and progress but not registry" {
+@test "a project lever of off silences audit but not registry" {
   mkdir -p "$PROJ/.git" "$PROJ/Packages/Core/.git" "$PROJ/Documents/Barcode"
   printf '## Project settings\n\n[DOCS_MAP] = [DocsMap.md]\n\n## Task defaults\n\n[DOCS] = [off]\n' >"$PROJ/CLAUDE-spine-toolkit.md"
-  step DONE 351-a-step 2026-08-07
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/Snapping.md"
-  cp "$PROJ/Progress/Snapping.md" "$BATS_TEST_TMPDIR/progress-before"
   map <<'EOF'
 ## BarcodeScanner
 
-genre: state
 places:
   - Documents/Barcode/
 covers:
   - Packages/Core/Sources/Barcode/**
-
-## Snapping-Progress
-
-genre: progress
-places:
-  - Progress/Snapping.md
-fed_by:
-  - Tasks/*/351-*
 EOF
   run bash -c "'$DR' audit '$PROJ' </dev/null"
   [ "$status" -eq 0 ]
   [ -z "$output" ] || { echo "$output"; return 1; }
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  [ -z "$output" ] || { echo "$output"; return 1; }
-  # The progress run had a component, a task to feed it and a file to rewrite — its silence is the
-  # lever's doing, not the fixture's.
-  diff "$BATS_TEST_TMPDIR/progress-before" "$PROJ/Progress/Snapping.md"
   # registry is what a person runs to inspect what they suspended, and it still answers.
   run "$DR" registry "$PROJ"
   [ "$status" -eq 0 ]
@@ -876,7 +666,6 @@ EOF
   map <<'EOF'
 ## Ledger
 
-genre: state
 strictness: off
 places:
   - Documents/Ledger/
@@ -906,9 +695,6 @@ EOF
   run bash -c "'$DR' audit '$PROJ' </dev/null"
   [ "$status" -eq 0 ]
   [ -z "$output" ] || { echo "$output"; return 1; }
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
 @test "state answers off when nothing is declared" {
@@ -930,7 +716,6 @@ EOF
   pkg Core <<'EOF'
 ## Pricing
 
-genre: state
 places:
   - Documents/Pricing/
 covers:
@@ -991,7 +776,6 @@ broken_resolver() {
   map <<'EOF'
 ## Ledger
 
-genre: state
 places:
   - Documents/Ledger/
 covers:
@@ -1008,7 +792,6 @@ EOF
   pkg Core <<'EOF'
 ## Pricing
 
-genre: state
 places:
   - Documents/Pricing/
 covers:
@@ -1059,48 +842,3 @@ EOF
   done
 }
 
-@test "progress exits 2 with the reason when the Tasks line is refused" {
-  progress_map
-  printf '\n## Paths\n\n- Tasks: /\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 2 ]
-  case "$output" in "## Paths: Tasks '/' "*) ;; *) echo "$output"; return 1 ;; esac
-  ! grep -q 'Traceback' <<<"$output"
-}
-
-# a project whose task folders are reached through one link, Work -> ../x-tasks, with - Tasks: /Work/tasks
-work_layout() {
-  mkdir -p "$BATS_TEST_TMPDIR/x-tasks/tasks/DONE/351-a-snap" "$BATS_TEST_TMPDIR/x-tasks/tasks/ACTIVE/410-b-other"
-  ln -s ../x-tasks "$PROJ/Work"
-  printf '\n## Paths\n\n- Tasks: /Work/tasks\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
-  printf '**Date:** 2026-08-07\n# s\n' >"$PROJ/Work/tasks/DONE/351-a-snap/Task.md"
-  printf '**Date:** 2026-09-01\n# o\n' >"$PROJ/Work/tasks/ACTIVE/410-b-other/Task.md"
-  mkdir -p "$PROJ/Progress"
-  printf '# S\n\n<!-- spine:steps:begin -->\n<!-- spine:steps:end -->\n' >"$PROJ/Progress/Snapping.md"
-}
-
-@test "on a Work layout a progress row carries the slug and the status, not the folders above them" {
-  work_layout
-  map <<'EOF2'
-## Snapping-Progress
-
-genre: progress
-places:
-  - Progress/Snapping.md
-fed_by:
-  - Work/tasks/*/351-*
-EOF2
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  grep -q '^| 351-a-snap | DONE | 2026-08-07 |' "$PROJ/Progress/Snapping.md"
-  ! grep -q '410-b-other' "$PROJ/Progress/Snapping.md"
-}
-
-@test "a fed_by in the legacy Tasks spelling keeps feeding after the task root moves" {
-  work_layout
-  progress_map
-  run "$DR" progress "$PROJ"
-  [ "$status" -eq 0 ]
-  grep -q '^| 351-a-snap | DONE | 2026-08-07 |' "$PROJ/Progress/Snapping.md"
-  ! grep -q '410-b-other' "$PROJ/Progress/Snapping.md"
-}

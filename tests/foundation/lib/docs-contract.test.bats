@@ -42,7 +42,7 @@ setup() {
   taskdir="$proj/Tasks/ACTIVE/001-t"
   mkdir -p "$taskdir"
   printf '## Project settings\n\n[DOCS_MAP] = [DocsMap.md]\n[DOCS_STRICTNESS] = [blocking]\n' >"$proj/CLAUDE-spine-toolkit.md"
-  printf '## D\n\ngenre: state\nplaces:\n  - Documents/D/\ncovers:\n  - Sources/**\n' >"$proj/DocsMap.md"
+  printf '## D\n\nplaces:\n  - Documents/D/\ncovers:\n  - Sources/**\n' >"$proj/DocsMap.md"
   cp "$ROOT/templates/task-md/task-root.md" "$taskdir/Task.md"
   run bash -c "printf 'M\tSources/A.txt\n' | '$DR' route '$proj' --task-dir '$taskdir' --phase 1"
   [ "$status" -eq 0 ]

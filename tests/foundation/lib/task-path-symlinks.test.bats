@@ -146,7 +146,7 @@ expected_roots() {
 }
 
 @test "docs-route finds a package registry the same way through the link as directly" {
-  printf '## Core\n\ngenre: state\nplaces:\n  - Docs/\ncovers:\n  - Sources/**\n' >"$W/dev/packages/core/DocsMap.md"
+  printf '## Core\n\nplaces:\n  - Docs/\ncovers:\n  - Sources/**\n' >"$W/dev/packages/core/DocsMap.md"
   direct="$("$DR" registry "$W/tasks" --paths </dev/null)"
   case "$direct" in *"Core"*) ;; *) echo "$direct"; return 1 ;; esac
   for via in "dev/Tasks" "dev/app/Tasks"; do

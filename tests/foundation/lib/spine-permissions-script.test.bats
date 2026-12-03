@@ -350,7 +350,7 @@ spine_md() { printf '# SPINE.md\n\n## Paths\n\n%s\n' "$1" >"$PROJ/${2:-SPINE.md}
 
 # --- the shared write roots: the tasks folder, documentation places, realpath ---------------------
 
-docs_map() { printf '# DocsMap\n\n## Ledger\n\ngenre: state\nstrictness: advisory\nplaces:\n  - %s\ncovers:\n  - Sources/**\n' "$1" >"$PROJ/DocsMap.md"; }
+docs_map() { printf '# DocsMap\n\n## Ledger\n\nstrictness: advisory\nplaces:\n  - %s\ncovers:\n  - Sources/**\n' "$1" >"$PROJ/DocsMap.md"; }
 
 @test "check without --runtime is a usage error" {
   run "$CP" check --project "$PROJ" --config-home "$CH"
