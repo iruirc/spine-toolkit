@@ -93,6 +93,28 @@ def paths_value(config, label):
     return None
 
 
+def paths_values(config, label):
+    """Every non-empty value of the `- <label>:` lines under `## Paths`, in file order. For the
+    keys that may repeat, which `paths_value` would read only the first of."""
+    out, inside, paren = [], False, False
+    with open(config, encoding='utf-8') as fh:
+        for line in fh:
+            if line.startswith('## '):
+                if inside:
+                    break
+                inside = line.strip() == '## Paths'
+                continue
+            if not inside or not line.strip():
+                continue
+            if paren or line.lstrip().startswith('('):
+                paren = not line.rstrip().endswith(')')
+                continue
+            m = re.match(r'^[ \t]*-[ \t]*' + re.escape(label) + r':[ \t]*(.*?)[ \t]*$', line.rstrip('\r\n'))
+            if m and m.group(1):
+                out.append(m.group(1))
+    return out
+
+
 def _under(path, folder):
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 

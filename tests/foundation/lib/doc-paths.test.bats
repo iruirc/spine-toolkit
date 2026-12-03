@@ -1,0 +1,162 @@
+#!/usr/bin/env bats
+# A document names a file by a backticked path; the file is renamed and the reference points nowhere
+# without anyone noticing. These tests hold what counts as a path, where it is looked for, and the
+# marker that keeps a path missing on purpose. They run through directions.sh check, the command
+# that reports the path findings of direction files.
+
+setup() {
+  ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
+  DS="$ROOT/scripts/directions.sh"
+  WS="$BATS_TEST_TMPDIR/ws"
+  PROJ="$WS/main/app"
+  mkdir -p "$PROJ/Sources" "$PROJ/Scripts" "$PROJ/directions" "$PROJ/Tasks"
+  : >"$PROJ/Sources/A.swift"
+  paths
+}
+
+# paths [line ...]: SPINE.md with the Directions line and the extra ## Paths lines given
+paths() {
+  { printf '## Project settings\n\n## Paths\n\n- Directions: /directions\n'; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$PROJ/SPINE.md"
+}
+
+# doc: a complete direction file whose goal is stdin
+doc() {
+  {
+    printf '> Status: LIVE\n\n# d\n\n## Goal\n\n'
+    cat
+    printf '\n## Stages\n\n## Tasks\n<!-- spine:direction:begin -->\n<!-- spine:direction:end -->\n\n## Journal\n- 2026-01-02 — a note\n'
+  } >"$PROJ/directions/d.md"
+}
+
+# the path findings of a check, nothing else
+found() {
+  run "$DS" check "$PROJ"
+  printf '%s\n' "$output" | grep -E ': (broken-path|stale-missing-ok): ' || true
+}
+
+@test "a missing path is reported and a present one is not" {
+  doc <<'EOF'
+See `Sources/A.swift` and `Sources/Gone.swift`.
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: Sources/Gone.swift' ] || { echo "$out"; return 1; }
+}
+
+@test "tokens that are not paths are skipped" {
+  doc <<'EOF'
+`and/or` `Scripts/*.sh` `<root>/x` `https://a/b` `/abs/Sources/x` `~/Sources/x` `Sources/x...` `Sources/a b` `{Sources}/x` `$ROOT/Sources`
+EOF
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "a line suffix and a leading ./ are cut" {
+  doc <<'EOF'
+`Sources/A.swift:12-40` and `./Sources/A.swift:7`
+EOF
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "a folder reference passes" {
+  mkdir -p "$PROJ/Scripts/lib"
+  doc <<'EOF'
+`Sources/` and `Scripts/lib`
+EOF
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "a fenced block is not checked" {
+  doc <<'EOF'
+```
+`Sources/Gone.swift`
+```
+
+~~~
+`Sources/Gone.swift`
+~~~
+EOF
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "a missing-ok marker silences the line" {
+  doc <<'EOF'
+`Sources/Gone.swift` <!-- missing-ok: not written yet -->
+EOF
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "a missing-ok marker on a line whose paths all exist is stale" {
+  : >"$PROJ/Sources/Gone.swift"
+  doc <<'EOF'
+`Sources/Gone.swift` <!-- missing-ok: not written yet -->
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: stale-missing-ok: Sources/Gone.swift' ] || { echo "$out"; return 1; }
+}
+
+@test "a missing-ok marker on a line with no path is stale" {
+  doc <<'EOF'
+Nothing here. <!-- missing-ok: left over -->
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: stale-missing-ok: ' ] || { echo "$out"; return 1; }
+}
+
+@test "a path found only in a sibling checkout passes" {
+  mkdir -p "$WS/other/app/Sources"
+  : >"$WS/other/app/Sources/New.swift"
+  doc <<'EOF'
+`Sources/New.swift`
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: Sources/New.swift' ] || { echo "$out"; return 1; }
+  paths '- Sibling checkouts: /../../*/app'
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "sibling glob that also matches the project root" {
+  mkdir -p "$WS/other/app/Sources"
+  paths '- Sibling checkouts: /../../*/app'
+  doc <<'EOF'
+`Sources/Gone.swift`
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: Sources/Gone.swift' ] || { echo "$out"; return 1; }
+}
+
+@test "an external package path resolves from every checkout" {
+  mkdir -p "$WS/main/packages" "$WS/other/app" "$WS/other/packages/Foo"
+  : >"$WS/other/packages/Foo/X.swift"
+  paths '- External packages: /../packages/*' '- Sibling checkouts: /../../*/app'
+  doc <<'EOF'
+`packages/Foo/X.swift` and `packages/Foo/Gone.swift`
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: packages/Foo/Gone.swift' ] || { echo "$out"; return 1; }
+}
+
+@test "a path through a symlink to another folder passes" {
+  mkdir -p "$BATS_TEST_TMPDIR/shared/notes"
+  : >"$BATS_TEST_TMPDIR/shared/notes/a.md"
+  ln -s "$BATS_TEST_TMPDIR/shared" "$PROJ/Shared"
+  doc <<'EOF'
+`Shared/notes/a.md` and `Shared/notes/gone.md`
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: Shared/notes/gone.md' ] || { echo "$out"; return 1; }
+}
+
+@test "a path repeated in one document is reported once" {
+  doc <<'EOF'
+`Sources/Gone.swift`
+
+`Sources/Gone.swift` again
+EOF
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: Sources/Gone.swift' ] || { echo "$out"; return 1; }
+}

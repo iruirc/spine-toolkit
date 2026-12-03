@@ -1030,3 +1030,22 @@ EOF2
   case "$output" in "## Paths: Tasks '/directions' "*) ;; *) echo "$output"; return 1 ;; esac
   ! grep -q 'Traceback' <<<"$output"
 }
+
+@test "check --task keeps the broken paths of the task's direction only" {
+  mkdir -p "$PROJ/Sources"
+  task ACTIVE 001-a-a '[DIRECTION] = [audio]'
+  direction audio <<'EOF2'
+### 1. First
+Tasks: 001-a-a
+Exit: `Sources/Gone.swift` is written
+EOF2
+  direction video <<'EOF2'
+### 1. First
+Exit: `Sources/Other.swift` is written
+EOF2
+  run "$DS" check "$PROJ" --task "$PROJ/Tasks/ACTIVE/001-a-a"
+  [ "$status" -eq 1 ]
+  has "$output" "directions/audio.md:$(grep -n 'Gone.swift' "$PROJ/directions/audio.md" | cut -d: -f1): broken-path: Sources/Gone.swift"
+  case "$output" in *Other.swift*) echo "$output"; return 1 ;; esac
+  has "$output" '1 more findings elsewhere — run directions.sh check'
+}

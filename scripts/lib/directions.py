@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
                    TasksRootError, find_config, find_step, load_tasks, tasks_root, walk_steps)
+from doc_paths import PathChecker  # noqa: E402
 
 BEGIN = '<!-- spine:direction:begin -->'
 END = '<!-- spine:direction:end -->'
@@ -550,9 +551,13 @@ def cmd_check(root, resolve, task_arg=None):
             return 2
     names = direction_files(real)
     findings = []
+    paths = PathChecker(root)
     for name in names:
-        findings += check_direction(parse_direction(os.path.join(real, name)),
-                                    os.path.join(shown, name), tasks)
+        d = parse_direction(os.path.join(real, name))
+        label = os.path.join(shown, name)
+        findings += check_direction(d, label, tasks)
+        findings += [Finding('%s:%d' % (label, n), kind, path, direction=d.name)
+                     for n, kind, path in paths.check(os.path.join(real, name))]
     findings += check_tasks(tasks, {n[:-3] for n in names}, shown)
     base = _task_root(root)
     if _under(real, os.path.realpath(base)):
