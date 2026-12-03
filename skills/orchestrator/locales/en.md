@@ -242,14 +242,14 @@ Creating a project from scratch belongs to the platform plugin — run its proje
 ## scale_escalated
 Scale raised to `full` at stage {stage}: {reason}. `[SCALE] = [full]` is now in `Task.md`; the remaining stages run at full depth.
 
-## budget_over_limit
-`{artifact}` runs to {actual} lines against a ceiling of {cap}. Trimming it to the ceiling without dropping a requirement.
-
 ## task_doc_anchor_missing
 `{step}`: `{anchor}` in its `Task.md` is missing, empty or a bare dash. Sending it back to the architect to fill the anchor, or to write `— <reason>` where it does not apply.
 
 ## warn_budget_unrecognised
-`{line}` in `[BUDGETS]` of a `Task.md` or the project config names no key the budget lint knows, or its value is not a positive whole number, so the next source down decides the key. The keys are `Task.md`, `Reproduce.md`, `Plan.md`, `Validation.md`, `Review.md` and `Done.md`, counted in lines, and `words-per-sentence`, counted in words.
+`{line}` in `[BUDGETS]` of a `Task.md` or the project config names no key the resolver knows, or its value is not a positive whole number, so the next source down decides. The one key is `words-per-sentence`, counted in words.
+
+## warn_budget_retired
+`{line}`: line ceilings are no longer read, so this entry changes nothing and can be deleted.
 
 ## lang_mismatch
 `{artifact}` → `{section}`: the prose is not in the project language (`{lang}`). Sending the file back to its author to rewrite that prose in `{lang}`, structure untouched.

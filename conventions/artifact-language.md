@@ -3,7 +3,7 @@
 `conventions/i18n.md` → "Artifact authoring rule" fixes what language an artifact's prose is written
 in. This convention is how that rule is measured rather than only asked for:
 `scripts/lint-artifact-lang.sh` reads a task folder's artifacts and names every part whose prose is
-not in the project's `[LANG]`. The orchestrator runs it at the artifact budget's boundaries and sends
+not in the project's `[LANG]`. The orchestrator runs it after each stage and sends
 each file it names back once (`skills/orchestrator/SKILL.md` → Artifact language).
 
 ## Scripts

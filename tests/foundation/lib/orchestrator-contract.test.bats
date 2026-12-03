@@ -240,72 +240,63 @@ section() {
   done
 }
 
-@test "the outbound contract carries budgets as a filled brace map" {
-  grep -qxF 'budgets={Done.md: 80, Plan.md: 200, Reproduce.md: 120, Review.md: 120, Task.md: 100, Validation.md: 100, words-per-sentence: 30}' "$SKILL" \
-    || { echo "no filled budgets= line in the Outbound Contract block"; return 1; }
-  grep -qF 'The four map-valued fields (`agents`, `budgets`, `models`, `effort`)' "$SKILL" \
-    || { echo "the encoding rule does not name all four map-valued fields"; return 1; }
+@test "the outbound contract carries words_per_sentence as an integer" {
+  grep -qxF 'words_per_sentence=30' "$SKILL" || { echo "no words_per_sentence=30 line in the Outbound Contract block"; return 1; }
+  ! grep -q '^budgets=' "$SKILL" || { echo "the contract block still carries a budgets map"; return 1; }
+  grep -qF 'The three map-valued fields (`agents`, `models`, `effort`)' "$SKILL" \
+    || { echo "the encoding rule does not name the three map-valued fields"; return 1; }
 }
 
-@test "the budgets field is resolved by the script, not by reading the config" {
-  para="$(awk '/^`budgets` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
-  [ -n "$para" ] || { echo "no \`budgets\` paragraph in the Outbound Contract"; return 1; }
-  for token in 'lint-artifact-budget.sh --budgets' '[BUDGETS]' 'warn_budget_unrecognised' 'Always filled' 'real JSON'; do
-    grep -qF "$token" <<<"$para" || { echo "the budgets paragraph does not name $token"; return 1; }
+@test "the words_per_sentence field comes from the resolver call of step 3" {
+  para="$(awk '/^`words_per_sentence` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
+  [ -n "$para" ] || { echo "no \`words_per_sentence\` paragraph in the Outbound Contract"; return 1; }
+  for token in 'resolve-settings.sh json' '[BUDGETS]' 'warn_budget_unrecognised' 'warn_budget_retired' 'Always filled' '--set budgets.words-per-sentence'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the words_per_sentence paragraph does not name $token"; return 1; }
   done
+  ! grep -qF 'lint-artifact-budget' <<<"$para" || { echo "the paragraph still names the old script"; return 1; }
 }
 
-@test "the artifact budget runs --task-docs after an epic's Plan, at any scale" {
-  # The epic's half of the budget paragraph is a paragraph of the epic's reference file.
-  para="$(awk '/^\*\*Artifact budget\.\*\*/{f=1} f&&/^On a non-zero exit/{exit} f' "$SKILL"
-          awk '/^\*\*Artifact budget: an epic.s step documents\.\*\*/{f=1} f&&/^$/{exit} f' "$ROOT/skills/orchestrator/references/epic.md")"
-  grep -qF -- '--task-docs' <<<"$para" || { echo "the orchestrator never measures a step's Task.md"; return 1; }
-  grep -qF 'at any scale' <<<"$para" || { echo "the step check reads as lite-only"; return 1; }
-  orchestrator_text | grep -qF '`task_doc_anchor_missing`' || { echo "a missing anchor has no announcement"; return 1; }
-}
-
-@test "both artifact checks after a REVIEW that moved the task run at its new path" {
-  # The rule lives once, in the budget paragraph; the language check runs at the budget's path.
-  para="$(awk '/^\*\*Artifact budget\.\*\*/{f=1} f&&/^On a non-zero exit/{exit} f' "$SKILL")"
-  for token in '`moved-to-done`' '<Tasks>/DONE/<folder>' 'both checks'; do
-    grep -qF -- "$token" <<<"$para" || { echo "the Artifact budget paragraph does not name $token"; return 1; }
+@test "the step anchors run after an epic's Plan, at any scale" {
+  para="$(awk '/^\*\*Step anchors\.\*\*/{f=1} f&&/^\*\*Artifact language/{exit} f' "$SKILL"
+          awk '/^\*\*Step anchors: /{f=1} f&&/^\*\*Artifact language/{exit} f' "$ROOT/skills/orchestrator/references/epic.md")"
+  [ -n "$para" ] || { echo "no Step anchors paragraph"; return 1; }
+  for token in 'lint-step-anchors.sh' 'at any scale' '`task_doc_anchor_missing`' '**once**'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the Step anchors paragraphs do not name $token"; return 1; }
   done
+  ! grep -qE 'budget_over_limit|ceiling|--task-docs' <<<"$para" || { echo "the Step anchors paragraphs still name a ceiling"; return 1; }
+  ! grep -qE '^\*\*Artifact budget|budget_over_limit|lint-artifact-budget' "$SKILL" "$ROOT/skills/orchestrator/references/epic.md" \
+    || { echo "the artifact budget is still in the orchestrator"; return 1; }
+}
+
+@test "the artifact language check names its own boundary and the path after a REVIEW move" {
   lang="$(awk '/^\*\*Artifact language\.\*\*/{f=1} f&&/^On exit 1/{exit} f' "$SKILL")"
-  grep -qF 'at the path the budget measured' <<<"$lang" || { echo "the language check does not share the budget's path"; return 1; }
-  if grep -qF '<Tasks>/DONE/<folder>' <<<"$lang"; then echo "the language paragraph keeps its own copy of the rule"; return 1; fi
+  for token in '`stage_done_prompt`' '`auto` Method A range' '`moved-to-done`' '<Tasks>/DONE/<folder>'; do
+    grep -qF -- "$token" <<<"$lang" || { echo "the Artifact language paragraph does not name $token"; return 1; }
+  done
+  ! grep -qF 'budget' <<<"$lang" || { echo "the language check still leans on the budget"; return 1; }
+  ! grep -qF "artifact budget's boundaries" "$SKILL" "$ROOT/conventions/artifact-language.md" || { echo "a text still names the budget's boundaries"; return 1; }
 }
 
-@test "an epic's auto Method A range stops at Plan so its steps are measured before they run" {
-  # In auto the whole range returns at once; measured after that, a step has already run on the
-  # Task.md the measurement exists to fix.
-  para="$(awk '/^In `auto` on a Method A range/{f=1} f{print} f&&/^$/{exit}' "$SKILL"
-          awk '/^\*\*Artifact budget: an EPIC range in `auto`\.\*\*/{f=1} f&&/^$/{exit} f' "$ROOT/skills/orchestrator/references/epic.md")"
-  grep -qF 'end_stage=Plan' <<<"$para" || { echo "an epic's range runs Execute before its steps are measured"; return 1; }
+@test "an epic's auto Method A range stops at Plan so its step anchors are checked before they run" {
+  para="$(awk '/^\*\*Step anchors: an EPIC range in `auto`\.\*\*/{f=1} f&&/^$/{exit} f' "$ROOT/skills/orchestrator/references/epic.md")"
+  grep -qF 'end_stage=Plan' <<<"$para" || { echo "an epic's range runs Execute before its steps are checked"; return 1; }
   grep -qF 'stage_scope=forward' <<<"$para" || { echo "the second call's scope is not pinned to forward"; return 1; }
+  grep -qF 'lint-step-anchors.sh' <<<"$para" || { echo "the split does not name the anchor check"; return 1; }
 }
 
-@test "the budget warning names words-per-sentence and a Task.md entry in both locales" {
+@test "the budget warnings exist in both locales, and the over-limit key is gone" {
   for l in en ru; do
-    body="$(awk '/^## warn_budget_unrecognised$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/$l.md")"
-    for token in '`words-per-sentence`' '`Task.md`' '`Plan.md`'; do
-      grep -qF -- "$token" <<<"$body" || { echo "$l.md: warn_budget_unrecognised does not name $token"; return 1; }
+    f="$ROOT/skills/orchestrator/locales/$l.md"
+    for key in task_doc_anchor_missing warn_budget_unrecognised warn_budget_retired; do
+      grep -qx "## $key" "$f" || { echo "$l.md has no $key"; return 1; }
     done
+    ! grep -qx '## budget_over_limit' "$f" || { echo "$l.md keeps budget_over_limit"; return 1; }
+    body="$(awk '/^## warn_budget_unrecognised$/{f=1;next} f&&/^## /{exit} f' "$f")"
+    grep -qF '`words-per-sentence`' <<<"$body" || { echo "$l.md: warn_budget_unrecognised does not name words-per-sentence"; return 1; }
+    ! grep -qF '`Plan.md`' <<<"$body" || { echo "$l.md: warn_budget_unrecognised still lists a ceiling as a key"; return 1; }
+    grep -qF '{line}' <<<"$(awk '/^## warn_budget_retired$/{f=1;next} f&&/^## /{exit} f' "$f")" || { echo "$l.md: warn_budget_retired has no {line}"; return 1; }
   done
-}
-
-@test "the budgets paragraph names words-per-sentence and the per-key chain" {
-  para="$(awk '/^`budgets` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
-  for token in 'words-per-sentence' 'Task.md'; do
-    grep -qF -- "$token" <<<"$para" || { echo "the budgets paragraph does not name $token"; return 1; }
-  done
-}
-
-@test "both new budget keys exist in both locales" {
-  for key in task_doc_anchor_missing warn_budget_unrecognised; do
-    for l in en ru; do
-      grep -qx "## $key" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md has no $key"; return 1; }
-    done
-  done
+  grep -qF '| `is a line ceiling, no longer read; delete the entry` | `[BUDGETS]`' "$SKILL" || { echo "the warning table has no retired row"; return 1; }
 }
 
 @test "every language key exists in both locales" {
@@ -335,10 +326,10 @@ section() {
   done
 }
 
-@test "the integrity pass takes the word limit from the contract's budgets, not from the folder" {
+@test "the integrity pass takes the word limit from the contract's words_per_sentence, not from the folder" {
   para="$(awk '/^\*\*Walkthrough integrity\.\*\*/{f=1;print;next} f&&/^\*\*/{exit} f' "$SKILL")"
   [ -n "$para" ] || { echo "no Walkthrough integrity paragraph in the orchestrator"; return 1; }
-  for token in 'with `--words-per-sentence` taken from the contract'"'"'s `budgets`' 'a `--set budgets.words-per-sentence` included'; do
+  for token in 'with `--words-per-sentence` taken from the contract'"'"'s `words_per_sentence`' 'a `--set budgets.words-per-sentence` included'; do
     grep -qF -- "$token" <<<"$para" || { echo "the Walkthrough integrity paragraph does not say $token"; return 1; }
   done
 }

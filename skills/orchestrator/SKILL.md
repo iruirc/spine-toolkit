@@ -73,7 +73,7 @@ A request says more than which task, which stages and how. What is left once `ac
   `drive_app=off`, "review it on opus" → `models.reviewer=opus`, "keep it light" → `scale=lite`,
   "validate it on <device>" → `device=<device>`, the device's name as said. A
   run may set every field with a `Task.md` line (`conventions/task-settings.md`): a scalar as
-  `<field>`, one key of `models`, `effort`, `long_run` or `budgets` as `<field>.<key>`. `mode` is not set here —
+  `<field>`, one key of `models`, `effort`, `long_run` or `budgets` as `<field>.<key>` (`budgets` has one, `words-per-sentence`). `mode` is not set here —
   `mode_override` carries it — and neither is the stack, which `stack_override` carries.
 - **`user_directive`** — everything else, verbatim: "leave the Net package alone", "look hard at the
   cache". Not interpreted, not shortened, not translated.
@@ -283,7 +283,7 @@ Algorithm:
    • progress_override (NL: "quietly" / "with live indication") wins over the `progress` field
    ↓ every other field is the value the script printed; do not re-derive one by reading a file
    ↓ a non-zero exit is a stop, not a default: report the script's own stderr and dispatch
-     nothing. `docs-route.sh` and `lint-artifact-budget.sh` end their own runs at exit 2 for the
+     nothing. `docs-route.sh` and `lint-step-anchors.sh` end their own runs at exit 2 for the
      same reason, and a run that guessed a setting here would carry the guess into every stage.
 
    An unrecognized `progress` value resolves to "normal" without an error: the opening block names
@@ -563,7 +563,7 @@ See also the "Stage Management" section for the triggers; `references/restart.md
 
 After Resolution, the orchestrator hands these fields to the dispatch path chosen in **Dispatch**. The fields are identical either way; only the encoding differs. Method B takes `key=value` form, **separated only by newlines** (a comma is NOT used as a field separator). Method A takes the same fields as a JSON object. **All fields are filled** — neither workflow-* nor a workflow script tries to recover anything.
 
-Multi-valued fields (e.g. `archive_paths`) are encoded in **list syntax**: square brackets, commas inside. The four map-valued fields (`agents`, `budgets`, `models`, `effort`) are encoded in **brace syntax**: `{key: value, key: value}`.
+Multi-valued fields (e.g. `archive_paths`) are encoded in **list syntax**: square brackets, commas inside. The three map-valued fields (`agents`, `models`, `effort`) are encoded in **brace syntax**: `{key: value, key: value}`.
 
 Method A passes `need_test` and `need_review` as JSON booleans (`true`/`false`), never as the strings `"true"`/`"false"` — a workflow script compares them with `=== false`.
 
@@ -604,7 +604,7 @@ manual_checks_pass=per-step|end
 report=auto|on|off
 phase_verification=proportional|full
 security=auto|on|off
-budgets={Done.md: 80, Plan.md: 200, Reproduce.md: 120, Review.md: 120, Task.md: 100, Validation.md: 100, words-per-sentence: 30}
+words_per_sentence=30
 models={light: sonnet, walkthrough: session, done: session, architect: session, developer: session, tester: session, reviewer: session, refactorer: session, validator: sonnet, security: session, diagnostics: session}
 effort={walkthrough: session, done: session, architect: session, developer: session, tester: session, reviewer: session, refactorer: session, validator: session, security: session, diagnostics: session}
 long_run={stall: 5, max: 30}
@@ -710,7 +710,7 @@ size belongs to the task, not to one dispatch.
 
 `security` — whether the security lens runs on a FEATURE, BUG or REFACTOR task. Resolved by the same run of `resolve-settings.sh json`; `conventions/task-settings.md` holds the chain and field table. Always filled, for every profile, and passed as resolved: `auto` reaches the contract, because what it becomes depends on what the task touches, and only the run's triage can find that out. `on` runs the lens without a triage; `off` runs neither. `scale` does not move it. The triage, the lens and what the writer does with them are the `security-lens` skill's.
 
-`budgets` — the line ceiling of every artifact core measures, and `words-per-sentence`, the one key counted in words. Resolved by running `<core root>/scripts/lint-artifact-budget.sh --budgets <task dir>`, which reads the script's defaults and `[BUDGETS]` over them, key by key: this run's `--set budgets.<key>`, the task's `Task.md`, for a `.step/` the epic's `Task.md`, then the project config; the brace map it prints is this field. Always filled, for every profile, so a consumer reads one shape rather than testing for the field first. Method B takes that line as it is; Method A passes the same object as real JSON with integer values, so a script reads `A.budgets['Task.md']` and gets `100` by default. It travels in the contract for the reason `walkthrough` does — a Method A script names a ceiling in a brief and has no filesystem to read it from. The script is the one reader of `[BUDGETS]`: do not re-derive the map from the config or from a `Task.md`. Pass one `--set budgets.<key>=<n>` argument to that call per `budgets.*` entry of the run's `run_settings` (the request or Run.json, as for the resolver call in Resolution step 3), so a run's own ceiling reaches the map. Each line the script reports on stderr as not recognized is announced once with key `warn_budget_unrecognised` (placeholder `{line}`); it forwards only the resolver lines about the ceilings it asked for, which is what makes every line it prints a budget line. Which artifact is measured at which scale is not this field's business: `conventions/task-scale.md`.
+`words_per_sentence` — how many words a sentence may run to in the lints of prose (`lint-artifact-readability.sh`, `lint-walkthrough.sh`). It is the `words_per_sentence` field of the `resolve-settings.sh json` call of Resolution step 3, which reads `[BUDGETS]` key by key: this run's `--set budgets.words-per-sentence`, the task's `Task.md`, for a `.step/` the epic's `Task.md`, then the project config, then 30. Always filled, for every profile; Method B writes `words_per_sentence=30`, Method A passes an integer. The resolver is the one reader of `[BUDGETS]`: do not re-derive the value from the config or from a `Task.md`. A resolver line `not recognized, skipped` about `[BUDGETS]` is announced once with key `warn_budget_unrecognised`, and a line `is a line ceiling, no longer read; delete the entry` once with key `warn_budget_retired` (both `{line}`). No artifact has a line ceiling: `conventions/task-scale.md` → Length is not measured.
 
 `models` — the model each dispatch runs on: a key for each of the eight roles the profiles dispatch, `light` for the calls whose work the script's own prompt defines, `walkthrough` for writing `Walkthrough.md`, and `done` for writing `Done.md`. Resolved by running `<core root>/scripts/resolve-settings.sh json <task dir>`, whose `models` field walks, key by key, `Task.md` `[MODELS]` → for a `.step/` folder, the epic's `Task.md` `[MODELS]` → the project config's `[MODELS]` → the runtime's `model_defaults` (`runtimes/<id>.json`), which in Claude Code are `fast` for `light` and `validator`, `session` for every other role and for `walkthrough` and `done`. `fast` is a tier: the same run resolves it through the project config's `[MODEL_TIERS]` (`fast@<runtime>: <model>`), `session` when that has no line for the runtime, so the map carries final models and no tier name; that field is this field. Always filled, for every profile, `light`, `walkthrough` and `done` first and then the roles in vocabulary order without `init`, which no profile dispatches. Method B takes that map as it is; Method A passes the same object as real JSON, so a script reads `A.models.light` and gets `"sonnet"` from the shipped template in Claude Code, `"session"` where `[MODEL_TIERS]` has no line. It travels in the contract for the reason `walkthrough` does — a Method A script sets each dispatch's model and has no filesystem to read it from. The script is the one reader of `[MODELS]`, in the config and in a task file alike: do not re-derive the map from the config. How a dispatch turns the map into a model is `conventions/stage-dispatch.md` → Model and effort. Each entry the script reports on stderr as not recognized is announced once with key `warn_tuning_unrecognised`, its placeholders filled from that line: `{source}` is the text before `: '`, `{entry}` the text between the quotes. This call is the one place a tuning warning is announced — no other script forwards one.
 
@@ -879,6 +879,7 @@ in place of a value:
 | `is the pre-split spelling, read as [PLAN_CHECK] and [DONE_CHECK]` | `[ARTIFACT_CHECK]` | `warn_artifact_check_pre_split` |
 | `not recognized, skipped` | `[WALKTHROUGH]` | `warn_walkthrough_unrecognised` (`{value}`) |
 | `not recognized, skipped` | `[BUDGETS]`, in a `Task.md` or the project config | `warn_budget_unrecognised` (`{line}`) |
+| `is a line ceiling, no longer read; delete the entry` | `[BUDGETS]`, in a `Task.md`, the project config or `--set budgets` | `warn_budget_retired` (`{line}`) |
 | `not recognized, skipped` | `[MODELS]` or `[EFFORT]` | `warn_tuning_unrecognised` (`{source}`, `{entry}`) |
 | `is not a <runtime> model, read as session` | `[MODELS]` | `warn_model_read_as_session` (`{source}`, `{entry}`, `{runtime}`) — only when `{source}` is a `Task.md` or `--set`; from the project config the opening block's model line already reads `<key>: <value> → session`, and `setup` offers to migrate the entry to `fast`: say nothing at task launch |
 | `has no fast@<runtime> in [MODEL_TIERS], read as session` | `[MODELS]` | `warn_model_tier_unset` (`{source}`, `{entry}`, `{runtime}`) — only when `{source}` is a `Task.md` or `--set`; from the project config the opening block's model line already reads `fast → session, no fast@<runtime>`, and `setup` explains it: say nothing at task launch |
@@ -1068,43 +1069,30 @@ What the failed stage left running or changed is **Stage leftovers**'s, before `
 3. `stage_done_dialog_skip` → leave item untouched.
 4. `confirm_dispatch_cancel` → abort the dialog; return to the `stage_done_prompt_with_questions` AUQ with the (possibly partially) updated list.
 
-Edits land in the primary artifact in-place; an `## Open Questions Log` section is appended to `Questions.md` (created if absent) with one entry per resolved or deferred item, in the form `skills/task-documents/SKILL.md` gives under Questions.md: `- [<stage>] <id> — **Question:** <item text>`, the item's own line without its sub-items, then on the lines below it `**Decision:**` (the accepted recommendation or the owner's words; `deferred` for a deferral), `**Rejected:**` (the item's other options, or `none offered`) and `**Decided by:** owner, <ISO date>`. Only the log entry takes this form: the `[RESOLVED]` or `[DEFERRED]` prefix on the original bullet stays as it is. Then run <core root>/scripts/lint-artifact-readability.sh on `Questions.md` once, with `--words-per-sentence` taken from the contract's `budgets`; fix each finding once and name what is left in the stage summary.
+Edits land in the primary artifact in-place; an `## Open Questions Log` section is appended to `Questions.md` (created if absent) with one entry per resolved or deferred item, in the form `skills/task-documents/SKILL.md` gives under Questions.md: `- [<stage>] <id> — **Question:** <item text>`, the item's own line without its sub-items, then on the lines below it `**Decision:**` (the accepted recommendation or the owner's words; `deferred` for a deferral), `**Rejected:**` (the item's other options, or `none offered`) and `**Decided by:** owner, <ISO date>`. Only the log entry takes this form: the `[RESOLVED]` or `[DEFERRED]` prefix on the original bullet stays as it is. Then run <core root>/scripts/lint-artifact-readability.sh on `Questions.md` once, with `--words-per-sentence` taken from the contract's `words_per_sentence`; fix each finding once and name what is left in the stage summary.
 
 After the dialog finishes (all items processed OR user aborted), re-run the open-questions inspection on the updated artifact and render the row of the table above for the new result, `stage_done_unparsed_note` included where it applies, until the row is the one with no open items and no warnings or the user picks `stage_done_option_continue` / `confirm_dispatch_cancel`.
 
 **Scope:** the inspection runs ONLY at stage-done boundaries that produce a research-style artifact. It does NOT run after Plan / Execute / Validation / Review / Done. The `workflow-*` Output Contract is unchanged — open-questions handling is entirely orchestrator-side and does not require new fields in `next_recommended_action`.
 
-**Artifact budget.** After a stage returns, and before rendering `stage_done_prompt`,
-measure the task folder: run `<core root>/scripts/lint-artifact-budget.sh <task_dir>`, the core root
-being the directory that holds `workflows/` (`conventions/agent-tooling.md` → Plugin Roots And
-Templates). Without a flag it measures a `lite` task's own artifacts, and exits 0 at `full`, on a
-profile with no implementing stage, and on a `lite` task inside its ceilings.
-A non-zero exit prints one line per finding. When a
-REVIEW result reports `moved-to-done` (`action_taken` under Method A, `moved-to-DONE` in the notes
-under Method B), the folder has moved: both checks run at the task's new `<Tasks>/DONE/<folder>` path.
+**Step anchors.** After the Plan stage of an EPIC that chose decomposition, at any scale, run
+`<core root>/scripts/lint-step-anchors.sh <task_dir>`, the core root being the directory that holds
+`workflows/` (`conventions/agent-tooling.md` → Plugin Roots And Templates). It checks the three
+anchors of every step's `Task.md` not yet started, and prints one line per finding on exit 1. Length
+is not measured (`conventions/task-scale.md`).
 
-→ references/epic.md, **Artifact budget: an epic's step documents**
+→ references/epic.md, **Step anchors: an epic's step documents**
 
-Measure rather than instruct: a count limit published in a brief and never checked is the class of
-directive this toolkit has already watched go unobserved, which is why the ceilings live in that
-script and not in a sentence (`conventions/task-scale.md`).
+→ references/epic.md, **Step anchors: a step's `Task.md` sent back**
 
-On a non-zero exit, report each line over a ceiling with key `budget_over_limit` (`{artifact}`, `{actual}`,
-`{cap}`) and re-dispatch that artifact's own stage owner **once**, asking for a trim only — no new
-findings, no re-investigation, no change to any verdict line. If it is still over after that one
-pass, report it and carry on. A long artifact is a cost, not a failure, and a trim loop would spend
-more than the prose does.
+→ references/epic.md, **Step anchors: an EPIC range in `auto`**
 
-→ references/epic.md, **Artifact budget: a step's `Task.md` sent back**
-
-In `auto` on a Method A range the whole range returns at once: run the same measurement then, once,
-over what the range wrote.
-
-→ references/epic.md, **Artifact budget: an EPIC range in `auto`**
-
-**Artifact language.** At the artifact budget's boundaries — after a stage returns and before
-`stage_done_prompt`, or once when an `auto` Method A range returns, over what the range wrote — run
-`<core root>/scripts/lint-artifact-lang.sh`, at the path the budget measured. It reads `lang` through `resolve-settings.sh`
+**Artifact language.** After a stage returns and before rendering
+`stage_done_prompt`, or once when an `auto` Method A range returns, over what the range wrote, run
+`<core root>/scripts/lint-artifact-lang.sh`, at the task folder's path. When a REVIEW result reports
+`moved-to-done` (`action_taken` under Method A, `moved-to-DONE` in the notes under Method B), the
+folder has moved: this check and the ones that run at the same boundaries run at the task's new
+`<Tasks>/DONE/<folder>` path. It reads `lang` through `resolve-settings.sh`
 and measures the prose of the task folder's own artifacts; which files, what counts as prose and
 where a finding starts are `conventions/artifact-language.md`'s.
 Exit 0 reports only what the script printed on
@@ -1145,8 +1133,9 @@ code, identifiers, paths, commit subjects and quoted logs and messages stay as t
 finding, no re-investigation, no change to any verdict line. Then run the script again. A finding
 still there is reported with key `lang_mismatch_persists` (`{artifact}`, `{section}`) and the run
 carries on — a second round would cost more than the file is worth to the run, and the finding stays
-in front of the user. Run this script and the budget's both before sending either rewrite; when both
-name one file, the language goes first: a trim is easier in the language the file keeps.
+in front of the user. After an EPIC's Plan, run this script and the step anchors both
+before sending either rewrite; when both name one file, the language goes first: an anchor is easier
+to fill in the language the file keeps.
 
 **Walkthrough integrity.** At the same boundaries, run `<core root>/scripts/lint-walkthrough.sh` on
 every folder the language check measures there — the moved `<Tasks>/DONE/<folder>`, each step folder of
@@ -1154,7 +1143,7 @@ an EPIC range. It checks `Walkthrough.md` against the task's history and against
 commit a reset or a squash dropped, a section the file's depth requires, a `deep` section holding
 several commits, a commit of a declared range the body never names — and, as class `style`, how its
 prose reads: a sentence over the word limit, identifiers where the skill keeps them out, a `deep`
-commit section without its labels. Run it with `--words-per-sentence` taken from the contract's `budgets`, so that a `style` line follows the run's limit, a `--set budgets.words-per-sentence` included, and not the folder's. When the folder's `walkthrough_when` is `done`, a boundary before Done adds `--history-only`: no writer has run yet, so a file that stops short of the newest commits is not a finding, while a commit it names that the history lost still is; the boundary after Done runs it without the flag. `--current`, which measures `walkthrough_current`, does not count
+commit section without its labels. Run it with `--words-per-sentence` taken from the contract's `words_per_sentence`, so that a `style` line follows the run's limit, a `--set budgets.words-per-sentence` included, and not the folder's. When the folder's `walkthrough_when` is `done`, a boundary before Done adds `--history-only`: no writer has run yet, so a file that stops short of the newest commits is not a finding, while a commit it names that the history lost still is; the boundary after Done runs it without the flag. `--current`, which measures `walkthrough_current`, does not count
 the `style` class: its verdict is the history and the coverage only, so a style finding the writer
 already had once never sends the writer back at Done. The writer runs it too; this run
 is the measurement its word does not replace. On exit 1, report each line with key
@@ -1169,9 +1158,9 @@ there is reported with key `walkthrough_lint_persists` (`{line}`), a `style` lin
 `walkthrough_lint_style` again, and the run carries on. A file already sent back in this run
 is not sent again: a later boundary reports its lines with `walkthrough_lint_persists` instead, and
 a `style` line with `walkthrough_lint_style` as always. Exit 2 is reported as the script printed it,
-and the run carries on. Run it with the language and budget checks before sending any rewrite; when
-they name one file, the walkthrough goes first: it removes and restores sections the other two would
-otherwise rewrite or trim.
+and the run carries on. Run it with the language check before sending any rewrite; when both name
+one file, the walkthrough goes first: it removes and restores sections the language check would
+otherwise rewrite.
 
 **Stage leftovers.** A stage can leave a process running or a file changed that nothing in its
 report explains: a test build under an MCP server outlives the agent stopped over it, a driver keeps
@@ -1195,7 +1184,7 @@ does not parse is reported on stderr at `snap`, and that file is asked about as 
 the `dirs` row of the platform manifest's `## Build traces` names, if it has one, add
 `--exclude '<root>/<dir>'` and `--exclude '<root>/*/<dir>'` for each root: the build's own traces
 are not leftovers (`conventions/platform-contract.md` → `## Build traces`). After the stage
-returns — at the artifact budget's boundaries, and also after `status: error`, after
+returns — at the artifact language check's boundaries, and also after `status: error`, after
 `status: interrupted` and after a `TaskStop` of your own, before `stage_error_prompt` or `out_of_profile_prompt` — run
 `<core root>/scripts/stage-leftovers.sh diff "${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.snap"` — the
 file is the only argument. Exit 0 says nothing.

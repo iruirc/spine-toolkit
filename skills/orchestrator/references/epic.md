@@ -58,21 +58,21 @@ EPIC returns more: `branch`, `completed_steps`, `skipped_steps`, `failed_steps`,
 
 ## Gating
 
-**Artifact budget: an epic's step documents.** After the Plan stage of an EPIC that chose decomposition, add `--task-docs`, at any scale: it also measures the `Task.md` of
-every step not yet started — `[STATUS]` PENDING, as that stage writes them — its ceiling and its three
-anchors (`skills/task-documents/SKILL.md`). A step that has started or closed is not measured: its
-`Task.md` is already the record of what ran.
+**Step anchors: an epic's step documents.** After the Plan stage of an EPIC that chose decomposition, at any scale, `lint-step-anchors.sh` checks the `Task.md` of every
+step not yet started — `[STATUS]` PENDING, as that stage writes them — for its three anchors
+(`skills/task-documents/SKILL.md`). A step that has started or closed is not checked: its `Task.md`
+is already the record of what ran. Its length is not measured.
 
-**Artifact budget: a step's `Task.md` sent back.** A step's `Task.md` goes back to the architect the same way, once: over its ceiling, with key
-`budget_over_limit`, asking to move mechanics into `### Questions for Research` and drop what
-retells the epic's research — never a requirement; an anchor missing, empty or a bare dash, with key
-`task_doc_anchor_missing` (`{step}`, `{anchor}`), asking to fill it or to write `— <reason>` where it
-does not apply.
+**Step anchors: a step's `Task.md` sent back.** For each anchor missing, empty or a bare dash,
+report it with key `task_doc_anchor_missing` (`{step}`, `{anchor}`) and send the step's `Task.md`
+back to the architect **once**, asking to fill the anchor or to write `— <reason>` where it does not
+apply. A step whose requirements do not fit is too large and is split; a requirement is never
+dropped. If a finding is still there after that one pass, report it and carry on.
 
-**Artifact budget: an EPIC range in `auto`.** An EPIC range holding both Plan and Execute is dispatched as two calls
-instead — the first with `end_stage=Plan`, the second from Execute — and the `--task-docs`
-measurement runs between them: measured after the range, a step would already have run on the
-`Task.md` the measurement exists to fix. The second call continues the same run: `start_stage=Execute`,
+**Step anchors: an EPIC range in `auto`.** An EPIC range holding both Plan and Execute is dispatched as two calls
+instead — the first with `end_stage=Plan`, the second from Execute — and `lint-step-anchors.sh`
+runs between them: checked after the range, a step would already have run on the `Task.md` the
+check exists to fix. The second call continues the same run: `start_stage=Execute`,
 `stage_scope=forward`, no new archiving. It goes out in the turn the Plan call's notification
 opens, so the hook shows a block for it too, naming Execute onward.
 

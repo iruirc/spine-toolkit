@@ -43,9 +43,9 @@ epic.md|EPIC after its steps
 epic.md|The step question
 epic.md|EPIC-only optional field — `epic_dispatch_mode`
 epic.md|EPIC returns more
-epic.md|Artifact budget: an epic's step documents
-epic.md|Artifact budget: a step's `Task.md` sent back
-epic.md|Artifact budget: an EPIC range in `auto`
+epic.md|Step anchors: an epic's step documents
+epic.md|Step anchors: a step's `Task.md` sent back
+epic.md|Step anchors: an EPIC range in `auto`
 epic.md|Artifact language: an epic's step folders
 restart.md|Action and archival semantics
 restart.md|Catch-up from `DONE/`
