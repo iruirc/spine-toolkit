@@ -52,3 +52,22 @@ setup() {
   grep -qF '**Defined by:** `scripts/resolve-settings.sh`' <<<"$(awk '/^### \[BUDGETS\]$/{f=1;next} f&&/^#/{exit} f' "$ROOT/docs/configuration.md")" \
     || { echo "configuration.md: [BUDGETS] is not defined by the resolver"; return 1; }
 }
+
+@test "the Walkthrough table counts only diagrams, the excerpt and glossary lines" {
+  S="$ROOT/skills/task-walkthrough/SKILL.md"
+  table="$(awk '/^## Structure$/{f=1} f&&/^\| Section \| Content/{t=1} t&&/^\|/{print} t&&!/^\|/{exit}' "$S")"
+  [ -n "$table" ] || { echo "no ## Structure table"; return 1; }
+  for sec in '## Summary' '## Out of scope' '## Follow-ups'; do
+    row="$(grep -F "| \`$sec\` |" <<<"$table")"
+    [ -n "$row" ] || { echo "no row for $sec"; return 1; }
+    ! grep -qE '≤ *[0-9]|at most [0-9]|up to [0-9]' <<<"$row" || { echo "$sec still carries a count: $row"; return 1; }
+  done
+  [ "$(grep -F '| `## Follow-ups` |' <<<"$table" | grep -oF '1 bullet per item' | wc -l | tr -d ' ')" -eq 2 ] || { echo "Follow-ups is not 1 bullet per item at both depths"; return 1; }
+  grep -F '| `## Out of scope` |' <<<"$table" | grep -qF '| absent | 1 bullet per item |' || { echo "Out of scope is not 1 bullet per item at deep"; return 1; }
+  [ "$(grep -F '| `## Summary` |' <<<"$table" | grep -oF 'no count: three leads, not a list of changes, not a retelling of commits' | wc -l | tr -d ' ')" -eq 2 ] \
+    || { echo "Summary does not carry the no-count text at both depths"; return 1; }
+  grep -F '| `## How it works` |' <<<"$table" | grep -qF '≤ 2 diagrams' || { echo "the diagram limit is gone"; return 1; }
+  grep -F '| `## Glossary` |' <<<"$table" | grep -qF '1–4 lines per term' || { echo "the glossary form is gone"; return 1; }
+  grep -qF '≤ 12 lines' "$S" || { echo "the code excerpt limit is gone"; return 1; }
+  ! grep -nE 'Follow-ups.*(≤|at most|up to) *5' "$S" || { echo "Follow-ups is still capped"; return 1; }
+}

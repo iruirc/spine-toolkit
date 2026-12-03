@@ -53,7 +53,7 @@ sub_of() {
 
 @test "a budget bounds scope and is forbidden from bounding comprehension" {
   grep -q '^## Style$' "$SKILL" || { echo "no ## Style section"; return 1; }
-  grep -qF 'The budgets bound **scope**, not comprehension' "$SKILL" \
+  grep -qF 'bound **scope**, not comprehension' "$SKILL" \
     || { echo "the budget note does not say what it bounds"; return 1; }
   grep -qF '**Telegraphic compression.**' "$SKILL" \
     || { echo "the anti-pattern that produced the problem is not listed"; return 1; }

@@ -206,6 +206,6 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
 }
 
 @test "the walkthrough writer's skill runs its lint with the contract's words-per-sentence" {
-  grep -qF 'Each run of the lint here takes `--words-per-sentence` from the contract'"'"'s `budgets`' "$ROOT/skills/task-walkthrough/SKILL.md" \
+  grep -qF 'Each run of the lint here takes `--words-per-sentence` from the contract'"'"'s `words_per_sentence`' "$ROOT/skills/task-walkthrough/SKILL.md" \
     || { echo "task-walkthrough: the refresh lint does not take the run's words-per-sentence"; return 1; }
 }

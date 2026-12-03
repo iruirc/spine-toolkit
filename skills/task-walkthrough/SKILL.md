@@ -30,7 +30,7 @@ The reader and style rules every task artifact follows are in the `artifact-read
 
 **An engineer who did not write this code and was not on this task.** Not a reviewer, who has the diff; not the author, who has the context. Someone who arrives months later with a question about this area and finds this file.
 
-Every rule below is derived from that one sentence, and it settles the arguments the budgets cannot. A term this reader does not know gets defined. An alternative this reader would ask about gets named. A sentence this reader cannot parse without opening the repository gets a second, plainer sentence after it — at `deep`; see `## Style`. Writing for the author's own future self is the failure mode: it produces a file that is accurate, short, and useless to everyone else.
+Every rule below is derived from that one sentence, and it settles the arguments the limits cannot. A term this reader does not know gets defined. An alternative this reader would ask about gets named. A sentence this reader cannot parse without opening the repository gets a second, plainer sentence after it — at `deep`; see `## Style`. Writing for the author's own future self is the failure mode: it produces a file that is accurate, short, and useless to everyone else.
 
 `brief` addresses the same reader with the area already known — the depth choice is an assumption about the reader's starting knowledge, not a second reader.
 
@@ -123,24 +123,28 @@ use the file: which sections give the gist, where the glossary is, how a commit 
 | header | The perimeter and where the verdicts live, as above | the four parts above | the four parts above |
 | `## What changed` | Every observable change, before and after on one concrete case | 1 line per change | 1 item per change |
 | `## Glossary` | Every domain term the document uses that the reader would not already know | absent | 1–4 lines per term |
-| `## Summary` | Why the task existed, and the idea of the solution | ≤ 8 lines | no count: three leads, not a list of changes, not a retelling of commits |
+| `## Summary` | Why the task existed, and the idea of the solution | no count: three leads, not a list of changes, not a retelling of commits | no count: three leads, not a list of changes, not a retelling of commits |
 | `## Commit order` | Why the commits are in this order and what depends on what | absent | table (+ graph above four commits) |
 | `## Plan vs. outcome` | One row per divergence, with its trigger | 1 row per divergence | same |
 | `## Commits` | The log | 1 bullet, 1–3 sentences each | 1 section each |
 | `## How it works` | Diagrams, and only the prose that connects them | ≤ 2 diagrams | ≤ 2 diagrams |
-| `## Out of scope` | What was deliberately left out, and where it went instead | absent | ≤ 5 bullets |
-| `## Follow-ups` | Deferred work, each pointing at the task that carries it, or `none` | ≤ 5 bullets | ≤ 5 bullets |
+| `## Out of scope` | What was deliberately left out, and where it went instead | absent | 1 bullet per item |
+| `## Follow-ups` | Deferred work, each pointing at the task that carries it, or `none` | 1 bullet per item | 1 bullet per item |
 
-The budgets bound **scope**, not comprehension. When a section is at its ceiling and one more claim still belongs in it, the three moves are ranked, and the order is what decides:
+Two counts remain, the two diagrams of `## How it works` and a code excerpt of ≤ 12 lines (`## Style`). They bound **scope**, not comprehension; `## Glossary`'s 1–4 lines per term is the form of an entry, not a ceiling. When a diagram or an excerpt is at its limit and one more thing still belongs in it, the three moves are ranked, and the order is what decides:
 
-1. **Never compress.** Packing two or three claims into one sentence so they fit the count is the wrong move at either depth, always. It buys back a line and charges the reader a re-read for it.
-2. **Go over rather than drop.** A line or two past the ceiling costs less than a claim the reader needed and did not get. The ceiling is what yields first.
-3. **Consistently far over means the scope is wrong.** Not one line on one section — half again, section after section. Then the section is covering more than it should, and the fix is to drop claims until what remains fits, never to shrink the sentences that remain.
+1. **Never compress.** Packing two or three claims into one sentence or one box so they fit the count is the wrong move at either depth, always. It buys back a line and charges the reader a re-read for it.
+2. **Go over rather than drop.** A little past the limit costs less than a claim the reader needed and did not get. The limit is what yields first.
+3. **Consistently far over means the scope is wrong.** Not once in one section — run after run. Then the section is covering more than it should, and the fix is to drop claims until what remains fits, never to shrink the sentences that remain.
 
-A `deep` section with no number in the table — `## Summary`, the table and prose of `## Commit order`, a
-commit's sub-heading — is bounded by its scope alone. The first move holds there as everywhere. The
-third is the only test left: a section that grows run after run covers more than its row says, and
-the fix is fewer claims, never shorter sentences.
+A section with no number in the table — `## Summary` at both depths, `## Out of scope` and
+`## Follow-ups`, whose length is the number of items the work left, the table and prose of
+`## Commit order`, a commit's sub-heading — is bounded by its scope alone. An item of
+`## Out of scope` or `## Follow-ups` is never dropped to shorten the list: each one points at the
+task that carries it, and that pointer, not a count, holds the form. The first move holds there as
+everywhere. For `## Summary`, `## Commit order` and a sub-heading the third is the only test left: a
+section that grows run after run covers more than its row says, and the fix is fewer claims, never
+shorter sentences.
 
 The glossary and `## How it works` are not required: the first is left out when the reader needs no concept explained, the second when no diagram earns its place. Every other section of the depth is present, with `none` when it has nothing to say.
 
@@ -366,7 +370,7 @@ What the task could plausibly have contained and deliberately did not, with wher
 
 The reader and style rules every task artifact follows are in the `artifact-reader` skill; this section adds what is specific to `Walkthrough.md`.
 
-The budgets say how much. This says how, and it is the half that decides whether the file gets read twice.
+The table says how much. This says how, and it is the half that decides whether the file gets read twice.
 
 - One fact per sentence, and every decision naming the alternative it rejected, are rules of `artifact-reader`.
 - **Define before use.** An identifier appearing for the first time in the middle of an explanation stops the reader dead. At `deep`, define it where it appears or link it to `## Glossary`; at `brief`, where that section is absent, name what the identifier is and move on.
@@ -405,7 +409,7 @@ The file is living, not append-once. On a stage that runs it when the file alrea
    - `## Commits` — **append only**, at both depths, except when the resolved depth changed — see below. It is a log; a rework commit arrives with its own reason (`addresses Review finding 2`) and does not overwrite its predecessors. New bookkeeping commits join `### Bookkeeping`.
    - `## Plan vs. outcome` — **accumulates**, each new row carrying its trigger. A round of fixes after Review is precisely the divergence worth keeping.
    - `## What changed`, `## Glossary`, `## Summary`, `## Commit order`, `## How it works`, `## Out of scope`, `## Follow-ups` — **rewritten** to the current state. The reader needs what is true now, not archaeology.
-3. Update `[COVERS]`, then run `scripts/lint-walkthrough.sh` again. It exits 2 when it cannot read the task's records: stop and say so. A line the rule above does not resolve is returned, not forced. Each run of the lint here takes `--words-per-sentence` from the contract's `budgets`, so the `style` class measures the run's own number.
+3. Update `[COVERS]`, then run `scripts/lint-walkthrough.sh` again. It exits 2 when it cannot read the task's records: stop and say so. A line the rule above does not resolve is returned, not forced. Each run of the lint here takes `--words-per-sentence` from the contract's `words_per_sentence`, so the `style` class measures the run's own number.
 
 A refresh that finds the file at the other depth rewrites it to the resolved one rather than mixing the two. Raising `brief` to `deep` means going back to `git show` for the commits already logged — the existing bullets are not enough to expand from, and expanding them from memory invents content.
 
@@ -415,7 +419,7 @@ At `Done`, Review's findings about `Walkthrough.md` reach the writer as one patc
 
 - **What to touch.** Only the places the findings name. A finding that needs a fact the file lacks takes it from the task's own commits, with `git log` and `git show`.
 - **What not to touch.** `[COVERS]`, `## Commits`, and every section no finding names. No new commit arrived, so there is nothing to append and no range to move.
-- **Then.** Run `scripts/lint-walkthrough.sh` once, with `--words-per-sentence` from the contract's `budgets`, and return what it printed. Return the findings the patch closed, worded as given; a finding left out stays open, and the run asks about it as it does for one Done left open.
+- **Then.** Run `scripts/lint-walkthrough.sh` once, with `--words-per-sentence` from the contract's `words_per_sentence`, and return what it printed. Return the findings the patch closed, worded as given; a finding left out stays open, and the run asks about it as it does for one Done left open.
 
 No fresh reader follows a patch, at any `[WALKTHROUGH_CHECK]`. A patch is not a new version of the file: it changes the places a reviewer already named. A reader of the whole file would reopen sections already checked, at the cost of a full round, to judge a few lines.
 
@@ -490,7 +494,7 @@ Prose in the project's language, structure in English — headings, the `[COVERS
 
 The reader and style rules every task artifact follows are in the `artifact-reader` skill; this section adds what is specific to `Walkthrough.md`.
 
-- **Telegraphic compression.** Packing three claims into one sentence to stay inside a budget. The budget bounds how much this section may cover, never how hard it may be to read; go a line over rather than a comprehension short, and when a section runs far over line after line, follow the ranked rule under the `## Structure` table — the answer there is fewer claims, never shorter sentences. This is the failure that makes an accurate file useless.
+- **Telegraphic compression.** Packing three claims into one sentence to stay inside a limit. A limit bounds how much a section may cover, never how hard it may be to read; go a line over rather than a comprehension short, and when a section runs far over line after line, follow the ranked rule under the `## Structure` table — the answer there is fewer claims, never shorter sentences. This is the failure that makes an accurate file useless.
 - **Restating the diff.** A hunk-by-hunk retelling. The diff is readable and does not rot; prose about it does. Quoting a signature or a doc comment is not this — see `## Style`. The test: does the excerpt carry the *why*, or is it there because it was in the change?
 - **Deep by reflex.** A five-part section for a commit that renamed a constant. Such a commit gets `**In short:**` alone, and the three menu sub-headings are earned one by one; an empty one filled to look complete is noise the reader has to wade through.
 - **A glossary of unused terms.** Entries earn their place by appearing later in the document.
