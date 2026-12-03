@@ -141,3 +141,10 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
     awk '/^## error_fix_review_nothing$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/$l.md" | grep -qF 'DISCUSSION' || { echo "$l: the message still assumes CHANGES_REQUESTED"; return 1; }
   done
 }
+
+@test "every workflow writes why a fix round left a finding, under its item" {
+  for w in feature bug refactor test quick; do
+    grep -qF 'a finding left unfixed stays unticked, with a line under it saying why and which decision of the owner would let a round fix it' \
+      "$ROOT/skills/workflow-$w/SKILL.md" || { echo "workflow-$w: no reason line"; return 1; }
+  done
+}

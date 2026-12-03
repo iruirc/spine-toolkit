@@ -138,7 +138,8 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     ph="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" true)" | prompt_of "$l:R2")"
     for f in 'id R2' 'titled exactly "Review fixes 2"' 'in English whatever the prose language' \
-             'leave its checkbox unticked' 'mark the row ⏸' 'unfixed'; do
+             'leave its checkbox unticked' 'mark the row ⏸' 'unfixed' \
+             'write a line under its checkbox: why, and which decision of the owner would let a round fix it'; do
       grep -qF "$f" <<<"$ph" || { echo "profile-$p: fix brief lost: $f"; return 1; }
     done
   done
