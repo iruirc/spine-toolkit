@@ -263,13 +263,13 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
            'a reply whose every named finding drops out prints `fix_choice_done_only` with `{ids}` and waits for a typed reply, as at step 4' \
            'is a `fix-review` with every finding the stop shows except those the Done stage closes; when it leaves some of them out and others go, print `info_fix_choice_done_dropped` with their `{ids}` before the dispatch' \
            'when those are all it shows, print `fix_choice_done_only` with their `{ids}` and wait for a typed reply, as at step 4' \
-           'When findings the Done stage closes dropped out of the round, the line `<ids>: closed by the Done stage, not part of this round` follows the reply, `<ids>` the ones dropped, comma-separated; the reply itself is never edited.' \
            'the bare id is the owner'"'"'s word — a finding the Done stage closes with `bare=1` aside —' \
            'for "all", those `list` printed less the findings the Done stage closes' \
            'The reply to `fix_choice_done_only` is read as step 4 reads it, never by this step again'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   ! grep -qF 'says what to do with it' <<<"$g" || { echo "Gating still reads the reply by eye"; return 1; }
+  ! grep -qF 'not part of this round' <<<"$g" || { echo "user_directive carries words that are not the owner's"; return 1; }
 }
 
 @test "a dropped Done-closed finding is announced in both locales" {
@@ -297,7 +297,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   for k in fix_choice_outcomes_approved fix_choice_outcomes_blocking fix_choice_outcomes_incomplete fix_choice_outcomes_rounds_spent; do
     for l in en ru; do
       t="$(awk -v h="## $k" '$0==h{getline; print}' "$ROOT/skills/orchestrator/locales/$l.md")"
-      case $l in en) w='Done closes' ;; ru) w='закроет Done' ;; esac
+      case $l in en) w='Done closes' ;; ru) w="$(unescape '\u0437\u0430\u043a\u0440\u043e\u0435\u0442') Done" ;; esac
       grep -qF -- "$w" <<<"$t" || { echo "$l $k does not say that \"all\" leaves out what Done closes"; return 1; }
     done
   done
