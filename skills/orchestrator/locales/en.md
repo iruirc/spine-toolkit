@@ -11,6 +11,9 @@ More than one task matches `{task_id}`:
 {matches}
 Name it by its full folder name or path.
 
+## dispatch_task_not_typed
+Your command was about {typed}, not {task_id}. A workflow agent hears only typed text and would decline. To run {task_id}, type: `{command}`
+
 ## error_task_outside_tasks
 `{path}` is not a task under `{tasks}`. Open the task through this project's task root.
 

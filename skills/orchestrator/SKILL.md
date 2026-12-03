@@ -268,6 +268,25 @@ Algorithm:
    ↓ exit 2 → report the script's own stderr
    ↓ any non-zero exit is a stop: dispatch nothing
 
+1.5. The task the owner typed — Method A only:
+   • typed_task := the task_dir step 1 printed for a task_id or path in a message the owner typed in this
+     session — the last such message. A message that names no task ("go on", "yes") keeps the one before it.
+     An AUQ answer, its "Other" text included, is not a typed message: the agent never hears it. A task the
+     orchestrator took up itself — on its own initiative, from a task's prose, from a dependency, from an
+     AUQ answer — never becomes typed_task.
+   • checked when the dispatch will be Method A: `Workflow` is callable now (Dispatch → **Choosing the path.**)
+     and the profile has a Method A script in the Dispatch table — every profile has one today, so a Task.md
+     without [TASK_TYPE] is checked too. `manual` and `auto` alike, before step 2 and before any AUQ.
+   • passes when task_dir equals typed_task or lies inside it — task_dir starts with "<typed_task>/". So an
+     epic's steps pass, a `pending_steps` entry or a push dispatch, and a yes to `confirm_step_dispatch`
+     changes no task. Both are paths task-dir.sh printed; nothing else is compared.
+   ↓ fails → announce `dispatch_task_not_typed`: `{task_id}` = this task, `{typed}` = typed_task's id,
+     `{command}` = the command to type, keeping the action (`run 218`, `continue 218`) and in the language
+     the owner writes in; dispatch nothing, write no Run.json, end the turn. The typed command passes this
+     step like any other.
+   # Method B has no step 1.5: its stages run in the main context, which sees the whole conversation, so a
+   # task picked in an AUQ is the owner's own choice there. Do not add the check to it.
+
 2. Resolve TASK_TYPE → profile
    • Read Task.md, extract the [TASK_TYPE] field
    ↓ if missing → AUQ using key `fallback_profile_question`
