@@ -148,7 +148,7 @@ EOF
 @test "no toolkit file describes the progress genre" {
   cd "$ROOT"
   # docs-route.sh names the retired keys in order to refuse them; nothing else has a reason to.
-  run git grep -nE 'fed_by|genre: *progress|spine:steps|docs-route\.sh progress|progress component' -- . ':!tests' ':!scripts/docs-route.sh'
+  run git grep -nE 'fed_by|genre: *progress|spine:steps|docs-route\.sh progress|(state|progress) component' -- . ':!tests' ':!scripts/docs-route.sh'
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
 

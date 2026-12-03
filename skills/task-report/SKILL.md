@@ -37,7 +37,7 @@ An epic's Plan decides only about the epic's own report. Each `.step/` decides a
 
 ## Where
 
-The report goes in the `places` of the state component of `DocsMap.md` (`[DOCS_MAP]`) whose `covers` the task touches. `scripts/docs-route.sh route` with the paths the plan intends to touch names the candidate components.
+The report goes in the `places` of the `DocsMap.md` component (`[DOCS_MAP]`) whose `covers` the task touches. `scripts/docs-route.sh route` with the paths the plan intends to touch names the candidate components.
 
 - The file is named by its topic (`PerfBaseline.md`), never by the task's number.
 - A report on this topic already in those `places` → the decision is `update`, and `## Updating` applies.
