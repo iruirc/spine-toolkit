@@ -102,7 +102,7 @@ When the decision is `update`, the report already holds numbers from an earlier 
 
 What Done does. Under Method A the profile script runs steps 1–2 as one call to an agent of the implementing stage's role, before the Done agent; that agent answers `changed: false` when there is nothing to change, and that is no failure. The Done agent then does steps 3–6. Under Method B the workflow skill's Done stage does the same: steps 1–2 by dispatching that role's agent per `conventions/stage-dispatch.md`, as for `Walkthrough.md`, then steps 3–6 itself. A profile with no implementing-stage writer (RESEARCH) has no such agent: its Done agent does steps 1–2 itself, commits the report as `docs(<scope>): …` in the repository that holds it, marks the component's row in `Docs.md` `Applicable` with the file name in `Note`, and only then does steps 3–6. Under `research_experiment=on` the report never rides on an experiment-branch commit.
 
-1. If Validation or Review changed a number, the implementing role's agent adds it to the report, by `## Updating`.
+1. If Validation or Review changed a number, the implementing role's agent adds it to the report, by `## Updating` — that number, and every item under `## For Done` in `Review.md` that asks a number added to the report.
 2. **The ratchet.** If the decision is `not-needed` and a criterion of `## When` turned out to hold, the fields are rewritten to `needed` or `update`, with the reason, and the implementing role's agent writes the report. There is no way back: a `needed` never becomes `not-needed`.
 3. `Done.md` links to the report by a relative path and takes its conclusions from it. `ACTIVE/` and `DONE/` sit at the same depth, so the link survives the move. A number in `Done.md`, if there is one, matches the report.
 4. The first line under the title of `Research.md` and of `Plan.md` is a link to the report.
@@ -115,7 +115,7 @@ The reviewer reads the report against the task's artifacts.
 
 - A number in `Done.md`, `Research.md` or `Plan.md` that the report does not carry, or that disagrees with it, is a finding, and what closes it decides where it goes (`conventions/task-ranges.md` → Review and Done):
   - the report is right and the copy is not — editing the task's files closes it, so it goes only in `## For Done` and never alone makes the verdict `CHANGES_REQUESTED`. A number Validation or Review changed that the report does not carry yet is this case too: Done adds it, by `## Links` step 1;
-  - the report itself is wrong, or lacks a result the implementing stage measured — the report needs a `docs(...)` commit, so it is a **blocking** finding under `### Findings`, closed by a fix round, and not in `## For Done`.
+  - the report itself is wrong, or lacks a result the task measured — the report needs a `docs(...)` commit, so it is a **blocking** finding under `### Findings`, closed by a fix round, and not in `## For Done`; a profile without a fix round stops at Review on it, as on any blocking finding.
 
   Judge which side is right from the sources: `Validation.md`, the raw data the report names, its `Where sources disagree`. When they do not settle it, the report is right.
 - Not blocking: no `[REPORT_DECISION]` field while `report` is not `off`; a disagreement between sources the report does not name in `Where sources disagree`; `not-needed` when a criterion of `## When` held.

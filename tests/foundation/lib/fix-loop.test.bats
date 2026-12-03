@@ -152,7 +152,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 @test "auto leaves out a finding the Done stage closes and runs no round when none is left" {
   g="$(section "$S" 'Gating')"
   for f in 'a finding the Done stage closes, as **The fix choice.** defines it, never goes to a round' \
-           'one that asks a code change too still goes' 'the findings read from `Review.md` alike' \
+           'the findings read from `Review.md` alike' \
            'no round runs and none is spent' '`info_fix_done_only` with `{ids}`' \
            'go on as with no blocking finding' 'with every finding left'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
@@ -161,4 +161,15 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
     t="$(awk '$0=="## info_fix_done_only"{getline; print}' "$ROOT/skills/orchestrator/locales/$l.md")"
     [ -n "$t" ] && grep -qF '{ids}' <<<"$t" || { echo "$l: info_fix_done_only"; return 1; }
   done
+}
+
+@test "the auto filter keeps a report change and a finding it cannot read, and the docs say so" {
+  g="$(section "$S" 'Gating')"
+  for f in 'one that asks a code or report change too still goes' \
+           'a finding `list` cannot read, or a `blocking_findings` line that matches no item of `Review.md`, stays in the round'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  d="$(awk '/^### \[FIX_ROUNDS\]/{f=1;next} f&&/^### /{exit} f' "$ROOT/docs/configuration.md")"
+  grep -qF 'A finding the Done stage closes never takes a round and never spends one.' <<<"$d" \
+    || { echo "docs/configuration.md [FIX_ROUNDS] is silent on Done-closed findings"; return 1; }
 }

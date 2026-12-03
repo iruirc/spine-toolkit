@@ -93,7 +93,7 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   [ -n "$r" ] || { echo "no ## Review"; return 1; }
   for f in 'conventions/task-ranges.md' 'the report is right and the copy is not' 'goes only in `## For Done`' \
            'never alone makes the verdict `CHANGES_REQUESTED`' 'by `## Links` step 1' \
-           'the report itself is wrong, or lacks a result the implementing stage measured' '`docs(...)` commit' \
+           'the report itself is wrong, or lacks a result the task measured' 'a profile without a fix round stops at Review' '`docs(...)` commit' \
            '**blocking** finding under `### Findings`' 'not in `## For Done`' \
            'When they do not settle it, the report is right.'; do
     grep -qF -- "$f" <<<"$r" || { echo "## Review lost: $f"; return 1; }
@@ -112,7 +112,9 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
       grep -qF -- "$p" <<<"$l" || { echo "$f: report line lost: $p"; return 1; }
     done
   done
-  grep -qF 'the report itself is wrong' "$ROOT/workflows/profile-feature.js" || { echo "profile-feature.js was not rebuilt"; return 1; }
+  line="$(grep -F 'its ## Review section' "$ROOT/workflow-src/prelude.js")"
+  grep -qxF -- "$line" "$ROOT/workflows/profile-feature.js" || { echo "profile-feature.js does not carry the prelude's report line"; return 1; }
+  grep -qF 'lacks a result the task measured' <<<"$line" || { echo "prelude: report line still names the implementing stage"; return 1; }
 }
 
 @test "the skill names its neighbours" {
@@ -196,4 +198,12 @@ bullet() { # $1 = profile, $2 = stage
   for token in 'Docs.md' 'Applicable'; do
     grep -qF -- "$token" <<<"$d" || { echo "workflow-research Done does not name: $token"; return 1; }
   done
+}
+
+@test "Done's report writer closes the For Done items that ask a number added to the report" {
+  l="$(skill_section '## Links')"
+  grep -qF 'and every item under `## For Done` in `Review.md` that asks a number added to the report' <<<"$l" \
+    || { echo "## Links step 1 does not name the For Done items"; return 1; }
+  grep -qF 'and every item under ## For Done in ${DIR}/Review.md that asks a number added to the report' "$ROOT/workflow-src/prelude.js" \
+    || { echo "the Done report brief does not name the For Done items"; return 1; }
 }

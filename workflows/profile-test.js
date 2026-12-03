@@ -878,7 +878,7 @@ const reportPlan = () =>
 const reportReview = () =>
   REPORT === 'off'
     ? ''
-    : `\n\nReport: apply the spine-toolkit:task-report skill, its ## Review section. A number in Done.md, Research.md or Plan.md that the report does not carry, or that disagrees with it: when only the copy is wrong, it goes into done_findings and under ## For Done in Review.md; when the report itself is wrong or lacks a result the implementing stage measured, it goes into blocking_findings and under ### Findings, never under ## For Done.`
+    : `\n\nReport: apply the spine-toolkit:task-report skill, its ## Review section. A number in Done.md, Research.md or Plan.md that the report does not carry, or that disagrees with it: when only the copy is wrong, it goes into done_findings and under ## For Done in Review.md; when the report itself is wrong or lacks a result the task measured, it goes into blocking_findings and under ### Findings, never under ## For Done.`
 const REPORT_ARTIFACT = {
   type: 'object',
   additionalProperties: false,
@@ -908,7 +908,7 @@ const writeReport = async (stage, extra) => {
   const links = stage === 'Done'
     ? `
 
-Then apply the skill's ## Links section, steps 1 and 2 only. If ${DIR}/Validation.md or ${DIR}/Review.md changed a number, add it to the report by ## Updating. If the decision is not-needed and a criterion of ## When turned out to hold, rewrite the fields to needed or update with the reason, and write the report. If the decision is unplaced and ${DIR}/Questions.md holds an answer naming the place, write the fields and the report there. Steps 3 to 6 belong to the Done agent after you. When there is nothing to change, change nothing and return changed false: on a repeat Done that is the expected answer, not a failure.`
+Then apply the skill's ## Links section, steps 1 and 2 only. If ${DIR}/Validation.md or ${DIR}/Review.md changed a number, add it to the report by ## Updating — that number, and every item under ## For Done in ${DIR}/Review.md that asks a number added to the report. If the decision is not-needed and a criterion of ## When turned out to hold, rewrite the fields to needed or update with the reason, and write the report. If the decision is unplaced and ${DIR}/Questions.md holds an answer naming the place, write the fields and the report there. Steps 3 to 6 belong to the Done agent after you. When there is nothing to change, change nothing and return changed false: on a repeat Done that is the expected answer, not a failure.`
     : `
 
 Do not run scripts/lint-report-links.sh: ${DIR}/Done.md does not exist yet, and Done runs it.`
