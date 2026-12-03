@@ -454,6 +454,9 @@ Some of the checked findings need your decision — a way to choose, or what a r
 ## fix_choice_ways_missing
 The reply names no way or decision for {ids}. Nothing is dispatched; send the line again with every one of them.
 
+## fix_choice_done_only
+The Done stage closes {ids}; a fix round cannot. To have a round do more than that, send the id with what to do. Any other reply takes you back to the findings.
+
 ## info_fix_round
 Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
 

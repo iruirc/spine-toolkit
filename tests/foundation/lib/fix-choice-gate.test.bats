@@ -235,3 +235,23 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   key ru fix_choice_reason_done_closes | grep -qF "$(unescape '\u0437\u0430\u043a\u0440\u043e\u0435\u0442 \u0441\u0442\u0430\u0434\u0438\u044f Done')" || { echo "ru: reason text"; return 1; }
   for l in en ru; do key "$l" fix_choice_ways_prompt | grep -qF 'Done' || { echo "$l: ways prompt names no Done"; return 1; }; done
 }
+
+@test "a checked Done-closed finding alone gets its own prompt, never an empty line" {
+  g="$(section "$S" 'Gating')"
+  for f in 'When every checked finding is one the Done stage closes' '`fix_choice_done_only`' \
+           'a round left with no finding dispatches nothing' \
+           'but a finding the Done stage closes that the reply does not name' \
+           'appended to `user_directive` only when a round is dispatched'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    grep -qx '## fix_choice_done_only' "$L/$l.md" || { echo "$l: no fix_choice_done_only"; return 1; }
+    key "$l" fix_choice_done_only | grep -qF '{ids}' || { echo "$l: fix_choice_done_only has no {ids}"; return 1; }
+  done
+}
+
+@test "a Findings item is Done-closed only when an item under For Done covers it" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'and an item under `## For Done` covers it' <<<"$g" \
+    || { echo "Gating: a Findings item with no For Done item may drop unseen"; return 1; }
+}
