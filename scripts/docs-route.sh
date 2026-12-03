@@ -45,6 +45,7 @@ RESOLVE = sys.argv[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(RESOLVE), 'lib'))
 from tasks import task_field
+from doc_paths import PathChecker
 ARGV = sys.argv[2:]
 CMD = ARGV[0]
 ROOT = os.path.abspath(ARGV[1])
@@ -350,6 +351,30 @@ def writable(places):
     return False
 
 
+def places_files(comps):
+    """Every Markdown file under the places of the components, project-relative, sorted. A place
+    that does not exist contributes nothing."""
+    found = set()
+    for c in comps:
+        for place in c['places']:
+            head = literal_prefix(place)
+            if head is None:
+                continue
+            full = os.path.join(ROOT, head)
+            if os.path.isfile(full):
+                if head.endswith('.md'):
+                    found.add(head)
+                continue
+            match = matcher(place)
+            for d, dirs, files in os.walk(full):
+                dirs[:] = [x for x in dirs if not x.startswith('.')]
+                for name in files:
+                    rel = os.path.relpath(os.path.join(d, name), ROOT)
+                    if name.endswith('.md') and match(rel):
+                        found.add(rel)
+    return sorted(found)
+
+
 def literal_prefix(pattern):
     """The part of a pattern that is a real path — everything before the first glob character.
     A glob cannot be stat'ed, and its fixed head is what says which checkout it points into.
@@ -397,6 +422,12 @@ if CMD == 'audit':
     if loose:
         print('files created outside every covers — candidate for a new component: %s'
               % ', '.join(loose))
+    # A document describes current state, so a path it names that is gone is drift; the rules are
+    # conventions/docs-components.md, "Paths in a document".
+    checker = PathChecker(ROOT)
+    for rel in places_files(comps):
+        for n, kind, path in checker.check(os.path.join(ROOT, rel)):
+            print('%s:%d: %s: %s' % (rel, n, kind, path))
     sys.exit(0)
 
 if CMD == 'reorigin':

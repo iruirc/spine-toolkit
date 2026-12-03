@@ -635,6 +635,7 @@ step() {
 @test "a project lever of off silences audit but not registry" {
   mkdir -p "$PROJ/.git" "$PROJ/Packages/Core/.git" "$PROJ/Documents/Barcode"
   printf '## Project settings\n\n[DOCS_MAP] = [DocsMap.md]\n\n## Task defaults\n\n[DOCS] = [off]\n' >"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '`Packages/Gone.swift`\n' >"$PROJ/Documents/Barcode/x.md"
   map <<'EOF'
 ## BarcodeScanner
 
@@ -842,3 +843,84 @@ EOF
   done
 }
 
+
+@test "audit reports a broken path in a places document and exits 0" {
+  mkdir -p "$PROJ/Documents/Ledger" "$PROJ/Sources"
+  printf '# Ledger\n\nSee `Sources/Gone.swift`.\n' >"$PROJ/Documents/Ledger/Overview.md"
+  map <<'EOF2'
+## Ledger
+
+places:
+  - Documents/Ledger/
+covers:
+  - Sources/Ledger/**
+EOF2
+  run bash -c "'$DR' audit '$PROJ' </dev/null"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'Documents/Ledger/Overview.md:3: broken-path: Sources/Gone.swift' || { echo "$output"; return 1; }
+}
+
+@test "audit checks a places entry that is a single file" {
+  mkdir -p "$PROJ/Documents" "$PROJ/Sources"
+  printf '`Sources/Gone.swift`\n' >"$PROJ/Documents/Guide.md"
+  map <<'EOF2'
+## Guide
+
+places:
+  - Documents/Guide.md
+covers:
+  - Sources/**
+EOF2
+  run bash -c "'$DR' audit '$PROJ' </dev/null"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'Documents/Guide.md:1: broken-path: Sources/Gone.swift' || { echo "$output"; return 1; }
+}
+
+@test "audit checks a package's places" {
+  paths_block
+  mkdir -p "$PROJ/Sources" "$PROJ/Packages/Core/Docs"
+  printf '\n`Sources/Gone.swift`\n' >"$PROJ/Packages/Core/Docs/a.md"
+  pkg Core <<'EOF2'
+## Core
+
+places:
+  - Docs/
+covers:
+  - Sources/**
+EOF2
+  run bash -c "'$DR' audit '$PROJ' </dev/null"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'Packages/Core/Docs/a.md:2: broken-path: Sources/Gone.swift' || { echo "$output"; return 1; }
+}
+
+@test "audit is silent about a places folder that does not exist" {
+  mkdir -p "$PROJ/Sources"
+  map <<'EOF2'
+## Ghost
+
+places:
+  - Documents/Ghost/
+covers:
+  - Sources/**
+EOF2
+  run bash -c "'$DR' audit '$PROJ' </dev/null"
+  [ "$status" -eq 0 ]
+  case "$output" in *broken-path*|*Traceback*) echo "$output"; return 1 ;; esac
+}
+
+@test "audit reads a places document that is not UTF-8" {
+  mkdir -p "$PROJ/Documents" "$PROJ/Sources"
+  printf 'bad \xff byte\n`Sources/Gone.swift`\n' >"$PROJ/Documents/Guide.md"
+  map <<'EOF2'
+## Guide
+
+places:
+  - Documents/Guide.md
+covers:
+  - Sources/**
+EOF2
+  run bash -c "'$DR' audit '$PROJ' </dev/null"
+  [ "$status" -eq 0 ]
+  case "$output" in *Traceback*) echo "$output"; return 1 ;; esac
+  printf '%s\n' "$output" | grep -qxF 'Documents/Guide.md:2: broken-path: Sources/Gone.swift' || { echo "$output"; return 1; }
+}
