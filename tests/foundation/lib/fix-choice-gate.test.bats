@@ -218,7 +218,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
 @test "a finding the Done stage closes is never advised and waits when checked" {
   g="$(section "$S" 'Gating')"
   for f in 'a finding the Done stage closes' '`section=For Done`' \
-           'asks a code change as well' \
+           'asks a code or report change as well' \
            'named with `fix_choice_reason_done_closes`' \
            'leaves out a finding the Done stage closes' \
            'is not missing from the reply' \
@@ -267,5 +267,28 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
            'for "all", those `list` printed less the findings the Done stage closes' \
            'The reply to `fix_choice_done_only` is read as step 4 reads it, never by this step again'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a blocking stop that only Done can close is shown as the approved stop" {
+  g="$(section "$S" 'Gating')"
+  for f in 'A `manual` `CHANGES_REQUESTED` stop whose every **Critical** and **Major** is a finding the Done stage closes is shown as the `manual` `APPROVED` stop' \
+           '- `manual`: **The fix choice.** with `fix_choice_outcomes_blocking`, or as the `APPROVED` stop when only the Done stage can close what blocks it.'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "typed all keeps what it cannot judge, and the definition names a report change" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a finding `list` cannot read, and a `blocking_findings` line that stands in for `list`, is never left out' \
+           'a code or report change as well — a test included — is not one: a round closes that part'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for k in fix_choice_outcomes_approved fix_choice_outcomes_blocking fix_choice_outcomes_incomplete fix_choice_outcomes_rounds_spent; do
+    for l in en ru; do
+      t="$(awk -v h="## $k" '$0==h{getline; print}' "$ROOT/skills/orchestrator/locales/$l.md")"
+      case $l in en) w='Done closes' ;; ru) w='закроет Done' ;; esac
+      grep -qF -- "$w" <<<"$t" || { echo "$l $k does not say that \"all\" leaves out what Done closes"; return 1; }
+    done
   done
 }

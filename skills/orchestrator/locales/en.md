@@ -385,16 +385,16 @@ Review fixes {n} left findings unfixed: {findings}
 {line}
 
 ## fix_choice_outcomes_approved
-Send the line as it is or your own; "all" fixes every finding; "go on" goes to Done; "stop" stops here:
+Send the line as it is or your own; "all" fixes every finding but those Done closes; "go on" goes to Done; "stop" stops here:
 
 ## fix_choice_outcomes_blocking
-Send the line as it is or your own; "all" fixes every finding; "stop" stops here. Done waits until the blocking findings are fixed:
+Send the line as it is or your own; "all" fixes every finding but those Done closes; "stop" stops here. Done waits until the blocking findings are fixed:
 
 ## fix_choice_outcomes_incomplete
-Send the line as it is or your own; "all" fixes all of them in a new round; "go on" leaves them and goes on to Validation; "stop" stops here:
+Send the line as it is or your own; "all" fixes all of them but those Done closes in a new round; "go on" leaves them and goes on to Validation; "stop" stops here:
 
 ## fix_choice_outcomes_rounds_spent
-Send the line as it is or your own; "all" runs one more round on them; "go on" leaves them for you to fix; "stop" stops here:
+Send the line as it is or your own; "all" runs one more round on them, but not on those Done closes; "go on" leaves them for you to fix; "stop" stops here:
 
 ## fix_choice_blocking_needs_fix
 The review asks for changes, so the run cannot go on to Done: name the findings to fix, or "stop".

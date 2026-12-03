@@ -207,3 +207,11 @@ bullet() { # $1 = profile, $2 = stage
   grep -qF 'and every item under ## For Done in ${DIR}/Review.md that asks a number added to the report' "$ROOT/workflow-src/prelude.js" \
     || { echo "the Done report brief does not name the For Done items"; return 1; }
 }
+
+@test "Done records the For Done number items the report writer closed" {
+  l="$(skill_section '## Links')"
+  grep -qF 'Done then checks the report holds each such number and lists the item under `## Review findings closed`' <<<"$l" \
+    || { echo "## Links step 1 does not hand the item to Done"; return 1; }
+  grep -qF 'an item that asks a number added to the report is closed by the task-report skill' "$ROOT/workflow-src/prelude.js" \
+    || { echo "the Done brief does not count the report writer's items"; return 1; }
+}
