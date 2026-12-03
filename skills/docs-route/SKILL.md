@@ -10,7 +10,6 @@ part computation cannot reach: whether it actually moved anything a component as
 to write when it did.
 
 > **Related skills:**
-> - `task-walkthrough` — the per-task account that feeds a progress component
 > - `manual-checks` — the other artifact whose shape a skill owns and a config field only levers
 
 `[DOCS]` is a lever, never the answer — `docs-route.sh state` decides that, and only it knows
@@ -75,7 +74,7 @@ behaviour is a forecast that reads as a fact and is wrong from its first day.
 
 ## Freshness header
 
-When `[DOCS_FRESHNESS]` is `on`, every file of a `state` or `progress` component opens with:
+When `[DOCS_FRESHNESS]` is `on`, every file of a component opens with:
 
 ```
 > **Status:** LIVE | SNAPSHOT | ARCHIVE
@@ -93,7 +92,7 @@ responsible, a status without a date does not say when it went stale.
 
 **`Synced` is a date, not a journal.** Replace the value; never append to it. Left to grow, this
 field becomes a recursive chain of previous dates — which is history, and history has its own
-home in the progress component.
+home in the task folders.
 
 ## New components
 
@@ -115,7 +114,6 @@ knowingly partial, and most of a mature tree is outside every component.
 | End of an implementing phase | `route … --phase <id>` with `git diff --name-status` for the phase | answer every row before the phase's commit |
 | Before the commit | `check … --phase <id>` with the same change set | exit 1 means a blocking question is still open and the phase does not close; exit 2 means the registry or the table itself is malformed — fix that, it is not a question anyone can answer |
 | Done | `audit …` with the task's change set | names the wrong homes and the new files outside every `covers` and every `places`; both advisory |
-| Done | `progress <project-root>` | regenerate every declared progress component's step table between its markers; a malformed marker pair, or an existing file with none, is refused and left untouched, its name printed, while every other progress component still regenerates — exit 1 when at least one was refused; a file that does not exist yet is created with its markers |
 | Review | `check …` with no `--phase` | name every row still open across all phases; report, do not enforce |
 
 The core root is the directory holding `workflows/` (`conventions/agent-tooling.md` → Plugin

@@ -126,16 +126,22 @@ EOF
   grep -q '^## auq_create_docs_map$' "$ROOT/skills/setup/locales/ru.md"
 }
 
-@test "Done regenerates the progress components on every surface that names the step" {
+@test "Done runs audit and nothing after it on every surface that names the step" {
   # Three documents describe the Done step: Method A's prelude note, Method B's section, and the
-  # skill an agent applies. A step named in two of the three is how the methods drift.
+  # skill an agent applies. A command named in one of them and gone from the script is a step an
+  # agent runs and fails on.
   for f in "$ROOT"/skills/workflow-*/SKILL.md; do
-    section_2b "$f" | grep -q '`progress`' || { echo "no progress call in $f"; return 1; }
+    body="$(section_2b "$f")"
+    grep -q '`audit`' <<<"$body" || { echo "no audit in $f"; return 1; }
+    ! grep -q 'progress' <<<"$body" || { echo "progress still named in $f"; return 1; }
   done
   for f in "$ROOT"/workflows/profile-*.js; do
-    grep -q 'DOCS_NOTE.*"progress"' "$f" || { echo "no progress call in $f"; return 1; }
+    line="$(grep 'const DOCS_NOTE' "$f")"
+    grep -q '"audit"' <<<"$line" || { echo "no audit in $f"; return 1; }
+    ! grep -q '"progress"' <<<"$line" || { echo "progress still named in $f"; return 1; }
   done
-  grep -q '^| Done | `progress' "$ROOT/skills/docs-route/SKILL.md"
+  grep -q '^| Done | `audit' "$ROOT/skills/docs-route/SKILL.md"
+  ! grep -q '^| Done | `progress' "$ROOT/skills/docs-route/SKILL.md"
 }
 
 @test "task-walkthrough states which half of a progress component is generated" {
