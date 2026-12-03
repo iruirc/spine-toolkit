@@ -255,3 +255,16 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   grep -qF 'and an item under `## For Done` covers it' <<<"$g" \
     || { echo "Gating: a Findings item with no For Done item may drop unseen"; return 1; }
 }
+
+@test "a typed reply sends a finding the Done stage closes to a round only with words for it" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a named finding the Done stage closes goes with them only when the reply says what to do with it' \
+           'named by its id alone, it drops out of the round, as at step 4' \
+           'a reply whose every named finding drops out prints `fix_choice_done_only` with `{ids}` and waits for a typed reply, as at step 4' \
+           'is a `fix-review` with every finding the stop shows except those the Done stage closes' \
+           'when those are all it shows, print `fix_choice_done_only` with their `{ids}` and wait for a typed reply, as at step 4' \
+           'the bare id is the owner'"'"'s word — a finding the Done stage closes aside —' \
+           'for "all", those `list` printed less the findings the Done stage closes'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
