@@ -12,8 +12,13 @@
 #          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id (each on stderr as
 #          "fix-choice: <line>: <message>", the findings still printed), usage, a missing file.
 #        scripts/fix-choice.sh parse <Review.md> [--only <id>…]   (the reply on stdin)
-#          "named id=<id>" for each finding the reply names as a word of its own, once, in the
-#          order of its first mention: an exact id first, else the one id equal to it but for case.
+#          "named id=<id> bare=<0|1>" for each finding the reply names as a word of its own, once, in
+#          the order of its first mention: an exact id first, else the one id equal to it but for case.
+#          A mention's own text runs from its end to the next mention (named or unknown, a range
+#          being one) or to the end of the reply; the text before the first mention belongs to every
+#          id. bare=1 when neither holds a word for any mention of the id: punctuation, backticks and
+#          the fillers (ok, yes, too, also, and, both and their Russian kin) are not words, a verb
+#          like "fix" is.
 #          "unknown token=<t>" for a word shaped like an id whose letters some id of the file has,
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
 #          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,
@@ -70,27 +75,60 @@ if cmd == 'list':
 TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
 RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|\u2013|\u2026|\.\.)\s*`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
 ids = [f.id for f in findings if f.id]
+FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
+           '\u0434\u0430', '\u043e\u043a', '\u0430\u0433\u0430', '\u0442\u043e\u0436\u0435', '\u0442\u0430\u043a\u0436\u0435', '\u0438', '\u0430', '\u043e\u0431\u0430', '\u043e\u0431\u0435'}
 named, unknown = [], []
 with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
     reply = fh.read()
 
-# (position, order, token, an id it does not match is unknown): the tokens in the order they are
-# mentioned, the inside of a range right after its first end.
-mentions = [(m.start(), 0, m.group(1) + m.group(2), True) for m in TOKEN.finditer(reply)]
-for m in RANGE.finditer(reply):
-    if m.group(1) != m.group(3):
+# The mentions: a token that names a finding or is reported unknown, or a range of one letter, which
+# also holds the tokens at its ends. Each is (start, end, the ids it names, the tokens it reports), in
+# the order they come; the ids of a range in order, its inside right after its first end.
+def resolve(token):
+    return token if token in ids else next((i for i in ids if i.casefold() == token.casefold()), None)
+
+
+def reported(token):
+    return re.match(r'[A-Za-z]+', token).group().casefold() in letters
+
+
+ranges = [m for m in RANGE.finditer(reply) if m.group(1) == m.group(3)]
+mentions = []
+for m in ranges:
+    first, last = m.group(1) + m.group(2), m.group(3) + m.group(4)
+    tokens = [first] + [m.group(1) + str(k) for k in range(int(m.group(2)) + 1, int(m.group(4)))] + [last]
+    ends = {first, last}
+    hits = [h for h in map(resolve, tokens) if h]
+    bad = [t for t in tokens if t in ends and not resolve(t) and reported(t)]
+    if hits or bad:
+        mentions.append((m.start(), m.end(), hits, bad))
+for m in TOKEN.finditer(reply):
+    if any(s <= m.start() < e for s, e, _, _ in mentions):
         continue
-    for k in range(int(m.group(2)) + 1, int(m.group(4))):
-        mentions.append((m.end(2), k, m.group(1) + str(k), False))
-for _, _, token, report in sorted(mentions):
-    hit = token if token in ids else next((i for i in ids if i.casefold() == token.casefold()), None)
-    if hit:
+    token = m.group(1) + m.group(2)
+    hit = resolve(token)
+    if hit or reported(token):
+        mentions.append((m.start(), m.end(), [hit] if hit else [], [] if hit else [token]))
+mentions.sort()
+
+
+def words(text):
+    return any(w.casefold() not in FILLERS for w in re.findall(r'\w+', text))
+
+
+intro = words(reply[:mentions[0][0]]) if mentions else False
+spoken = {}
+for n, (start, end, hits, bad) in enumerate(mentions):
+    said = intro or words(reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)])
+    for hit in hits:
         if hit not in named:
             named.append(hit)
-    elif report and re.match(r'[A-Za-z]+', token).group().casefold() in letters and token not in unknown:
-        unknown.append(token)
+        spoken[hit] = spoken.get(hit, False) or said
+    for token in bad:
+        if token not in unknown:
+            unknown.append(token)
 for i in named:
-    print('named id=%s' % i)
+    print('named id=%s bare=%d' % (i, 0 if spoken[i] else 1))
 for t in unknown:
     print('unknown token=%s' % t)
 sys.exit(3 if unknown else 0 if named else 1)

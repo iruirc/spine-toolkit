@@ -152,22 +152,22 @@ MD
   grouped
   run "$FC" parse "$R" <<<'fix m1 and m2: test first'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'named id=m1' 'named id=m2')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'named id=m2 bare=0')" ] || { echo "$output"; return 1; }
 }
 
 @test "parse matches a case-folded id when no exact one exists" {
   printf '## Findings\n\n**M1. Total**\n\n**m2. Label**\n' >"$R"
   run "$FC" parse "$R" <<<'m1 M2'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'named id=M1' 'named id=m2')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=M1 bare=1' 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
 }
 
 @test "parse keeps M1 and m1 apart" {
   grouped
   run "$FC" parse "$R" <<<'fix M1'
-  [ "$status" -eq 0 ] && [ "$output" = 'named id=M1' ] || { echo "$output"; return 1; }
+  [ "$status" -eq 0 ] && [ "$output" = 'named id=M1 bare=0' ] || { echo "$output"; return 1; }
   run "$FC" parse "$R" <<<'fix m1'
-  [ "$status" -eq 0 ] && [ "$output" = 'named id=m1' ] || { echo "$output"; return 1; }
+  [ "$status" -eq 0 ] && [ "$output" = 'named id=m1 bare=0' ] || { echo "$output"; return 1; }
 }
 
 @test "parse reports an id the review does not hold" {
@@ -181,7 +181,7 @@ MD
   grouped
   run "$FC" parse "$R" <<<'fix m1 in R2, phase 2'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = 'named id=m1' ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m1 bare=0' ] || { echo "$output"; return 1; }
 }
 
 @test "parse exits 1 when nothing is named" {
@@ -196,14 +196,14 @@ MD
   fix="$(unescape '\u0438\u0441\u043f\u0440\u0430\u0432\u044c')"
   run "$FC" parse "$R" <<<"$fix m1,m2 \`m1\` ${fix}m2"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'named id=m1' 'named id=m2')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'named id=m2 bare=0')" ] || { echo "$output"; return 1; }
 }
 
 @test "parse --only turns a finding outside the stop into unknown" {
   grouped
   run "$FC" parse "$R" --only m1 <<<'m1 m2'
   [ "$status" -eq 3 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'named id=m1' 'unknown token=m2')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'unknown token=m2')" ] || { echo "$output"; return 1; }
 }
 
 @test "a finding heading at the level of its Findings heading is read" {
@@ -247,7 +247,7 @@ MD
   printf '## Findings\n\n**Total goes below zero**\n\n**m1. Label**\n' >"$R"
   run --separate-stderr "$FC" parse "$R" <<<'fix m1 and ?'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = 'named id=m1' ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m1 bare=0' ] || { echo "$output"; return 1; }
 }
 
 @test "parse names every finding of a range" {
@@ -255,11 +255,68 @@ MD
   for reply in 'fix m1-m3' 'fix m1 - m3' "fix m1$(unescape '\u2013')m3" "fix m1$(unescape '\u2026')m3" 'fix m1..m3'; do
     run "$FC" parse "$R" <<<"$reply"
     [ "$status" -eq 0 ] || { echo "$reply: $output"; return 1; }
-    [ "$output" = "$(printf '%s\n' 'named id=m1' 'named id=m2' 'named id=m3')" ] || { echo "$reply: $output"; return 1; }
+    [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'named id=m2 bare=0' 'named id=m3 bare=0')" ] || { echo "$reply: $output"; return 1; }
   done
   run "$FC" parse "$R" <<<'fix m2-m5'
   [ "$status" -eq 3 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'named id=m2' 'named id=m3' 'unknown token=m5')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m2 bare=0' 'named id=m3 bare=0' 'unknown token=m5')" ] || { echo "$output"; return 1; }
+}
+
+# Each case: the reply, then the lines parse prints.
+expect_parse() {
+  local reply="$1"; shift
+  run "$FC" parse "$R" <<<"$reply"
+  [ "$status" -eq 0 ] || { echo "$reply: $status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "$@")" ] || { echo "$reply: $output"; return 1; }
+}
+
+@test "parse marks an id with no words of its own as bare" {
+  grouped
+  expect_parse 'm1 m2' 'named id=m1 bare=1' 'named id=m2 bare=1'
+}
+
+@test "parse does not count fillers, punctuation or backticks as words" {
+  grouped
+  for reply in 'm2 ok' 'm2 too' 'm2 OK' '`m2`, also' "m2 $(unescape '\u0442\u043e\u0436\u0435')" "m2 $(unescape '\u0414\u0430')"; do
+    expect_parse "$reply" 'named id=m2 bare=1' || return 1
+  done
+}
+
+@test "parse gives the words after an id to it until the next id" {
+  grouped
+  expect_parse 'm1 m2: record it in Done.md' 'named id=m1 bare=1' 'named id=m2 bare=0'
+  expect_parse "m2, m1 $(unescape '\u2014') fix the test" 'named id=m2 bare=1' 'named id=m1 bare=0'
+}
+
+@test "parse gives the words before the first id to every id" {
+  grouped
+  expect_parse 'fix m1 m2' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse "$(unescape '\u0438\u0441\u043f\u0440\u0430\u0432\u044c') m1 m2" 'named id=m1 bare=0' 'named id=m2 bare=0'
+}
+
+@test "parse counts another id's letters and a number as words" {
+  grouped
+  expect_parse 'm2 R2' 'named id=m2 bare=0'
+  expect_parse 'm2 phase 2' 'named id=m2 bare=0'
+}
+
+@test "parse gives a range's words to every id in it" {
+  printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**m3. C**\n' >"$R"
+  expect_parse 'm1-m3 record in Done.md' 'named id=m1 bare=0' 'named id=m2 bare=0' 'named id=m3 bare=0'
+  expect_parse 'm1-m3' 'named id=m1 bare=1' 'named id=m2 bare=1' 'named id=m3 bare=1'
+  expect_parse '`m1`-`m3` ok' 'named id=m1 bare=1' 'named id=m2 bare=1' 'named id=m3 bare=1'
+}
+
+@test "parse marks a repeated id bare only when no mention has words" {
+  grouped
+  expect_parse "m2 m1 $(unescape '\u2014') m2 record it in Done.md" 'named id=m2 bare=0' 'named id=m1 bare=1'
+}
+
+@test "the bare flag leaves exit codes and unknown lines as they were" {
+  grouped
+  run "$FC" parse "$R" <<<'m1 m7 fix'
+  [ "$status" -eq 3 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'unknown token=m7')" ] || { echo "$output"; return 1; }
 }
 
 @test "a middle dot separates an id from its title" {
