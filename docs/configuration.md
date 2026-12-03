@@ -229,7 +229,7 @@ either value — the mode governs the stage boundary, not the commit.
 **Defined by:** [`../conventions/task-scale.md`](../conventions/task-scale.md)
 
 How deep a task's pipeline goes. `lite` — investigation folds into the artifact that consumes it,
-each artifact carries a line ceiling, and no estimation section is produced;
+sections nothing downstream reads are dropped, and no estimation section is produced;
 `full` — every stage gets its own agent and its own artifact. The floor is identical at both values:
 one commit per green phase, a reproduction before a bug fix, a Validation stage with its own agent,
 and a Review stage with an independent one. `lite` is cheaper, not looser.
@@ -646,20 +646,16 @@ reach its steps.
 
 ### [BUDGETS]
 
-**Values:** `<key>: <n>` entries, comma-separated; keys `Task.md`, `Reproduce.md`, `Plan.md`,
-`Validation.md`, `Review.md`, `Done.md` and `words-per-sentence`, each a positive whole number ·
-**Default:** the `CAPS` table in `scripts/resolve-settings.sh` · **Task override:**
-`[BUDGETS] = [<key>: <n>, …]` · **Defined by:** `scripts/lint-artifact-budget.sh`
+**Values:** one entry, `words-per-sentence: <n>`, a positive whole number · **Default:**
+`words-per-sentence: 30` · **Task override:** `[BUDGETS] = [words-per-sentence: <n>]` ·
+**Defined by:** `scripts/resolve-settings.sh`
 
-Optional: per-key limits overriding the defaults, for example `[BUDGETS] = [Plan.md: 150]`. Each key
-walks the chain alone, so a step can move one key, inherit another from its epic and take a third
-from the project. `words-per-sentence` counts words and is a lint threshold on both scales. Every
-other key counts lines: a step's `Task.md` ceiling binds at every scale, and the rest bind only on a
-`lite` task, so a `Task.md` entry for them on a `full` task changes nothing. An entry here moves a
-number, never which scale an artifact is measured at. Change a ceiling when a measurement of this
-project's documents says the default does not fit, not when the lint turns red: a ceiling raised to
-silence the lint measures nothing. A key the lint does not know, or a value that is not a positive
-whole number, is reported, and the key falls to the next source down.
+Optional: how many words a sentence may run to in the lints of prose, for example
+`[BUDGETS] = [words-per-sentence: 25]`. It is a readability threshold on both scales; the orchestrator
+ships it as `words_per_sentence`. A value that is not a positive whole number, or another key, is
+reported, and the next source down decides. Artifacts have no line ceiling
+([`../conventions/task-scale.md`](../conventions/task-scale.md), Length is not measured): an entry
+naming one, such as `Plan.md: 200`, is reported as no longer read and changes nothing; delete it.
 
 ## AgentRunCoefficients
 

@@ -4,7 +4,7 @@
 `Task.md` and the project config to decide what a run does. Every other surface takes the
 value already resolved: from the Outbound Contract when it is a workflow script or a Method B
 skill dispatched by the orchestrator, or from the script's own `json` / `show` / `raw`
-subcommands when it is a standalone tool such as `docs-route.sh` or `lint-artifact-budget.sh`. A
+subcommands when it is a standalone tool such as `docs-route.sh` or `lint-artifact-readability.sh`. A
 consumer that walks `Task.md` or the config itself, instead of reading the value it was handed, is
 a second reader — and the orchestrator-contract test suite treats that as a defect, not a style
 choice.
@@ -189,7 +189,7 @@ answers.
 | `docs_strictness` | — | `[DOCS_STRICTNESS]` | `blocking` `advisory` `off` | `advisory` |
 | `docs_freshness` | — | `[DOCS_FRESHNESS]` | `on` `off` | `on` |
 | `device_source` | — | `[DEVICE_SOURCE]` | a command run from the project root, `—` | `—` |
-| `budgets` | `[BUDGETS]`, entries `<key>: <n>` | `[BUDGETS]`, entries `<key>: <n>` | keys `Task.md` `Reproduce.md` `Plan.md` `Validation.md` `Review.md` `Done.md` (lines) and `words-per-sentence` (words); a positive integer | the `CAPS` table; `words-per-sentence: 30` |
+| `words_per_sentence` | `[BUDGETS]`, entry `words-per-sentence: <n>` | `[BUDGETS]`, entry `words-per-sentence: <n>` | key `words-per-sentence` (words), a positive integer; an old line-ceiling key is reported as no longer read | `30` |
 | `models` | `[MODELS]` | `[MODELS]`, entries `<key>: <value>` | the runtime's `models` list (`runtimes/<id>.json`); `session` always | the runtime's `model_defaults`, `session` elsewhere: in Claude Code `fast` for `light` and `validator`, which `[MODEL_TIERS]` turns into a model |
 | `model_tiers` | — | `[MODEL_TIERS]`, entries `fast@<runtime>: <model>`; the project config only | tier `fast`; a runtime with a `runtimes/<id>.json`; a model of that runtime's `models`, not one it reads as `session`, or `session` itself | none: a `fast` with no line for the runtime reads as `session` |
 | `effort` | `[EFFORT]` | `[EFFORT]`, entries `<key>: <value>` | the runtime's `effort` list (`runtimes/<id>.json`); `session` always | `session` |

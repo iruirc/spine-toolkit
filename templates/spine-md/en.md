@@ -43,7 +43,7 @@
 [MODELS] = [light: fast, walkthrough: session, done: session, architect: session, developer: session, tester: session, reviewer: session, refactorer: session, validator: fast, security: session, diagnostics: session]
 [EFFORT] = [walkthrough: session, done: session, architect: session, developer: session, tester: session, reviewer: session, refactorer: session, validator: session, security: session, diagnostics: session]
 [LONG_RUN] = [stall: 5, max: 30]       # minutes: stall | max
-[BUDGETS] = []                         # <key>: <n>, comma-separated; keys: artifact names (lines), words-per-sentence (words)
+[BUDGETS] = []                         # words-per-sentence: <n>; words a sentence may run to in the lints of prose
 
 ## Persona
 

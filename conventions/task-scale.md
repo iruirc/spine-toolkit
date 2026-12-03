@@ -8,8 +8,8 @@ goes; it never decides whether the work is checked.
 `full` runs every stage as its own agent writing its own artifact — the behaviour every project had
 before this axis existed, and the value a project gets when its config says nothing.
 
-`lite` folds the investigating stage into the artifact that consumes it, drops the sections nothing
-downstream reads, and caps how long each artifact may run. It is cheaper, not looser.
+`lite` folds the investigating stage into the artifact that consumes it and drops the sections
+nothing downstream reads. It is cheaper, not looser.
 
 There is no third value. A third needs two thresholds and a corpus calibrated for neither.
 
@@ -30,16 +30,15 @@ travels there: a workflow script has no filesystem and cannot read the value for
 other resolved field takes the same shape; `conventions/task-settings.md` holds the full chain and
 field table.
 
-## Three levers, one value
+## Two levers, one value
 
-The value moves three different things, and a skill's text has to keep them apart — otherwise
+The value moves two different things, and a skill's text has to keep them apart — otherwise
 "make it lighter" reads as "make it worse".
 
 | Lever | What it cuts | How it pays |
 |---|---|---|
 | Stage gating | which stages get an agent of their own | directly: every agent carries a full starting context on every one of its steps |
 | Structure gating | which sections an artifact carries | through re-reading: a section enters the starting context of every later agent |
-| Prose budget | how many lines an artifact may run to | the same way, and it is the only one of the three that measurement can check |
 
 They do not get separate flags. Separate flags would be a matrix of states with nothing to
 calibrate them against.
@@ -139,36 +138,45 @@ orchestrator resolved it once before dispatch, and the script has no way to re-r
 `[PLAN_CHECK]` and `[DONE_CHECK]` are switches of the same kind: `auto` reads `Plan.md` and `Done.md`
 back at `full` only, and an explicit `on` or `off` stands at either scale.
 
-## Budgets are measured
+## Length is not measured
 
-Whole-file line ceilings live in `scripts/lint-artifact-budget.sh` and nowhere else in prose. A brief
-may state the ceiling for the artifact its agent is about to write, but the ceiling is *enforced* by
-running that script — a count limit published as a directive and never checked is a limit this
-repository has already watched go unobserved for months. State it, then measure it.
+No artifact has a line ceiling, at either value. `lite` once also capped how many lines `Plan.md`,
+`Reproduce.md`, `Review.md`, `Validation.md` and `Done.md` could run to, and a step's `Task.md` at
+every scale, and a script sent an artifact over its ceiling back for a trim. The ceilings went for
+four reasons:
 
-That instrument fits an artifact of fixed shape. It does not fit one whose length is a function of
-the work: `Walkthrough.md` carries a section per commit at `deep` and a bullet at `brief`,
-`ManualChecks.md` a case per check, and a single whole-file number for either would strangle a large
-task or mean nothing on a small one. `Walkthrough.md` is budgeted **per unit** instead, in the
-`task-walkthrough` skill. `ManualChecks.md` carries no numeric limit at all, in either style, `brief`
-or `full`: not for a case, not for a section, not for the file. It is bounded by its format, the
-fields of a case and the sections of the file, and by the fresh reader's `redundant`, as the
-`manual-checks` skill says, like the Walkthrough's section per commit at `deep`, which carries no
-count either and is bounded by the sub-headings it earns. Both are read like the rest of an artifact,
-by the stage that reviews it. Adding a count for either to a lint's table would not make it measured;
-it would make the number arbitrary.
+- The saving was small. Fifty lines more of a plan cost a later agent one or two thousand tokens;
+  what makes `lite` cheaper is the two levers above.
+- A trim cost more than it saved. It was a pass of its own, and since the `artifact-reader` skill
+  forbids compressing sentences, the only way to meet a ceiling was to cover less — and a plan is
+  what the implementer reads next.
+- A line count measures tables and code blocks as much as text, so it said little about how much an
+  artifact asks a reader to take in.
+- The signal that a task is not `lite` already exists. A plan that honestly does not fit is almost
+  always one the ratchet above raises to `full`.
 
-A project may move a ceiling in its config's `[BUDGETS]`, and a task in its own `Task.md`'s. Each key
-walks the chain alone: this run's `--set budgets.<key>`, the task's `Task.md`, for a `.step/` the
-epic's `Task.md`, the project config, the default. `words-per-sentence` is the one key counted in
-words rather than lines, and it is a lint threshold on both scales; the line ceilings bind on
-`lite` only (a step's `Task.md` at every scale), so a `Task.md` entry for them on a `full` task
-changes nothing. The number still reaches an agent only through the script: the orchestrator asks
-`lint-artifact-budget.sh --budgets` and ships the answer as the contract's `budgets` field, so there
-is one reader of that field, not two. A budget
-moves a number, never which scale an artifact is measured at. A step's `Task.md` is the one artifact
-measured at every scale, with `--task-docs`: its ceiling and its three anchors hold the what-and-why
-layer of `skills/task-documents/SKILL.md`, and that layer does not depend on the task's size.
+A step's `Task.md` had a ceiling for another reason, its shape: it holds the what-and-why layer, and
+mechanics go to `### Questions for Research`. Length measured that badly too — a short step full of
+mechanics passed, and a long list of requirements was sent back although a requirement is never
+dropped. A step whose requirements do not fit is too large and is split. Its shape is held by its
+three anchors, which `scripts/lint-step-anchors.sh` checks between an epic's Plan and Execute, and by
+review.
+
+The same holds for the artifacts whose length is a function of the work. `Walkthrough.md` carries
+a section per commit at `deep` and a bullet at `brief`, and `ManualChecks.md` a case per check.
+`ManualChecks.md` carries no numeric limit at all, in either style, `brief` or `full`: not for a
+case, not for a section, not for the file. It is bounded by its format, the fields of a case and the
+sections of the file, and by the fresh reader's `redundant`, as the `manual-checks` skill says, like
+the Walkthrough's section per commit at `deep`, which carries no count either and is bounded by the
+sub-headings it earns. Both are read like the rest of an artifact, by the stage that reviews it.
+
+`[BUDGETS]` holds one key, `words-per-sentence`: how many words a sentence may run to in the lints of
+prose. It is a readability threshold, not a size, and it holds at both values. It walks the chain
+alone: this run's `--set budgets.words-per-sentence`, the task's `Task.md`, for a `.step/` the epic's
+`Task.md`, the project config, then 30. `scripts/resolve-settings.sh` is its one reader, and the
+orchestrator ships the result as the contract's `words_per_sentence`. An entry naming one of the old
+ceilings is reported once per source as no longer read, with `warn_budget_retired`, and changes
+nothing.
 
 ## What the axis does not govern
 

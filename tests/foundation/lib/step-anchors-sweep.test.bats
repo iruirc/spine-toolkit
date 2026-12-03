@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills workflows workflow-src conventions docs templates
+# changed: sweep skills workflows conventions docs templates
 # Length is not measured (conventions/task-scale.md): no source tree states a line ceiling for a
 # task artifact, and the word limit the lints of prose apply travels as words_per_sentence.
 
@@ -41,4 +41,14 @@ setup() {
   done
   grep -qF 'is split; a requirement is never dropped' "$ROOT/skills/task-documents/SKILL.md" \
     || { echo "task-documents does not say a step that does not fit is split"; return 1; }
+}
+
+@test "conventions and docs name no line ceiling" {
+  ! grep -rnE "Prose budget|lint-artifact-budget|Budgets are measured|caps how long|carries a line ceiling|artifact names \(lines\)" \
+      "$ROOT/conventions" "$ROOT/docs" "$ROOT/templates" || { echo "a convention or doc still states a line ceiling"; return 1; }
+  grep -qxF '## Length is not measured' "$ROOT/conventions/task-scale.md" || { echo "task-scale.md has no Length is not measured section"; return 1; }
+  grep -qxF '## Two levers, one value' "$ROOT/conventions/task-scale.md" || { echo "task-scale.md still counts three levers"; return 1; }
+  grep -qE '^\[BUDGETS\] = \[\] +# .*words-per-sentence' "$ROOT/templates/spine-md/en.md" || { echo "the template's [BUDGETS] comment does not name words-per-sentence"; return 1; }
+  grep -qF '**Defined by:** `scripts/resolve-settings.sh`' <<<"$(awk '/^### \[BUDGETS\]$/{f=1;next} f&&/^#/{exit} f' "$ROOT/docs/configuration.md")" \
+    || { echo "configuration.md: [BUDGETS] is not defined by the resolver"; return 1; }
 }

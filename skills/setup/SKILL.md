@@ -641,7 +641,7 @@ or pre-split source, F finds them in a config that is otherwise current.
 | `Docs` | `map` | `[DOCS_MAP]` | `map: <value>` |
 | `Docs` | `strictness` | `[DOCS_STRICTNESS]` | `strictness: <value>` |
 | `Docs` | `freshness` | `[DOCS_FRESHNESS]` | `freshness: <value>` |
-| `Budgets` | every line | `[BUDGETS]` | one `<artifact>: <lines>` line per artifact → one comma-separated list |
+| `Budgets` | every line | `[BUDGETS]` | one `<key>: <n>` line per entry → one comma-separated list, copied as written; `resolve-settings.sh` reports a line-ceiling entry as no longer read |
 | `Models` | every line | `[MODELS]` | one `<key>: <model>` line per key → one comma-separated list |
 | `Effort` | every line | `[EFFORT]` | one `<role>: <level>` line per role → one comma-separated list |
 
