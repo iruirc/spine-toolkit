@@ -63,17 +63,18 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
     || { echo "workflow-bug/SKILL.md: the lite fold drops the Research.md rules"; return 1; }
 }
 
-@test "the epic's Plan writes each step's Task.md by the skill, under the contract's ceiling — both forms" {
+@test "the epic's Plan writes each step's Task.md by the skill, and its anchors are checked — both forms" {
   b="$(stage_brief epic Plan)"
   grep -qF "its section on a step's Task.md" <<<"$b" || { echo "profile-epic.js: steps are written without the skill"; return 1; }
-  grep -qF "\${BUDGETS['Task.md']}" <<<"$b" || { echo "profile-epic.js: the step ceiling is not read from budgets"; return 1; }
+  grep -qF "checked for its three anchors" <<<"$b" || { echo "profile-epic.js: the brief does not say the anchors are checked"; return 1; }
+  ! grep -qE "BUDGETS|at most [0-9$]|lines" <<<"$(grep -F 'checked for its three anchors' <<<"$b")" || { echo "profile-epic.js: the brief still states a step ceiling"; return 1; }
   IFS='|' read -r a c d <<<"$ANCHORS"
   for anchor in "$a" "$c" "$d"; do
     grep -qF "$anchor" <<<"$b" || { echo "profile-epic.js: the brief never names $anchor"; return 1; }
   done
   m="$(bullet epic Plan)"
-  grep -qF -- '--task-docs' <<<"$m" || { echo "workflow-epic/SKILL.md: no word that the steps are measured"; return 1; }
-  grep -qF '`budgets`' <<<"$m" || { echo "workflow-epic/SKILL.md: the ceiling does not come from the contract"; return 1; }
+  grep -qF 'scripts/lint-step-anchors.sh' <<<"$m" || { echo "workflow-epic/SKILL.md: no word that the anchors are checked"; return 1; }
+  ! grep -qE 'ceiling|`budgets`|--task-docs' <<<"$m" || { echo "workflow-epic/SKILL.md: the Plan bullet still names a ceiling"; return 1; }
 }
 
 @test "RESEARCH applies only the rules for every document — both forms" {
@@ -98,13 +99,6 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
   pre="$(awk '/^\/\/ ── prelude ─/{f=1} f{print} /^\/\/ ── end prelude ─/{exit}' "$ROOT/workflows/profile-feature.js")"
   grep -qF "apply the task-documents skill's Research.md section to what you look for" <<<"$pre" \
     || { echo "the security lens in the prelude is never pointed at the skill"; return 1; }
-}
-
-@test "writers of a Task.md never raise a ceiling: task-new and the epic planner say so" {
-  sentence="A \`[BUDGETS]\` entry is the owner's word: never write one to raise a ceiling."
-  grep -qF -- "$sentence" "$ROOT/skills/task-new/SKILL.md" || { echo "task-new/SKILL.md does not carry the sentence"; return 1; }
-  plain="A [BUDGETS] entry is the owner's word: never write one to raise a ceiling."
-  stage_brief epic Plan | grep -qF -- "$plain" || { echo "profile-epic.js: the Plan brief does not carry the sentence"; return 1; }
 }
 
 @test "the two reader skills keep their own sentences within thirty words" {

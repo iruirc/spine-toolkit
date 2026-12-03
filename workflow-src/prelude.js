@@ -265,7 +265,7 @@ ${DIR}/Done.md may already hold the report of an earlier Done of this task${PRIO
 
 Report: apply the spine-toolkit:task-report skill, its ## Links section, ${REPORT_AGENT ? 'steps 3 to 6; steps 1 and 2 ran before you' : `steps 1 and 2 yourself, then steps 3 to 6; when the report is new or changed, commit it as docs(<scope>): … in the repository that holds it and mark the component's row in ${DIR}/Docs.md Applicable with the file name in Note`}. Unless step 6 applies, run "${core('scripts/lint-report-links.sh')}" ${DIR}. Fix each finding once, run it again, and name what is left in your summary.`}
 
-Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR}/Done.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
+Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Done.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
 )
 
 // Every stage may decline part of the owner's directive, and says so here rather than in prose.
@@ -408,17 +408,8 @@ const escalate = (stage, r) => {
   result.notes.push(`Scale raised to full at ${stage}: ${scaleEscalation.reason}. Write [SCALE] = [full] into Task.md.`)
 }
 
-// Line ceilings. scripts/lint-artifact-budget.sh carries the same defaults and measures against
-// them; artifact-budget.test.bats fails when the two disagree. A project moves them in [BUDGETS],
-// and the orchestrator ships what they resolve to as budgets — a script cannot read the config.
-// Task.md is a step's, measured at every scale; the rest are a lite task's own artifacts.
-// words-per-sentence is the one key counted in words, and it is a lint threshold on both scales.
-const CAP = { 'Reproduce.md': 120, 'Plan.md': 200, 'Validation.md': 100, 'Review.md': 120, 'Done.md': 80, 'Task.md': 100, 'words-per-sentence': 30 }
-const BUDGETS = { ...CAP }
-if (A.budgets && typeof A.budgets === 'object') {
-  for (const [name, lines] of Object.entries(A.budgets)) if (name in CAP && Number.isInteger(lines) && lines > 0) BUDGETS[name] = lines
-}
-const cap = (file) => (lite() && file !== 'Task.md' && BUDGETS[file] ? `\n\nKeep ${file} to ${BUDGETS[file]} lines or fewer. Logs, dumps and long tool output go in by reference, never pasted inline.` : '')
+// The word limit of the lints of prose: the contract's words_per_sentence, 30 when absent.
+const WPS = Number.isInteger(A.words_per_sentence) && A.words_per_sentence > 0 ? A.words_per_sentence : 30
 
 const ESCALATION = {
   type: 'object',
@@ -429,7 +420,7 @@ const ESCALATION = {
 const withEscalation = (schema) => ({ ...schema, properties: { ...schema.properties, scale_escalation: ESCALATION } })
 const ratchet = () =>
   lite()
-    ? `\n\nThis run is at scale lite, which folded the investigation into this artifact and capped its length. Raise it to full — return scale_escalation {to: "full", reason: "<what you found>"} and then write this artifact at full depth, without the cap — if any one of these holds: the perimeter is more than five production files or spans more than one package; the change crosses a package boundary or a public API other code depends on; the work items do not fit in one phase; you cannot state the mechanism in one paragraph. Never lower it.`
+    ? `\n\nThis run is at scale lite, which folded the investigation into this artifact. Raise it to full — return scale_escalation {to: "full", reason: "<what you found>"} and then write this artifact at full depth — if any one of these holds: the perimeter is more than five production files or spans more than one package; the change crosses a package boundary or a public API other code depends on; the work items do not fit in one phase; you cannot state the mechanism in one paragraph. Never lower it.`
     : ''
 
 // A role the platform declares absent (`—`) blocks the stage that names it: the script neither
@@ -795,9 +786,9 @@ Derive the account from git — the task's own commits, git log over the range a
 
 [COVERS] = <first-sha>..<last-sha>
 
-If the file already exists, that range already ends at the task's last commit and "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR} exits 0, change nothing and say so. Return changed true when you wrote the file, false when you left it as it was.
+If the file already exists, that range already ends at the task's last commit and "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${WPS} ${DIR} exits 0, change nothing and say so. Return changed true when you wrote the file, false when you left it as it was.
 
-Last, run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR}. Each line it prints names a class: apply the skill's ## Refreshing rule for that class and run it once more. On exit 2 stop and return its output; a line that rule does not resolve is returned, not forced. Return what its last run printed in lint.${extra ? `
+Last, run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${WPS} ${DIR}. Each line it prints names a class: apply the skill's ## Refreshing rule for that class and run it once more. On exit 2 stop and return its output; a line that rule does not resolve is returned, not forced. Return what its last run printed in lint.${extra ? `
 
 ${extra}` : ''}
 
@@ -830,7 +821,7 @@ const patchWalkthrough = async (findings) => {
 Review findings:
 ${findings.map((f, i) => `${i + 1}. ${f}`).join('\n')}
 
-Then run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR} once and return what it printed in lint. Return changed true when you edited the file, and in closed_findings every finding above you closed, worded as it is given. Change no production code and no tests.`,
+Then run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${WPS} ${DIR} once and return what it printed in lint. Return changed true when you edited the file, and in closed_findings every finding above you closed, worded as it is given. Change no production code and no tests.`,
     ),
     { label: 'walkthrough:patch', phase: 'Done', agentType, schema: PATCH_ARTIFACT, ...tuning(WALKTHROUGH_AGENT, 'walkthrough') },
   )

@@ -6,7 +6,7 @@
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
-  LINT_CMD="Run \"\${core('scripts/lint-artifact-readability.sh')}\" --words-per-sentence \${BUDGETS['words-per-sentence']} \${DIR}/"
+  LINT_CMD="Run \"\${core('scripts/lint-artifact-readability.sh')}\" --words-per-sentence \${WPS} \${DIR}/"
   LINT_TAIL=' once. Fix each finding once; do not run it again; name what is left in your summary.'
   STYLE_TAIL="; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body."
   WRITE_HEAD='Write it by applying the spine-toolkit:task-documents skill, its '
@@ -96,7 +96,7 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
   done
 }
 
-@test "the Done brief carries both sentences with Done.md, the lint last, the line cap kept" {
+@test "the Done brief carries both sentences with Done.md, the lint last" {
   for p in $DONE_PROFILES; do
     b="$(done_brief "$p")"
     [ -n "$b" ] || { echo "profile-$p.js: no doneBrief"; return 1; }
@@ -106,9 +106,6 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
     last="$(grep -n '' <<<"$b" | grep -F 'lint-artifact-readability.sh' | cut -d: -f1)"
     total="$(wc -l <<<"$b" | tr -d ' ')"
     [ "$last" -ge $((total - 2)) ] || { echo "profile-$p.js: the lint sentence is not the last thing in doneBrief"; return 1; }
-  done
-  for p in bug refactor test quick feature; do
-    grep -qF "cap('Done.md')" "$ROOT/workflows/profile-$p.js" || { echo "profile-$p.js: the lite line cap of Done.md is gone"; return 1; }
   done
 }
 
@@ -182,19 +179,24 @@ run_one() { # $1 = profile, $2 = stage, $3 = extra contract members
 prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const c = o.calls.find((c) => c.label === process.argv[1]); console.log(c ? c.prompt : "")' "$1"; }
 
 @test "the lint sentences carry the run's words-per-sentence, 30 without one" {
-  d="$(run_one feature Done ', "budgets": {"words-per-sentence": 22}' | prompt_of done)"
+  d="$(run_one feature Done ', "words_per_sentence": 22' | prompt_of done)"
   grep -qF 'lint-artifact-readability.sh" --words-per-sentence 22 /p/t/Done.md once.' <<<"$d" || { echo "$d" | tail -n 3; return 1; }
   d="$(run_one feature Done '' | prompt_of done)"
   grep -qF 'lint-artifact-readability.sh" --words-per-sentence 30 /p/t/Done.md once.' <<<"$d" || { echo "$d" | tail -n 3; return 1; }
   # Two in the writer's brief, one in the patch's.
   for p in feature bug refactor test quick epic research review; do
-    [ "$(grep -cF "\"\${core('scripts/lint-walkthrough.sh')}\" --words-per-sentence \${BUDGETS['words-per-sentence']} \${DIR}" "$ROOT/workflows/profile-$p.js")" -eq 3 ] \
+    [ "$(grep -cF "\"\${core('scripts/lint-walkthrough.sh')}\" --words-per-sentence \${WPS} \${DIR}" "$ROOT/workflows/profile-$p.js")" -eq 3 ] \
       || { echo "profile-$p.js: the walkthrough writer or its patch runs its lint without the run's words-per-sentence"; return 1; }
   done
 }
 
+@test "an old contract with budgets and no words_per_sentence runs with 30" {
+  d="$(run_one feature Done ', "budgets": {"words-per-sentence": 22}' | prompt_of done)"
+  grep -qF 'lint-artifact-readability.sh" --words-per-sentence 30 /p/t/Done.md once.' <<<"$d" || { echo "$d" | tail -n 3; return 1; }
+}
+
 @test "the DISCUSSION log and the orchestrator's open-questions log lint Questions.md once" {
-  grep -qF "Run \"\${core('scripts/lint-artifact-readability.sh')}\" --words-per-sentence \${BUDGETS['words-per-sentence']} \${DIR}/Questions.md once. Fix each finding once; do not run it again; name what is left in your summary." "$ROOT/workflows/profile-review.js" \
+  grep -qF "Run \"\${core('scripts/lint-artifact-readability.sh')}\" --words-per-sentence \${WPS} \${DIR}/Questions.md once. Fix each finding once; do not run it again; name what is left in your summary." "$ROOT/workflows/profile-review.js" \
     || { echo "profile-review.js: DISCUSSION does not lint Questions.md"; return 1; }
   ML='run scripts/lint-artifact-readability.sh on `Questions.md` once, with `--words-per-sentence` taken from the contract'"'"'s `budgets`; fix each finding once and name what is left in the stage summary.'
   grep -F -- '- `DISCUSSION` →' "$ROOT/skills/workflow-review/SKILL.md" | grep -F 'scripts/lint-artifact-readability.sh' | grep -qF '`Questions.md`' \

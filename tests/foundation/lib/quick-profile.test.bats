@@ -35,10 +35,15 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
   e="$(run_quick "$(contract '')" "{$EDITED, $PASSED, $APPROVED, $DONE}" | prompt_of edit)"
   for f in 'at most two production files' 'no public API other code depends on' 'the security perimeter' 'nothing to investigate' \
            'return quick_escalation' 'Never shrink the change to make it fit' 'with a single phase' '**Verification:** line' \
-           'phase-verification skill' '## Manual acceptance' 'Fully automatable.' 'commit once' 'Keep Plan.md to 200 lines' \
+           'phase-verification skill' '## Manual acceptance' 'Fully automatable.' 'commit once' \
            'an earlier run made this check and wrote the phase'; do
     grep -qF -- "$f" <<<"$e" || { echo "the Edit brief lost: $f"; return 1; }
   done
+}
+
+@test "the Edit brief states no line ceiling for Plan.md" {
+  e="$(run_quick "$(contract '')" "{$EDITED, $PASSED, $APPROVED, $DONE}" | prompt_of edit)"
+  ! grep -qE 'lines or fewer|Keep Plan\.md to' <<<"$e" || { echo "the Edit brief still caps Plan.md"; return 1; }
 }
 
 @test "a failed entry check changes nothing and runs no later stage" {

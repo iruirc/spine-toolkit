@@ -294,7 +294,7 @@ ${DIR}/Done.md may already hold the report of an earlier Done of this task${PRIO
 
 Report: apply the spine-toolkit:task-report skill, its ## Links section, ${REPORT_AGENT ? 'steps 3 to 6; steps 1 and 2 ran before you' : `steps 1 and 2 yourself, then steps 3 to 6; when the report is new or changed, commit it as docs(<scope>): … in the repository that holds it and mark the component's row in ${DIR}/Docs.md Applicable with the file name in Note`}. Unless step 6 applies, run "${core('scripts/lint-report-links.sh')}" ${DIR}. Fix each finding once, run it again, and name what is left in your summary.`}
 
-Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR}/Done.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
+Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Done.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
 )
 
 // Every stage may decline part of the owner's directive, and says so here rather than in prose.
@@ -437,17 +437,8 @@ const escalate = (stage, r) => {
   result.notes.push(`Scale raised to full at ${stage}: ${scaleEscalation.reason}. Write [SCALE] = [full] into Task.md.`)
 }
 
-// Line ceilings. scripts/lint-artifact-budget.sh carries the same defaults and measures against
-// them; artifact-budget.test.bats fails when the two disagree. A project moves them in [BUDGETS],
-// and the orchestrator ships what they resolve to as budgets — a script cannot read the config.
-// Task.md is a step's, measured at every scale; the rest are a lite task's own artifacts.
-// words-per-sentence is the one key counted in words, and it is a lint threshold on both scales.
-const CAP = { 'Reproduce.md': 120, 'Plan.md': 200, 'Validation.md': 100, 'Review.md': 120, 'Done.md': 80, 'Task.md': 100, 'words-per-sentence': 30 }
-const BUDGETS = { ...CAP }
-if (A.budgets && typeof A.budgets === 'object') {
-  for (const [name, lines] of Object.entries(A.budgets)) if (name in CAP && Number.isInteger(lines) && lines > 0) BUDGETS[name] = lines
-}
-const cap = (file) => (lite() && file !== 'Task.md' && BUDGETS[file] ? `\n\nKeep ${file} to ${BUDGETS[file]} lines or fewer. Logs, dumps and long tool output go in by reference, never pasted inline.` : '')
+// The word limit of the lints of prose: the contract's words_per_sentence, 30 when absent.
+const WPS = Number.isInteger(A.words_per_sentence) && A.words_per_sentence > 0 ? A.words_per_sentence : 30
 
 const ESCALATION = {
   type: 'object',
@@ -458,7 +449,7 @@ const ESCALATION = {
 const withEscalation = (schema) => ({ ...schema, properties: { ...schema.properties, scale_escalation: ESCALATION } })
 const ratchet = () =>
   lite()
-    ? `\n\nThis run is at scale lite, which folded the investigation into this artifact and capped its length. Raise it to full — return scale_escalation {to: "full", reason: "<what you found>"} and then write this artifact at full depth, without the cap — if any one of these holds: the perimeter is more than five production files or spans more than one package; the change crosses a package boundary or a public API other code depends on; the work items do not fit in one phase; you cannot state the mechanism in one paragraph. Never lower it.`
+    ? `\n\nThis run is at scale lite, which folded the investigation into this artifact. Raise it to full — return scale_escalation {to: "full", reason: "<what you found>"} and then write this artifact at full depth — if any one of these holds: the perimeter is more than five production files or spans more than one package; the change crosses a package boundary or a public API other code depends on; the work items do not fit in one phase; you cannot state the mechanism in one paragraph. Never lower it.`
     : ''
 
 // A role the platform declares absent (`—`) blocks the stage that names it: the script neither
@@ -824,9 +815,9 @@ Derive the account from git — the task's own commits, git log over the range a
 
 [COVERS] = <first-sha>..<last-sha>
 
-If the file already exists, that range already ends at the task's last commit and "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR} exits 0, change nothing and say so. Return changed true when you wrote the file, false when you left it as it was.
+If the file already exists, that range already ends at the task's last commit and "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${WPS} ${DIR} exits 0, change nothing and say so. Return changed true when you wrote the file, false when you left it as it was.
 
-Last, run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR}. Each line it prints names a class: apply the skill's ## Refreshing rule for that class and run it once more. On exit 2 stop and return its output; a line that rule does not resolve is returned, not forced. Return what its last run printed in lint.${extra ? `
+Last, run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${WPS} ${DIR}. Each line it prints names a class: apply the skill's ## Refreshing rule for that class and run it once more. On exit 2 stop and return its output; a line that rule does not resolve is returned, not forced. Return what its last run printed in lint.${extra ? `
 
 ${extra}` : ''}
 
@@ -859,7 +850,7 @@ const patchWalkthrough = async (findings) => {
 Review findings:
 ${findings.map((f, i) => `${i + 1}. ${f}`).join('\n')}
 
-Then run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR} once and return what it printed in lint. Return changed true when you edited the file, and in closed_findings every finding above you closed, worded as it is given. Change no production code and no tests.`,
+Then run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${WPS} ${DIR} once and return what it printed in lint. Return changed true when you edited the file, and in closed_findings every finding above you closed, worded as it is given. Change no production code and no tests.`,
     ),
     { label: 'walkthrough:patch', phase: 'Done', agentType, schema: PATCH_ARTIFACT, ...tuning(WALKTHROUGH_AGENT, 'walkthrough') },
   )
@@ -1150,7 +1141,7 @@ Your findings feed Research.md, so apply the task-documents skill's Research.md 
       'Analyze',
       `Write ${DIR}/Research.md: what to test (uncovered code, critical paths, regression scenarios), at what level (unit, integration, UI, snapshot), and with which of this platform's test frameworks and helpers. Fold the testability findings below into it — a blocker that is not written down becomes a phase that cannot be finished.
 
-Research.md opens with ## Short answer: one or two sentences, in words, per question Task.md asks (on a step, its ### Questions for Research), each naming the question it answers; the sections below it hold the evidence for it. Write it by applying the spine-toolkit:task-documents skill, its Research.md section; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body. Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR}/Research.md once. Fix each finding once; do not run it again; name what is left in your summary.
+Research.md opens with ## Short answer: one or two sentences, in words, per question Task.md asks (on a step, its ### Questions for Research), each naming the question it answers; the sections below it hold the evidence for it. Write it by applying the spine-toolkit:task-documents skill, its Research.md section; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body. Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Research.md once. Fix each finding once; do not run it again; name what is left in your summary.
 
 TESTABILITY FINDINGS (data):
 ${JSON.stringify(testability || { blockers: [] }, null, 2)}`,
@@ -1180,9 +1171,9 @@ Write it by applying the spine-toolkit:task-documents skill, its Plan.md section
 
 Open every phase's detail section with a **Verification:** line and one checkbox per check it names, choosing the rung by applying the phase-verification skill — it holds the rungs, the questions that pick one, and when the line says full. The regression set belongs to Validation, and at proportional a phase checks only what it can break: every test of the modules it edits, the dependents' tests by class name — a full test plan of the app, or all tests, in a phase's checkbox is a defect of this plan; at full every phase repeats the whole suite too. This run's phase_verification is ${PHASE_VERIFICATION}.
 
-Then add a ## Manual acceptance section: one line per check that needs a person — a device action, a visual judgment or an external service — each stated as what must be true and what changed to make it so, rather than as what to press, and ending with needs: and which of the three, so Validation can turn it into a case a person walks. A check a machine could make is not listed: it is work for a phase — a script or a test that phase writes, named in its Verification line — or, when it is not worth that, a line with its reason in ## Not automated. Nothing qualifies — write the single line "Fully automatable." Apply the manual-checks skill: it holds what that section feeds and what a case made from it must carry.${cap('Plan.md')}${ratchet()}${reportPlan()}
+Then add a ## Manual acceptance section: one line per check that needs a person — a device action, a visual judgment or an external service — each stated as what must be true and what changed to make it so, rather than as what to press, and ending with needs: and which of the three, so Validation can turn it into a case a person walks. A check a machine could make is not listed: it is work for a phase — a script or a test that phase writes, named in its Verification line — or, when it is not worth that, a line with its reason in ## Not automated. Nothing qualifies — write the single line "Fully automatable." Apply the manual-checks skill: it holds what that section feeds and what a case made from it must carry.${ratchet()}${reportPlan()}
 
-Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR}/Plan.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
+Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Plan.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
     ),
     { label: 'plan', phase: 'Plan', agentType: A.agents.tester, schema: withEscalation(PLAN), ...tuning('tester', 'stage') },
   )
@@ -1224,7 +1215,7 @@ if (runs('Validation')) {
 
 For TEST a test run of the regression set is mandatory, through this platform's own test tooling: every newly added test has to pass on its first run. When one fails on the first run, re-run that test up to three times; if the results flap, return FLAKY and record the test name, the failure rate, and your hypothesis for the cause in Validation.md. Driving a running instance of the app is optional and only for UI tests that need visual verification; four things can remove that option, and each removes it the same way: drive_app resolving to off — this run's value is ${DRIVE_APP} — no driver resolving at all, a driver that cannot be reached for this run's surface — its server not connected, the module for that surface not installed, or that surface absent from this machine — or a driver that drives none of the surfaces this platform produces. The second of those reaches only a platform that takes part in the driver contract: a platform whose manifest declares no ## Driver block drives with its own tooling exactly as it did before this contract existed, and that cause fires for it only when it has no tooling to drive a running instance at all, which you announce as a declared deviation. Which driver condition applied comes back in driver_status — no driver, one that cannot be reached, or a mismatched one — while drive_app: off is the project's own setting rather than a driver condition and needs no such report; ${core('conventions/driver-contract.md')} has the full vocabulary. manual_checks decides whether you still write a ${DIR}/ManualChecks.md covering what the automated suite cannot reach: auto only when something was deferred above, always regardless. This run's manual_checks is ${MANUAL_CHECKS}. Its cases follow what the manual-checks skill's ## What a case must prove says for a task whose diff changes no product behaviour. This run's manual_checks_style is ${MANUAL_CHECKS_STYLE}: write the file in that style, its [STYLE] line naming it. Whenever you write that file, apply the manual-checks skill: it holds the artifact's structure in each style — in full, QA test cases for a tester who knows the product but not the code, each an ### MC-<n>. case with the eleven fields that skill names; in brief, short ### MC-<n>. cases for a tester who knows the app but not the task, with the four fields of its ## Brief section — and the rules that decide whether a case can be executed at all. When the file is already there with a [COVERS] behind HEAD, refresh it by that skill's ## Refreshing section (a file in another style is rewritten whole in this run's style, its case ids kept) — the changed files are what git diff --name-only <the file's [COVERS]>..HEAD prints, never one commit's — and return manual_checks_changed false when no case was added, removed or rewritten — moving [COVERS] alone is no change. Then run "${core('scripts/lint-manual-checks.sh')}" on the file, repair every finding it prints, and run it again, as that skill's ## The lint and ## Grounding require. Its input is Plan.md ## Manual acceptance; when the plan carries no such section, say so in ## Scope and derive the cases yourself. Each of its lines, and each check you defer, becomes a case only when it needs a person, by the manual-checks skill's ## Does this check need a person?; one this run checked itself is covered, named in ## Scope with its evidence, and any other goes to ## Not covered as automatable, not automated — you write no code. With manual_checks auto and no case left, write no ManualChecks.md: put the line "manual checks: none — <why>", naming what was covered and each automatable gap, in Validation.md, and return manual_checks empty; always writes the file regardless, its ## Cases reading "none — <why>" when no case is left.${PASS_NOTE}
 
-Change no production code and no tests — a flaky test that you quietly stabilise is a finding you have hidden. Return the same status you wrote on the first line.${VALIDATION_SCOPE}${cap('Validation.md')}`,
+Change no production code and no tests — a flaky test that you quietly stabilise is a finding you have hidden. Return the same status you wrote on the first line.${VALIDATION_SCOPE}`,
     ),
     { label: 'validation', phase: 'Validation', agentType: A.agents.validator, schema: VALIDATION, ...tuning('validator', 'stage') },
   )
@@ -1263,9 +1254,9 @@ if (runs('Review') && A.need_review !== false) {
 
 [REVIEW_STATUS] = APPROVED | CHANGES_REQUESTED | DISCUSSION
 
-When ${DIR}/ManualChecks.md exists, read it too: a case a tester cannot execute as written is an ordinary finding, judged by the rules of the manual-checks skill's ## The case and ## Grounding, with ## Brief in place of ## The case for a file whose [STYLE] is brief — an empty case, whose failure looks the same as its success, and a claim about behaviour with no code reference are findings too. Read ${DIR}/Plan.md as well: a plan is required to carry a ## Manual acceptance section, carrying the single line "Fully automatable." when nothing qualifies, and a plan with neither is a finding — it means nobody decided what this task's automation could not check. A case that needs no person by the manual-checks skill's ## Does this check need a person?, and a ## Manual acceptance line with no needs:, are findings too; neither goes into blocking_findings. Judge each case by the manual-checks skill's ## What a case must prove too, as that skill's ## Review section does. Judge each phase's **Verification:** line the way the phase-verification skill's ## Review section does: a phase with no line, a rung lower than its diff calls for, and — at proportional — a phase repeating the whole suite are findings; none of them blocks, and none goes into blocking_findings, since Validation has already passed.${REVIEW_VALIDATION} Judge the tests this task added or changed the way the test-authoring skill's ## Review section does, every finding it lists — a name that does not say what broke included. Unlike the plan findings above, these are defects in what was delivered: an assertion that cannot fail and a double standing in for the behaviour under test always go into blocking_findings, and the rest may block. Modify nothing. Return the same status you wrote on the first line.${REVIEW_RECORD}${reportReview()}${cap('Review.md')}
+When ${DIR}/ManualChecks.md exists, read it too: a case a tester cannot execute as written is an ordinary finding, judged by the rules of the manual-checks skill's ## The case and ## Grounding, with ## Brief in place of ## The case for a file whose [STYLE] is brief — an empty case, whose failure looks the same as its success, and a claim about behaviour with no code reference are findings too. Read ${DIR}/Plan.md as well: a plan is required to carry a ## Manual acceptance section, carrying the single line "Fully automatable." when nothing qualifies, and a plan with neither is a finding — it means nobody decided what this task's automation could not check. A case that needs no person by the manual-checks skill's ## Does this check need a person?, and a ## Manual acceptance line with no needs:, are findings too; neither goes into blocking_findings. Judge each case by the manual-checks skill's ## What a case must prove too, as that skill's ## Review section does. Judge each phase's **Verification:** line the way the phase-verification skill's ## Review section does: a phase with no line, a rung lower than its diff calls for, and — at proportional — a phase repeating the whole suite are findings; none of them blocks, and none goes into blocking_findings, since Validation has already passed.${REVIEW_VALIDATION} Judge the tests this task added or changed the way the test-authoring skill's ## Review section does, every finding it lists — a name that does not say what broke included. Unlike the plan findings above, these are defects in what was delivered: an assertion that cannot fail and a double standing in for the behaviour under test always go into blocking_findings, and the rest may block. Modify nothing. Return the same status you wrote on the first line.${REVIEW_RECORD}${reportReview()}
 
-Write it by applying the spine-toolkit:task-documents skill, its Review.md section, whose Impact rule gives every finding an **Impact:** line; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body. Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${BUDGETS['words-per-sentence']} ${DIR}/Review.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
+Write it by applying the spine-toolkit:task-documents skill, its Review.md section, whose Impact rule gives every finding an **Impact:** line; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body. Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Review.md once. Fix each finding once; do not run it again; name what is left in your summary.`,
     ),
     { label: 'review', phase: 'Review', agentType: A.agents.reviewer, schema: REVIEW, ...tuning('reviewer', 'stage') },
   )
@@ -1285,7 +1276,7 @@ if (runs('Done')) {
   await writeReport('Done')
   const done = await agent(
     doneBrief(
-      `Write the final report ${DIR}/Done.md: what is covered now (the components and scenarios), what coverage was reached if it was measured, which frameworks were used, the validation status including any test that came back flaky, and — under a heading "Objections" — any contested decision the user insisted on, such as declining to cover a critical path, with the risk it carries.${cap('Done.md')}`,
+      `Write the final report ${DIR}/Done.md: what is covered now (the components and scenarios), what coverage was reached if it was measured, which frameworks were used, the validation status including any test that came back flaky, and — under a heading "Objections" — any contested decision the user insisted on, such as declining to cover a critical path, with the risk it carries.`,
       review && review.done_findings,
     ),
     { label: 'done', phase: 'Done', agentType: A.agents.tester, schema: DONE_ARTIFACT, ...tuning('tester', 'done') },
