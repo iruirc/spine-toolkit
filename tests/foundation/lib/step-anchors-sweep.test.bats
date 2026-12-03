@@ -27,3 +27,18 @@ setup() {
       || { echo "$(basename "$f"): a lint of prose runs without the contract's word limit"; return 1; }
   done
 }
+
+@test "no skill states a line ceiling for an artifact" {
+  ! grep -rnE "lint-artifact-budget|line ceiling|carries the ceilings|line ceilings in|contract's \`budgets\`|A line budget still holds|raise a ceiling" "$ROOT/skills" \
+      --exclude-dir=task-walkthrough --exclude-dir=locales \
+      | grep -vE "is a line ceiling, no longer read|No artifact has a line|No artifact has a line ceiling" \
+    || { echo "a skill still states a line ceiling"; return 1; }
+}
+
+@test "the epic and task-documents name the anchor lint" {
+  for s in workflow-epic task-documents; do
+    grep -qF 'scripts/lint-step-anchors.sh' "$ROOT/skills/$s/SKILL.md" || { echo "$s does not name lint-step-anchors.sh"; return 1; }
+  done
+  grep -qF 'is split; a requirement is never dropped' "$ROOT/skills/task-documents/SKILL.md" \
+    || { echo "task-documents does not say a step that does not fit is split"; return 1; }
+}

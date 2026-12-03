@@ -164,9 +164,9 @@ doc_section() { # $1 = heading text
     || { echo "the step process reports without verifying its anchors"; return 1; }
 }
 
-@test "workflow-epic's Auto mode names --task-docs" {
+@test "workflow-epic's Auto mode names the step anchor check" {
   sect="$(awk '/^## 4\. Auto mode$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/workflow-epic/SKILL.md")"
-  grep -qF -- '--task-docs' <<<"$sect" || { echo "Auto mode never mentions --task-docs"; return 1; }
+  grep -qF -- 'scripts/lint-step-anchors.sh' <<<"$sect" || { echo "Auto mode never mentions the anchor check"; return 1; }
 }
 
 # Acceptance of milestone 6 (EPIC 548): the step template's Stack, Logs and StackTrace headings stayed
@@ -197,9 +197,7 @@ doc_section() { # $1 = heading text
     || { echo "the implementer's part does not carry the phase details"; return 1; }
 }
 
-@test "task-new keeps the ceiling the owner's word for a root task too" {
-  root="$(awk '/^## Process — root task/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-new/SKILL.md")"
-  grep -qF "A \`[BUDGETS]\` entry is the owner's word: never write one to raise a ceiling." <<<"$root" \
-    || { echo "task-new: the root task's fill step does not carry the sentence"; return 1; }
+@test "task-new asks no writer to keep a ceiling" {
+  ! grep -qF "raise a ceiling" "$ROOT/skills/task-new/SKILL.md" || { echo "task-new still talks of a ceiling"; return 1; }
 }
 

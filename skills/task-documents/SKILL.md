@@ -49,7 +49,7 @@ Written by the epic's planner from the epic's `Task.md`, `Research.md` and `Ques
 - An anchor that does not apply carries `— <reason>`, never a bare dash.
 - `## 1. [Files]` names where the work starts, by symbol, not by line number: a line number drifts between writing the step and running it. How the code works there is a question for Research.
 - Every requirement and constraint of the epic that lands on this step appears in it. Shorter is not better when it drops one.
-- `scripts/lint-artifact-budget.sh --task-docs` measures the file against its line ceiling. A step over it moves mechanics into `### Questions for Research`; it never drops a requirement.
+- `scripts/lint-step-anchors.sh` checks the three anchors. Mechanics go into `### Questions for Research`. A step whose requirements do not fit is too large: it is split; a requirement is never dropped.
 
 ## Research.md
 
@@ -81,7 +81,7 @@ Written by the epic's planner from the epic's `Task.md`, `Research.md` and `Ques
 - A decision is stated in words, its label in brackets: "the cart keeps its items after sign-out (`u3`)", never "per `u3`".
 - Carry no history of superseded revisions: the decision goes to `Questions.md`, the plan states the current one.
 
-Phases added later keep this shape: the progress table stays a top-level table in the first part. A review-fix round (`Review fixes <n>`) or a catch-up (`Catch-up: commits after Done`) adds its row there, and its detail section under `## For the implementer`. A `full` plan has no line ceiling. At `lite` the ceiling that `scripts/lint-artifact-budget.sh` measures still holds, and the folded research section is the first section under `## For the implementer`.
+Phases added later keep this shape: the progress table stays a top-level table in the first part. A review-fix round (`Review fixes <n>`) or a catch-up (`Catch-up: commits after Done`) adds its row there, and its detail section under `## For the implementer`. At `lite` the folded research section is the first section under `## For the implementer`.
 
 ## Done.md
 
@@ -95,7 +95,7 @@ Phases added later keep this shape: the progress table stays a top-level table i
 6. The service sections. First the phase table, whose `What` column is words with the identifier in brackets. Then what the profile's Done stage adds, such as the regression test or the coverage reached. Last the artifacts the task produced, the validation status and `## Review findings closed`. When the task has a report (`task-report` skill), these sections link to it and repeat no number from it: the report holds the numbers, `Done.md` the link and the conclusion.
 7. The closing block: the `[DONE_COMMIT]` and `[REVIEW_FIXES]` lines, `**Run:**`, `**Device:**` (`conventions/stage-dispatch.md` → Closing block).
 
-At `lite` the sections stay in the same order, inside the line ceiling that `scripts/lint-artifact-budget.sh` measures. `## Objections` and `## Estimate retrospective` are left out when they would be empty. The phase table keeps one line per phase, and each section is a few sentences, never a list of commits.
+At `lite` the sections stay in the same order. `## Objections` and `## Estimate retrospective` are left out when they would be empty. The phase table keeps one line per phase, and each section is a few sentences, never a list of commits.
 
 A commit the text names carries its repository, as in `Walkthrough.md`: `repo@sha`, `MyApp@d770f52`, where `repo` is the name `scripts/task-ranges.sh names` prints. The `[DONE_COMMIT]` lines keep their own form.
 

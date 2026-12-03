@@ -87,7 +87,7 @@ The run notes one line per file: `Plan.md check: 3 place(s), revised.`, `Plan.md
 
 This skill governs the prose of every task artifact an agent writes: `Walkthrough.md`, `ManualChecks.md`, `Done.md`, `Plan.md`, `Review.md`, `Questions.md`, `Research.md`, `Validation.md` and `Docs.md`.
 
-Where an agent body asks for brevity and this skill asks for a full sentence, the Style above wins over any brevity instruction in an agent body. Brevity here means no padding, not compression. A line budget still holds: meet it by covering less, never by compressing the sentences.
+Where an agent body asks for brevity and this skill asks for a full sentence, the Style above wins over any brevity instruction in an agent body. Brevity here means no padding, not compression.
 
 Lines the toolkit's scripts parse stay where the toolkit's contracts put them. The section headings, the marker lines and the commit headings that a script reads are written exactly as their contract says, whatever the Style above would prefer.
 
