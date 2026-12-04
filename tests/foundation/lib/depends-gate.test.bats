@@ -88,3 +88,8 @@ has() { grep -qF -- "$2" <<<"$1" || { echo "$3 lost: $2"; return 1; }; }
   w="$(step6 | flat)"
   has "$w" 'except when unmet_deps is not empty' 'step 6' || return 1
 }
+
+@test "Run.json is not written when the dependency branch of step 3 stops" {
+  w="$(section "$S" "The run's own words" | flat)"
+  has "$w" 'not when the dependency branch at the end of step 3 stops the run' 'Run.json' || return 1
+}

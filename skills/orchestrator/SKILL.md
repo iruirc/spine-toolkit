@@ -96,7 +96,8 @@ were said for is done. It is the one place they live, so a later dispatch of the
   entry whose source in that call is not `run` — a value the field does not take, a field a run
   cannot set, a `lite` kept below a task's `full` — was not applied, and is dropped before the file
   is written, so neither the contract nor an artifact's `**Run:**` line claims it. Nothing is
-  written for a request left with neither.
+  written for a request left with neither, and not when the dependency branch at the end of step 3 stops the run
+  in `auto` (step 1.6): no run started, and the typed command that follows brings its own words.
 - **Read** at every dispatch of the range — each stage of a `manual` Method A run is one — rather
   than recalled from the conversation.
 - **Tracked by git**, it is not the owner's word for this run: a file tracked by git is one anyone
