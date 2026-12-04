@@ -178,6 +178,21 @@ origin_at() { # $1 commit: origin/main stands there and is the remote's HEAD, as
   [ "$(state . <<<"$output")" = "ok 0" ] || { echo "$output"; return 1; }
 }
 
+@test "tips --kind done finds fix rounds under the new icons, the old ones and both" {
+  printf '| R1 | Review fixes 1 | ✅ |\n| R2 | Review fixes 2 | ⏸️ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "new and old icons, titles Review fixes: $output"; return 1; }
+  printf '| R1 | Correcciones 1 | 🔵 |\n| R3 | Correcciones 3 | ⚪ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 3' <<<"$output" || { echo "new icons: $output"; return 1; }
+  printf '| R1 | Correcciones 1 | 🔄 |\n| R2 | Correcciones 2 | ⏭️ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "mixed icons: $output"; return 1; }
+  printf '| R4 | Correcciones 4 | ⛔ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 4' <<<"$output" || { echo "blocked icon: $output"; return 1; }
+}
+
 @test "the first record line of a repository wins" {
   stale="$(git -C "$PROJ" rev-parse HEAD)"
   commit "$PROJ" a.txt
