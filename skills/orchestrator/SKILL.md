@@ -277,8 +277,10 @@ Algorithm:
    ↓ any non-zero exit is a stop: dispatch nothing
 
 1.5. The task the owner typed — Method A only:
-   • typed_task := the task_dir step 1 printed for a task_id or path in a message the owner typed in this
-     session — the last such message. A message that names no task ("go on", "yes") keeps the one before it.
+   • typed_task := the task_id or path a message the owner typed in this session gave, the last such message,
+     resolved by task-dir.sh again at every check, never a path kept from before: the folder may have moved
+     since (a reopen, REVIEW's auto-move, a `task-move`). A message that names no task ("go on", "yes") keeps
+     the one before it. No typed message of the session gave one → typed_task is none, and the check fails.
      An AUQ answer, its "Other" text included, is not a typed message: the agent never hears it. A task the
      orchestrator took up itself — on its own initiative, from a task's prose, from a dependency, from an
      AUQ answer — never becomes typed_task.
@@ -288,10 +290,11 @@ Algorithm:
    • passes when task_dir equals typed_task or lies inside it — task_dir starts with "<typed_task>/". So an
      epic's steps pass, a `pending_steps` entry or a push dispatch, and a yes to `confirm_step_dispatch`
      changes no task. Both are paths task-dir.sh printed; nothing else is compared.
-   ↓ fails → announce `dispatch_task_not_typed`: `{task_id}` = this task, `{typed}` = typed_task's id,
-     `{command}` = the command to type, keeping the action (`run 218`, `continue 218`) and in the language
-     the owner writes in; dispatch nothing, write no Run.json, end the turn. The typed command passes this
-     step like any other.
+   ↓ fails → announce `dispatch_task_not_typed`, or `dispatch_task_not_named` when typed_task is none:
+     `{task_id}` = this task and `{typed}` = typed_task, each as the folder name task-dir.sh printed
+     (`<epic folder>/<step folder>` for a step), `{command}` = the command to type, keeping the action
+     (`run 218`, `continue 218`) and in the language the owner writes in; dispatch nothing, write no Run.json,
+     end the turn. The typed command passes this step like any other.
    # Method B has no step 1.5: its stages run in the main context, which sees the whole conversation, so a
    # task picked in an AUQ is the owner's own choice there. Do not add the check to it.
 
