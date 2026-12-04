@@ -17,6 +17,25 @@
 ## dispatch_task_not_named
 В твоих сообщениях не было задачи, а агент workflow слышит только набранный текст. Чтобы запустить {task_id}, набери: `{command}`
 
+## dispatch_depends_unmet
+{task_id} ждёт задачи, которые ещё не закрыты:
+{deps}
+«Да» запустит её всё равно.
+
+## dispatch_depends_unmet_stop
+{task_id} ждёт задачи, которые ещё не закрыты:
+{deps}
+В режиме auto я её не запускаю. Чтобы запустить всё равно, с вопросом перед стартом, набери: `{command}`
+
+## depends_line_open
+- {ref} — {status}; запустить: `{command}`
+
+## depends_line_closed
+- {ref} — {status}: зависимость так и не выполнена
+
+## depends_line_missing
+- {ref} — такой задачи нет, проверь `[DEPENDS]`
+
 ## error_task_outside_tasks
 `{path}` — не задача внутри `{tasks}`. Открой задачу через корень задач этого проекта.
 

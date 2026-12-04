@@ -298,6 +298,24 @@ Algorithm:
    # Method B has no step 1.5: its stages run in the main context, which sees the whole conversation, so a
    # task picked in an AUQ is the owner's own choice there. Do not add the check to it.
 
+1.6. Unmet dependencies — Method A and Method B:
+   • checked only at the task's first run: the task folder holds no stage artifact — the list of step 6's
+     suggest_lite condition. No condition on the action: `run` or `continue` of an empty folder is a first
+     run; a `restart-full` of a task that already ran is not, its artifacts are still there. Once a task has
+     run, the owner has decided, and no later action asks again.
+   • one call: bash "<core root>/scripts/task-depends.sh" <task_dir>
+     It reads the folder's own [DEPENDS] — an epic's, not its steps' — directions on or off. Only DONE meets one.
+   ↓ exit 0 → nothing
+   ↓ exit 2 → report the script's own stderr; dispatch nothing
+   ↓ exit 1 → unmet_deps := its lines; {deps} := one line per item, by key:
+       `depends_line_open` — a status and an argument: `{ref}`, `{status}`, `{command}` = the run command for
+         the argument in the language the owner writes in (`run 218-dep`), as step 1.5's `{command}`;
+       `depends_line_closed` — UNABLE_FIX or SKIPPED, no argument: `{ref}`, `{status}`;
+       `depends_line_missing` — `{ref}`.
+     What happens next waits for `mode`: right after step 3.
+   • The orchestrator never dispatches a dependency and never offers one as an AUQ option: that is a
+     change of task, which reaches the agent only typed (step 1.5).
+
 2. Resolve TASK_TYPE → profile
    • Read Task.md, extract the [TASK_TYPE] field
    ↓ if missing → AUQ using key `fallback_profile_question`
@@ -320,6 +338,12 @@ Algorithm:
    the resolved `Progress` value, so a typo shows up as a mismatch with the file rather than as
    silence. Every other value the script could not take at face value reaches this call on
    stderr; which key announces which line is in **Progress reporting**.
+
+   When step 1.6 left unmet_deps, the mode decides — here, before step 5.6 records anything:
+   • `auto` → announce `dispatch_depends_unmet_stop`: `{task_id}`, `{deps}`, `{command}` = the command that
+     runs this task step-by-step anyway (`run 226 step-by-step`, mode_override): dispatch nothing, write no
+     Run.json, end the turn.
+   • `manual` → keep unmet_deps for step 6.
 
 4. Resolve stack (per-axis; replaces the old monolithic chain):
    4.0 if stack_override is set (stack explicitly named in the request):
@@ -473,6 +497,9 @@ Algorithm:
            AUQ using key `confirm_dispatch` with placeholders `{profile}`, `{mode}`, `{stack}`, `{start_stage}`;
            when suggest_lite, the text of key `scale_lite_suggest` (placeholder `{reason}`: the signs that held, in
            a phrase) is appended to the question text
+           when unmet_deps (step 1.6) is not empty, the text of key `dispatch_depends_unmet` (placeholders
+           `{task_id}`, `{deps}`) is appended to the question text, before the text of key `scale_lite_suggest`
+           when both hold; the options do not change
            options (in this order):
                1. locale key `confirm_dispatch_yes`     → dispatch as resolved
                2. locale key `auq_confirm_dispatch_pick_stage` → open the picker:

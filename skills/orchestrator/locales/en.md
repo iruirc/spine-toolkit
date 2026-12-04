@@ -17,6 +17,25 @@ The last task you typed was {typed}, not {task_id}. A workflow agent hears only 
 ## dispatch_task_not_named
 Your messages named no task, and a workflow agent hears only typed text. To run {task_id}, type: `{command}`
 
+## dispatch_depends_unmet
+{task_id} waits for tasks that are not closed yet:
+{deps}
+"Yes" runs it anyway.
+
+## dispatch_depends_unmet_stop
+{task_id} waits for tasks that are not closed yet:
+{deps}
+In auto mode I do not run it. To run it anyway, with a question before it starts, type: `{command}`
+
+## depends_line_open
+- {ref} — {status}; to run it: `{command}`
+
+## depends_line_closed
+- {ref} — {status}: the dependency was never met
+
+## depends_line_missing
+- {ref} — no such task; check `[DEPENDS]`
+
 ## error_task_outside_tasks
 `{path}` is not a task under `{tasks}`. Open the task through this project's task root.
 

@@ -34,6 +34,8 @@ Two optional fields in the `Task.md` of a root task, after `[NEED_REVIEW]`:
   no line. What a task blocks is never written; it is computed.
 - A step of an epic has no `[DIRECTION]`: it belongs to the direction of its epic. It may carry
   `[DEPENDS]`.
+- `[DEPENDS]` holds directions on or off; at a task's first run the orchestrator reads it through
+  `scripts/task-depends.sh` (Resolution Algorithm, step 1.6).
 
 Both lines are commented out in `templates/task-md/task-root.md`, `[DEPENDS]` alone in
 `templates/task-md/task-step.md`, like every optional field.
@@ -227,6 +229,7 @@ Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused f
 | `/direction-new` | runs `directions.sh enable` when directions are off, then `directions.sh new <name>`; fills the goal and the stages with the user |
 | `/direction-assign` | takes one direction (asks which when none is named), lists the open tasks with `directions.sh tasks`, asks which of them go into it, and on the user's word runs `directions.sh assign` |
 | `task-move` | after a folder move or a step's `[STATUS]` change: `directions.sh generate`; the automatic move to REVIEW goes the same way |
+| `orchestrator` | at the first run of the task the owner typed, reads its `[DEPENDS]` through `task-depends.sh`, directions on or off; `manual` asks in `confirm_dispatch`, `auto` stops |
 | Done, every profile | `directions.sh generate`, then `directions.sh check --task <task-folder>`; findings go into the stage's report |
 | the commit of the task's documents | when the directions folder shares the task folder's repository, the orchestrator commits every changed file under it, hand edits included, not only what `generate` rewrote; else it names them in the note about an uncommitted file |
 
