@@ -157,8 +157,9 @@ Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDIN
   names it: `515 (503)`, `518 (503 unable to fix)`. A closed node closes everything under it, as a
   closed epic closes its steps: a step under one is neither ready nor blocked.
 - `Stages` shows `done` or `<closed>/<total>` for each stage.
-- `Legend` names the icons that stand in the block, in the order of the table above:
-  `✅ DONE · ⚪ TODO/PENDING`. A block with no icon reads `Legend: —`.
+- `Legend` names the icons that stand in the block, in the order DONE, SKIPPED, UNABLE_FIX,
+  ACTIVE/IN_PROGRESS, TODO/PENDING, DEFERRED, BACKLOG, RESEARCH, CHECK, then ⛔ for an unmet
+  dependency: `✅ DONE · ⚪ TODO/PENDING`. A block with no icon reads `Legend: —`.
 - The labels are English whatever the project's language.
 
 `generate` prints `regenerated <path>` for each file it changed and `refused <path>: <reason>` for a

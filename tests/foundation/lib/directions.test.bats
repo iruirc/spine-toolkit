@@ -1065,7 +1065,7 @@ for line in lines[start + 1:]:
     if not line.startswith('|'):
         continue
     cells = [c.strip() for c in line.strip().strip('|').split('|')]
-    if cells[0] in ('State', '---') or set(cells[0]) <= set('-'):
+    if cells[0] == 'State' or set(cells[0]) <= set('-'):
         continue
     for status in cells[1].split(', '):
         table[status.strip('`')] = cells[2]
@@ -1073,6 +1073,18 @@ want = {k: v for k, v in directions.ICONS.items() if k != 'BLOCKED'}
 got = {k: v for k, v in table.items() if k != 'BLOCKED'}
 assert got == want, (got, want)
 assert directions.BLOCKED_ICON == table['BLOCKED'], (directions.BLOCKED_ICON, table.get('BLOCKED'))
+rows = []
+for line in lines[start + 1:]:
+    if line.startswith('## '):
+        break
+    if line.startswith('|'):
+        cells = [c.strip() for c in line.strip().strip('|').split('|')]
+        if cells[0] != 'State' and not set(cells[0]) <= set('-'):
+            rows.append(([x.strip('`') for x in cells[1].split(', ')], cells[2]))
+legend = directions.LEGEND
+assert legend[-1][0] == directions.BLOCKED_ICON, legend[-1]
+want_legend = [(icon, '/'.join(sts)) for sts, icon in rows if sts != ['BLOCKED']]
+assert sorted(legend[:-1]) == sorted(want_legend), (legend[:-1], want_legend)
 PY
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }

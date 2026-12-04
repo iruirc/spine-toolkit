@@ -1,8 +1,8 @@
 # Status icons
 
 One set of icons for a status, in the direction table and in the progress table of `Plan.md`.
-`scripts/lib/directions.py` holds a copy of it, and `tests/foundation/lib/directions.test.bats`
-keeps the copy equal to this file.
+`scripts/lib/directions.py` holds a copy of it: `ICONS`, `BLOCKED_ICON` and `LEGEND`.
+`tests/foundation/lib/directions.test.bats` keeps the copy equal to this file.
 
 ## Icons
 
