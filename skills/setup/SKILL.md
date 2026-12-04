@@ -345,7 +345,7 @@ anything — which is what lets F, G and C take the language and the platform fr
    in `## Paths` is carried verbatim. Exit 2 (no project config or the line is refused) → print its message and skip this step;
    tasks_status = `tasks_status_skipped`.
    If <Tasks> does not exist:
-     AUQ using key `auq_create_tasks_structure`, unless the input's `tasks` already answers it.
+     AUQ using key `auq_create_tasks_structure` with options `auq_create_tasks_structure_options`, unless the input's `tasks` already answers it.
      ↓ Yes, or `tasks = create` → mkdir -p <Tasks>/{TODO,ACTIVE,DONE,BACKLOG,RESEARCH,CHECK,UNABLE_FIX};
        .gitkeep in each; tasks_status = `tasks_status_created`.
      ↓ No, or `tasks = skip` → skip; tasks_status = `tasks_status_skipped`.
@@ -378,7 +378,7 @@ anything — which is what lets F, G and C take the language and the platform fr
 6b. Optional documentation registry (orthogonal to state, except F):
    ↓ state F → skip; that state asks nothing (step 4(e)).
    If the registry named by [DOCS_MAP] does not exist:
-     AUQ using key `auq_create_docs_map`, unless the input's `docs_map` already answers it.
+     AUQ using key `auq_create_docs_map` with options `auq_create_docs_map_options`, unless the input's `docs_map` already answers it.
      ↓ Yes, or `docs_map = create` → copy templates/docs-map/DocsMap.md to that path;
        docs_map_status = `docs_map_status_created`.
      ↓ No, or `docs_map = skip` → skip; docs_map_status = `docs_map_status_skipped`.

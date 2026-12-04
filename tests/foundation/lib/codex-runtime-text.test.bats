@@ -391,6 +391,7 @@ codex_section() { awk -v h="$1" '$0==h{on=1; next} on && /^## /{exit} on' "$ROOT
     grep -qF -- "$s" <<<"$row" || { echo "missing: $s"; false; }
   done
   ! grep -qF 'the recommended one first' <<<"$row" || { echo "the fallback still reorders"; false; }
+  ! grep -qF 'in brackets' <<<"$row" || { echo "the map still reads options out of a question's text"; false; }
 }
 
 @test "the Codex map never takes over a stage that waits for the user" {

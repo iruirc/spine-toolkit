@@ -65,3 +65,19 @@ key_body() {   # <file> <key>
     done
   done
 }
+
+@test "no locale carries options in brackets" {
+  hits="$(grep -nE '\[[^]]* / [^]]*\]' "$ROOT"/skills/*/locales/*.md || true)"
+  [ -z "$hits" ] || { echo "options in a question's text:"; echo "$hits"; return 1; }
+}
+
+@test "setup asks its two yes-or-no questions with option keys" {
+  for l in en ru; do
+    for k in auq_create_tasks_structure_options auq_create_docs_map_options; do
+      grep -qx "## $k" "$ROOT/skills/setup/locales/$l.md" || { echo "$l.md: no $k"; return 1; }
+    done
+  done
+  for k in auq_create_tasks_structure_options auq_create_docs_map_options; do
+    grep -qF "\`$k\`" "$ROOT/skills/setup/SKILL.md" || { echo "setup does not name $k"; return 1; }
+  done
+}

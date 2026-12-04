@@ -16,10 +16,16 @@ Yes | Cancel
 SPINE.md template not found. Check the spine-toolkit plugin root's `templates/` or the active host's installed plugin/cache templates.
 
 ## auq_create_tasks_structure
-Create the task folders for managing tasks? [Yes / No]
+Create the task folders for managing tasks?
+
+## auq_create_tasks_structure_options
+Yes | No
 
 ## auq_create_docs_map
-Create `DocsMap.md`, the registry of this project's documentation components? [Yes / No]
+Create `DocsMap.md`, the registry of this project's documentation components?
+
+## auq_create_docs_map_options
+Yes | No
 
 ## auq_enable_directions
 Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config. The folder is `/Directions`, or `directions` beside the task root when `- Tasks:` sets one.
