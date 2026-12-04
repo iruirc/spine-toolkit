@@ -135,22 +135,10 @@ Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDIN
 
 - Rows go by stage number, then task number. A task of the direction outside every stage comes last
   with `—` in the Stage column. A task outside every stage is not a finding: the row shows it.
-- The status cell is `<icon> <STATUS>`; the word stays. A status the table does not know has no
-  icon, and a step without a `[STATUS]` shows `—`:
-
-  | Icon | For |
-  |---|---|
-  | ✅ | `DONE` |
-  | ⏭️ | `SKIPPED` |
-  | ❌ | `UNABLE_FIX` |
-  | 🔵 | `ACTIVE`, `IN_PROGRESS` |
-  | ⚪ | `TODO`, `PENDING` |
-  | ⏸️ | `DEFERRED` |
-  | 💤 | `BACKLOG` |
-  | 🔍 | `RESEARCH` |
-  | 🧪 | `CHECK` |
-  | ⛔ | an open task or step that lands in `Blocked`, in place of its status icon, and a step in `BLOCKED` |
-
+- The status cell is `<icon> <STATUS>`; the word stays. The icons are those of
+  `conventions/status-icons.md`. A status that file does not know has no icon, and a step without a
+  `[STATUS]` shows `—`. ⛔ also stands, in place of the status icon, for an open task or step that
+  lands in `Blocked`.
   A closed task or step is never ⛔, whatever it waits for.
 - A step of an epic is a row `↳ <epic number>/<step path>` under its epic, with the step's
   `[STATUS]`. A step's own steps follow it, one more indent in: two em spaces (U+2003) per level of
@@ -158,9 +146,10 @@ Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDIN
   file too. The Stage cell of a step row is empty.
 - A closed node, a task in `DONE` or `UNABLE_FIX` or a step in `DONE` or `SKIPPED`, has no rows for
   its steps. One counter row stands in, one level in, with the count of its direct steps by status:
-  `↳ 30 steps: 28 ✅ · 2 ⏭️`, `↳ 1 step: 1 ✅`, in the order DONE, SKIPPED, then the icons above, then
-  a status the table does not know as the word itself (`2 WEIRD`), sorted, and a step without a
-  status last as `—`. Its other cells are empty. An open epic lists all its steps, closed ones too,
+  `↳ 30 steps: 28 ✅ · 2 ⏭️`, `↳ 1 step: 1 ✅`, in the order DONE, SKIPPED, UNABLE_FIX, ACTIVE,
+  IN_PROGRESS, TODO, PENDING, DEFERRED, BACKLOG, RESEARCH, CHECK, then a status the table does not
+  know as the word itself (`2 WEIRD`), sorted, and a step without a status last as `—`. Its other
+  cells are empty. An open epic lists all its steps, closed ones too,
   and a closed step inside it folds the same way.
 - `Waits for` shows each dependency by its short number (`182/21` for a step, `182/3d/01` for a step
   of a step) and `✓` when met, `✗` when not.

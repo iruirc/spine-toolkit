@@ -50,6 +50,7 @@ en
 - `conventions/task-scale.md` — the `lite` / `full` axis: levers, floor, ratchet.
 - `conventions/docs-components.md` — the documentation-component registry format and matching.
 - `conventions/directions.md` — directions: the file format, the `[DIRECTION]` and `[DEPENDS]` fields, the generated task table and the check.
+- `conventions/status-icons.md` — the one set of status icons, in the direction table and in `Plan.md`.
 
 ## When working on this repo
 

@@ -1049,3 +1049,30 @@ EOF2
   case "$output" in *Other.swift*) echo "$output"; return 1 ;; esac
   has "$output" '1 more findings elsewhere — run directions.sh check'
 }
+
+@test "the icons of directions.py are the table of conventions/status-icons.md" {
+  run python3 -I - "$ROOT" <<'PY'
+import sys
+root = sys.argv[1]
+sys.path.insert(0, root + '/scripts/lib')
+import directions
+lines = open(root + '/conventions/status-icons.md', encoding='utf-8').read().split('\n')
+start = lines.index('## Icons')
+table = {}
+for line in lines[start + 1:]:
+    if line.startswith('## '):
+        break
+    if not line.startswith('|'):
+        continue
+    cells = [c.strip() for c in line.strip().strip('|').split('|')]
+    if cells[0] in ('State', '---') or set(cells[0]) <= set('-'):
+        continue
+    for status in cells[1].split(', '):
+        table[status.strip('`')] = cells[2]
+want = {k: v for k, v in directions.ICONS.items() if k != 'BLOCKED'}
+got = {k: v for k, v in table.items() if k != 'BLOCKED'}
+assert got == want, (got, want)
+assert directions.BLOCKED_ICON == table['BLOCKED'], (directions.BLOCKED_ICON, table.get('BLOCKED'))
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
