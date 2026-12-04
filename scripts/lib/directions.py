@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
-                   TasksRootError, find_config, find_step, load_tasks, tasks_root, walk_steps)
+                   TasksRootError, dependency, find_config, find_step, load_tasks, tasks_root,
+                   walk_steps)
 from doc_paths import PathChecker  # noqa: E402
 
 BEGIN = '<!-- spine:direction:begin -->'
@@ -144,20 +145,6 @@ def parse_direction(path):
         d.block = (begins[0], ends[0])
         d.markers_ok = True
     return d
-
-
-def dependency(dep, tasks):
-    """(met, unable_to_fix) for a [DEPENDS] item: `<slug>` or `<slug>/<step path>`, the path being
-    the names of a step and its parents joined with `/`. Only DONE meets it, a step that has steps
-    included. An item that names nothing is unmet; `check` reports it."""
-    slug, _, step = dep.partition('/')
-    t = tasks.get(slug)
-    if t is None:
-        return False, False
-    if not step:
-        return t.status == 'DONE', t.status == 'UNABLE_FIX'
-    s = find_step(t, step)
-    return (s.status == 'DONE', False) if s is not None else (False, False)
 
 
 def short_ref(dep):

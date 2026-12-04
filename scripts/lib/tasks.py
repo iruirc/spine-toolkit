@@ -246,6 +246,32 @@ def find_step(task, path):
     return found
 
 
+def resolve_dependency(dep, tasks):
+    """What a [DEPENDS] item names: (task, None) for `<slug>`, (task, step) for `<slug>/<step path>`,
+    the path being the names of a step and its parents joined with `/`; None when the slug or the
+    step does not exist."""
+    slug, _, path = dep.partition('/')
+    t = tasks.get(slug)
+    if t is None:
+        return None
+    if not path:
+        return t, None
+    s = find_step(t, path)
+    return (t, s) if s is not None else None
+
+
+def dependency(dep, tasks):
+    """(met, unable_to_fix) for a [DEPENDS] item. Only DONE meets it, a step that has steps
+    included. An item that names nothing is unmet; `directions.sh check` reports it."""
+    found = resolve_dependency(dep, tasks)
+    if found is None:
+        return False, False
+    t, s = found
+    if s is None:
+        return t.status == 'DONE', t.status == 'UNABLE_FIX'
+    return s.status == 'DONE', False
+
+
 def load_tasks(root):
     """Every task of the project, keyed by slug (the folder name)."""
     tasks = {}
