@@ -47,3 +47,21 @@ key_body() {   # <file> <key>
     grep -qF -- "$s" <<<"$block" || { echo "Manual lost: $s"; return 1; }
   done
 }
+
+@test "only the orchestrator's locales hold the gate" {
+  hits="$(cd "$ROOT" && grep -lx '## stage_done_prompt' skills/*/locales/*.md | sort)"
+  [ "$hits" = "$(printf '%s\n' skills/orchestrator/locales/en.md skills/orchestrator/locales/ru.md)" ] || { echo "the gate's key is also in: $hits"; return 1; }
+}
+
+@test "a workflow points at the orchestrator's gate and names its stop option" {
+  for w in bug epic feature quick refactor research test; do
+    f="$ROOT/skills/workflow-$w/SKILL.md"
+    ! grep -qF '`stage_done_prompt` key from `locales/<lang>.md`' "$f" || { echo "workflow-$w reads the gate from its own locales"; return 1; }
+    grep -qF 'Gating → **Manual**' "$f" || { echo "workflow-$w does not point at the orchestrator's gate"; return 1; }
+    ! grep -qF 'forwarded a `No`' "$f" || { echo "workflow-$w still names No"; return 1; }
+    for l in en ru; do
+      ! key_body "$ROOT/skills/workflow-$w/locales/$l.md" status_cancelled_user_no | grep -qF '`No`' \
+        || { echo "workflow-$w/$l.md: status_cancelled_user_no still names No"; return 1; }
+    done
+  done
+}

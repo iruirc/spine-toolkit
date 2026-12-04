@@ -220,7 +220,7 @@ the stage's summary, and neither stops the stage. Both are silent and exit 0 in 
 
 ## 3. Manual mode
 
-After each stage (Research, Plan) and **after each step in Execute**, the orchestrator asks the user via the structured question mechanism using the `stage_done_prompt` key from `locales/<lang>.md`, with placeholders `{stage}` and `{step_id}`.
+After each stage (Research, Plan) and **after each step in Execute**, the orchestrator asks the user its stage gate, as its Gating → **Manual** defines it (`skills/orchestrator/SKILL.md`): the question and its options are the orchestrator's locale keys, not this skill's.
 
 Workflow-epic **does NOT ask the user itself** — it returns control to the orchestrator after a stage or a step completes with `next_recommended_action`. The decision to pause, continue, or capture discussions in the epic's `Questions.md` is the orchestrator's responsibility.
 

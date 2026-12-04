@@ -203,7 +203,7 @@ the stage's summary, and neither stops the stage. Both are silent and exit 0 in 
 
 ## 3. Manual mode
 
-After each completed stage the orchestrator asks the user via the structured question mechanism using the `stage_done_prompt` key from `locales/<lang>.md`, with placeholder `{stage}`.
+After each completed stage the orchestrator asks the user its stage gate, as its Gating → **Manual** defines it (`skills/orchestrator/SKILL.md`): the question and its options are the orchestrator's locale keys, not this skill's.
 
 Workflow-research **does NOT ask the user itself** — it returns control to the orchestrator after a stage completes (see section 5, Output Contract) with `next_recommended_action`.
 
@@ -231,7 +231,7 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
 Field semantics:
 - `status=ok` — the stage finished correctly.
 - `status=error` — an error occurred (including reasons such as the locale key `status_error_empty_required_field`, an invalid contract, or a fatal subagent failure).
-- `status=cancelled` — the user explicitly declined to continue (the orchestrator forwarded a `No` from its AUQ; rendered to the user via locale key `status_cancelled_user_no`). A normal outcome, not an error.
+- `status=cancelled` — the user explicitly declined to continue (the orchestrator forwarded `stage_done_option_stop` from its gate; rendered to the user via locale key `status_cancelled_user_no`). A normal outcome, not an error.
 - `status=interrupted` — execution was interrupted by a technical fault or external signal (not by user decision): subagent disconnect, timeout, tool unavailable. Requires diagnostics on the orchestrator side.
 - `last_completed_stage` — the last stage that actually finished (not the one execution stopped on with an error). For pure-investigation tasks the maximum is `Done`; if `need_review=false` and the workflow finishes without Review, the value is `Done` (Review is treated as skipped, not failed).
 - `artifact_path` — path to the key artifact of the last stage (`Research.md`, `Review.md`, or `Done.md`).

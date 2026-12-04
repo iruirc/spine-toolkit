@@ -128,7 +128,7 @@ the stage's summary, and neither stops the stage. Both are silent and exit 0 in 
 
 ## 3. Manual mode
 
-After each completed stage the orchestrator asks the user via the structured question mechanism using the `stage_done_prompt` key from `locales/<lang>.md`, with placeholder `{stage}`. Workflow-quick does NOT ask the user itself — it returns control to the orchestrator with `next_recommended_action`.
+After each completed stage the orchestrator asks the user its stage gate, as its Gating → **Manual** defines it (`skills/orchestrator/SKILL.md`): the question and its options are the orchestrator's locale keys, not this skill's. Workflow-quick does NOT ask the user itself — it returns control to the orchestrator with `next_recommended_action`.
 
 ## 4. Auto mode
 

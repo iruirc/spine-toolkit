@@ -1,8 +1,5 @@
 # workflow-research — ru
 
-## stage_done_prompt
-Стадия `{stage}` завершена. Перейти к следующей? [Да / Изменить / Нет]
-
 ## status_error_empty_required_field
 пустое обязательное поле
 
@@ -10,7 +7,7 @@
 Некорректный `research_agent`. Ожидалось одно из значений: architect, diagnostics, security.
 
 ## status_cancelled_user_no
-Пользователь отказался продолжать (выбрал `Нет` в AUQ оркестратора)
+Пользователь остановил прогон на вопросе оркестратора
 
 ## notes_research_only_no_code
 Профиль research-only: исходный код не менялся, тесты не запускались.
