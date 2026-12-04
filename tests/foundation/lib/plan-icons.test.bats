@@ -88,7 +88,7 @@ PLAN
   grep -qxF '| 1 | one | ⚪ |' "$PROJ/Tasks/DONE/002-b/Plan.md"
   grep -qxF '| 1 | one | ⚪ |' "$PROJ/Tasks/ACTIVE/003-c/3d.step/01.step/Plan.md"
   grep -qxF '| 1 | one | ⚪ |' "$PROJ/Tasks/ACTIVE/003-c/Plan.md"
-  [[ "$output" == *"migrated Tasks/ACTIVE/003-c/3d.step/01.step/Plan.md: 7 marks"* ]]
+  [[ "$output" == *"migrated Tasks/ACTIVE/003-c/3d.step/01.step/Plan.md: 7 marks"* ]] || { echo "$output"; return 1; }
 }
 
 @test "migrate reads the tasks root from ## Paths" {
@@ -110,7 +110,7 @@ PLAN
   run "$PI" migrate "$PROJ"
   [ "$status" -eq 0 ]
   cmp "$a" "$BATS_TEST_TMPDIR/before"
-  [[ "$output" != *_archive* ]]
+  [[ "$output" != *_archive* ]] || { echo "$output"; return 1; }
 }
 
 @test "--dry-run writes nothing and shows the lines" {
@@ -120,7 +120,7 @@ PLAN
   run "$PI" migrate "$PROJ" --dry-run
   [ "$status" -eq 0 ]
   cmp "$f" "$BATS_TEST_TMPDIR/before"
-  [[ "$output" == *"would migrate Tasks/ACTIVE/001-a/Plan.md: 7 marks"* ]]
+  [[ "$output" == *"would migrate Tasks/ACTIVE/001-a/Plan.md: 7 marks"* ]] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -qxF -- '- | 2 | two | 🔄 |'
   printf '%s\n' "$output" | grep -qxF -- '+ | 2 | two | 🔵 |'
 }
@@ -152,17 +152,17 @@ PLAN
 @test "wrong arguments and a refused tasks root exit 1" {
   run "$PI"
   [ "$status" -eq 1 ]
-  [[ "$output" == *usage* ]]
+  [[ "$output" == *usage* ]] || { echo "$output"; return 1; }
   run "$PI" migrate
   [ "$status" -eq 1 ]
-  [[ "$output" == *usage* ]]
+  [[ "$output" == *usage* ]] || { echo "$output"; return 1; }
   run "$PI" frobnicate "$PROJ"
   [ "$status" -eq 1 ]
-  [[ "$output" == *usage* ]]
+  [[ "$output" == *usage* ]] || { echo "$output"; return 1; }
   printf '## Project settings\n\n## Paths\n\n- Tasks: /..\n' >"$PROJ/SPINE.md"
   run "$PI" migrate "$PROJ"
   [ "$status" -eq 1 ]
-  [[ "$output" == "## Paths: Tasks '/..'"* ]]
+  [[ "$output" == "## Paths: Tasks '/..'"* ]] || { echo "$output"; return 1; }
 }
 
 @test "no skill, prelude or profile writes an old icon" {
