@@ -74,14 +74,16 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 
 ### Icon Map for Plan.md progress table
 
+The icons are those of `conventions/status-icons.md`.
+
 | STATUS | Icon |
 |--------|------|
-| PENDING | ⬜ |
-| IN_PROGRESS | 🔄 |
+| PENDING | ⚪ |
+| IN_PROGRESS | 🔵 |
 | DONE | ✅ |
-| DEFERRED | ⏸ |
-| BLOCKED | 🚫 |
-| SKIPPED | ⊘ |
+| DEFERRED | ⏸️ |
+| BLOCKED | ⛔ |
+| SKIPPED | ⏭️ |
 
 ## Rules
 

@@ -30,7 +30,7 @@ Plan.md being created
 ## card_active_template
 Task {task_id}: ACTIVE
 Profile: {profile} | Mode: {mode}
-Progress: {done}/{total} phases ✅ | {in_progress} 🔄 | {pending} ⬜
+Progress: {done}/{total} phases ✅ | {in_progress} 🔵 | {pending} ⚪
 Stage: {stage} → Phase {phase}
 Resume: "{resume}"
 Artifacts: {artifacts}

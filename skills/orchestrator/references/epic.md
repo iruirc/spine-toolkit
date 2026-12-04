@@ -34,7 +34,7 @@ points into that section of `SKILL.md`.
                       (`{step_id}`, `{epic_id}`) and return {status: cancelled, reason: status_step_postponed} —
                       a reason code, not a locale key: what the user reads is `info_step_postponed`
                4. locale key `confirm_step_dispatch_skip` → close the step without a run: set it to SKIPPED by
-                      `task-move`'s step process (`[STATUS]` in its Task.md, the ⊘ row in the epic's Plan.md) and report
+                      `task-move`'s step process (`[STATUS]` in its Task.md, the ⏭️ row in the epic's Plan.md) and report
                       with `report_moved_step` from `skills/task-move/locales/<lang>.md`. The next entry of
                       `pending_steps` gets the same question; after the last, the epic is re-dispatched as the
                       `pending_steps` paragraph of the Return says
@@ -54,7 +54,7 @@ points into that section of `SKILL.md`.
 
 ## Dispatch
 
-EPIC returns more: `branch`, `completed_steps`, `skipped_steps`, `failed_steps`, and `pending_steps`. A non-empty `pending_steps` is not a failure — it is the epic handing back the steps it could not run itself, in order. Dispatch each one as an ordinary task, with this run's `run_settings` and `user_directive` (**The run's own words**); in `manual` each is first asked the step question, `confirm_step_dispatch` (Resolution Algorithm step 6). A `status_step_postponed` answer ends the walk: no later entry is dispatched and the epic is not re-dispatched. An entry closed as `SKIPPED` there moves on to the next. Once the last entry has run or been closed, re-dispatch the epic by State Detection item 4's rule, applied directly: `Acceptance` when `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `PASSED_WITH_FLAKES`, otherwise `Done`. Do not run the table's "first `⬜` phase" here: nobody ticks a pull-dispatched step's row in the epic's `Plan.md` — the Execute walk ticks only the steps it ran itself and skips a `DONE` step by its `Task.md` status — so the table would send the epic back to `Execute`.
+EPIC returns more: `branch`, `completed_steps`, `skipped_steps`, `failed_steps`, and `pending_steps`. A non-empty `pending_steps` is not a failure — it is the epic handing back the steps it could not run itself, in order. Dispatch each one as an ordinary task, with this run's `run_settings` and `user_directive` (**The run's own words**); in `manual` each is first asked the step question, `confirm_step_dispatch` (Resolution Algorithm step 6). A `status_step_postponed` answer ends the walk: no later entry is dispatched and the epic is not re-dispatched. An entry closed as `SKIPPED` there moves on to the next. Once the last entry has run or been closed, re-dispatch the epic by State Detection item 4's rule, applied directly: `Acceptance` when `manual_checks_pass` is `end` and the epic folder holds no `Validation.md` whose status line is `[VALIDATION_STATUS] = PASSED` or `PASSED_WITH_FLAKES`, otherwise `Done`. Do not run the table's "first `⚪` phase" here: nobody ticks a pull-dispatched step's row in the epic's `Plan.md` — the Execute walk ticks only the steps it ran itself and skips a `DONE` step by its `Task.md` status — so the table would send the epic back to `Execute`.
 
 ## Gating
 

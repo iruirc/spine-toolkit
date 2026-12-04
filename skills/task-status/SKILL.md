@@ -47,9 +47,9 @@ Bilingual triggers are listed in the frontmatter `description:`. The skill is in
    b. Read Task.md → [TASK_TYPE], [WORKFLOW_MODE] (if present), [NEED_TEST], [NEED_REVIEW], [STATUS] (for steps).
    c. If Done.md exists → the task is complete; render the card using key `card_done_template` with placeholders {task_id}, {profile}, {mode}, {date}, {artifacts}.
    d. If Plan.md exists → parse:
-      - The phase progress table (status symbols: ✅ 🔄 ⬜ ⏸ 🚫 ⊘).
-      - Count: completed ✅ / in progress 🔄 / pending ⬜ / other (⏸ 🚫 ⊘).
-      - Find the first unfinished phase (🔄, otherwise the first ⬜) — that is the Resume point.
+      - The phase progress table (status icons: `conventions/status-icons.md`; old icons by its reading rule).
+      - Count: completed ✅ / in progress 🔵 / pending ⚪ / other.
+      - Resume point: the first 🔵 phase, otherwise the first ⚪.
       - Inside the phase, find the first unticked checkbox `- [ ]` and extract its label (text after the checkbox) for the Resume field.
       - If the progress table is missing or unparseable → see Edge cases.
       Render the card using key `card_active_template` with placeholders {task_id}, {profile}, {mode}, {done}, {total}, {in_progress}, {pending}, {stage}, {phase}, {resume}, {artifacts}.
@@ -68,7 +68,7 @@ Bilingual triggers are listed in the frontmatter `description:`. The skill is in
       - One row per task.
 ```
 
-The progress symbols are aligned with the orchestrator's State Detection: `⬜` todo, `🔄` in progress, `✅` done, `⏸` paused, `🚫` blocked, `⊘` skipped.
+The progress icons are those of `conventions/status-icons.md`, as in the orchestrator's State Detection; a `Plan.md` written before the switch carries the old ones, read by that convention's section "Reading old Plan.md files".
 
 ## Output templates
 

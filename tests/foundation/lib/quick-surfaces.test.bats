@@ -127,5 +127,5 @@ setup() {
 }
 
 @test "a QUICK rerun resumes at Edit when its phase is still open, not only when it is unstarted" {
-  grep -qxF '| QUICK | first phase not `✅` | n/a | n/a | n/a | `Edit` |' "$ROOT/skills/orchestrator/SKILL.md" || { echo "State Detection skips a 🔄 Edit phase"; return 1; }
+  grep -qxF '| QUICK | first phase not `✅` | n/a | n/a | n/a | `Edit` |' "$ROOT/skills/orchestrator/SKILL.md" || { echo "State Detection skips a 🔵 Edit phase"; return 1; }
 }

@@ -133,7 +133,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
 
 @test "a round on some of the findings left marks the others in manual and in auto" {
   g="$(section "$S" 'Gating')"
-  [ "$(grep -cF 'each one it leaves gets `⊘ left by owner, <date>`' <<<"$g")" -ge 2 ] || { echo "auto leaves unnamed findings unticked"; return 1; }
+  [ "$(grep -cF 'each one it leaves gets `⏭️ left by owner, <date>`' <<<"$g")" -ge 2 ] || { echo "auto leaves unnamed findings unticked"; return 1; }
 }
 
 @test "the findings of CHANGES_REQUESTED are the blocking ones only in auto" {
@@ -226,7 +226,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
            'a round left with no finding dispatches nothing'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost the Done-closes rule: $f"; return 1; }
   done
-  grep -F 'drops out of the round' <<<"$g" | grep -qF '⊘ left by owner' \
+  grep -F 'drops out of the round' <<<"$g" | grep -qF '⏭️ left by owner' \
     || { echo "Gating: a dropped finding at the findings-left stop is not marked left by owner"; return 1; }
 }
 

@@ -30,7 +30,7 @@ Plan.md создаётся
 ## card_active_template
 Задача {task_id}: ACTIVE
 Профиль: {profile} | Режим: {mode}
-Прогресс: {done}/{total} фаз ✅ | {in_progress} 🔄 | {pending} ⬜
+Прогресс: {done}/{total} фаз ✅ | {in_progress} 🔵 | {pending} ⚪
 Стадия: {stage} → Фаза {phase}
 Продолжить: "{resume}"
 Артефакты: {artifacts}

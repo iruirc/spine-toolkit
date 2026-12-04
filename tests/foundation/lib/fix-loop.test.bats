@@ -102,17 +102,25 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   g="$(section "$S" 'Gating')"
   for f in '**After Review fixes: findings left.**' '`unfixed_findings`' 'info_fix_incomplete' '**The fix choice.**' \
            'fix_choice_outcomes_incomplete' \
-           '`→ R<n+1>`' '`⊘ left by owner, <date>`' 'at every `progress` value'; do
+           '`→ R<n+1>`' '`⏭️ left by owner, <date>`' 'at every `progress` value'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   d="$(section "$S" 'State Detection')"
-  grep -qF 'a last `R<n>` row at `⏸`' <<<"$d" || { echo "State Detection: no paused fix round"; return 1; }
+  grep -qF 'a last `R<n>` row at `⏸️`' <<<"$d" || { echo "State Detection: no paused fix round"; return 1; }
   grep -qF 'checked before item 1' <<<"$d" || { echo "State Detection: a finished task skips the paused round"; return 1; }
   for l in en ru; do
     for k in info_fix_incomplete fix_choice_outcomes_incomplete; do
       grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no $k"; return 1; }
     done
   done
+}
+
+@test "State Detection reads old Plan.md icons by the convention" {
+  d="$(section "$S" 'State Detection')"
+  grep -qF 'conventions/status-icons.md' <<<"$d" || { echo "State Detection does not name the icons convention"; return 1; }
+  grep -qF 'Reading old Plan.md files' <<<"$d" || { echo "State Detection does not read old icons by the convention"; return 1; }
+  grep -qF 'conventions/status-icons.md' "$ROOT/skills/task-status/SKILL.md" || { echo "task-status does not name the icons convention"; return 1; }
+  grep -qF 'Reading old Plan.md files' "$ROOT/skills/task-status/SKILL.md" || { echo "task-status does not read old icons by the convention"; return 1; }
 }
 
 @test "fix-review is legal after APPROVED with the findings the owner chose" {
@@ -131,7 +139,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 @test "auto after a fix round that left findings goes on with those findings only" {
   g="$(section "$S" 'Gating')"
   for f in '`{findings}` being the findings left' '"all", or a reply naming findings, dispatches only those' \
-           '"go on" marks each of them `⊘ left by owner, <date>`'; do
+           '"go on" marks each of them `⏭️ left by owner, <date>`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
