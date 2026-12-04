@@ -361,10 +361,10 @@ anything — which is what lets F, G and C take the language and the platform fr
    ↓ the config holds a `Directions:` line in `## Paths` → no question: run `<core root>/scripts/directions.sh enable <project root>`
      (it creates the folder when it is missing and changes nothing when it is there);
      directions_status = `directions_status_already_on`. The script's output lines go in `{notes}`.
-   Otherwise, AUQ using key `auq_enable_directions`, unless the input's `directions` already answers it.
-   **Options.** The labels of the question are the ones on the key's `Options:` line, in order:
+   Otherwise, AUQ using key `auq_enable_directions` with options `auq_enable_directions_options`, unless the input's `directions` already answers it.
+   **Options.** The labels of the question are those of `auq_enable_directions_options`, in order:
    the first is yes, in the default folder, shown by filling `{folder}` of the label with that folder: `/Directions`, or `directions` beside a configured task root (`/Work/directions` for `/Work/tasks`), as `enable` decides; the second is no. A custom path comes through the free-text
-   "Other" answer. Setup's other questions keep their own layouts; this key's text is the one
+   "Other" answer. Setup's other questions keep their own layouts; these two keys' text is the one
    `direction-new` shows, byte for byte.
      ↓ Yes, or `directions = <path>` → `<core root>/scripts/directions.sh enable <project root> [<path>]`: no `<path>` after the
        first option, the path of the "Other" answer or of `directions = <path>` otherwise;

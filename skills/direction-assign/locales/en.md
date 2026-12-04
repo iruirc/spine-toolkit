@@ -11,7 +11,9 @@ Which direction should the tasks go to? Directions: {directions}.
 
 ## auq_assign_now
 Bind the open tasks to `{name}` now?
-Options: Yes | Later
+
+## auq_assign_now_options
+Yes | Later
 
 ## report_later
 No tasks were bound. Run `/direction-assign {name}` when you are ready.
@@ -27,11 +29,15 @@ Which go to `{name}`? Numbers and ranges (`1-5, 8, 12`), `all` or `none`.
 
 ## auq_rest
 {n} tasks are left with no direction. Mark them as belonging to none, or leave them for later?
-Options: none | Leave for later
+
+## auq_rest_options
+none | Leave for later
 
 ## auq_move_from_others
 Move tasks from other directions into `{name}`?
-Options: No | Yes
+
+## auq_move_from_others_options
+No | Yes
 
 ## list_b_prompt
 Tasks of other directions:
@@ -50,7 +56,9 @@ In `{name}`: {n} (moved {moved}), in none: {none}, left for later: {later}.
 
 ## auq_confirm
 Write this?
-Options: Write | Correct | Cancel
+
+## auq_confirm_options
+Write | Correct | Cancel
 
 ## report_refused
 Refused: {reason}. Nothing was written.
