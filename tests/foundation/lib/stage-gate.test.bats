@@ -67,8 +67,28 @@ key_body() {   # <file> <key>
 }
 
 @test "no locale carries options in brackets" {
-  hits="$(grep -nE '\[[^]]* / [^]]*\]' "$ROOT"/skills/*/locales/*.md || true)"
+  hits="$(grep -nE '\[[^]]*[^ ] ?[/|] ?[^ ][^]]*\]' "$ROOT"/skills/*/locales/*.md | grep -vE '\]\(' || true)"
   [ -z "$hits" ] || { echo "options in a question's text:"; echo "$hits"; return 1; }
+}
+
+@test "the bracket guard catches unspaced and piped lists" {
+  for t in '[Yes / No]' '[Yes/No]' '[A | B]' '[A|B]'; do
+    grep -qE '\[[^]]*[^ ] ?[/|] ?[^ ][^]]*\]' <<<"Go on? $t" || { echo "the guard misses $t"; return 1; }
+  done
+}
+
+@test "no question key carries its options on its own last line" {
+  for f in "$ROOT"/skills/*/locales/*.md; do
+    for k in $(grep -E '^## auq_' "$f" | sed 's/^## //' | grep -v '_options$'); do
+      last="$(awk -v k="$k" '$0=="## "k{f=1;next} f&&/^## /{exit} f&&NF{l=$0} END{print l}' "$f")"
+      ! grep -qE '^[^ :|]+: .+ \| .+$' <<<"$last" || { echo "${f#$ROOT/}: $k carries its options: $last"; return 1; }
+    done
+  done
+}
+
+@test "Manual reads a typed reply without a window as it reads Other" {
+  block="$(manual_block)"
+  grep -qF 'neither the number nor the label of an option' <<<"$block" || { echo "Manual does not say how a typed reply is read"; return 1; }
 }
 
 @test "setup asks its two yes-or-no questions with option keys" {
