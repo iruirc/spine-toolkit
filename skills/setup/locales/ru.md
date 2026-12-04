@@ -19,13 +19,13 @@ Yes | Cancel
 Создать папки задач для управления задачами?
 
 ## auq_create_tasks_structure_options
-Yes | No
+Да | Нет
 
 ## auq_create_docs_map
 Создать `DocsMap.md` — реестр компонентов документации проекта?
 
 ## auq_create_docs_map_options
-Yes | No
+Да | Нет
 
 ## auq_enable_directions
 Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта. Папка — `/Directions` или `directions` рядом с корнем задач, если его задаёт `- Tasks:`.

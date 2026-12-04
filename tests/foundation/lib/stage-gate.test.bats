@@ -80,4 +80,9 @@ key_body() {   # <file> <key>
   for k in auq_create_tasks_structure_options auq_create_docs_map_options; do
     grep -qF "\`$k\`" "$ROOT/skills/setup/SKILL.md" || { echo "setup does not name $k"; return 1; }
   done
+  for k in auq_create_tasks_structure_options auq_create_docs_map_options; do
+    [ "$(key_body "$ROOT/skills/setup/locales/en.md" $k | sed '/^$/d')" = 'Yes | No' ] || { echo "en.md: $k is not Yes | No"; return 1; }
+    ru="$(key_body "$ROOT/skills/setup/locales/ru.md" $k | sed '/^$/d')"
+    grep -qE '^[^|]+ \| [^|]+$' <<<"$ru" && [ "$ru" != 'Yes | No' ] || { echo "ru.md: $k is not two Russian labels: $ru"; return 1; }
+  done
 }
