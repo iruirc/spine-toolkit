@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# changed: sweep skills conventions
 # A task that waits for another names it in [DEPENDS]. Run before that one is DONE, it runs as if
 # nothing waited, and the owner learns of it from the result. These hold the orchestrator to reading
 # the field at the task's first run, directions on or off: `manual` asks in confirm_dispatch, `auto`
@@ -76,4 +75,16 @@ has() { grep -qF -- "$2" <<<"$1" || { echo "$3 lost: $2"; return 1; }; }
   has "$w" 'task-depends.sh' 'directions.md' || return 1
   has "$w" 'directions on or off; at a task' 'directions.md' || return 1
   grep -q '^| `orchestrator` |' "$ROOT/conventions/directions.md" || { echo "no orchestrator row"; return 1; }
+}
+
+@test "step 1.6 checks only the task the owner named, never a step the epic walk dispatches" {
+  w="$(step16 | flat)"
+  for f in 'an entry of an epic'"'"'s `pending_steps`' 'a push dispatch' 'the epic'"'"'s order'; do
+    has "$w" "$f" 'step 1.6' || return 1
+  done
+}
+
+@test "a command naming profile and mode does not skip the confirmation that carries the dependencies" {
+  w="$(step6 | flat)"
+  has "$w" 'except when unmet_deps is not empty' 'step 6' || return 1
 }

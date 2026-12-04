@@ -303,6 +303,8 @@ Algorithm:
      suggest_lite condition. No condition on the action: `run` or `continue` of an empty folder is a first
      run; a `restart-full` of a task that already ran is not, its artifacts are still there. Once a task has
      run, the owner has decided, and no later action asks again.
+   • checked only for the task the owner named, never for an entry of an epic's `pending_steps` or a push
+     dispatch of a step: those run in the epic's order, and a stop there would end the epic's walk.
    • one call: bash "<core root>/scripts/task-depends.sh" <task_dir>
      It reads the folder's own [DEPENDS] — an epic's, not its steps' — directions on or off. Only DONE meets one.
    ↓ exit 0 → nothing
@@ -520,7 +522,7 @@ Algorithm:
    else:
        skip confirmation, go straight to Dispatch   # no suggestion in `auto`
 
-   Confirmation is also skipped if both key parameters (profile AND mode) are explicitly stated in the user's original command; the `scale_lite_suggest` offer is skipped with it, since it is asked only inside that confirmation.
+   Confirmation is also skipped if both key parameters (profile AND mode) are explicitly stated in the user's original command; the `scale_lite_suggest` offer is skipped with it, since it is asked only inside that confirmation. That skip holds except when unmet_deps is not empty: the confirmation is then asked all the same, since it is where `manual` shows the dependencies.
    → references/epic.md, **The step question**
    "Explicitly stated" = present as literal keywords in the request text.
    Example: `run 026 as BUG automatically` — confirmation skipped (both "BUG" and "automatically" are present).
