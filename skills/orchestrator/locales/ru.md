@@ -61,7 +61,7 @@
 Нечего переделывать — артефакта `{stage}` нет. Используй `run --from {stage}`.
 
 ## stage_done_prompt
-`{stage}` готова. Перейти к следующей? [Yes / Edit / No]
+`{stage}` готова. Перейти к следующей?
 
 ## stage_done_prompt_with_questions
 `{stage}` готова, но в артефакте остались открытые вопросы:
@@ -92,6 +92,9 @@
 
 ## stage_done_option_edit
 Править артефакт вручную
+
+## stage_done_option_stop
+Остановить прогон
 
 ## stage_done_dialog_question
 Вопрос {n}/{total} — `{section}`: {text}

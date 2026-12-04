@@ -1014,7 +1014,12 @@ durations inside an `auto` run do not exist; do not invent them.
 
 ## Gating
 
-**Manual** (default) — pause after each stage with an AUQ (use key `stage_done_prompt` with placeholder `{stage}`) confirming the move to the next; discussions that don't fit in a single reply are recorded in the task's `Questions.md`.
+**Manual** (default) — pause after each stage with one AUQ: the question `stage_done_prompt` with placeholder `{stage}`, and its options in this order: `stage_done_option_continue` — the next stage; the option **After Validation: failures outside the task.** adds, `known_failures_add_flaky` or `known_failures_add_permanent`, when it adds one; `stage_done_option_stop` — stop the run and return `{status: cancelled, reason: status_cancelled_user_no}`. The gate is always that window; a regular message with numbered options only when the host has no structured question tool (**Agent Tooling**), with the same question and options from the same keys. Discussions that don't fit in a single reply are recorded in the task's `Questions.md`.
+
+- **The question comes last.** Everything printed after a stage goes before the question: the stage report, `estimation_run_forecast`, `known_failures_outside`, what comes next. Nothing follows the window or the numbered options.
+- **One stop, one decision, one way to answer.** A stop asks through a window or through a typed line, never both: no window beside numbered options or a request to type a line, and no typed line beside a window. A stop asked before the gate — `known_failures_cleared`, the open questions, **The fix choice.** — is a stop of its own: the gate comes after its answer, or not at all where Gating says that stop takes its place.
+- **What the orchestrator noticed.** When the orchestrator itself sees after a stage something that needs the owner's decision — a consequence a fix round's summary names, say — it writes one paragraph before the gate: what it saw and what it advises. The paragraph carries no options, no numbers, no question and no line to copy. Review decides it, where it becomes a finding and goes the way of **The fix choice.**; an owner who wants to decide now picks `stage_done_option_stop` and types the instruction as a message.
+- **Text in "Other".** Answer it and show the gate again: nothing is dispatched and nothing is written to `user_directive`. An answer picked or typed in a window is not typed text (**A choice that must be typed.**).
 
 **Auto** — no pauses between stages.
 

@@ -61,7 +61,7 @@ Stage `{stage}` requires `Research.md` first. Run Research, or use `--skip-resea
 Cannot `redo` `{stage}` — its artifact does not exist. Use `run --from {stage}` instead.
 
 ## stage_done_prompt
-`{stage}` complete. Continue to next? [Yes / Edit / No]
+`{stage}` complete. Continue to next?
 
 ## stage_done_prompt_with_questions
 `{stage}` complete, but the artifact still has open questions:
@@ -92,6 +92,9 @@ Resolve open questions now
 
 ## stage_done_option_edit
 Edit artifact manually
+
+## stage_done_option_stop
+Stop the run
 
 ## stage_done_dialog_question
 Question {n}/{total} — `{section}`: {text}
