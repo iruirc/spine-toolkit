@@ -164,3 +164,23 @@ PLAN
   [ "$status" -eq 1 ]
   [[ "$output" == "## Paths: Tasks '/..'"* ]]
 }
+
+@test "no skill, prelude or profile writes an old icon" {
+  run python3 -I - "$ROOT" <<'PY'
+import os, re, sys
+root = sys.argv[1]
+old = re.compile('[⬜🔄🚫⊘]|⏸(?!️)')
+for top in ('skills', 'workflow-src', 'workflows'):
+    for dirpath, _, names in os.walk(os.path.join(root, top)):
+        for name in sorted(names):
+            if not name.endswith(('.md', '.js')):
+                continue
+            path = os.path.join(dirpath, name)
+            with open(path, encoding='utf-8') as fh:
+                for n, line in enumerate(fh, 1):
+                    if old.search(line):
+                        print('%s:%d' % (os.path.relpath(path, root), n))
+PY
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
