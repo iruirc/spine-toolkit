@@ -191,6 +191,21 @@ origin_at() { # $1 commit: origin/main stands there and is the remote's HEAD, as
   printf '| R4 | Correcciones 4 | ⛔ |\n' >"$TASK/Plan.md"
   run "$TR" tips "$TASK" --kind done
   grep -qx '\[REVIEW_FIXES\] = 4' <<<"$output" || { echo "blocked icon: $output"; return 1; }
+  printf '| R2 | Correcciones 2 | ⏸ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "old paused icon without the variation selector: $output"; return 1; }
+  printf '| R3 | Correcciones 3 | ⬜ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 3' <<<"$output" || { echo "old todo icon: $output"; return 1; }
+  printf '| R4 | Correcciones 4 | 🚫 |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 4' <<<"$output" || { echo "old blocked icon: $output"; return 1; }
+  printf '| R5 | Correcciones 5 | ⊘ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 5' <<<"$output" || { echo "old skipped icon: $output"; return 1; }
+  printf '| R1 | Correcciones 1 | ✅ |\n| R2 | Correcciones 2 | ⏸ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "the higher round on an old icon: $output"; return 1; }
 }
 
 @test "the first record line of a repository wins" {

@@ -147,9 +147,9 @@ Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDIN
 - A closed node, a task in `DONE` or `UNABLE_FIX` or a step in `DONE` or `SKIPPED`, has no rows for
   its steps. One counter row stands in, one level in, with the count of its direct steps by status:
   `↳ 30 steps: 28 ✅ · 2 ⏭️`, `↳ 1 step: 1 ✅`, in the order DONE, SKIPPED, UNABLE_FIX, ACTIVE,
-  IN_PROGRESS, TODO, PENDING, DEFERRED, BACKLOG, RESEARCH, CHECK, then a status the table does not
-  know as the word itself (`2 WEIRD`), sorted, and a step without a status last as `—`. Its other
-  cells are empty. An open epic lists all its steps, closed ones too,
+  IN_PROGRESS, TODO, PENDING, DEFERRED, BACKLOG, RESEARCH, CHECK, BLOCKED, then a status the table
+  does not know as the word itself (`2 WEIRD`), sorted, and a step without a status last as `—`.
+  Its other cells are empty. An open epic lists all its steps, closed ones too,
   and a closed step inside it folds the same way.
 - `Waits for` shows each dependency by its short number (`182/21` for a step, `182/3d/01` for a step
   of a step) and `✓` when met, `✗` when not.
