@@ -2,7 +2,9 @@
 
 One set of icons for a status, in the direction table and in the progress table of `Plan.md`.
 `scripts/lib/directions.py` holds a copy of it: `ICONS`, `BLOCKED_ICON` and `LEGEND`.
-`tests/foundation/lib/directions.test.bats` keeps the copy equal to this file.
+`tests/foundation/lib/directions.test.bats` holds `ICONS` to the table, `BLOCKED_ICON` to the
+`BLOCKED` row, and the entries of `LEGEND` to the rows as a set. The order of `LEGEND` is the one
+`conventions/directions.md` names.
 
 ## Icons
 
