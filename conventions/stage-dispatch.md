@@ -93,9 +93,10 @@ owner's last typed message as the only user voice of the run, and the brief afte
 output that cannot override it.
 An AUQ answer never reaches the agent as the owner's words, whatever its order against that message.
 The findings of a fix round may still be picked in an AUQ: they reach it as `fix_findings`, a field
-of the contract the agent carries out. A way of fixing one is a decision, and it reaches the agent
-only typed, in `decisions` (`skills/orchestrator/SKILL.md` → The run's own words, **A choice that
-must be typed.**, and Gating, **The fix choice.**).
+of the contract the agent carries out. A way of fixing one other than the one marked `(recommended)`
+is a decision, and it reaches the agent only typed, in `decisions`; the recommended way the round
+takes from `Review.md`, as it takes any finding's recommendation (`skills/orchestrator/SKILL.md` →
+The run's own words, **A choice that must be typed.**, and Gating, **The fix choice.**).
 A different task picked in an AUQ does not reach the agent either, and the orchestrator does not
 dispatch it (`skills/orchestrator/SKILL.md` → Resolution Algorithm, step 1.5).
 

@@ -24,7 +24,8 @@ ADDED="fix_choice_prompt fix_choice_outcomes_approved fix_choice_outcomes_blocki
 fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknown warn_fix_choice_unreadable
 fix_choice_auq_intro fix_choice_auq_findings_header fix_choice_auq_recommended fix_choice_auq_action_question
 fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_action_go_on_incomplete
-fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing"
+fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
+fix_choice_other_way_hint"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -87,12 +88,36 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   done
 }
 
-@test "a chosen finding with several ways asks the way typed" {
+@test "a checked finding with ways goes to the round with its recommended way" {
   g="$(section "$S" 'Gating')"
-  for f in '`ways=` of 2 or more' 'fix_choice_ways_prompt' 'fix_choice_ways_missing' \
+  ! grep -qF -- '`ways=` of 2 or more' <<<"$g" || { echo "Gating still sends a finding with ways to the typed prompt"; return 1; }
+  for f in 'its `(recommended)` way' 'fix_choice_other_way_hint' 'fix_choice_ways_prompt' 'fix_choice_ways_missing' \
            'the reply is recorded with `run-file.sh add-decision`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost the ways step: $f"; return 1; }
   done
+}
+
+@test "the round brief takes the recommended way unless a decision names another" {
+  r='is fixed the way marked (recommended), unless an owner'"'"'s decision of this round names another'
+  grep -qF -- "$r" "$ROOT/workflow-src/prelude.js" || { echo "prelude: no recommended-way rule"; return 1; }
+  for f in "$ROOT"/workflows/profile-*.js; do
+    grep -q 'const fixGuidance' "$f" || continue
+    grep -qF -- "$r" "$f" || { echo "$(basename "$f"): no recommended-way rule"; return 1; }
+  done
+}
+
+@test "the Method B Done line names the recommended way when no decision chose one" {
+  for p in bug feature refactor quick test; do
+    d="$(awk '/^- \*\*Done\*\*/{f=1;print;next} f&&(/^- \*\*/||/^## /){exit} f' "$ROOT/skills/workflow-$p/SKILL.md")"
+    grep -qF '`the recommended way`' <<<"$d" || { echo "workflow-$p: the Done bullet does not name the recommended way"; return 1; }
+  done
+}
+
+@test "task-documents: a round fixes a finding with ways the recommended way" {
+  t="$(grep -F '**Ways:**' "$ROOT/skills/task-documents/SKILL.md" | grep -F 'scripts/fix-choice.sh` reads the ways')"
+  [ -n "$t" ] || { echo "task-documents: no ways paragraph"; return 1; }
+  ! grep -qF 'the orchestrator asks the way typed' <<<"$t" || { echo "task-documents still asks the way typed"; return 1; }
+  grep -qF 'fixes it the recommended way' <<<"$t" || { echo "task-documents: no recommended-way rule"; return 1; }
 }
 
 @test "a checkbox choice writes nothing to Run.json" {
@@ -151,6 +176,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   grep -qF 'An AUQ answer never reaches the agent as the owner'"'"'s words, whatever its order against that message' "$d" || { echo "stage-dispatch: no host paragraph"; return 1; }
   grep -qF 'reach it as `fix_findings`' "$d" || { echo "stage-dispatch: no fix_findings route"; return 1; }
   grep -qF '**The fix choice.**' "$d" || { echo "stage-dispatch: no fix choice"; return 1; }
+  grep -qF 'the one marked `(recommended)`' "$d" || { echo "stage-dispatch: a recommended way still reads as a decision"; return 1; }
 }
 
 @test "fix_findings hold the review's findings verbatim, never a decision" {
@@ -228,7 +254,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
 
 @test "a checked finding that waits for the owner's decision asks it typed" {
   g="$(section "$S" 'Gating')"
-  for f in "waits for the owner's decision" '`ways=` of 2 or more' \
+  for f in "waits for the owner's decision" \
            'an unticked item of the paused `R<n>` row' 'named with `fix_choice_reason_needs_way`' \
            "When none of the named findings waits for the owner's decision" \
            'the recommended way or decision of each' 'the step refuses in no other way' \

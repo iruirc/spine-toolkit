@@ -499,9 +499,12 @@ Stop
 Stop the run here
 
 ## fix_choice_ways_prompt
-Some of the checked findings need your decision — a way to choose, or what a round left them for — and an agent takes it only from your own words. A finding the Done stage closes needs naming only if you want more than that. Send the line as it is or write your own:
+Some of the checked findings need your decision — what a round left them for, or a decision the advice named — and an agent takes it only from your own words. A finding the Done stage closes needs naming only if you want more than that. Send the line as it is or write your own:
 {findings}
 {line}
+
+## fix_choice_other_way_hint
+To fix a finding another way than the recommended one, send its id and the way as a message instead of answering here.
 
 ## fix_choice_ways_missing
 The reply names no way or decision for {ids}. Nothing is dispatched; send the line again with every one of them.
