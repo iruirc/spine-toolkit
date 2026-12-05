@@ -506,6 +506,16 @@ Some of the checked findings need your decision — what a round left them for, 
 ## fix_choice_other_way_hint
 To fix a finding another way than the recommended one, send as a message, instead of answering here, the ids of every finding to fix and the way for that one.
 
+## fix_choice_own_way
+{id}: the reviewer advised «{reviewer}»; I suggest «{mine}» instead, because {why}.
+
+## fix_choice_own_way_none
+{id}: the reviewer named no way; I suggest «{mine}», because {why}.
+
+## info_fix_choice_echo_dropped
+These lines repeat my prompt and are not taken as your words:
+{lines}
+
 ## fix_choice_ways_missing
 The reply names no way or decision for {ids}. Nothing is dispatched; send the line again with every one of them.
 

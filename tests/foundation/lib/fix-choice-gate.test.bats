@@ -25,7 +25,7 @@ fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknow
 fix_choice_auq_intro fix_choice_auq_findings_header fix_choice_auq_recommended fix_choice_auq_action_question
 fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_action_go_on_incomplete
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
-fix_choice_other_way_hint"
+fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -257,7 +257,7 @@ fix_choice_other_way_hint"
   for f in "waits for the owner's decision" \
            'an unticked item of the paused `R<n>` row' 'named with `fix_choice_reason_needs_way`' \
            "When none of the named findings waits for the owner's decision" \
-           'the recommended way or decision of each' 'the step refuses in no other way' \
+           'the id and, for each, the way step 3 says' 'the step refuses in no other way' \
            'from its title when there is none'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost the decision step: $f"; return 1; }
   done
@@ -405,5 +405,59 @@ fix_choice_other_way_hint"
              fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop; do
       [ -n "$(key "$l" "${k}_desc" | grep -v '^$')" ] || { echo "$l: no ${k}_desc"; return 1; }
     done
+  done
+}
+
+# The line the owner may send as it is speaks for the reviewer, so it carries the reviewer's words or
+# the round's note, never a retelling; a way of the orchestrator's own is said to be its own.
+@test "the offered line quotes the reviewer or the round, never a summary" {
+  g="$(section "$S" 'Gating')"
+  for f in 'verbatim from the finding'"'"'s text in `Review.md`' 'the line under its item in `Plan.md`' \
+           'A stage'"'"'s summary, a retelling in the conversation and the orchestrator'"'"'s own view are not sources'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "an offered way of the orchestrator's own says so" {
+  g="$(section "$S" 'Gating')"
+  for f in '`fix_choice_own_way`' '`fix_choice_own_way_none`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    for p in '{id}' '{reviewer}' '{mine}' '{why}'; do
+      key "$l" fix_choice_own_way | grep -qF -- "$p" || { echo "$l fix_choice_own_way: no $p"; return 1; }
+    done
+    for p in '{id}' '{mine}' '{why}'; do
+      key "$l" fix_choice_own_way_none | grep -qF -- "$p" || { echo "$l fix_choice_own_way_none: no $p"; return 1; }
+    done
+  done
+}
+
+@test "a line the orchestrator offered is never called the owner's wording" {
+  for f in 'the line it offered and the owner sent' "never as the owner's wording"; do
+    grep -qF -- "$f" "$S" || { echo "SKILL.md lost: $f"; return 1; }
+  done
+}
+
+# fix_choice_auq_action_go_on_incomplete_desc rightly says the findings stay unfixed: it is not checked.
+@test "no prompt says a bare id leaves a finding unfixed" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'says or implies that a bare id leaves the finding unfixed' <<<"$g" \
+    || { echo "Gating: no rule against calling a bare id unfixed"; return 1; }
+  ru="$(unescape '\u043d\u0435\u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d')"
+  for k in fix_choice_prompt fix_choice_ways_prompt fix_choice_done_only fix_choice_reason_needs_way; do
+    ! key en "$k" | grep -qiF 'unfixed' || { echo "en $k says unfixed"; return 1; }
+    ! key ru "$k" | grep -qiF -- "$ru" || { echo "ru $k says unfixed"; return 1; }
+  done
+}
+
+@test "every typed reply of the fix choice goes to parse and add-decision with the prompt it answers" {
+  g="$(section "$S" 'Gating')"
+  for f in '--prompt <file>' '`info_fix_choice_echo_dropped`' 'without the offered line' \
+           'the same arguments for both' 'The AUQ ids that go to `parse` get no `--prompt`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    key "$l" info_fix_choice_echo_dropped | grep -qF '{lines}' || { echo "$l: info_fix_choice_echo_dropped"; return 1; }
   done
 }
