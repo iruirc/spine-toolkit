@@ -150,7 +150,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(jv "$RUN" 'd["request"]')" = '"fix review 001"' ]
   [ "$(jv "$RUN" 'd["range"]')" = '{"action":"fix-review","end_stage":null}' ]
   [ "$(jv "$RUN" 'd["run_settings"]')" = '{"drive_app":"off","docs":"on"}' ]
-  [[ "$(jv "$RUN" 'd["started"]')" =~ ^\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5}\"$ ]]
+  [[ "$(jv "$RUN" 'd["started"]')" =~ ^\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5}\"$ ]] || { echo "started: $(jv "$RUN" 'd["started"]')"; return 1; }
 }
 
 @test "init over a live file keeps its words" {
@@ -221,7 +221,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   run --separate-stderr "$RF" contract "$TASK"
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  [[ "$stderr" == run-file:* ]]
+  [[ "$stderr" == run-file:* ]] || { echo "stderr: $stderr"; return 1; }
   run "$RF" show "$TASK"
   [ "$status" -eq 2 ]
   printf '%s' '[1,2]' >"$RUN"
