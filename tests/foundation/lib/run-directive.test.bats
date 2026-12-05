@@ -22,13 +22,16 @@ contract() { # $1 extra JSON members (leading comma)
 
 # The n-th fenced block of the convention's ## Owner's directive section, placeholders filled: 1 the
 # directive, 2 the decisions, 3 the Run line. {text} and {ids} are filled in turn, one value of the
-# |-separated lists $4 and $5 per occurrence. A missing block prints a line no brief carries.
+# |-separated lists $4 and $5 per occurrence; one decision drops the block's second example entry.
+# A missing block prints a line no brief carries.
 block() { # $1 index, $2 directive, $3 run line, $4 decision texts, $5 decision ids
   awk '/^## Owner.s directive$/{f=1;next} f&&/^## /{exit} f' "$CONV" \
     | awk -v n="$1" '/^```/{i++;next} i==2*n-1' \
     | python3 -c '
 import sys
 s = sys.stdin.read().rstrip("\n").replace("{directive}", sys.argv[1]).replace("{run}", sys.argv[2])
+if sys.argv[3] and "|" not in sys.argv[3]:
+    s = s.replace("; «{text}» (findings {ids})", "", 1)
 for k, vs in (("{text}", sys.argv[3]), ("{ids}", sys.argv[4])):
     for v in (vs.split("|") if vs else []):
         s = s.replace(k, v, 1)
@@ -132,13 +135,14 @@ to_done() { run_profile "$1" "$(contract ", \"start_stage\": \"Validation\", \"s
 }
 
 @test "decisions reach every stage with their live ids" {
+  want="$(block 2 '' '' 'm6 m7: up 14 pt' 'm6, m7')"
+  [[ "$want" == *'«m6 m7: up 14 pt» (findings m6, m7). Each one'* ]] || { echo "$want"; return 1; }
   for p in feature bug quick; do
     n=0
     while IFS= read -r j; do
       pr="$(node -e 'console.log(JSON.parse(process.argv[1]))' "$j")"
       n=$((n + 1))
-      [[ "$pr" == *"Owner's decisions on the findings of this fix round — typed by the owner, verbatim: «m6 m7: up 14 pt» (findings m6, m7). Each one governs only the findings it names"* ]] \
-        || { echo "profile-$p $(stage_of "$pr") lost the decision"; return 1; }
+      [[ "$pr" == *"$want"* ]] || { echo "profile-$p $(stage_of "$pr") lost the decision"; return 1; }
     done < <(to_done "$p" ', "decisions": [{"ids": ["m6", "m7"], "text": "m6 m7: up 14 pt"}]' | prompts)
     [ "$n" -gt 2 ] || { echo "profile-$p briefed $n"; return 1; }
   done
@@ -150,6 +154,22 @@ to_done() { run_profile "$1" "$(contract ", \"start_stage\": \"Validation\", \"s
   [ -n "$want" ] || { echo "the convention has no decisions block"; return 1; }
   [[ "$pr" == *"$want"* ]] || { echo "$pr"; return 1; }
   [[ "$pr" == *"$(block 1 'A' '')"$'\n\n'"$want"* ]] || { echo "the decisions do not follow the directive"; return 1; }
+}
+
+@test "a directive and a decision with «» and a line break reach the brief whole, the Run line one line" {
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "say «hi»\nthen stop"}], "decisions": [{"ids": ["m1"], "text": "m1: «as is»\n  keep"}]')" | pick "o.calls[0].prompt")"
+  [[ "$pr" == *"$(block 1 'say «hi»'$'\n''then stop' '')"* ]] || { echo "$pr"; return 1; }
+  [[ "$pr" == *"$(block 2 '' '' 'm1: «as is»'$'\n''  keep' 'm1')"* ]] || { echo "$pr"; return 1; }
+  [[ "$pr" == *"$(block 3 '' 'directive: «say «hi» then stop»; decision m1: «m1: «as is» keep»')"* ]] || { echo "$pr"; return 1; }
+}
+
+@test "a directive for a stage the profile lacks reaches no brief and asks for no Run line" {
+  out="$(run_profile quick "$(contract ', "start_stage": "Edit", "stage_scope": "forward", "directives": [{"stage": "Diagnose", "text": "trace the cache"}]')" \
+    '{"edit": {"ok": true, "phase_id": "1", "committed": true, "summary": "s"}, "validation": {"validation_status": "PASSED", "artifact_path": "v", "summary": "s"}, "review": {"review_status": "APPROVED", "artifact_path": "r", "summary": "s"}}')"
+  all="$(pick 'o.calls.filter((c) => c.prompt).map((c) => c.prompt).join("\n----\n")' <<<"$out")"
+  [ "$(pick 'o.calls.filter((c) => c.prompt).length' <<<"$out")" -gt 1 ] || { echo "$out"; return 1; }
+  [[ "$all" != *'trace the cache'* ]] || { echo "a quick brief got Diagnose's directive"; return 1; }
+  [[ "$all" != *'**Run:**'* ]] || { echo "a quick brief asks for a Run line"; return 1; }
 }
 
 @test "decisions alone ask for the Run line and bring no directive block" {
