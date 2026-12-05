@@ -504,7 +504,7 @@ Some of the checked findings need your decision — what a round left them for, 
 {line}
 
 ## fix_choice_other_way_hint
-To fix a finding another way than the recommended one, send its id and the way as a message instead of answering here.
+To fix a finding another way than the recommended one, send as a message, instead of answering here, the ids of every finding to fix and the way for that one.
 
 ## fix_choice_ways_missing
 The reply names no way or decision for {ids}. Nothing is dispatched; send the line again with every one of them.
