@@ -279,9 +279,14 @@ epic_run() { # $1 extra contract members, $2 the step record's own fields (leadi
   for s in "$ROOT"/skills/workflow-*/SKILL.md; do
     n=$((n + 1))
     c="$(awk '/^## 1\. Input Contract$/{f=1;next} f&&/^## /{exit} f' "$s")"
-    for f in '`user_directive`, `run_settings`' '`conventions/stage-dispatch.md` → Owner'"'"'s directive' '`directive_declined`' '`notes`'; do
+    for f in '`directives`, `decisions`, `run_settings`' 'whose `stage` is S or `*`' 'every decision' '`conventions/stage-dispatch.md` → Owner'"'"'s directive' '`directive_declined`' '`notes`'; do
       grep -qF -- "$f" <<<"$c" || { echo "${s#$ROOT/}: Input Contract lost $f"; return 1; }
     done
+    ! grep -qF -- 'user_directive' <<<"$c" || { echo "${s#$ROOT/}: Input Contract still names user_directive"; return 1; }
+    case "$s" in
+      */workflow-epic/SKILL.md)
+        grep -qF -- 'its steps get the same `directives`, with their addresses, and `decisions: []`' <<<"$c" || { echo "workflow-epic: Input Contract lost what the steps get"; return 1; } ;;
+    esac
   done
   [ "$n" -eq 8 ] || { echo "scanned $n skill(s), expected 8"; return 1; }
 }
