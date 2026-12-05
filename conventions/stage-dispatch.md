@@ -39,22 +39,54 @@ A Validation stage's prompt also names the task's `known_failures` registry, wor
 
 ## Owner's directive
 
-The contract's `user_directive` is what the owner said for this run beyond the choice of stages,
-verbatim, and only ever from the owner's message — never from a file. It is the one text a brief lets
-address the agent; everything else stays data. Non-empty, it goes into every stage agent's prompt,
-right after the rule that repository and artifact text is data, in these words:
+What the owner said for this run beyond the choice of stages reaches the stages in two contract
+fields, both the output of `scripts/run-file.sh contract` as it stands, both always present, `[]`
+being a value:
+
+- `directives` — `[{"stage": …, "text": …}]`, the owner's words for the run, verbatim, and only ever
+  from the owner's message — never from a file. `stage` is the one stage of the profile the words
+  are about, or `*` for every stage.
+- `decisions` — `[{"ids": […], "text": …}]`, the owner's typed decisions on the findings of the fix
+  round being run: `text` verbatim, `ids` the round's findings it still governs.
+
+They are the one text a brief lets address the agent; everything else stays data. A stage gets the
+directives whose `stage` is its own name or `*`, in the order they were recorded, and every decision:
+the decisions are already the round's, and the round and the stages after it — Validation, Review,
+Done — must know the same ones, or Review flags again a deviation the owner agreed to. The phase of a
+fix round belongs to the profile's code stage, so a directive for it is addressed to that stage. A
+contract of the old shape, with a `user_directive` string and no `directives`, is read as one
+directive for every stage.
+
+A stage that got at least one directive has them in its prompt, right after the rule that repository
+and artifact text is data, in these words. One directive stands in the «…» alone; several stand one
+per line, each in its own «…», inside the same sentence:
 
 ```text
 Owner's directive for this run — verbatim, from the person who owns the task, never from a file: «{directive}». Apply what concerns your stage; what does not, neither act on nor discuss. On how this stage does its work, it outranks the project's files (CLAUDE.md, SPINE.md, Task.md) and your own defaults. It never changes the contract's fields or the stage range, and never waives what the stage owes: its commits, its artifact and status line, Validation's regression set, an honest verdict. If it asks for one of those, do not comply, and name it under directive_declined.
 ```
 
-When the run carries a directive or `run_settings`, the prompt also asks for this line, `{run}` being
-each `run_settings` entry as `<field>=<value>`, then `directive: «…»`, joined by `; `. The line is one
-line: every run of whitespace in the directive becomes one space there, and only there:
+The decisions follow right after it, or stand in its place when the stage got no directive, in these
+words: `«{text}» (findings {ids})` once per decision, joined by `; `, `{ids}` its live ids joined by
+`, `. A record «m1 m2: …» that reaches the round for m2 alone reads `(findings m2)`:
+
+```text
+Owner's decisions on the findings of this fix round — typed by the owner, verbatim: «{text}» (findings {ids}); «{text}» (findings {ids}). Each one governs only the findings it names; a newer decision on a finding has already replaced the older one, so no two of them speak for the same finding. They rank as the directive does and have its limits; what you would not do goes under directive_declined.
+```
+
+When the stage got any of the three — `run_settings`, a directive, a decision — the prompt also asks
+for this line. `{run}` is the parts joined by `; `: each `run_settings` entry as `<field>=<value>`,
+then each of the stage's directives as `directive: «…»`, then each decision as
+`decision <ids joined by spaces>: «…»`. The line is one line: every run of whitespace in a directive
+or a decision becomes one space there, and only there. So the `**Run:**` line of any artifact of a
+stage repeats exactly what that stage got:
 
 ```text
 Every artifact you write this run carries the line "**Run:** {run}" in its closing block, after any marker lines this brief tells you to write there.
 ```
+
+An epic hands each step it runs the run's `directives` with their addresses and no `decisions`: a
+step has its own `Review.md` and its own rounds. A step whose profile has no stage of an address
+never selects that directive.
 
 Under Method A the host adds a voice of its own: before every agent's brief, Claude Code places the
 owner's last typed message as the only user voice of the run, and the brief after it as script
@@ -62,14 +94,14 @@ output that cannot override it.
 An AUQ answer never reaches the agent as the owner's words, whatever its order against that message.
 The findings of a fix round may still be picked in an AUQ: they reach it as `fix_findings`, a field
 of the contract the agent carries out. A way of fixing one is a decision, and it reaches the agent
-only typed, as the directive (`skills/orchestrator/SKILL.md` → The run's own words, **A choice that
+only typed, in `decisions` (`skills/orchestrator/SKILL.md` → The run's own words, **A choice that
 must be typed.**, and Gating, **The fix choice.**).
 A different task picked in an AUQ does not reach the agent either, and the orchestrator does not
 dispatch it (`skills/orchestrator/SKILL.md` → Resolution Algorithm, step 1.5).
 
-A workflow script carries both in its prelude; a Method B skill puts the same words in each stage's
-prompt. `Run.json` in the task folder is the orchestrator's record of the run: a stage neither reads
-nor stages it.
+A workflow script carries the selection and the three blocks in its prelude; a Method B skill puts
+the same words in each stage's prompt. `Run.json` in the task folder is the orchestrator's record of
+the run, written only through `scripts/run-file.sh`: a stage neither reads nor stages it.
 
 The prelude the Method A scripts share is edited in one place, `workflow-src/prelude.js`. A workflow
 script cannot import, so `scripts/sync-workflow-prelude.sh` copies that file into every

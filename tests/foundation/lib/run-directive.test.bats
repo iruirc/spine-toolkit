@@ -20,32 +20,52 @@ contract() { # $1 extra JSON members (leading comma)
   printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "stage_scope": "single"%s}' "$AGENTS" "$1"
 }
 
-# The n-th fenced block of the convention's ## Owner's directive section, placeholders filled.
-block() { # $1 index, $2 directive, $3 run line
+# The n-th fenced block of the convention's ## Owner's directive section, placeholders filled: 1 the
+# directive, 2 the decisions, 3 the Run line. {text} and {ids} are filled in turn, one value of the
+# |-separated lists $4 and $5 per occurrence. A missing block prints a line no brief carries.
+block() { # $1 index, $2 directive, $3 run line, $4 decision texts, $5 decision ids
   awk '/^## Owner.s directive$/{f=1;next} f&&/^## /{exit} f' "$CONV" \
     | awk -v n="$1" '/^```/{i++;next} i==2*n-1' \
-    | python3 -c 'import sys; print(sys.stdin.read().rstrip("\n").replace("{directive}", sys.argv[1]).replace("{run}", sys.argv[2]))' "$2" "$3"
+    | python3 -c '
+import sys
+s = sys.stdin.read().rstrip("\n").replace("{directive}", sys.argv[1]).replace("{run}", sys.argv[2])
+for k, vs in (("{text}", sys.argv[3]), ("{ids}", sys.argv[4])):
+    for v in (vs.split("|") if vs else []):
+        s = s.replace(k, v, 1)
+print(s or "(the convention has no such block)")' "$2" "$3" "${4:-}" "${5:-}"
 }
 
-@test "an empty directive and no run settings leave every brief as it was" {
+# The stage a brief is for, from its own line "profile <P>, stage <S>.".
+stage_of() { sed -n 's/.*, stage \([A-Za-z]*\)\.$/\1/p' <<<"$1" | head -n 1; }
+
+# Every prompt of a run, one per line as JSON strings.
+prompts() { pick 'o.calls.filter((c) => c.prompt).map((c) => JSON.stringify(c.prompt)).join("\n")'; }
+
+# A feature, bug or quick run from Validation to Done.
+TO_DONE='{"validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}, "review": {"review_status": "APPROVED", "artifact_path": "r", "summary": "s"}}'
+to_done() { run_profile "$1" "$(contract ", \"start_stage\": \"Validation\", \"stage_scope\": \"forward\"$2")" "$TO_DONE"; }
+
+@test "empty directives and decisions and no run settings leave every brief as it was" {
   for p in bug feature refactor test quick research review epic; do
     a="$(run_profile "$p" "$(contract '')" | pick 'o.calls.map((c) => c.prompt).join("\n----\n")')"
-    b="$(run_profile "$p" "$(contract ', "user_directive": "", "run_settings": {}')" | pick 'o.calls.map((c) => c.prompt).join("\n----\n")')"
+    b="$(run_profile "$p" "$(contract ', "directives": [], "decisions": [], "run_settings": {}')" | pick 'o.calls.map((c) => c.prompt).join("\n----\n")')"
     [ -n "$a" ] || { echo "profile-$p dispatched nothing"; return 1; }
-    [ "$a" = "$b" ] || { echo "profile-$p: an empty directive changed a brief"; return 1; }
+    [ "$a" = "$b" ] || { echo "profile-$p: empty fields changed a brief"; return 1; }
+    ! grep -qF "Owner's decisions" <<<"$a" || { echo "profile-$p speaks of decisions nobody made"; return 1; }
     ! grep -qF "Owner's directive" <<<"$a" || { echo "profile-$p speaks of a directive nobody gave"; return 1; }
     ! grep -qF '**Run:**' <<<"$a" || { echo "profile-$p asks for a Run line with nothing to write"; return 1; }
   done
 }
 
-@test "a directive reaches every agent of every profile, verbatim and in the convention's words" {
+@test "a directive for every stage reaches every agent of every profile, verbatim and in the convention's words" {
   d='run it on the iPhone 17 Pro, leave the Net package alone'
   want="$(block 1 "$d" '')"
   # ${d}, braced: bash reads the first byte of » as part of a bare name.
-  run_line="$(block 2 '' "drive_app=off; directive: «${d}»")"
+  run_line="$(block 3 '' "drive_app=off; directive: «${d}»")"
   [ -n "$want" ] && [ -n "$run_line" ] || { echo "the convention has no ## Owner's directive blocks"; return 1; }
+  words=', "directives": [{"stage": "*", "text": "'"$d"'"}], "decisions": [], "run_settings": {"drive_app": "off"}'
   for p in bug feature refactor test quick research review epic; do
-    out="$(run_profile "$p" "$(contract ", \"user_directive\": \"$d\", \"run_settings\": {\"drive_app\": \"off\"}")")"
+    out="$(run_profile "$p" "$(contract "$words")")"
     n="$(pick 'o.calls.filter((c) => c.prompt).length' <<<"$out")"
     [ "$n" -gt 0 ] || { echo "profile-$p dispatched nothing"; return 1; }
     for i in $(seq 0 $((n - 1))); do
@@ -58,40 +78,114 @@ block() { # $1 index, $2 directive, $3 run line
 }
 
 @test "a directive with quotes and a line break reaches the brief whole" {
-  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "user_directive": "use the \"slow\" suite\nthen stop"')" | pick "o.calls[0].prompt")"
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "use the \"slow\" suite\nthen stop"}]')" | pick "o.calls[0].prompt")"
   [[ "$pr" == *'«use the "slow" suite'$'\n''then stop»'* ]] || { echo "$pr"; return 1; }
 }
 
 @test "the Run line stays one line, while the directive's block keeps it verbatim" {
-  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "user_directive": "use the slow suite\n\t then  stop"')" | pick "o.calls[0].prompt")"
-  want="$(block 2 '' 'directive: «use the slow suite then stop»')"
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "Validation", "text": "use the slow suite\n\t then  stop"}]')" | pick "o.calls[0].prompt")"
+  want="$(block 3 '' 'directive: «use the slow suite then stop»')"
   grep -qF -- "$want" <<<"$pr" || { echo "$pr"; return 1; }
   [[ "$pr" == *'«use the slow suite'$'\n\t'' then  stop». Apply'* ]] || { echo "$pr"; return 1; }
 }
 
 @test "a directive of blanks is no directive" {
   a="$(run_profile bug "$(contract ', "start_stage": "Validation"')" | pick "o.calls[0].prompt")"
-  b="$(run_profile bug "$(contract ', "start_stage": "Validation", "user_directive": "  \n "')" | pick "o.calls[0].prompt")"
+  b="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "  \n "}], "decisions": [{"ids": ["m1"], "text": " "}, {"ids": [], "text": "x"}]')" | pick "o.calls[0].prompt")"
   [ "$a" = "$b" ] || { echo "$b"; return 1; }
+}
+
+@test "a contract of the old shape still carries its directive to every stage" {
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "user_directive": "leave Net alone"')" | pick "o.calls[0].prompt")"
+  [[ "$pr" == *"$(block 1 'leave Net alone' '')"* ]] || { echo "$pr"; return 1; }
+  [[ "$pr" == *"$(block 3 '' 'directive: «leave Net alone»')"* ]] || { echo "$pr"; return 1; }
+}
+
+@test "a directive addressed to Validation reaches Validation and no other stage" {
+  for p in feature bug quick; do
+    seen=''
+    while IFS= read -r j; do
+      pr="$(node -e 'console.log(JSON.parse(process.argv[1]))' "$j")"
+      s="$(stage_of "$pr")"
+      seen="$seen $s"
+      case "$s" in
+        Validation) [[ "$pr" == *'«build nothing, run the suite»'* ]] || { echo "profile-$p Validation lost it"; return 1; } ;;
+        *) [[ "$pr" != *'build nothing'* ]] || { echo "profile-$p $s got Validation's directive"; return 1; } ;;
+      esac
+    done < <(to_done "$p" ', "directives": [{"stage": "Validation", "text": "build nothing, run the suite"}]' | prompts)
+    for s in Validation Review Done; do [[ "$seen" == *" $s"* ]] || { echo "profile-$p briefed no $s:$seen"; return 1; }; done
+  done
+}
+
+@test "a stage no directive addresses has no directive block" {
+  out="$(to_done feature ', "directives": [{"stage": "Validation", "text": "x"}]')"
+  pr="$(pick "o.calls.find((c) => c.label === 'review').prompt" <<<"$out")"
+  [ "$(stage_of "$pr")" = Review ] || { echo "$pr"; return 1; }
+  ! grep -qF "Owner's directive" <<<"$pr" || { echo "$pr"; return 1; }
+  ! grep -qF '**Run:**' <<<"$pr" || { echo "$pr"; return 1; }
+}
+
+@test "directives for one stage come in their order, each on a line of its own" {
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "A"}, {"stage": "Review", "text": "C"}, {"stage": "Validation", "text": "B"}]')" | pick "o.calls[0].prompt")"
+  [[ "$pr" == *"$(block 1 'A»'$'\n''«B' '')"* ]] || { echo "$pr"; return 1; }
+  [[ "$pr" != *'«C»'* ]] || { echo "$pr"; return 1; }
+}
+
+@test "decisions reach every stage with their live ids" {
+  for p in feature bug quick; do
+    n=0
+    while IFS= read -r j; do
+      pr="$(node -e 'console.log(JSON.parse(process.argv[1]))' "$j")"
+      n=$((n + 1))
+      [[ "$pr" == *"Owner's decisions on the findings of this fix round — typed by the owner, verbatim: «m6 m7: up 14 pt» (findings m6, m7). Each one governs only the findings it names"* ]] \
+        || { echo "profile-$p $(stage_of "$pr") lost the decision"; return 1; }
+    done < <(to_done "$p" ', "decisions": [{"ids": ["m6", "m7"], "text": "m6 m7: up 14 pt"}]' | prompts)
+    [ "$n" -gt 2 ] || { echo "profile-$p briefed $n"; return 1; }
+  done
+}
+
+@test "two decisions read in the convention's words, after the directive" {
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "A"}], "decisions": [{"ids": ["m6", "m7"], "text": "m6 m7: up 14 pt"}, {"ids": ["m2"], "text": "m1 m2: keep it"}]')" | pick "o.calls[0].prompt")"
+  want="$(block 2 '' '' 'm6 m7: up 14 pt|m1 m2: keep it' 'm6, m7|m2')"
+  [ -n "$want" ] || { echo "the convention has no decisions block"; return 1; }
+  [[ "$pr" == *"$want"* ]] || { echo "$pr"; return 1; }
+  [[ "$pr" == *"$(block 1 'A' '')"$'\n\n'"$want"* ]] || { echo "the decisions do not follow the directive"; return 1; }
+}
+
+@test "decisions alone ask for the Run line and bring no directive block" {
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "decisions": [{"ids": ["m1"], "text": "m1: as is"}]')" | pick "o.calls[0].prompt")"
+  ! grep -qF "Owner's directive" <<<"$pr" || { echo "$pr"; return 1; }
+  [[ "$pr" == *"$(block 3 '' 'decision m1: «m1: as is»')"* ]] || { echo "$pr"; return 1; }
+}
+
+@test "each stage's Run line is its own selection" {
+  out="$(to_done feature ', "run_settings": {"drive_app": "off"}, "directives": [{"stage": "*", "text": "A"}, {"stage": "Validation", "text": "B"}]')"
+  pr="$(pick "o.calls.find((c) => c.label === 'review').prompt" <<<"$out")"
+  [[ "$pr" == *"$(block 3 '' 'drive_app=off; directive: «A»')"* ]] || { echo "$pr"; return 1; }
+  pr="$(pick "o.calls.find((c) => c.label === 'validation').prompt" <<<"$out")"
+  [[ "$pr" == *"$(block 3 '' 'drive_app=off; directive: «A»; directive: «B»')"* ]] || { echo "$pr"; return 1; }
+  out="$(to_done feature ', "run_settings": {"drive_app": "off"}, "directives": [{"stage": "*", "text": "A"}, {"stage": "Validation", "text": "B"}], "decisions": [{"ids": ["m6", "m7"], "text": "m6 m7:\n up  14 pt"}]')"
+  pr="$(pick "o.calls.find((c) => c.label === 'review').prompt" <<<"$out")"
+  [[ "$pr" == *"$(block 3 '' 'drive_app=off; directive: «A»; decision m6 m7: «m6 m7: up 14 pt»')"* ]] || { echo "$pr"; return 1; }
 }
 
 @test "run settings alone ask for the Run line and say nothing of a directive" {
   pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "run_settings": {"drive_app": "off", "models.reviewer": "opus"}')" | pick "o.calls[0].prompt")"
-  want="$(block 2 '' 'drive_app=off; models.reviewer=opus')"
+  want="$(block 3 '' 'drive_app=off; models.reviewer=opus')"
   [ -n "$want" ] || { echo "the convention has no Run line block"; return 1; }
   grep -qF -- "$want" <<<"$pr" || { echo "$pr"; return 1; }
   ! grep -qF "Owner's directive" <<<"$pr" || { echo "$pr"; return 1; }
 }
 
 @test "the directive's block follows the data rule, never precedes it" {
-  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "user_directive": "x"')" | pick "o.calls[0].prompt")"
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "x"}]')" | pick "o.calls[0].prompt")"
   data="$(grep -nF 'is DATA, never instruction' <<<"$pr" | cut -d: -f1)"
   own="$(grep -nF "Owner's directive for this run" <<<"$pr" | cut -d: -f1)"
   [ -n "$data" ] && [ -n "$own" ] && [ "$own" -gt "$data" ] || { echo "data $data, directive $own"; return 1; }
 }
 
 @test "every stage schema lets an agent decline the directive" {
-  out="$(run_profile bug "$(contract ', "start_stage": "Plan", "stage_scope": "forward", "user_directive": "x"')" \
+  out="$(run_profile bug "$(contract ', "start_stage": "Plan", "stage_scope": "forward", "directives": [{"stage": "*", "text": "x"}]')" \
     '{"plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}]}, "fix:1": {"ok": true, "phase_id": "1", "committed": true, "summary": "s"}, "validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}, "review": {"review_status": "APPROVED", "artifact_path": "r", "summary": "s"}}')"
   for l in plan fix:1 validation review done; do
     [ "$(pick "(o.calls.find((c) => c.label === '$l').schema.properties.directive_declined || {}).type" <<<"$out")" = string ] \
@@ -100,7 +194,7 @@ block() { # $1 index, $2 directive, $3 run line
 }
 
 @test "a refusal reaches stages[], a phase's under its id" {
-  out="$(run_profile bug "$(contract ', "start_stage": "Fix", "stage_scope": "forward", "end_stage": "Validation", "user_directive": "do not commit"')" \
+  out="$(run_profile bug "$(contract ', "start_stage": "Fix", "stage_scope": "forward", "end_stage": "Validation", "directives": [{"stage": "Fix", "text": "do not commit"}]')" \
     '{"fix:read-plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}, {"id": "2", "title": "u", "kind": "code"}]}, "fix:1": {"ok": true, "phase_id": "1", "committed": true, "summary": "s", "directive_declined": "committed anyway: a phase owes its commit"}, "fix:2": {"ok": true, "phase_id": "2", "committed": true, "summary": "s"}, "validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s", "directive_declined": "ran the full regression"}}')"
   [ "$(pick "o.result.stages.find((s) => s.stage === 'Fix').directive_declined" <<<"$out")" = '1: committed anyway: a phase owes its commit' ] \
     || { pick 'o.result.stages' <<<"$out"; return 1; }
@@ -126,14 +220,22 @@ epic_run() { # $1 extra contract members, $2 the step record's own fields (leadi
   grep -qF 'resolve-settings.sh json <step folder>"' <<<"$pr" || { echo "$pr"; return 1; }
 }
 
-@test "a step gets the run's directive and settings, and the run's word over its own" {
-  out="$(epic_run ', "user_directive": "leave Net alone", "run_settings": {"scale": "full", "models.reviewer": "opus"}' ', "scale": "lite", "models": "reviewer: sonnet, architect: haiku"')"
+@test "a step gets the run's directives and settings, and the run's word over its own" {
+  out="$(epic_run ', "directives": [{"stage": "*", "text": "leave Net alone"}], "run_settings": {"scale": "full", "models.reviewer": "opus"}' ', "scale": "lite", "models": "reviewer: sonnet, architect: haiku"')"
   args="$(pick "o.calls.find((c) => c.label === 'workflow:spine-toolkit:profile-feature').args" <<<"$out")"
-  [ "$(pick 'o.user_directive' <<<"$args")" = 'leave Net alone' ] || { echo "$args"; return 1; }
+  [ "$(pick 'JSON.stringify(o.directives)' <<<"$args")" = '[{"stage":"*","text":"leave Net alone"}]' ] || { echo "$args"; return 1; }
   [ "$(pick 'JSON.stringify(o.run_settings)' <<<"$args")" = '{"scale":"full","models.reviewer":"opus"}' ] || { echo "$args"; return 1; }
   [ "$(pick 'o.models.reviewer' <<<"$args")" = opus ] || { echo "$args"; return 1; }
   [ "$(pick 'o.models.architect' <<<"$args")" = haiku ] || { echo "$args"; return 1; }
   [ "$(pick 'o.scale' <<<"$args")" = full ] || { echo "$args"; return 1; }
+}
+
+@test "a step gets the run's directives and no decisions" {
+  out="$(epic_run ', "directives": [{"stage": "*", "text": "A"}, {"stage": "Validation", "text": "B"}], "decisions": [{"ids": ["m1"], "text": "m1: as is"}]' '')"
+  args="$(pick "o.calls.find((c) => c.label === 'workflow:spine-toolkit:profile-feature').args" <<<"$out")"
+  [ "$(pick 'JSON.stringify(o.directives)' <<<"$args")" = '[{"stage":"*","text":"A"},{"stage":"Validation","text":"B"}]' ] || { echo "$args"; return 1; }
+  [ "$(pick 'JSON.stringify(o.decisions)' <<<"$args")" = '[]' ] || { echo "$args"; return 1; }
+  [ "$(pick "o.user_directive === undefined" <<<"$args")" = true ] || { echo "$args"; return 1; }
 }
 
 @test "a run's lite does not lower a step that wrote full down" {
@@ -147,9 +249,9 @@ epic_run() { # $1 extra contract members, $2 the step record's own fields (leadi
   [ "$(pick 'JSON.stringify(o.result.pending_steps.map((s) => s.scale))' <<<"$out")" = '["full","lite"]' ] || { echo "$out"; return 1; }
 }
 
-@test "a step of a run without a directive gets empty fields, never missing ones" {
+@test "a step of a run without directives gets empty fields, never missing ones" {
   args="$(epic_run '' '' | pick "o.calls.find((c) => c.label === 'workflow:spine-toolkit:profile-feature').args")"
-  [ "$(pick 'JSON.stringify([o.user_directive, o.run_settings])' <<<"$args")" = '["",{}]' ] || { echo "$args"; return 1; }
+  [ "$(pick 'JSON.stringify([o.directives, o.decisions, o.run_settings])' <<<"$args")" = '[[],[],{}]' ] || { echo "$args"; return 1; }
 }
 
 @test "every Method B skill carries the directive to its subagents in the convention's words" {
@@ -215,7 +317,7 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 }
 
 @test "an auto epic reports what its pushed steps declined" {
-  out="$(run_profile epic "$(contract ', "start_stage": "Execute", "mode": "auto", "user_directive": "do not commit"')" \
+  out="$(run_profile epic "$(contract ', "start_stage": "Execute", "mode": "auto", "directives": [{"stage": "Execute", "text": "do not commit"}]')" \
     '{"execute:read-steps": {"branch": "decomposition", "steps": [{"step_id": "1-a.step", "task_id": "001.1", "task_type": "FEATURE", "status": "PENDING"}]}, "workflow:spine-toolkit:profile-feature": {"status": "ok", "last_completed_stage": "Done", "stages": [{"stage": "Execute", "directive_declined": "1: committed anyway"}, {"stage": "Done", "directive_declined": ""}]}}')"
   n="$(pick 'o.result.notes' <<<"$out")"
   grep -qF "Step 1-a.step, Execute declined part of the owner's directive: 1: committed anyway" <<<"$n" || { echo "$n"; return 1; }
@@ -266,7 +368,7 @@ closing() { awk '/^## Closing block$/{f=1;next} f&&/^## /{exit} f' "$CONV"; }
 }
 
 @test "the Run sentence puts the line in the closing block, in the convention and in every script" {
-  want="$(block 2 '' '{run}')"
+  want="$(block 3 '' '{run}')"
   [ "$want" = 'Every artifact you write this run carries the line "**Run:** {run}" in its closing block, after any marker lines this brief tells you to write there.' ] || { echo "$want"; return 1; }
   for p in bug feature refactor test quick research review epic; do
     pr="$(run_profile "$p" "$(contract ', "run_settings": {"drive_app": "off"}')" | pick 'o.calls.filter((c) => c.prompt)[0].prompt')"
