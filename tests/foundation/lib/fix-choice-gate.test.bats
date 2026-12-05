@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills conventions
+# changed: sweep skills conventions workflows
 # A Method A agent hears the owner's last typed message as the only user voice; an answer picked in
 # an AUQ is not in it. The agent still fixes the findings the contract's fix_findings names, so the
 # owner picks them in one AUQ window, and scripts/fix-choice.sh turns the picks into fix_findings. A
