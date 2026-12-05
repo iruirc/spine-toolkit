@@ -102,10 +102,12 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
 
 @test "every typed reply that opens a round is recorded by run-file.sh add-decision" {
   g="$(section "$S" 'Gating')"
-  for f in 'exit 0 naming any of them — the reply is recorded with `run-file.sh add-decision`' \
-           'and the reply is recorded with `run-file.sh add-decision` only when a round is dispatched' \
+  for f in 'exit 0 naming any of them — the reply is recorded with `run-file.sh add-decision` without `--only`' \
+           'and the reply is recorded with `run-file.sh add-decision` only when a round is dispatched, without `--only`' \
            'A typed reply that starts a round is recorded with `run-file.sh add-decision`' \
-           'it goes to `run-file.sh add-decision`, and the round starts at once'; do
+           'it goes to `run-file.sh add-decision`, and the round starts at once' \
+           'after `init` or `set-range` gives the file the round'"'"'s range' \
+           '`parse` decides first, as the steps above say; once a round is certain, the same reply goes in one `add-decision` call'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating: a path that opens a round lost add-decision: $f"; return 1; }
   done
   grep -qF -- 'with the same `--review` and `--only` as that `parse`' <<<"$g" || { echo "Gating: add-decision does not take parse's arguments"; return 1; }
@@ -116,9 +118,18 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   g="$(section "$S" 'Gating')"
   p="$(grep -F 'A `fix-review` carries `fix_findings`' <<<"$g")"
   [ -n "$p" ] || { echo "no fix-review paragraph"; return 1; }
-  r="$(grep -bo 'run-file.sh round' <<<"$p" | head -n 1 | cut -d: -f1)"
-  c="$(grep -bo 'run-file.sh contract' <<<"$p" | head -n 1 | cut -d: -f1)"
-  [ -n "$r" ] && [ -n "$c" ] && [ "$r" -lt "$c" ] || { echo "round $r, contract $c"; return 1; }
+  at() { grep -bo -- "$1" <<<"$p" | head -n 1 | cut -d: -f1; }
+  i="$(at 'run-file.sh init --request <the typed reply> --range <the fix-review range>')"
+  s="$(at 'run-file.sh set-range --range <the fix-review range>')"
+  d="$(at 'run-file.sh add-decision')"
+  r="$(at 'run-file.sh round')"
+  c="$(at 'run-file.sh contract')"
+  [ -n "$i" ] && [ -n "$s" ] && [ -n "$d" ] && [ -n "$r" ] && [ -n "$c" ] \
+    && [ "$i" -lt "$d" ] && [ "$s" -lt "$d" ] && [ "$d" -lt "$r" ] && [ "$r" -lt "$c" ] \
+    || { echo "init $i, set-range $s, add-decision $d, round $r, contract $c"; return 1; }
+  for f in 'when `<task dir>/Run.json` does not exist' 'so the deletion rule ends the file with the range'; do
+    grep -qF -- "$f" <<<"$p" || { echo "fix-review paragraph lost: $f"; return 1; }
+  done
   for f in '--n <fix_round>' '--findings' 'id=?' '`blocking_findings`' 'when `<task dir>/Run.json` exists' \
            'after any `add-decision` of the stop' 'no empty `Run.json` is left behind'; do
     grep -qF -- "$f" <<<"$p" || { echo "fix-review paragraph lost: $f"; return 1; }

@@ -326,6 +326,9 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
            'type its opposite' '`auq_run_resume_discard`' 'The `text` of each is not interpreted, not shortened, not translated'; do
     grep -qF -- "$f" <<<"$w" || { echo "the run's own words lost: $f"; return 1; }
   done
+  grep -qF -- 'with the old `run_settings`,' <<<"$w" && grep -qF -- "the new request's values laid over them" <<<"$w" \
+    || { echo "resume: init does not get the old settings under the new"; return 1; }
+  grep -qF -- 'once a' <<<"$w" && grep -qF -- 'same arguments as that `parse`' <<<"$w" || { echo "A choice: parse does not decide first"; return 1; }
   for f in 'the old first, the new last' 'a line break between'; do
     ! grep -qF -- "$f" <<<"$w" || { echo "the old merge rule is still there: $f"; return 1; }
   done
@@ -334,7 +337,8 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 @test "every dispatch takes the two fields from run-file.sh contract, never from memory" {
   w="$(S_OF "The run's own words")"
   for f in '**Every dispatch.**' 'the output of `run-file.sh contract` read right before that dispatch' \
-           'each stage of a `manual` Method A run is one' 'never reach the contract'; do
+           'each stage of a `manual` Method A run is one' 'never reach the contract' \
+           'a pending step takes only `directives`; its `decisions` are `[]`'; do
     grep -qF -- "$f" <<<"$w" || { echo "the dispatch rule lost: $f"; return 1; }
   done
   c="$(S_OF 'Outbound Contract')"
