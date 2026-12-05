@@ -1665,6 +1665,37 @@ $c" ] || { echo "$output"; return 1; }
   grep -qF '{directive}' <(body_of ru open_directive_all) || { echo "ru open_directive_all missing"; return 1; }
 }
 
+@test "a directive addressed to no stage of the profile is followed by a warning" {
+  printf '%s' '{"directives": [{"stage": "Valdation", "text": "no build"}, {"stage": "Validation", "text": "skip the device"}, {"stage": "*", "text": "leave Net alone"}]}' >"$TASK/Run.json"
+  run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  a="$(body_of en open_directive | sed 's/{stage}/Valdation/; s/{directive}/no build/')"
+  w="$(body_of en warn_directive_stage_unknown | sed 's/{stage}/Valdation/')"
+  [ "$(grep -A1 -xF "$a" <<<"$output")" = "$a
+$w" ] || { echo "$output"; return 1; }
+  [ "$(grep -cF "$(body_of en warn_directive_stage_unknown | sed 's/{stage}.*//')" <<<"$output")" = 1 ] || { echo "$output"; return 1; }
+  grep -qF '{stage}' <(body_of ru warn_directive_stage_unknown) || { echo "ru warn_directive_stage_unknown lacks {stage}"; return 1; }
+}
+
+@test "under an epic a stage of any step's profile is no unknown address" {
+  printf '[TASK_TYPE] = [EPIC]\n' >"$TASK/Task.md"
+  printf '%s' '{"directives": [{"stage": "Validation", "text": "no build"}, {"stage": "Nowhere", "text": "x"}]}' >"$TASK/Run.json"
+  run "$RESOLVE" open "$TASK" --method A --range Research:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -qxF "$(body_of en warn_directive_stage_unknown | sed 's/{stage}/Validation/')" <<<"$output" || { echo "$output"; return 1; }
+  grep -qxF "$(body_of en warn_directive_stage_unknown | sed 's/{stage}/Nowhere/')" <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "a step handed back shows the epic's directives and its own round's decisions" {
+  mkdir -p "$PROJ/epic" && printf '{"directives": [{"stage": "*", "text": "leave the Net package alone"}]}' >"$PROJ/epic/Run.json"
+  printf '%s' '{"round": {"n": 1, "findings": ["m1"]}, "decisions": [{"ids": ["m1"], "text": "take it"}], "directives": [{"stage": "*", "text": "not the run"}]}' >"$TASK/Run.json"
+  run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done --run-file "$PROJ/epic/Run.json"
+  grep -qxF "$(body_of en open_directive_all | sed 's/{directive}/leave the Net package alone/')" <<<"$output" \
+    || { echo "$output"; return 1; }
+  grep -qxF "$(body_of en open_decision | sed 's/{ids}/m1/; s/{text}/take it/')" <<<"$output" || { echo "$output"; return 1; }
+  ! grep -qF 'not the run' <<<"$output" || { echo "$output"; return 1; }
+}
+
 @test "a decision shows its ids and text" {
   printf '%s' '{"round": {"n": 1, "findings": ["m1", "m2", "b1"]}, "decisions": [{"ids": ["m1", "m2"], "text": "take m1 as it is, drop m2"}, {"ids": ["b1"], "text": "fix b1 in the parser"}]}' >"$TASK/Run.json"
   run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done

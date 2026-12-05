@@ -231,6 +231,9 @@ Owner's directive, verbatim, to every stage: {directive}
 ## open_decision
 Owner's decision on findings {ids}, verbatim: {text}
 
+## warn_directive_stage_unknown
+Warning: no stage of this run is called {stage}, so the directive above reaches no stage. To send it to one, type it again naming a stage listed above.
+
 ## open_live_a
 Token panel: run `bash "{script}" --session {session}` in a second terminal pane.
 

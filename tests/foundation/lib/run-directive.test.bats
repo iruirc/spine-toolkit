@@ -338,7 +338,8 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
   w="$(S_OF "The run's own words")"
   for f in '**Every dispatch.**' 'the output of `run-file.sh contract` read right before that dispatch' \
            'each stage of a `manual` Method A run is one' 'never reach the contract' \
-           'a pending step takes only `directives`; its `decisions` are `[]`'; do
+           '`run-file.sh contract <step dir> --directives-from <epic dir>`' \
+           'its `directives` are the epic'"'"'s and its `decisions` those of its own round'; do
     grep -qF -- "$f" <<<"$w" || { echo "the dispatch rule lost: $f"; return 1; }
   done
   c="$(S_OF 'Outbound Contract')"
@@ -354,11 +355,15 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
   done
 }
 
-@test "pending steps of an epic get this run's directives and no decisions" {
+@test "pending steps of an epic get the epic's directives and the decisions of their own round" {
   e="$ROOT/skills/orchestrator/references/epic.md"
-  for f in 'with this run'"'"'s `run_settings` and `directives`, with their addresses, and `decisions: []`'; do
-    [ "$(grep -cF -- "$f" "$e")" -eq 2 ] || { echo "epic.md: $f"; return 1; }
+  [ "$(grep -cF -- '`run-file.sh contract <step dir> --directives-from <epic dir>`' "$e")" -eq 2 ] \
+    || { echo "epic.md: both places do not read the step's contract with --directives-from"; return 1; }
+  for f in 'with this run'"'"'s `run_settings`' 'keeps in its own `Run.json` only its round'"'"'s words' \
+           '`init`, `add-decision`, `round`, `delete`' 'goes to the epic'"'"'s file with `add-directive`'; do
+    grep -qF -- "$f" "$e" || { echo "epic.md: $f"; return 1; }
   done
+  ! grep -qF 'write no file of their own' "$e" || { echo "epic.md: a pending step still writes no file"; return 1; }
   ! grep -qF 'user_directive' "$e" || { echo "epic.md still names user_directive"; return 1; }
 }
 

@@ -15,17 +15,25 @@
 #        scripts/run-file.sh add-decision <task dir> --review <Review.md> [--only <id>…]   (the reply on stdin)
 #          Runs fix-choice.sh parse with the review and --only, the reply on its stdin, and passes
 #          its output on. On exit 0 the ids it names leave every older decision, a decision left
-#          with no id is dropped, and the reply is appended with those ids. Exit: that of parse
-#          (0; 1 no id named; 3 an unknown id; 2 usage, a missing review); the file changes only on 0.
-#        scripts/run-file.sh round <task dir> --n <N> --findings <id>…
-#          Records the current fix round. Exit 0; 2 usage, an unreadable file.
-#        scripts/run-file.sh contract <task dir>
+#          with no id is dropped, and the reply is appended with those ids and, kept beside them,
+#          each one's title as fix-choice.sh list prints it. Exit: that of parse (0; 1 no id named;
+#          3 an unknown id; 2 usage, a missing review); the file changes only on 0.
+#        scripts/run-file.sh round <task dir> --review <Review.md> --n <N> --findings <id>…
+#          Records the current fix round. First every decision loses each id whose kept title the
+#          review now gives to another finding, or that it no longer lists - a re-review may reuse
+#          an id - and a decision left with no id is dropped; a decision kept without titles, from
+#          before they were kept, stays as it is. Exit 0; 2 usage, a missing review, an unreadable
+#          file.
+#        scripts/run-file.sh contract <task dir> [--directives-from <epic dir>]
 #          Prints {"directives": [{"stage", "text"}…], "decisions": [{"ids", "text"}…]}: every
 #          directive; of the decisions those with an id in the round's findings, each with only
-#          those ids. No round, no decision. No file is two empty lists. Exit 0; 2 an unreadable file.
-#        scripts/run-file.sh show <task dir>
-#          The same, plus "run_settings" and "started", for the opening block and the question
-#          about resuming. Exit 0; 2 an unreadable file.
+#          those ids. No round, no decision. No file is two empty lists. With --directives-from,
+#          for a step an epic handed back, the directives are those of the epic's file and the
+#          decisions those of the step's own; either file missing leaves its list empty.
+#          Exit 0; 2 usage, an unreadable file.
+#        scripts/run-file.sh show <task dir> [--directives-from <epic dir>]
+#          The same, plus "run_settings" and "started" of the task's own file, for the opening
+#          block and the question about resuming. Exit 0; 2 usage, an unreadable file.
 #        scripts/run-file.sh delete <task dir>
 #          Removes the file. Exit 0.
 #
@@ -42,6 +50,8 @@ exec python3 - "$HERE" "$@" <<'PY'
 import datetime, json, os, subprocess, sys, tempfile
 
 HERE = sys.argv[1]
+sys.path.insert(0, os.path.join(HERE, 'lib'))
+from review_findings import read as read_findings
 USAGE = ('usage: run-file.sh init|set-range|add-directive|add-decision|round|contract|show|delete '
          '<task dir> ...')
 
@@ -98,20 +108,39 @@ cmd, task, rest = args[0], args[1], args[2:]
 path = os.path.join(task, 'Run.json')
 
 
-def load():
-    """The file's object, {} for no file; exit 2 for one that is not ours to read."""
-    if not os.path.isfile(path):
+def strings(value):
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def load(at=None):
+    """The object of the Run.json in folder at (the task's by default), {} for no file; exit 2 for
+    one that is not ours to read."""
+    file = path if at is None else os.path.join(at, 'Run.json')
+    if not os.path.isfile(file):
         return {}
     try:
-        with open(path, encoding='utf-8') as fh:
+        with open(file, encoding='utf-8') as fh:
             doc = json.load(fh)
     except (OSError, ValueError) as e:
-        die(2, '%s: unreadable: %s' % (path, e))
+        die(2, '%s: unreadable: %s' % (file, e))
     if not isinstance(doc, dict):
-        die(2, '%s: unreadable: not a json object' % path)
+        die(2, '%s: unreadable: not a json object' % file)
     for key in ('directives', 'decisions'):
         if key in doc and not isinstance(doc[key], list):
-            die(2, '%s: unreadable: "%s" is not a list' % (path, key))
+            die(2, '%s: unreadable: "%s" is not a list' % (file, key))
+    for d in doc.get('decisions', []):
+        if isinstance(d, dict) and 'ids' in d and not strings(d['ids']):
+            die(2, '%s: unreadable: a decision\'s "ids" is not a list of strings' % file)
+        titles = d.get('titles') if isinstance(d, dict) else None
+        if isinstance(d, dict) and 'titles' in d and not (
+                isinstance(titles, dict) and all(isinstance(v, str) for v in titles.values())):
+            die(2, '%s: unreadable: a decision\'s "titles" is not a map of strings' % file)
+    if 'round' in doc:
+        rnd = doc['round']
+        if not isinstance(rnd, dict):
+            die(2, '%s: unreadable: "round" is not an object' % file)
+        if 'findings' in rnd and not strings(rnd['findings']):
+            die(2, '%s: unreadable: "round.findings" is not a list of strings' % file)
     return doc
 
 
@@ -124,11 +153,31 @@ def directives_of(doc):
         die(2, '%s: unreadable: a directive without stage and text' % path)
 
 
+def decision(ids, text, titles=None):
+    """One decision as the file keeps it: titles, when kept, only for its ids."""
+    if titles is None:
+        return {'ids': ids, 'text': text}
+    return {'ids': ids, 'titles': {i: titles[i] for i in ids if i in titles}, 'text': text}
+
+
 def decisions_of(doc):
     try:
-        return [{'ids': list(d['ids']), 'text': d['text']} for d in doc.get('decisions', [])]
-    except (TypeError, KeyError):
+        return [decision(list(d['ids']), d['text'], d.get('titles')) for d in doc.get('decisions', [])]
+    except (TypeError, KeyError, AttributeError):
         die(2, '%s: unreadable: a decision without ids and text' % path)
+
+
+def review_titles(review):
+    """{id: [title, ...]} of the findings Review.md lists, as fix-choice.sh list prints them."""
+    if not os.path.isfile(review):
+        die(2, 'no such file: %s' % review)
+    with open(review, encoding='utf-8', errors='replace') as fh:
+        findings, _ = read_findings(fh.read())
+    titles = {}
+    for f in findings:
+        if f.id:
+            titles.setdefault(f.id, []).append(f.title)
+    return titles
 
 
 ORDER = ('request', 'run_settings', 'directives', 'decisions', 'round', 'range', 'started')
@@ -157,7 +206,8 @@ def save(doc, directives, decisions):
         raise
 
 
-def contract(doc):
+def contract(doc, words=None):
+    """The two lists; the directives of words (the epic's file) when given, else of doc."""
     rnd = doc.get('round')
     live = rnd.get('findings', []) if isinstance(rnd, dict) else []
     decisions = []
@@ -165,7 +215,7 @@ def contract(doc):
         ids = [i for i in d['ids'] if i in live]
         if ids:
             decisions.append({'ids': ids, 'text': d['text']})
-    return {'directives': directives_of(doc), 'decisions': decisions}
+    return {'directives': directives_of(doc if words is None else words), 'decisions': decisions}
 
 
 def say(obj):
@@ -188,9 +238,9 @@ if cmd == 'delete':
     sys.exit(0)
 
 if cmd in ('contract', 'show'):
-    parse(rest, {})
+    opt = parse(rest, {'--directives-from': 'one'})
     doc = load()
-    out = contract(doc)
+    out = contract(doc, load(opt['--directives-from']) if '--directives-from' in opt else None)
     if cmd == 'show':
         out['run_settings'] = doc.get('run_settings') or {}
         out['started'] = doc.get('started') or ''
@@ -250,22 +300,34 @@ elif cmd == 'add-decision':
         sys.exit(done.returncode)
     named = [line.split()[1][len('id='):] for line in done.stdout.decode('utf-8', errors='replace').splitlines()
              if line.startswith('named ')]
+    listed = review_titles(opt['--review'])
     kept = []
     for d in decisions_of(doc):
         ids = [i for i in d['ids'] if i not in named]
         if ids:
-            kept.append({'ids': ids, 'text': d['text']})
-    save(doc, directives_of(doc), kept + [{'ids': named, 'text': reply}])
+            kept.append(decision(ids, d['text'], d.get('titles')))
+    titles = {i: listed[i][0] for i in named if i in listed}
+    save(doc, directives_of(doc), kept + [decision(named, reply, titles)])
 
 elif cmd == 'round':
-    opt = parse(rest, {'--n': 'one', '--findings': 'many'})
-    if '--n' not in opt or '--findings' not in opt:
-        usage('round needs --n and --findings')
+    opt = parse(rest, {'--review': 'one', '--n': 'one', '--findings': 'many'})
+    if '--review' not in opt or '--n' not in opt or '--findings' not in opt:
+        usage('round needs --review, --n and --findings')
     try:
         n = int(opt['--n'])
     except ValueError:
         usage('--n is not a number')
+    listed = review_titles(opt['--review'])
     doc = load()
+    kept = []
+    for d in decisions_of(doc):
+        titles = d.get('titles')
+        # An id keeps its decision only while the review gives it the one title it had: a
+        # duplicate id names no one finding, so it keeps none.
+        ids = d['ids'] if titles is None else \
+            [i for i in d['ids'] if i in titles and listed.get(i) == [titles[i]]]
+        if ids:
+            kept.append(decision(ids, d['text'], titles))
     doc['round'] = {'n': n, 'findings': opt['--findings']}
-    save(doc, directives_of(doc), decisions_of(doc))
+    save(doc, directives_of(doc), kept)
 PY

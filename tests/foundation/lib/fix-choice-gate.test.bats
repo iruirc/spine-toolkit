@@ -130,7 +130,12 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   for f in 'when `<task dir>/Run.json` does not exist' 'so the deletion rule ends the file with the range'; do
     grep -qF -- "$f" <<<"$p" || { echo "fix-review paragraph lost: $f"; return 1; }
   done
-  for f in '--n <fix_round>' '--findings' 'id=?' '`blocking_findings`' 'when `<task dir>/Run.json` exists' \
+  for f in 'run-file.sh round --review <task dir>/Review.md --n <fix_round> --findings <id>…' \
+           '`<the fix-review range>` is `{"action": "fix-review", "start_stage": <the profile'"'"'s code stage>, "end_stage": null, "stage_scope": "forward"}`' \
+           'a re-review that gives an id to another finding' \
+           'For a pending step of an epic, `<task dir>` is the step'"'"'s folder' \
+           '`run-file.sh contract <step dir> --directives-from <epic dir>`' \
+           '--n <fix_round>' '--findings' 'id=?' '`blocking_findings`' 'when `<task dir>/Run.json` exists' \
            'after any `add-decision` of the stop' 'no empty `Run.json` is left behind'; do
     grep -qF -- "$f" <<<"$p" || { echo "fix-review paragraph lost: $f"; return 1; }
   done

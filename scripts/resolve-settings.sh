@@ -959,7 +959,9 @@ if CMD == 'show':
 # profile, task, range, Progress, method (under B, its skill and why); every stage of the range and
 # its role, from the profile script's meta; under A, /workflows; every setting this run set, from
 # json without --set to what it resolved to; the owner's directive, verbatim, from Run.json (the
-# epic's, through --run-file, for a step it handed back; the contract's own, under --contract); under
+# epic's, through --run-file, for a step it handed back, with the step's own decisions; the
+# contract's own, under --contract), each directive whose address names no stage followed by a
+# warning; under
 # B, the roles whose effort does not travel; at live, the token panel; the settings column, sized
 # by settings_report. Nothing at quiet. After the stages, a session core older than the installed one
 # (core_compat lag) is one line of its own, and so is one the platform does not take (incompatible,
@@ -987,10 +989,16 @@ profile = (OPEN.get('profile') or task_value(os.path.join(TARGET, 'Task.md'), 'T
 script = os.path.join(CORE, 'workflows', 'profile-%s.js' % profile)
 if not re.fullmatch(r'[a-z]+', profile) or not os.path.isfile(script):
     refuse("no workflow script for [TASK_TYPE] = [%s]" % profile.upper())
-with open(script, encoding='utf-8') as fh:
-    meta = re.search(r'export const meta\s*=\s*\{(.*?)^\}', fh.read(), flags=re.M | re.S)
-# The same reading as scripts/lint-workflows.sh.
-phases = re.findall(r"title:\s*'([^']+)'[^}]*?agent:\s*'([^']+)'", meta.group(1) if meta else '')
+
+
+def meta_phases(script):
+    """[(title, agent)] of a profile script's meta: the same reading as scripts/lint-workflows.sh."""
+    with open(script, encoding='utf-8') as fh:
+        meta = re.search(r'export const meta\s*=\s*\{(.*?)^\}', fh.read(), flags=re.M | re.S)
+    return re.findall(r"title:\s*'([^']+)'[^}]*?agent:\s*'([^']+)'", meta.group(1) if meta else '')
+
+
+phases = meta_phases(script)
 titles = [t for t, _ in phases]
 if CONTRACT is not None and titles:
     scope = CONTRACT.get('stage_scope')
@@ -1060,26 +1068,47 @@ def contract_words(contract):
     return (directives if isinstance(directives, list) else []), (decisions if isinstance(decisions, list) else [])
 
 
+def untracked(file):
+    return os.path.isfile(file) and subprocess.run(
+        ['git', '-C', os.path.dirname(file), 'ls-files', '--error-unmatch', os.path.basename(file)],
+        capture_output=True).returncode != 0
+
+
+# --run-file names the epic's file for a step it handed back: its directives are the epic's, its
+# decisions those of the step's own round (run-file.sh show --directives-from).
 directives, decisions = [], []
-run_file = os.path.abspath(OPEN.get('run-file', os.path.join(TARGET, 'Run.json')))
+own_file = os.path.join(os.path.abspath(TARGET), 'Run.json')
+run_file = os.path.abspath(OPEN.get('run-file', own_file))
+epic_dir = os.path.dirname(run_file) if run_file != own_file else None
 if CONTRACT is not None:
     directives, decisions = contract_words(CONTRACT)
-elif os.path.isfile(run_file):
-    tracked = subprocess.run(['git', '-C', os.path.dirname(run_file), 'ls-files', '--error-unmatch',
-                              os.path.basename(run_file)],
-                             capture_output=True).returncode == 0
-    if not tracked:
-        shown = subprocess.run([os.path.join(CORE, 'scripts', 'run-file.sh'), 'show', os.path.dirname(run_file)],
+else:
+    own_ok = untracked(own_file)
+    words_ok = untracked(run_file) if epic_dir else own_ok
+    if own_ok or words_ok:
+        shown = subprocess.run([os.path.join(CORE, 'scripts', 'run-file.sh'), 'show', os.path.abspath(TARGET)]
+                               + (['--directives-from', epic_dir] if epic_dir else []),
                                capture_output=True, text=True)
         try:
             if shown.returncode:
                 raise ValueError(shown.stderr.strip())
             words = json.loads(shown.stdout)
-            directives, decisions = words['directives'], words['decisions']
+            directives = words['directives'] if words_ok else []
+            decisions = words['decisions'] if own_ok else []
         except (ValueError, KeyError, TypeError):
             directives, decisions = [], []
             print('open: %s is not a readable JSON object, no directive in the block' % run_file,
                   file=sys.stderr)
+
+# The stages a directive may be addressed to. An epic's steps may be of any profile, and before its
+# decomposition the script sees no step's profile, so under an epic - and for a step it handed back,
+# which carries the epic's directives - a stage of any profile counts; only an address no profile
+# has is warned about there.
+known = set(titles)
+if profile == 'epic' or os.path.basename(os.path.normpath(TARGET)).endswith('.step'):
+    for other in os.listdir(os.path.join(CORE, 'workflows')):
+        if re.fullmatch(r'profile-[a-z]+\.js', other):
+            known.update(t for t, _ in meta_phases(os.path.join(CORE, 'workflows', other)))
 
 
 def word_lines():
@@ -1090,6 +1119,9 @@ def word_lines():
         text, stage = str(d['text']).strip(), str(d.get('stage') or '*')
         lines.append(say('open_directive_all', directive=text) if stage == '*'
                      else say('open_directive', stage=stage, directive=text))
+        # The workflow matches the address exactly; one it does not know reaches no stage.
+        if stage.strip() != '*' and stage.strip() not in known:
+            lines.append(say('warn_directive_stage_unknown', stage=stage))
     for d in decisions:
         if isinstance(d, dict) and str(d.get('text') or '').strip() and d.get('ids'):
             lines.append(say('open_decision', ids=', '.join(str(i) for i in d['ids']), text=str(d['text']).strip()))

@@ -38,10 +38,12 @@ The cart screen is nearly right.
 MD
 }
 
-# jv <file> <python expression over d>: the expression's value as compact JSON.
+# jv <file> <python expression over d>: the expression's value as compact JSON. dec(d) is the
+# decisions without the titles the file keeps beside them.
 jv() {
   python3 -c 'import json,sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
+dec = lambda d: [{k: x[k] for k in ("ids", "text")} for x in d["decisions"]]
 print(json.dumps(eval(sys.argv[2]), ensure_ascii=False, separators=(",", ":")))' "$1" "$2"
 }
 
@@ -56,19 +58,19 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 @test "a new decision on an id takes it off the older one" {
   decide 'm1 m2: a'
   decide 'm1: b'
-  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m2"],"text":"m1 m2: a"},{"ids":["m1"],"text":"m1: b"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1 m2: a"},{"ids":["m1"],"text":"m1: b"}]' ]
 }
 
 @test "a decision left with no id is dropped" {
   decide 'm1: a'
   decide 'm1 m2: b'
-  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m1","m2"],"text":"m1 m2: b"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"m1 m2: b"}]' ]
 }
 
 @test "contract keeps only the decisions of the round, each with its live ids" {
   decide 'm1: a'
   decide 'm6 m7: c'
-  "$RF" round "$TASK" --n 3 --findings m6
+  "$RF" round "$TASK" --review "$R" --n 3 --findings m6
   run "$RF" contract "$TASK"
   [ "$status" -eq 0 ]
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
@@ -104,7 +106,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$status" -eq 3 ]
   run decide 'm1: a' --only m1 m2
   [ "$status" -eq 0 ]
-  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
 }
 
 @test "the same directive at the same stage is not added twice; another stage is" {
@@ -157,13 +159,13 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   "$RF" init "$TASK" --request first --range '{"a":1}'
   directive Validation 'no build'
   decide 'm6 m7: c'
-  "$RF" round "$TASK" --n 2 --findings m6 m7
+  "$RF" round "$TASK" --review "$R" --n 2 --findings m6 m7
   "$RF" init "$TASK" --request second --range '{"a":2}' --set drive_app=off
   [ "$(jv "$RUN" 'd["request"]')" = '"second"' ]
   [ "$(jv "$RUN" 'd["range"]')" = '{"a":2}' ]
   [ "$(jv "$RUN" 'd["run_settings"]')" = '{"drive_app":"off"}' ]
   [ "$(jv "$RUN" 'd["directives"]')" = '[{"stage":"Validation","text":"no build"}]' ]
-  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m6","m7"],"text":"m6 m7: c"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m6","m7"],"text":"m6 m7: c"}]' ]
   [ "$(jv "$RUN" 'd["round"]')" = '{"n":2,"findings":["m6","m7"]}' ]
 }
 
@@ -191,9 +193,9 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 }
 
 @test "round records the number and the finding ids" {
-  "$RF" round "$TASK" --n 3 --findings m6 D4
+  "$RF" round "$TASK" --review "$R" --n 3 --findings m6 D4
   [ "$(jv "$RUN" 'd["round"]')" = '{"n":3,"findings":["m6","D4"]}' ]
-  run "$RF" round "$TASK" --n three --findings m6
+  run "$RF" round "$TASK" --review "$R" --n three --findings m6
   [ "$status" -eq 2 ]
   run "$RF" round "$TASK" --findings m6
   [ "$status" -eq 2 ]
@@ -202,8 +204,8 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 @test "a later round replaces the earlier one and the decisions of both stay in the file" {
   decide 'm1: a'
   decide 'm6: b'
-  "$RF" round "$TASK" --n 1 --findings m1
-  "$RF" round "$TASK" --n 2 --findings m6
+  "$RF" round "$TASK" --review "$R" --n 1 --findings m1
+  "$RF" round "$TASK" --review "$R" --n 2 --findings m6
   run "$RF" contract "$TASK"
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
   [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m6"],"text":"m6: b"}]' ]
@@ -235,7 +237,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$status" -eq 2 ]
   run decide 'm1: a'
   [ "$status" -eq 2 ]
-  run "$RF" round "$TASK" --n 1 --findings m1
+  run "$RF" round "$TASK" --review "$R" --n 1 --findings m1
   [ "$status" -eq 2 ]
   run "$RF" init "$TASK" --request x --range '{}'
   [ "$status" -eq 2 ]
@@ -286,7 +288,7 @@ PY
   python3 - "$RUN" "$reply" <<'PY'
 import json, sys
 got = json.load(open(sys.argv[1], encoding='utf-8'))['decisions']
-assert got == [{'ids': ['m6', 'm7'], 'text': sys.argv[2]}], got
+assert [{'ids': x['ids'], 'text': x['text']} for x in got] == [{'ids': ['m6', 'm7'], 'text': sys.argv[2]}], got
 PY
 }
 
@@ -313,4 +315,129 @@ PY
   [ "$status" -eq 2 ]
   run "$RF" add-decision "$TASK"
   [ "$status" -eq 2 ]
+}
+
+# retitle <id> <new title>: Review.md rewritten so the finding <id> has another title.
+retitle() {
+  python3 - "$R" "$1" "$2" <<'PY'
+import re, sys
+path, fid, title = sys.argv[1:]
+text = open(path, encoding='utf-8').read()
+text = re.sub(r'(\*\*%s — )[^*]*(\*\*)' % re.escape(fid), lambda m: m.group(1) + title + m.group(2), text)
+open(path, 'w', encoding='utf-8').write(text)
+PY
+}
+
+@test "a decision keeps each id's title from the review, and contract and show never print it" {
+  decide 'm1 m2: a'
+  [ "$(jv "$RUN" 'd["decisions"][0]["titles"]')" = '{"m1":"Label overlaps the price","m2":"Icon is a pixel off"}' ]
+  "$RF" round "$TASK" --review "$R" --n 1 --findings m1 m2
+  run "$RF" contract "$TASK"
+  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1", "m2"], "text": "m1 m2: a"}]}' ] || { echo "$output"; return 1; }
+  run "$RF" show "$TASK"
+  [[ "$output" != *titles* ]] || { echo "$output"; return 1; }
+}
+
+@test "a re-review that gives an id to another finding takes the old decision off it" {
+  decide 'm1 m2: a'
+  retitle m1 'Price is clipped'
+  "$RF" round "$TASK" --review "$R" --n 2 --findings m1 m2
+  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m2"],"titles":{"m2":"Icon is a pixel off"},"text":"m1 m2: a"}]' ]
+  run "$RF" contract "$TASK"
+  printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
+  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m2"],"text":"m1 m2: a"}]' ]
+}
+
+@test "a re-review whose new id names another finding brings no decision to the round" {
+  decide 'm1: a'
+  retitle m1 'Price is clipped'
+  "$RF" round "$TASK" --review "$R" --n 2 --findings m1
+  run "$RF" contract "$TASK"
+  [ "$output" = '{"directives": [], "decisions": []}' ] || { echo "$output"; return 1; }
+  [ "$(jv "$RUN" 'd["decisions"]')" = '[]' ]
+}
+
+@test "a re-review that keeps an id's title keeps its decision" {
+  decide 'm1: a'
+  printf '\nA line the re-review added.\n' >>"$R"
+  "$RF" round "$TASK" --review "$R" --n 2 --findings m1
+  run "$RF" contract "$TASK"
+  printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
+  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
+}
+
+@test "a re-review that no longer lists an id drops its decision" {
+  decide 'm1 m6: a'
+  python3 - "$R" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p, encoding='utf-8').read().replace('- **m6 — Title is 12 pt**\n', '')
+open(p, 'w', encoding='utf-8').write(t)
+PY
+  "$RF" round "$TASK" --review "$R" --n 2 --findings m1 m6
+  [ "$(jv "$RUN" '[x["ids"] for x in d["decisions"]]')" = '[["m1"]]' ]
+}
+
+@test "a decision written before titles were kept stays as it is" {
+  printf '%s' '{"decisions": [{"ids": ["m1"], "text": "m1: a"}]}' >"$RUN"
+  retitle m1 'Price is clipped'
+  "$RF" round "$TASK" --review "$R" --n 1 --findings m1
+  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
+}
+
+@test "round needs a review that is there" {
+  run "$RF" round "$TASK" --n 1 --findings m1
+  [ "$status" -eq 2 ]
+  run "$RF" round "$TASK" --review "$BATS_TEST_TMPDIR/none.md" --n 1 --findings m1
+  [ "$status" -eq 2 ]
+  [ ! -e "$RUN" ]
+}
+
+@test "--directives-from takes the directives from the epic's file and the decisions from the step's" {
+  EPIC="$BATS_TEST_TMPDIR/epic"
+  mkdir -p "$EPIC"
+  printf '%s' 'leave Net' | "$RF" add-directive "$EPIC" --stage '*'
+  printf '%s' 'from the step' | "$RF" add-directive "$TASK" --stage Review
+  decide 'm1: a'
+  "$RF" round "$TASK" --review "$R" --n 1 --findings m1
+  run "$RF" contract "$TASK" --directives-from "$EPIC"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": [{"ids": ["m1"], "text": "m1: a"}]}' ] || { echo "$output"; return 1; }
+  run "$RF" show "$TASK" --directives-from "$EPIC"
+  printf '%s' "$output" >"$BATS_TEST_TMPDIR/s.json"
+  [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["directives"]')" = '[{"stage":"*","text":"leave Net"}]' ]
+  [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["decisions"]')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
+}
+
+@test "--directives-from with no file on either side gives that side empty" {
+  EPIC="$BATS_TEST_TMPDIR/epic"
+  mkdir -p "$EPIC"
+  decide 'm1: a'
+  "$RF" round "$TASK" --review "$R" --n 1 --findings m1
+  run "$RF" contract "$TASK" --directives-from "$EPIC"
+  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1"], "text": "m1: a"}]}' ] || { echo "$output"; return 1; }
+  printf '%s' 'leave Net' | "$RF" add-directive "$EPIC" --stage '*'
+  rm "$RUN"
+  run "$RF" contract "$TASK" --directives-from "$EPIC"
+  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": []}' ] || { echo "$output"; return 1; }
+  printf '%s' 'not json {' >"$EPIC/Run.json"
+  run "$RF" contract "$TASK" --directives-from "$EPIC"
+  [ "$status" -eq 2 ]
+  run "$RF" contract "$TASK" --directives-from
+  [ "$status" -eq 2 ]
+}
+
+@test "ids, findings, round and titles of another shape are exit 2" {
+  for bad in '{"decisions": [{"ids": "m1", "text": "a"}]}' \
+             '{"decisions": [{"ids": [1], "text": "a"}]}' \
+             '{"decisions": [{"ids": ["m1"], "text": "a", "titles": ["x"]}]}' \
+             '{"decisions": [{"ids": ["m1"], "text": "a", "titles": {"m1": 2}}]}' \
+             '{"round": [1]}' \
+             '{"round": {"n": 1, "findings": "m1"}}' \
+             '{"round": {"n": 1, "findings": [1]}}'; do
+    printf '%s' "$bad" >"$RUN"
+    run --separate-stderr "$RF" contract "$TASK"
+    [ "$status" -eq 2 ] || { echo "read: $bad"; return 1; }
+    [[ "$stderr" == run-file:* ]] || { echo "stderr for $bad: $stderr"; return 1; }
+  done
 }
