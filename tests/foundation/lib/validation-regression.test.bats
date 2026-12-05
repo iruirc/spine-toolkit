@@ -95,3 +95,18 @@ subsection() { # $1 file, $2 heading text: the body up to the next ## or ### hea
   done
   grep -qF 'A `none` row covers its repository' "$ROOT/conventions/task-ranges.md" || { echo "task-ranges.md lacks the none row"; return 1; }
 }
+
+@test "a file no build reads reaches no module" {
+  sec="$(section "$SKILL" "Validation's regression")"
+  for t in '**A file no build reads reaches no module.**' 'Doubt counts the file as read.' 'No build reads: <files> — <how checked>' \
+    'unless no build reads anything the task changed' 'only those give modules'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "Validation's regression lacks: $t"; return 1; }
+  done
+  rev="$(section "$SKILL" 'Review')"
+  grep -qF '`No build reads:`' <<<"$rev" || { echo "Review does not name the No build reads line"; return 1; }
+  grep -qF 'finding 5' <<<"$rev" || { echo "Review does not map a wrong claim to finding 5"; return 1; }
+  doc="$(section "$ROOT/skills/task-documents/SKILL.md" 'Validation.md')"
+  grep -qF -- "\`skills/phase-verification/SKILL.md\` → \`## Validation's regression\`" <<<"$doc" || { echo "task-documents does not point at the rule"; return 1; }
+  grep -qF -- 'No build reads: <files> — <how checked>' <<<"$doc" || { echo "task-documents lacks the Scope line"; return 1; }
+  ! grep -qF -- 'a `.gitignore`, documentation, configuration no build reads' <<<"$doc" || { echo "task-documents still lists its own examples"; return 1; }
+}
