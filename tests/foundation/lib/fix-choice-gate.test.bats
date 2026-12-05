@@ -119,7 +119,8 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   r="$(grep -bo 'run-file.sh round' <<<"$p" | head -n 1 | cut -d: -f1)"
   c="$(grep -bo 'run-file.sh contract' <<<"$p" | head -n 1 | cut -d: -f1)"
   [ -n "$r" ] && [ -n "$c" ] && [ "$r" -lt "$c" ] || { echo "round $r, contract $c"; return 1; }
-  for f in '--n <fix_round>' '--findings' 'id=?' '`blocking_findings`'; do
+  for f in '--n <fix_round>' '--findings' 'id=?' '`blocking_findings`' 'when `<task dir>/Run.json` exists' \
+           'after any `add-decision` of the stop' 'no empty `Run.json` is left behind'; do
     grep -qF -- "$f" <<<"$p" || { echo "fix-review paragraph lost: $f"; return 1; }
   done
 }
