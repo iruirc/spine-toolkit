@@ -462,17 +462,32 @@ Review fixes {n}: остались неисправленные находки: 
 ## fix_choice_auq_action_fix
 Исправить отмеченные
 
+## fix_choice_auq_action_fix_desc
+Раунд исправлений по находкам, отмеченным выше
+
 ## fix_choice_auq_action_go_on_approved
 Дальше — к Done
+
+## fix_choice_auq_action_go_on_approved_desc
+Находки остаются как есть, задача идёт к Done
 
 ## fix_choice_auq_action_go_on_incomplete
 Дальше — оставить их и перейти к Validation
 
+## fix_choice_auq_action_go_on_incomplete_desc
+Находки остаются неисправленными, прогон идёт дальше с Validation
+
 ## fix_choice_auq_action_go_on_rounds_spent
 Дальше — оставить их мне
 
+## fix_choice_auq_action_go_on_rounds_spent_desc
+Раундов больше нет, находки исправишь сам
+
 ## fix_choice_auq_action_stop
 Стоп
+
+## fix_choice_auq_action_stop_desc
+Остановить прогон здесь
 
 ## fix_choice_ways_prompt
 Части отмеченных находок нужно твоё решение — выбор способа или то, без чего раунд их оставил, — а агент берёт его только из твоих слов. Находку, которую закроет стадия Done, называй, только если хочешь большего. Отправь строку как есть или свою:
@@ -490,6 +505,9 @@ Review fixes {n}: остались неисправленные находки: 
 
 ## info_fix_done_only
 Блокирующие находки Review {ids} закрывает стадия Done, а не раунд исправлений: раунд не запускается, задача идёт к Done.
+
+## info_fix_choice_done_only_approved
+Все находки Review, {ids}, закроет стадия Done; раунд исправлений их бы оставил, поэтому выбирать нечего.
 
 ## info_fix_choice_done_dropped
 {ids} закроет стадия Done; в раунд они не идут.

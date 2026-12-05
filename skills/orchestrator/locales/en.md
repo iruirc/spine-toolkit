@@ -462,17 +462,32 @@ What do we do?
 ## fix_choice_auq_action_fix
 Fix the checked findings
 
+## fix_choice_auq_action_fix_desc
+A fix round on the findings checked above
+
 ## fix_choice_auq_action_go_on_approved
 Go on to Done
+
+## fix_choice_auq_action_go_on_approved_desc
+The findings stay as they are; the task goes on to Done
 
 ## fix_choice_auq_action_go_on_incomplete
 Go on: leave them and go to Validation
 
+## fix_choice_auq_action_go_on_incomplete_desc
+The findings stay unfixed; the range goes on from Validation
+
 ## fix_choice_auq_action_go_on_rounds_spent
 Go on: leave them to me
 
+## fix_choice_auq_action_go_on_rounds_spent_desc
+No more rounds; you fix the findings yourself
+
 ## fix_choice_auq_action_stop
 Stop
+
+## fix_choice_auq_action_stop_desc
+Stop the run here
 
 ## fix_choice_ways_prompt
 Some of the checked findings need your decision — a way to choose, or what a round left them for — and an agent takes it only from your own words. A finding the Done stage closes needs naming only if you want more than that. Send the line as it is or write your own:
@@ -490,6 +505,9 @@ Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
 
 ## info_fix_done_only
 Review's blocking findings {ids} are closed by the Done stage, not by a fix round: no round runs, and the task goes on to Done.
+
+## info_fix_choice_done_only_approved
+The Done stage closes all of Review's findings, {ids}; a fix round would leave them, so there is nothing to choose.
 
 ## info_fix_choice_done_dropped
 The Done stage closes {ids}; they do not go to the fix round.

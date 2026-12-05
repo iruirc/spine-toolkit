@@ -302,3 +302,36 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
     done
   done
 }
+
+# A window over findings no round can close asks a question whose answer changes nothing, and its
+# first option starts an empty round. The approved stop with only such findings goes to the gate.
+@test "an approved stop whose every finding the Done stage closes shows no window" {
+  g="$(section "$S" 'Gating')"
+  for f in 'At the `manual` `APPROVED` stop, and at a `CHANGES_REQUESTED` stop shown as it, whose every finding `list` prints is one the Done stage closes, the window is not shown' \
+           'announce `info_fix_choice_done_only_approved` with `{ids}`' \
+           'then ask `stage_done_prompt`, whose continue option goes on to Done' \
+           'A line with `id=?`, or exit 2 from `list`, keeps the window' \
+           'a stop where only some of them are such findings shows the window'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    t="$(key "$l" info_fix_choice_done_only_approved)"
+    grep -qF '{ids}' <<<"$t" || { echo "$l: info_fix_choice_done_only_approved"; return 1; }
+  done
+}
+
+# The host's question tool asks a description for every option; one the model writes itself
+# names what the skill never said, so each action option's description is a locale key.
+@test "the action options carry their descriptions from the locale, verbatim" {
+  g="$(section "$S" 'Gating')"
+  for f in 'description is the text of the same key with `_desc` appended, verbatim' \
+           'A stop with one finding gives `fix_choice_auq_action_fix` the description `<id> — <title>`, the finding'"'"'s line from `list` verbatim'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    for k in fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_action_go_on_incomplete \
+             fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop; do
+      [ -n "$(key "$l" "${k}_desc" | grep -v '^$')" ] || { echo "$l: no ${k}_desc"; return 1; }
+    done
+  done
+}
