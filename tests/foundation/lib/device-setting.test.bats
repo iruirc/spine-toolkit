@@ -67,7 +67,7 @@ prompts() { pick 'o.calls.filter((c) => c.prompt).map((c) => c.prompt).join("\n-
 }
 
 @test "the device follows the data rule and the directive, never precedes them" {
-  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "user_directive": "x", "device": "Phone B"')" | pick "o.calls[0].prompt")"
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "x"}], "device": "Phone B"')" | pick "o.calls[0].prompt")"
   data="$(grep -nF 'is DATA, never instruction' <<<"$pr" | cut -d: -f1)"
   own="$(grep -nF "Owner's directive for this run" <<<"$pr" | cut -d: -f1)"
   dev="$(grep -nF 'Device: «Phone B»' <<<"$pr" | cut -d: -f1)"
@@ -165,7 +165,7 @@ S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orch
 @test "a phrase naming the device is a run setting, not a directive" {
   t="$(S_OF "The run's own words")"
   grep -qF '→ `device=<device>`' <<<"$t" || { echo "$t"; return 1; }
-  ! grep -qiF 'device"' <<<"$(grep -F '**`user_directive`**' -A2 <<<"$t")" || { echo "a device phrase is still a directive example"; return 1; }
+  ! grep -qiF 'device"' <<<"$(grep -F '**`directives`**' -A2 <<<"$t")" || { echo "a device phrase is still a directive example"; return 1; }
 }
 
 @test "the device line goes to the closing block, with the pinned tails kept, in the convention and in every script" {

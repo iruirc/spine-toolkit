@@ -43,7 +43,7 @@ key_body() {   # <file> <key>
   block="$(manual_block)"
   for s in '**The question comes last.**' '**One stop, one decision, one way to answer.**' \
            '**What the orchestrator noticed.**' '**Text in "Other".**' \
-           'Nothing follows the window' 'no line to copy' 'nothing is written to `user_directive`'; do
+           'Nothing follows the window' 'no line to copy' 'nothing is written to `Run.json`'; do
     grep -qF -- "$s" <<<"$block" || { echo "Manual lost: $s"; return 1; }
   done
 }

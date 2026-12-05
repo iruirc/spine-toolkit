@@ -439,7 +439,7 @@ section() {
   [ -n "$para" ] || { echo "no opening block paragraph"; return 1; }
   for f in '`PreToolUse` hook' '`hooks/opening-block`' 'resolve-settings.sh open --contract' "the script's header" \
            'Do not print it and do not retell it' 'fill `progress` and `method_reason`' 'there is no block' \
-           'At `quiet` the hook prints nothing' '`from → to`' '`user_directive`, verbatim'; do
+           'At `quiet` the hook prints nothing' '`from → to`' 'each line `run-file.sh show` gives'; do
     grep -qF -- "$f" <<<"$para" || { echo "the opening block lost: $f"; return 1; }
   done
   for f in 'open <task dir> --method' '--run-file' 'in a code block' '`meta.phases[].agent`'; do

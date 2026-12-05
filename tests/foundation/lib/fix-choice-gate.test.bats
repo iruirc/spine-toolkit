@@ -29,7 +29,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
   for f in '**A choice that must be typed.**' 'Method A' '`fix_findings`' 'fix-choice.sh parse' 'Only typed text carries a decision' \
-           '**The fix choice.**' 'appended to `user_directive` verbatim'; do
+           '**The fix choice.**' 'goes to `run-file.sh add-decision`, never to a directive'; do
     grep -qF -- "$f" <<<"$w" || { echo "run's own words lost: $f"; return 1; }
   done
   for f in 'never starts a `fix-review`' '| only AUQ choices of findings |' 'When it is asked:'; do
@@ -90,14 +90,43 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
 @test "a chosen finding with several ways asks the way typed" {
   g="$(section "$S" 'Gating')"
   for f in '`ways=` of 2 or more' 'fix_choice_ways_prompt' 'fix_choice_ways_missing' \
-           'the reply is appended to `user_directive`'; do
+           'the reply is recorded with `run-file.sh add-decision`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost the ways step: $f"; return 1; }
   done
 }
 
-@test "a checkbox choice leaves user_directive alone" {
+@test "a checkbox choice writes nothing to Run.json" {
   g="$(section "$S" 'Gating')"
-  grep -qF 'The window leaves `user_directive` as it is' <<<"$g" || { echo "Gating: the window may write the directive"; return 1; }
+  grep -qF 'The window writes nothing to `Run.json`' <<<"$g" || { echo "Gating: the window may write the run's words"; return 1; }
+}
+
+@test "every typed reply that opens a round is recorded by run-file.sh add-decision" {
+  g="$(section "$S" 'Gating')"
+  for f in 'exit 0 naming any of them — the reply is recorded with `run-file.sh add-decision`' \
+           'and the reply is recorded with `run-file.sh add-decision` only when a round is dispatched' \
+           'A typed reply that starts a round is recorded with `run-file.sh add-decision`' \
+           'it goes to `run-file.sh add-decision`, and the round starts at once'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating: a path that opens a round lost add-decision: $f"; return 1; }
+  done
+  grep -qF -- 'with the same `--review` and `--only` as that `parse`' <<<"$g" || { echo "Gating: add-decision does not take parse's arguments"; return 1; }
+  ! grep -qF -- 'user_directive' <<<"$g" || { echo "Gating still names user_directive"; return 1; }
+}
+
+@test "a fix-review records its round, then reads the contract" {
+  g="$(section "$S" 'Gating')"
+  p="$(grep -F 'A `fix-review` carries `fix_findings`' <<<"$g")"
+  [ -n "$p" ] || { echo "no fix-review paragraph"; return 1; }
+  r="$(grep -bo 'run-file.sh round' <<<"$p" | head -n 1 | cut -d: -f1)"
+  c="$(grep -bo 'run-file.sh contract' <<<"$p" | head -n 1 | cut -d: -f1)"
+  [ -n "$r" ] && [ -n "$c" ] && [ "$r" -lt "$c" ] || { echo "round $r, contract $c"; return 1; }
+  for f in '--n <fix_round>' '--findings' 'id=?' '`blocking_findings`'; do
+    grep -qF -- "$f" <<<"$p" || { echo "fix-review paragraph lost: $f"; return 1; }
+  done
+}
+
+@test "SKILL.md names user_directive only for the file of the old shape" {
+  hits="$(grep -F 'user_directive' "$S")"
+  [ "$(grep -c . <<<"$hits")" -eq 1 ] && grep -qF 'old shape' <<<"$hits" || { echo "$hits"; return 1; }
 }
 
 @test "the stage-dispatch convention sends a fix choice as fix_findings and a way as typed text" {
@@ -241,7 +270,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
   for f in 'When every checked finding is one the Done stage closes' '`fix_choice_done_only`' \
            'a round left with no finding dispatches nothing' \
            'but a finding the Done stage closes that the reply does not name' \
-           'appended to `user_directive` only when a round is dispatched'; do
+           'recorded with `run-file.sh add-decision` only when a round is dispatched'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   for l in en ru; do
@@ -269,7 +298,7 @@ fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_w
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   ! grep -qF 'says what to do with it' <<<"$g" || { echo "Gating still reads the reply by eye"; return 1; }
-  ! grep -qF 'not part of this round' <<<"$g" || { echo "user_directive carries words that are not the owner's"; return 1; }
+  ! grep -qF 'not part of this round' <<<"$g" || { echo "a decision carries words that are not the owner's"; return 1; }
 }
 
 @test "a dropped Done-closed finding is announced in both locales" {

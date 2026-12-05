@@ -283,6 +283,7 @@ epic_run() { # $1 extra contract members, $2 the step record's own fields (leadi
       grep -qF -- "$f" <<<"$c" || { echo "${s#$ROOT/}: Input Contract lost $f"; return 1; }
     done
     ! grep -qF -- 'user_directive' <<<"$c" || { echo "${s#$ROOT/}: Input Contract still names user_directive"; return 1; }
+    grep -qF -- 'Both lists are always present; `[]` is a value, not an empty field.' <<<"$c" || { echo "${s#$ROOT/}: [] may read as an empty required field"; return 1; }
     case "$s" in
       */workflow-epic/SKILL.md)
         grep -qF -- 'its steps get the same `directives`, with their addresses, and `decisions: []`' <<<"$c" || { echo "workflow-epic: Input Contract lost what the steps get"; return 1; } ;;
@@ -298,7 +299,7 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 
 @test "the request splits into run settings and a directive, both taken only from the owner's message" {
   t="$(S_OF 'Resilient Input Contract')"
-  for f in '| `run_settings` |' '| `user_directive` |' '**The run'"'"'s own words**'; do
+  for f in '| `run_settings` |' '| `directives` |' '**The run'"'"'s own words**'; do
     grep -qF -- "$f" <<<"$t" || { echo "input contract lost: $f"; return 1; }
   done
   w="$(S_OF "The run's own words")"
@@ -309,11 +310,67 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 
 @test "the run lives in Run.json until its range is done, and a new session is asked about it" {
   w="$(S_OF "The run's own words")"
-  for f in '`Run.json`' '"request"' '"user_directive"' '"run_settings"' '"range"' '"started"' \
+  for f in '`Run.json`' '"request"' '"directives"' '"decisions"' '"round"' '"run_settings"' '"range"' '"started"' \
            'auq_run_resume_question' 'auq_run_resume_apply' 'auq_run_resume_discard' 'info_run_resumed' \
-           'the new last' 'not added again' 'deleted' 'pending_steps'; do
+           'appended after the old ones' 'not added again' 'deleted' 'pending_steps'; do
     grep -qF -- "$f" <<<"$w" || { echo "Run.json lost: $f"; return 1; }
   done
+}
+
+@test "Run.json is written only through run-file.sh, and each directive gets a stage" {
+  w="$(S_OF "The run's own words")"
+  for f in 'only through `<core root>/scripts/run-file.sh`' '`run-file.sh init`' '`run-file.sh add-directive`' \
+           '`run-file.sh set-range`' '`run-file.sh delete`' \
+           'plainly about how that stage works' 'otherwise `*`' 'two stages, it is `*`' \
+           'a stage that the profile of at least one step has' 'A correction is a new directive' \
+           'type its opposite' '`auq_run_resume_discard`' 'The `text` of each is not interpreted, not shortened, not translated'; do
+    grep -qF -- "$f" <<<"$w" || { echo "the run's own words lost: $f"; return 1; }
+  done
+  for f in 'the old first, the new last' 'a line break between'; do
+    ! grep -qF -- "$f" <<<"$w" || { echo "the old merge rule is still there: $f"; return 1; }
+  done
+}
+
+@test "every dispatch takes the two fields from run-file.sh contract, never from memory" {
+  w="$(S_OF "The run's own words")"
+  for f in '**Every dispatch.**' 'the output of `run-file.sh contract` read right before that dispatch' \
+           'each stage of a `manual` Method A run is one' 'never reach the contract'; do
+    grep -qF -- "$f" <<<"$w" || { echo "the dispatch rule lost: $f"; return 1; }
+  done
+  c="$(S_OF 'Outbound Contract')"
+  grep -qF -- '`run-file.sh contract`' <<<"$c" || { echo "outbound contract does not name run-file.sh contract"; return 1; }
+}
+
+@test "a typed reply at a stop that opens no round is a directive, an AUQ answer neither" {
+  w="$(S_OF "The run's own words")"
+  for f in 'goes to `run-file.sh add-decision`, never to a directive' '`fix_choice_ways_prompt`' '`fix_choice_done_only`' \
+           'Typed text at a stop that opens no round goes to `run-file.sh add-directive`' \
+           'reaches neither'; do
+    grep -qF -- "$f" <<<"$w" || { echo "A choice that must be typed lost: $f"; return 1; }
+  done
+}
+
+@test "pending steps of an epic get this run's directives and no decisions" {
+  e="$ROOT/skills/orchestrator/references/epic.md"
+  for f in 'with this run'"'"'s `run_settings` and `directives`, with their addresses, and `decisions: []`'; do
+    [ "$(grep -cF -- "$f" "$e")" -eq 2 ] || { echo "epic.md: $f"; return 1; }
+  done
+  ! grep -qF 'user_directive' "$e" || { echo "epic.md still names user_directive"; return 1; }
+}
+
+@test "task-settings keeps a run's value in Run.json through run-file.sh" {
+  grep -qF 'keeps it in `Run.json` through `scripts/run-file.sh`' "$ROOT/conventions/task-settings.md"
+}
+
+@test "the resume question and its announcement list the run's words in the opening block's lines" {
+  for k in auq_run_resume_question info_run_resumed; do
+    for l in en ru; do
+      t="$(awk -v h="## $k" '$0==h{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/$l.md")"
+      grep -qx '{directive}' <<<"$t" || { echo "$l $k: {directive} is not a line of its own"; return 1; }
+    done
+  done
+  w="$(S_OF "The run's own words")"
+  grep -qF -- '`{directive}` — one line per directive and decision' <<<"$w" || { echo "SKILL.md does not define {directive}"; return 1; }
 }
 
 @test "the resolver gets the run's settings, and its refusals are announced" {
@@ -327,9 +384,11 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 
 @test "the outbound contract carries the directive and the run settings, always" {
   c="$(S_OF 'Outbound Contract')"
-  for f in 'user_directive=""' 'run_settings={}' '`user_directive`, `run_settings` —' '`""` is a value'; do
+  for f in 'directives=[]' 'decisions=[]' 'run_settings={}' '`directives`, `decisions`, `run_settings` —' '`[]` is a value' \
+           'workflow-* never receives empty fields, `directives`, `decisions` and Method A'; do
     grep -qF -- "$f" <<<"$c" || { echo "outbound contract lost: $f"; return 1; }
   done
+  ! grep -qF -- 'user_directive' <<<"$c" || { echo "outbound contract still names user_directive"; return 1; }
 }
 
 @test "every run key exists in both locales" {

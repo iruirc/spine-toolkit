@@ -239,7 +239,7 @@ opening() { SPINE_PLUGIN_REGISTRY="$REG" "$ROOT/scripts/resolve-settings.sh" ope
 
 # contract <plugin_root>: an Outbound Contract for the task, as hooks/opening-block hands it over.
 contract() {
-  python3 -c 'import json,sys; print(json.dumps({"task_id":"042","task_dir":sys.argv[1],"profile":"bug","start_stage":"Reproduce","end_stage":None,"stage_scope":"forward","lang":"en","progress":"normal","method_reason":"","user_directive":"","run_settings":{},"plugin_root":sys.argv[2]}))' "$TASK" "$1" >"$BATS_TEST_TMPDIR/c.json"
+  python3 -c 'import json,sys; print(json.dumps({"task_id":"042","task_dir":sys.argv[1],"profile":"bug","start_stage":"Reproduce","end_stage":None,"stage_scope":"forward","lang":"en","progress":"normal","method_reason":"","directives":[],"decisions":[],"run_settings":{},"plugin_root":sys.argv[2]}))' "$TASK" "$1" >"$BATS_TEST_TMPDIR/c.json"
 }
 
 @test "open --contract measures the core the contract's plugin_root names, not its own" {

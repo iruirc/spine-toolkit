@@ -88,7 +88,7 @@ First hit wins. `run` is what the owner said for this run alone — `--set <fiel
 the fields a task may: every field below with a `Task.md` column. Anything else is named on stderr
 as `--set <field>: not a field a run can set, skipped`; a value the field does not take is reported
 as a typo in `Task.md` is, and the chain goes on. Nothing here writes the value anywhere: it lives
-in the run, and the orchestrator keeps it in `Run.json` until the range it was said for is done.
+in the run, and the orchestrator keeps it in `Run.json` through `scripts/run-file.sh` until the range it was said for is done.
 One exception: `--set scale=lite` never lowers a `[SCALE] = [full]` the task's or the epic's
 `Task.md` carries (`conventions/task-scale.md` → The ratchet). `walkthrough` inserts one step between the task and the config, ahead of it rather
 than instead of it:

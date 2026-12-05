@@ -560,7 +560,9 @@ Move them to `## Removed`
 Keep them in the registry
 
 ## auq_run_resume_question
-A previous run of this task ({started}) is not finished. It ran with settings: {settings}; owner's directive: {directive}. Apply them to this run?
+A previous run of this task ({started}) is not finished. It ran with settings: {settings}; the owner's words it kept:
+{directive}
+Apply them to this run?
 
 ## auq_run_resume_apply
 Apply
@@ -569,7 +571,8 @@ Apply
 Discard
 
 ## info_run_resumed
-This run continues the previous one ({started}): settings {settings}; owner's directive: {directive}.
+This run continues the previous one ({started}): settings {settings}; the owner's words it kept:
+{directive}
 
 ## info_directive_declined
 {stage} did not do part of the owner's directive: {what}
