@@ -1040,21 +1040,61 @@ for name in ('models', 'effort', 'long_run'):
     changed += [('%s.%s' % (name, k), before[name][k], v) for k, v in resolved[name].items()
                 if sources.get('%s.%s' % (name, k)) == 'run']
 
-# Run.json is the owner's word only while git does not track it (SKILL.md → The run's own words).
-directive, run_file = '', os.path.abspath(OPEN.get('run-file', os.path.join(TARGET, 'Run.json')))
+# The run's own words: the contract's two fields under --contract (an old one carries a user_directive
+# string, one directive for every stage), else run-file.sh show. A Run.json is the owner's word only
+# while git does not track it (SKILL.md → The run's own words).
+def json_field(value):
+    if isinstance(value, str) and value.strip()[:1] in ('[', '{'):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+def contract_words(contract):
+    directives, decisions = json_field(contract.get('directives')), json_field(contract.get('decisions'))
+    if directives is None:
+        legacy = str(contract.get('user_directive') or '').strip()
+        directives = [{'stage': '*', 'text': legacy}] if legacy else []
+    return (directives if isinstance(directives, list) else []), (decisions if isinstance(decisions, list) else [])
+
+
+directives, decisions = [], []
+run_file = os.path.abspath(OPEN.get('run-file', os.path.join(TARGET, 'Run.json')))
 if CONTRACT is not None:
-    directive = str(CONTRACT.get('user_directive') or '').strip()
+    directives, decisions = contract_words(CONTRACT)
 elif os.path.isfile(run_file):
     tracked = subprocess.run(['git', '-C', os.path.dirname(run_file), 'ls-files', '--error-unmatch',
                               os.path.basename(run_file)],
                              capture_output=True).returncode == 0
     if not tracked:
+        shown = subprocess.run([os.path.join(CORE, 'scripts', 'run-file.sh'), 'show', os.path.dirname(run_file)],
+                               capture_output=True, text=True)
         try:
-            with open(run_file, encoding='utf-8') as fh:
-                directive = (json.load(fh).get('user_directive') or '').strip()
-        except (OSError, ValueError, AttributeError):
+            if shown.returncode:
+                raise ValueError(shown.stderr.strip())
+            words = json.loads(shown.stdout)
+            directives, decisions = words['directives'], words['decisions']
+        except (ValueError, KeyError, TypeError):
+            directives, decisions = [], []
             print('open: %s is not a readable JSON object, no directive in the block' % run_file,
                   file=sys.stderr)
+
+
+def word_lines():
+    lines = []
+    for d in directives:
+        if not isinstance(d, dict) or not str(d.get('text') or '').strip():
+            continue
+        text, stage = str(d['text']).strip(), str(d.get('stage') or '*')
+        lines.append(say('open_directive_all', directive=text) if stage == '*'
+                     else say('open_directive', stage=stage, directive=text))
+    for d in decisions:
+        if isinstance(d, dict) and str(d.get('text') or '').strip() and d.get('ids'):
+            lines.append(say('open_decision', ids=', '.join(str(i) for i in d['ids']), text=str(d['text']).strip()))
+    return lines
+
 
 out = [say('open_header', profile=profile.upper(), task=task_label(TARGET), start=start, end=end,
            progress=progress,
@@ -1076,8 +1116,7 @@ if method == 'A':
     out.append(say('open_workflows', workflow='profile-%s' % profile))
 out += [say('open_run_setting', field=f, **{'from': a, 'to': b}) if a != b else
         say('open_run_setting_kept', field=f, to=b) for f, a, b in changed]
-if directive:
-    out.append(say('open_directive', directive=directive))
+out += word_lines()
 slow = [k for k, v in resolved['effort'].items() if v != 'session']
 if method == 'B' and slow:
     out.append(say('warn_effort_method_b', roles=', '.join(slow)))

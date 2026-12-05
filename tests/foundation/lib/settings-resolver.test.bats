@@ -1639,15 +1639,49 @@ body_of() { awk -v k="## $2" '$0==k{p=1;next} /^## /{p=0} p&&NF' "$ROOT/skills/o
   ! grep -qF "$(run_line scale full lite)" <<<"$output" || { echo "$output"; return 1; }
 }
 
-@test "open quotes the directive from Run.json verbatim, and not from a tracked one" {
-  printf '{"user_directive": "leave the Net package alone\\nlook hard at the cache", "run_settings": {}}' >"$TASK/Run.json"
+@test "open quotes the directives from Run.json verbatim, and not from a tracked one" {
+  printf '{"directives": [{"stage": "*", "text": "leave the Net package alone\\nlook hard at the cache"}], "run_settings": {}}' >"$TASK/Run.json"
   run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done
-  grep -qxF "$(body_of en open_directive | sed 's/{directive}/leave the Net package alone/')" <<<"$output" \
+  grep -qxF "$(body_of en open_directive_all | sed 's/{directive}/leave the Net package alone/')" <<<"$output" \
     || { echo "$output"; return 1; }
   grep -qxF 'look hard at the cache' <<<"$output" || { echo "$output"; return 1; }
   git -C "$PROJ" init -q && git -C "$PROJ" add Tasks
   run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done
   ! grep -qF 'leave the Net package alone' <<<"$output" || { echo "a tracked Run.json was read: $output"; return 1; }
+}
+
+@test "each directive is its own line, addressed ones name their stage" {
+  printf '%s' '{"directives": [{"stage": "*", "text": "leave Net alone"}, {"stage": "Plan", "text": "split the work in two"}, {"stage": "Review", "text": "look at the cache"}]}' >"$TASK/Run.json"
+  run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  a="$(body_of en open_directive_all | sed 's/{directive}/leave Net alone/')"
+  b="$(body_of en open_directive | sed 's/{stage}/Plan/; s/{directive}/split the work in two/')"
+  c="$(body_of en open_directive | sed 's/{stage}/Review/; s/{directive}/look at the cache/')"
+  [ "$(grep -nxF -e "$a" -e "$b" -e "$c" <<<"$output" | cut -d: -f2- )" = "$a
+$b
+$c" ] || { echo "$output"; return 1; }
+  ! grep -qF '{stage}' <<<"$output" || { echo "$output"; return 1; }
+  [ "$(body_of ru open_directive | grep -c '{stage}')" = 1 ] || { echo "ru open_directive lacks {stage}"; return 1; }
+  grep -qF '{directive}' <(body_of ru open_directive_all) || { echo "ru open_directive_all missing"; return 1; }
+}
+
+@test "a decision shows its ids and text" {
+  printf '%s' '{"round": {"n": 1, "findings": ["m1", "m2", "b1"]}, "decisions": [{"ids": ["m1", "m2"], "text": "take m1 as it is, drop m2"}, {"ids": ["b1"], "text": "fix b1 in the parser"}]}' >"$TASK/Run.json"
+  run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  a="$(body_of en open_decision | sed 's/{ids}/m1, m2/; s/{text}/take m1 as it is, drop m2/')"
+  b="$(body_of en open_decision | sed 's/{ids}/b1/; s/{text}/fix b1 in the parser/')"
+  [ "$(grep -nxF -e "$a" -e "$b" <<<"$output" | cut -d: -f2-)" = "$a
+$b" ] || { echo "$output"; return 1; }
+  [ "$(body_of ru open_decision | grep -c '{ids}.*{text}')" = 1 ] || { echo "ru open_decision lacks its fields"; return 1; }
+}
+
+@test "an old Run.json string shows as one directive for every stage" {
+  printf '{"user_directive": "leave the Net package alone", "run_settings": {}}' >"$TASK/Run.json"
+  run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF "$(body_of en open_directive_all | sed 's/{directive}/leave the Net package alone/')" <<<"$output" \
+    || { echo "$output"; return 1; }
 }
 
 @test "settings_report sizes open's settings, and the count at default is in the run's language" {
@@ -1704,9 +1738,9 @@ body_of() { awk -v k="## $2" '$0==k{p=1;next} /^## /{p=0} p&&NF' "$ROOT/skills/o
 }
 
 @test "open reads the directive from --run-file, the epic's file for a step it handed back" {
-  mkdir -p "$PROJ/epic" && printf '{"user_directive": "leave the Net package alone"}' >"$PROJ/epic/Run.json"
+  mkdir -p "$PROJ/epic" && printf '{"directives": [{"stage": "*", "text": "leave the Net package alone"}]}' >"$PROJ/epic/Run.json"
   run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done --run-file "$PROJ/epic/Run.json"
-  grep -qxF "$(body_of en open_directive | sed 's/{directive}/leave the Net package alone/')" <<<"$output" \
+  grep -qxF "$(body_of en open_directive_all | sed 's/{directive}/leave the Net package alone/')" <<<"$output" \
     || { echo "$output"; return 1; }
   git -C "$PROJ" init -q && git -C "$PROJ" add epic
   run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done --run-file "$PROJ/epic/Run.json"
@@ -1748,13 +1782,13 @@ body_of() { awk -v k="## $2" '$0==k{p=1;next} /^## /{p=0} p&&NF' "$ROOT/skills/o
 
 # open --contract: the same block from the dispatch's own args, which is all hooks/opening-block has.
 contract_json() {
-  python3 -c 'import json,sys; c={"task_id":"042","task_dir":sys.argv[1],"profile":"bug","start_stage":"Reproduce","end_stage":None,"stage_scope":"forward","lang":"en","progress":"normal","method_reason":"","user_directive":"","run_settings":{}}; c.update(json.loads(sys.argv[2]) or {}); print(json.dumps(c))' "$TASK" "${1:-null}"
+  python3 -c 'import json,sys; c={"task_id":"042","task_dir":sys.argv[1],"profile":"bug","start_stage":"Reproduce","end_stage":None,"stage_scope":"forward","lang":"en","progress":"normal","method_reason":"","directives":[],"decisions":[],"run_settings":{}}; c.update(json.loads(sys.argv[2]) or {}); print(json.dumps(c))' "$TASK" "${1:-null}"
 }
 
 @test "open --contract prints what the flags print for the same run" {
-  printf '{"user_directive": "leave the Net package alone"}' >"$TASK/Run.json"
+  printf '{"directives": [{"stage": "Plan", "text": "leave the Net package alone"}], "round": {"n": 1, "findings": ["m1"]}, "decisions": [{"ids": ["m1"], "text": "take it"}]}' >"$TASK/Run.json"
   flags="$("$RESOLVE" open "$TASK" --method A --range Reproduce:Done --set drive_app=off --set models.reviewer=opus)"
-  contract_json '{"user_directive": "leave the Net package alone", "run_settings": {"drive_app": "off", "models.reviewer": "opus"}}' >"$BATS_TEST_TMPDIR/c.json"
+  contract_json '{"directives": [{"stage": "Plan", "text": "leave the Net package alone"}], "decisions": [{"ids": ["m1"], "text": "take it"}], "run_settings": {"drive_app": "off", "models.reviewer": "opus"}}' >"$BATS_TEST_TMPDIR/c.json"
   run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.json" --method A
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = "$flags" ] || { diff <(echo "$flags") <(echo "$output"); return 1; }
@@ -1766,7 +1800,7 @@ contract_json() {
   flags="$("$RESOLVE" open "$TASK" --method B --why 'Workflow is not callable here' --range Reproduce:Done --set drive_app=off)"
   printf '%s\n' 'task_id=042' "task_dir=$TASK" 'profile=bug' 'start_stage=Reproduce' 'end_stage=null' \
     'stage_scope=forward' 'lang=en' 'progress=normal' 'agents={architect: x:y, developer: x:z}' \
-    'method_reason="Workflow is not callable here"' 'user_directive=""' 'run_settings={drive_app: off}' \
+    'method_reason="Workflow is not callable here"' 'directives=[]' 'decisions=[]' 'run_settings={drive_app: off}' \
     >"$BATS_TEST_TMPDIR/c.txt"
   run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.txt" --method B
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -1784,15 +1818,23 @@ contract_json() {
 }
 
 @test "open --contract takes progress, lang and the directive from the contract, not from the project" {
-  printf '{"user_directive": "from the file"}' >"$TASK/Run.json"
+  printf '{"directives": [{"stage": "*", "text": "from the file"}]}' >"$TASK/Run.json"
   contract_json '{"progress": "quiet"}' >"$BATS_TEST_TMPDIR/c.json"
   run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.json" --method A
   [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
-  contract_json '{"lang": "ru", "user_directive": "from the contract"}' >"$BATS_TEST_TMPDIR/c.json"
+  contract_json '{"lang": "ru", "directives": [{"stage": "*", "text": "from the contract"}]}' >"$BATS_TEST_TMPDIR/c.json"
   run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.json" --method A
   grep -qxF "$(body_of ru open_stages)" <<<"$output" || { echo "$output"; return 1; }
   grep -qF 'from the contract' <<<"$output" || { echo "$output"; return 1; }
   ! grep -qF 'from the file' <<<"$output" || { echo "Run.json was read: $output"; return 1; }
+}
+
+@test "open --contract reads a legacy user_directive string as one directive for every stage" {
+  python3 -c 'import json,sys; c=json.loads(sys.argv[1]); del c["directives"], c["decisions"]; c["user_directive"]="from an old contract"; print(json.dumps(c))' \
+    "$(contract_json)" >"$BATS_TEST_TMPDIR/c.json"
+  run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.json" --method A
+  grep -qxF "$(body_of en open_directive_all | sed 's/{directive}/from an old contract/')" <<<"$output" \
+    || { echo "$output"; return 1; }
 }
 
 @test "open --contract is the only source, and keeps the method's reason rule" {

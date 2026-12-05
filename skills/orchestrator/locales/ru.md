@@ -223,7 +223,13 @@ Method B ({skill}): {why}
 Только на этот прогон: {field} {to}, как и было
 
 ## open_directive
+Уточнение владельца, дословно уходит стадии {stage}: {directive}
+
+## open_directive_all
 Уточнение владельца, дословно уходит каждой стадии: {directive}
+
+## open_decision
+Решение владельца по находкам {ids}, дословно: {text}
 
 ## open_live_a
 Панель токенов: запусти `bash "{script}" --session {session}` в соседней панели терминала.

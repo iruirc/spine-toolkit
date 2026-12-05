@@ -17,7 +17,7 @@ setup() {
 
 # The contract a dispatch carries, $1 merged over it.
 contract() {
-  python3 -c 'import json,sys; c={"task_id":"042","task_dir":"Tasks/ACTIVE/042-a-task","profile":"bug","start_stage":"Reproduce","end_stage":None,"stage_scope":"forward","lang":"en","progress":"normal","method_reason":"","user_directive":"","run_settings":{}}; c.update(json.loads(sys.argv[1]) or {}); print(json.dumps(c))' "${1:-null}"
+  python3 -c 'import json,sys; c={"task_id":"042","task_dir":"Tasks/ACTIVE/042-a-task","profile":"bug","start_stage":"Reproduce","end_stage":None,"stage_scope":"forward","lang":"en","progress":"normal","method_reason":"","directives":[],"decisions":[],"run_settings":{}}; c.update(json.loads(sys.argv[1]) or {}); print(json.dumps(c))' "${1:-null}"
 }
 workflow() { printf '{"name": "spine-toolkit:profile-bug", "args": %s}' "$(contract "$@")"; }
 
@@ -40,7 +40,7 @@ message() { python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessa
 @test "a Method B dispatch gets the block with its reason" {
   args="$(printf '%s\n' 'task_dir=Tasks/ACTIVE/042-a-task' 'profile=bug' 'start_stage=Reproduce' 'end_stage=null' \
     'stage_scope=forward' 'lang=en' 'progress=normal' 'method_reason="Workflow is not callable here"' \
-    'user_directive=""' 'run_settings={}')"
+    'directives=[]' 'decisions=[]' 'run_settings={}')"
   hook Skill "$(python3 -c 'import json,sys; print(json.dumps({"skill":"spine-toolkit:workflow-bug","args":sys.argv[1]}))' "$args")"
   [ "$(message | head -1)" = "BUG 042 · Reproduce → Done · Progress: normal · Method B (spine-toolkit:workflow-bug): Workflow is not callable here" ] \
     || { echo "$output"; return 1; }
@@ -88,4 +88,13 @@ message() { python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessa
 @test "at live the panel's command names the session the hook was given" {
   hook Workflow "$(workflow '{"progress": "live"}')"
   message | grep -qF 'agent-monitor.sh" --session s-1' || { echo "$output"; return 1; }
+}
+
+@test "a dispatch's directives and decisions are lines of the block" {
+  hook Workflow "$(workflow '{"directives": [{"stage": "*", "text": "leave Net alone"}, {"stage": "Plan", "text": "split it"}], "decisions": [{"ids": ["m1", "m2"], "text": "take both"}]}')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  line() { awk -v k="## $1" '$0==k{p=1;next} /^## /{p=0} p&&NF' "$ROOT/skills/orchestrator/locales/en.md"; }
+  message | grep -qxF "$(line open_directive_all | sed 's/{directive}/leave Net alone/')" || { echo "$output"; return 1; }
+  message | grep -qxF "$(line open_directive | sed 's/{stage}/Plan/; s/{directive}/split it/')" || { echo "$output"; return 1; }
+  message | grep -qxF "$(line open_decision | sed 's/{ids}/m1, m2/; s/{text}/take both/')" || { echo "$output"; return 1; }
 }

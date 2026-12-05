@@ -223,7 +223,13 @@ For this run only: {field} {from} → {to}
 For this run only: {field} {to}, as it already was
 
 ## open_directive
+Owner's directive, verbatim, to the {stage} stage: {directive}
+
+## open_directive_all
 Owner's directive, verbatim, to every stage: {directive}
+
+## open_decision
+Owner's decision on findings {ids}, verbatim: {text}
 
 ## open_live_a
 Token panel: run `bash "{script}" --session {session}` in a second terminal pane.
