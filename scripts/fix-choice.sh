@@ -13,8 +13,10 @@
 #          "fix-choice: <line>: <message>", the findings still printed), usage, a missing file.
 #        scripts/fix-choice.sh parse <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
 #          The flags come in any order. --prompt names the file of the prompt the owner answered:
-#          a reply line that says what a prompt line says (scripts/lib/prompt_echo.py: markers,
-#          quotes and spacing aside) is echo, printed first as "dropped text=<line>", and the ids
+#          a reply line that says what a prompt line of two words or more says, or of four words
+#          or more that the prompt says anywhere, as a wrapped line's halves do
+#          (scripts/lib/prompt_echo.py: emphasis and code marks, markers, quotes and spacing
+#          aside) is echo, printed first as "dropped text=<line>", and the ids
 #          are read from the lines left. Only echo left names nothing, so exit 1.
 #          "named id=<id> bare=<0|1>" for each finding the reply names as a word of its own, once, in
 #          the order of its first mention: an exact id first, else the one id equal to it but for case.

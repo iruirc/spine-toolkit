@@ -508,3 +508,43 @@ prompt() { printf '%s\n' "$1" >"$BATS_TEST_TMPDIR/prompt"; }
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" != *dropped* ]] || { echo "$output"; return 1; }
 }
+
+@test "a rendered paste matches a prompt line printed with bold and code marks" {
+  grouped
+  prompt "$(printf '%s\n' 'Pick the findings:' '- `m1` — **`Label` overlaps the price**')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' '• m1 — Label overlaps the price' 'M1: clamp the total at zero')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text=• m1 — Label overlaps the price' 'named id=M1 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "a prompt line the terminal wrapped onto two reply lines is echo on both" {
+  grouped
+  prompt "$(printf '%s\n' 'Pick the findings:' '- m1 — Label overlaps the price on a narrow screen when a coupon is applied')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' '- m1 — Label overlaps the price on a' '  narrow screen when a coupon is applied' 'M1: clamp the total at zero')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text=- m1 — Label overlaps the price on a' 'dropped text=  narrow screen when a coupon is applied' 'named id=M1 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "a reply line of fewer than four words is not echo for being part of a prompt line" {
+  grouped
+  prompt '- m1 — Label overlaps the price on a narrow screen'
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'m1 narrow screen'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m1 bare=0' ] || { echo "$output"; return 1; }
+}
+
+@test "a quote around a list marker goes with the marker" {
+  grouped
+  prompt "$(printf '%s\n' 'Pick the findings:' '- m1 — Label overlaps the price')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' '"- m1 — Label overlaps the price"' 'M1: clamp the total at zero')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text="- m1 — Label overlaps the price"' 'named id=M1 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "a prompt line of one word does not drop the same word in the reply" {
+  grouped
+  prompt "$(printf '%s\n' 'Pick the findings:' 'm2')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'m2'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m2 bare=1' ] || { echo "$output"; return 1; }
+}
