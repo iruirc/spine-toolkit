@@ -106,6 +106,16 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
   done
 }
 
+# Method B gives the code stage no prelude: its skill says what the prelude says for the fix phase.
+@test "the Method B code stage fixes a finding with ways its recommended way" {
+  r='is fixed the way marked `(recommended)`, unless an owner'"'"'s decision of this round names another'
+  for p in bug feature refactor quick test; do
+    c="$(grep -F 'phase built from `fix_findings` instead' "$ROOT/skills/workflow-$p/SKILL.md")"
+    [ -n "$c" ] || { echo "workflow-$p: no fix-review phase line"; return 1; }
+    grep -qF -- "$r" <<<"$c" || { echo "workflow-$p: the fix-review phase has no recommended-way rule"; return 1; }
+  done
+}
+
 @test "the Method B Done line names the recommended way when no decision chose one" {
   for p in bug feature refactor quick test; do
     d="$(awk '/^- \*\*Done\*\*/{f=1;print;next} f&&(/^- \*\*/||/^## /){exit} f' "$ROOT/skills/workflow-$p/SKILL.md")"
@@ -258,7 +268,7 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
            'an unticked item of the paused `R<n>` row' 'named with `fix_choice_reason_needs_way`' \
            "When none of the named findings waits for the owner's decision" \
            'the id and, for each, the way step 3 says' 'the step refuses in no other way' \
-           'from its title when there is none'; do
+           'and from its title only when neither names one'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost the decision step: $f"; return 1; }
   done
 }
@@ -418,6 +428,18 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
   done
 }
 
+# The note under a left item says why the round left it as well as which decision would let a round
+# fix it; sending the whole note makes no decision, and the next round leaves the finding again.
+@test "the offered line for a finding a round left takes only the decision its note names" {
+  g="$(section "$S" 'Gating')"
+  for f in 'the decision the line under its item in `Plan.md` names, verbatim, and only that decision' \
+           'describes a decision without making one' \
+           'when the note names no concrete decision, or there is none, the way verbatim from the finding'"'"'s text in `Review.md` — its `recommended=1` way, else its recommendation'"'"'s words' \
+           'when that names none either, a way of the orchestrator'"'"'s own, announced with `fix_choice_own_way_none`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
 @test "an offered way of the orchestrator's own says so" {
   g="$(section "$S" 'Gating')"
   for f in '`fix_choice_own_way`' '`fix_choice_own_way_none`'; do
@@ -457,6 +479,22 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
            'the same arguments for both' 'The AUQ ids that go to `parse` get no `--prompt`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
+}
+
+# The file holds all the owner saw at the stop: a pasted own-way notice names its finding, and a typed
+# message sent instead of a window answer may paste the window. A re-ask keeps the first prompt.
+@test "the prompt file holds everything printed at the stop until the stop ends" {
+  g="$(section "$S" 'Gating')"
+  for f in "everything the orchestrator printed at this stop since the owner's last message" \
+           'the `fix_choice_own_way` and `fix_choice_own_way_none` notices printed before it' \
+           '`fix_choice_auq_intro` and the window'"'"'s text' 'so that reply gets `--prompt` too' \
+           'neither names it nor enters `decisions`' \
+           'adds what it printed to the file rather than deleting it' \
+           'The file is deleted when the stop ends'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  ! grep -qF 'write the prompt as printed' <<<"$g" || { echo "Gating: the file still holds only the prompt"; return 1; }
+  ! grep -qF 'Delete the file once `add-decision` ran' <<<"$g" || { echo "Gating: a re-ask still loses the file"; return 1; }
   for l in en ru; do
     key "$l" info_fix_choice_echo_dropped | grep -qF '{lines}' || { echo "$l: info_fix_choice_echo_dropped"; return 1; }
   done
