@@ -11,7 +11,11 @@
 #          it names.
 #          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id (each on stderr as
 #          "fix-choice: <line>: <message>", the findings still printed), usage, a missing file.
-#        scripts/fix-choice.sh parse <Review.md> [--only <id>…]   (the reply on stdin)
+#        scripts/fix-choice.sh parse <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
+#          The flags come in any order. --prompt names the file of the prompt the owner answered:
+#          a reply line that says what a prompt line says (scripts/lib/prompt_echo.py: markers,
+#          quotes and spacing aside) is echo, printed first as "dropped text=<line>", and the ids
+#          are read from the lines left. Only echo left names nothing, so exit 1.
 #          "named id=<id> bare=<0|1>" for each finding the reply names as a word of its own, once, in
 #          the order of its first mention: an exact id first, else the one id equal to it but for case.
 #          A mention's own text runs from its end to the next mention (named or unknown, a range
@@ -24,7 +28,8 @@
 #          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,
 #          m1–m3, m1…m3, m1..m3 - names every finding between its ends as well.
 #          Exit 0 a finding named and nothing unknown; 1 nothing named; 3 something unknown;
-#          2 usage, a missing file. The problems of the file go to stderr as for list.
+#          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
+#          problems of the file go to stderr as for list.
 set -uo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,9 +39,10 @@ exec python3 - "$HERE/lib" "$@" <<'PY'
 import os, sys
 sys.path.insert(0, sys.argv[1])
 import re
+from prompt_echo import strip_echo
 from review_findings import read
 
-USAGE = 'usage: fix-choice.sh list|parse <Review.md> [--only <id>...]'
+USAGE = 'usage: fix-choice.sh list|parse <Review.md> [--only <id>...] [--prompt <file>]'
 
 
 def usage():
@@ -49,10 +55,33 @@ if len(args) < 2 or args[0] not in ('list', 'parse'):
     usage()
 cmd, path, rest = args[0], args[1], args[2:]
 only = None
-if rest:
-    if rest[0] != '--only' or len(rest) < 2:
+prompt_file = None
+i = 0
+while i < len(rest):
+    flag = rest[i]
+    i += 1
+    if flag == '--only':
+        only = []
+        while i < len(rest) and not rest[i].startswith('--'):
+            only.append(rest[i])
+            i += 1
+        if not only:
+            usage()
+    elif flag == '--prompt' and cmd == 'parse':
+        if i >= len(rest):
+            usage()
+        prompt_file = rest[i]
+        i += 1
+    else:
         usage()
-    only = rest[1:]
+prompt = None
+if prompt_file is not None:
+    try:
+        with open(prompt_file, encoding='utf-8', errors='replace') as fh:
+            prompt = fh.read()
+    except OSError:
+        print('fix-choice: cannot read the prompt: %s' % prompt_file, file=sys.stderr)
+        usage()
 if not os.path.isfile(path):
     print('fix-choice: no such file: %s' % path, file=sys.stderr)
     sys.exit(2)
@@ -80,6 +109,10 @@ FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
 named, unknown = [], []
 with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
     reply = fh.read()
+if prompt is not None:
+    reply, dropped = strip_echo(reply, prompt)
+    for line in dropped:
+        print('dropped text=%s' % line)
 
 # The mentions: a token that names a finding or is reported unknown, or a range of one letter, which
 # also holds the tokens at its ends. Each is (start, end, the ids it names, the tokens it reports), in

@@ -437,3 +437,74 @@ MD
     'way id=m1 recommended=1 text=return 0.0' \
     'way id=m1 recommended=0 text=raise ValueError')" ] || { echo "$output"; return 1; }
 }
+
+# prompt <text>: the printed prompt the owner answered, as the file parse --prompt reads.
+prompt() { printf '%s\n' "$1" >"$BATS_TEST_TMPDIR/prompt"; }
+
+@test "parse --prompt drops a reply line that repeats a prompt line" {
+  grouped
+  prompt "$(printf '%s\n' 'Pick the findings:' '- m1 — Label overlaps the price')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm1 — Label overlaps the price' 'M1: clamp the total at zero')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text=m1 — Label overlaps the price' 'named id=M1 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "an echoed line matches through markers, quotes and spaces" {
+  grouped
+  prompt 'Send the line as it is'
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' '> "Send  the line as it is"' '1. Send the line as it is' 'M1: clamp the total at zero')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text=> "Send  the line as it is"' 'dropped text=1. Send the line as it is' 'named id=M1 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "a reply that is only echo names nothing" {
+  grouped
+  body="$(printf '%s\n' 'Pick the findings:' '- m1 — Label overlaps the price')"
+  prompt "$body"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$body"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text=Pick the findings:' 'dropped text=- m1 — Label overlaps the price')" ] || { echo "$output"; return 1; }
+}
+
+@test "the offered line is kept because the prompt file leaves it out" {
+  grouped
+  prompt "$(printf '%s\n' 'Pick the findings:' '- m1 — Label overlaps the price')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'M1: clamp the total at zero'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=M1 bare=0' ] || { echo "$output"; return 1; }
+}
+
+@test "--prompt and --only parse in either order" {
+  grouped
+  prompt "$(printf '%s\n' 'Pick the findings:' '- m1 — Label overlaps the price')"
+  reply="$(printf '%s\n' 'm1 — Label overlaps the price' 'M1: clamp the total at zero')"
+  run "$FC" parse "$R" --only M1 m1 --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$reply"
+  first="$output"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" --only M1 m1 <<<"$reply"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$first" ] || { echo "$first / $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text=m1 — Label overlaps the price' 'named id=M1 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "--prompt with a missing file is usage" {
+  grouped
+  run --separate-stderr "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/nope" <<<'M1'
+  [ "$status" -eq 2 ]
+  run --separate-stderr "$FC" parse "$R" --prompt <<<'M1'
+  [ "$status" -eq 2 ]
+}
+
+@test "--prompt belongs to parse only" {
+  grouped
+  prompt 'anything'
+  run --separate-stderr "$FC" list "$R" --prompt "$BATS_TEST_TMPDIR/prompt"
+  [ "$status" -eq 2 ]
+}
+
+@test "without --prompt parse prints no dropped line" {
+  grouped
+  run "$FC" parse "$R" <<<"$(printf '%s\n' '- m1 — Label overlaps the price' 'M1: clamp the total at zero')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *dropped* ]] || { echo "$output"; return 1; }
+}
