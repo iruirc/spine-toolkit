@@ -466,3 +466,31 @@ PY
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1 m2: a"},{"ids":["m1"],"text":"m1: b"}]' ] \
     || { jv "$RUN" 'dec(d)'; return 1; }
 }
+
+# The prompt the owner was shown, written to $BATS_TEST_TMPDIR/prompt; its lines are in $PROMPT_LINES.
+shown_prompt() {
+  PROMPT_LINES=(
+    'm1 — the colour row is 16 pt tall right against the ruler. The layout waits for the designer (question Q1).'
+    'If you want the agent to change it, add to the same line what exactly: for example, "m1: raise the gap between the row and the ruler to N pt".'
+    'm6 and m7 — the agent fixes them as it sees fit, since you checked them.'
+  )
+  printf '%s\n' "${PROMPT_LINES[@]}" >"$BATS_TEST_TMPDIR/prompt"
+}
+
+@test "add-decision --prompt keeps only the owner's line of a pasted prompt" {
+  shown_prompt
+  own='D4: rewrite the check on cell count, family and start strength'
+  run decide "$(printf '%s\n' "$own" "- ${PROMPT_LINES[0]}" "- ${PROMPT_LINES[1]}" "- ${PROMPT_LINES[2]}")" \
+    --prompt "$BATS_TEST_TMPDIR/prompt"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"D4: rewrite the check on cell count, family and start strength"}]' ]
+  [ "$output" = "$(printf '%s\n' "dropped text=- ${PROMPT_LINES[0]}" "dropped text=- ${PROMPT_LINES[1]}" \
+    "dropped text=- ${PROMPT_LINES[2]}" 'named id=D4 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "add-decision --prompt of echo alone writes no file" {
+  shown_prompt
+  run decide "$(cat "$BATS_TEST_TMPDIR/prompt")" --prompt "$BATS_TEST_TMPDIR/prompt"
+  [ "$status" -eq 1 ]
+  [ ! -e "$RUN" ]
+}

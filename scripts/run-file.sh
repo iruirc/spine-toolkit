@@ -12,12 +12,14 @@
 #        scripts/run-file.sh add-directive <task dir> --stage <name|*>   (the text on stdin)
 #          Appends a directive for the stage, or for every stage with "*". The same stage and text
 #          is not added twice, and an empty text adds nothing. Exit 0; 2 usage, an unreadable file.
-#        scripts/run-file.sh add-decision <task dir> --review <Review.md> [--only <id>…]   (the reply on stdin)
-#          Runs fix-choice.sh parse with the review and --only, the reply on its stdin, and passes
-#          its output on. On exit 0 the ids it names leave every older decision, a decision left
-#          with no id is dropped, and the reply is appended with those ids and, kept beside them,
-#          each one's title as fix-choice.sh list prints it. Exit: that of parse (0; 1 no id named;
-#          3 an unknown id; 2 usage, a missing review); the file changes only on 0.
+#        scripts/run-file.sh add-decision <task dir> --review <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
+#          Runs fix-choice.sh parse with the review, --only and --prompt, the reply on its stdin, and
+#          passes its output on, the "dropped" lines of an echoed prompt included. On exit 0 the ids
+#          it names leave every older decision, a decision left with no id is dropped, and the reply
+#          is appended with those ids and, kept beside them, each one's title as fix-choice.sh list
+#          prints it; with --prompt it records only the lines parse kept. Exit: that of parse (0; 1
+#          no id named; 3 an unknown id; 2 usage, a missing review or prompt); the file changes only
+#          on 0.
 #        scripts/run-file.sh round <task dir> --review <Review.md> --n <N> --findings <id>…
 #          Records the current fix round. First every decision loses each id whose kept title the
 #          review now gives to another finding, or that it no longer lists - a re-review may reuse
@@ -51,6 +53,7 @@ import datetime, json, os, subprocess, sys, tempfile
 
 HERE = sys.argv[1]
 sys.path.insert(0, os.path.join(HERE, 'lib'))
+from prompt_echo import strip_echo
 from review_findings import read as read_findings
 USAGE = ('usage: run-file.sh init|set-range|add-directive|add-decision|round|contract|show|delete '
          '<task dir> ...')
@@ -289,13 +292,15 @@ elif cmd == 'add-directive':
         save(doc, directives + [entry], decisions_of(doc))
 
 elif cmd == 'add-decision':
-    opt = parse(rest, {'--review': 'one', '--only': 'many'})
+    opt = parse(rest, {'--review': 'one', '--only': 'many', '--prompt': 'one'})
     if '--review' not in opt or ('--only' in opt and not opt['--only']):
         usage('add-decision needs --review and, with --only, ids')
     reply = typed()
     call = [os.path.join(HERE, 'fix-choice.sh'), 'parse', opt['--review']]
     if '--only' in opt:
         call += ['--only'] + opt['--only']
+    if '--prompt' in opt:
+        call += ['--prompt', opt['--prompt']]
     done = subprocess.run(call, input=reply.encode('utf-8'), stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE)
     sys.stdout.write(done.stdout.decode('utf-8', errors='replace'))
@@ -313,7 +318,11 @@ elif cmd == 'add-decision':
         if ids:
             kept.append(decision(ids, d['text'], d.get('titles')))
     titles = {i: listed[i][0] for i in named if i in listed}
-    save(doc, directives_of(doc), kept + [decision(named, reply, titles)])
+    text = reply
+    if '--prompt' in opt:
+        with open(opt['--prompt'], encoding='utf-8', errors='replace') as fh:
+            text = strip_echo(reply, fh.read())[0].rstrip('\r\n')
+    save(doc, directives_of(doc), kept + [decision(named, text, titles)])
 
 elif cmd == 'round':
     opt = parse(rest, {'--review': 'one', '--n': 'one', '--findings': 'many'})
