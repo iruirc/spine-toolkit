@@ -2004,3 +2004,40 @@ PY
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   ! grep -q 'not a field a run can set' <<<"$output" || { echo "$output"; return 1; }
 }
+
+@test "a step opened by a relative path counts any profile's stage, as by its full path" {
+  EPIC="$PROJ/Tasks/ACTIVE/050-an-epic"
+  STEP="$EPIC/1-first.step"
+  mkdir -p "$STEP"
+  printf '[TASK_TYPE] = [EPIC]\n' >"$EPIC/Task.md"
+  printf '[TASK_TYPE] = [QUICK]\n' >"$STEP/Task.md"
+  printf '%s' '{"directives": [{"stage": "Diagnose", "text": "trace the cache"}]}' >"$STEP/Run.json"
+  w="$(body_of en warn_directive_stage_unknown | sed 's/{stage}/Diagnose/')"
+  run "$RESOLVE" open "$STEP" --method A --range Edit:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -qxF "$w" <<<"$output" || { echo "full path: $output"; return 1; }
+  cd "$STEP"
+  run "$RESOLVE" open . --method A --range Edit:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -qxF "$w" <<<"$output" || { echo "relative path: $output"; return 1; }
+}
+
+@test "open --contract reads Method B's key=value lines that carry words" {
+  printf '{"directives": [{"stage": "Plan", "text": "leave the Net package alone"}], "round": {"n": 1, "findings": ["m1"]}, "decisions": [{"ids": ["m1"], "text": "take it"}]}' >"$TASK/Run.json"
+  flags="$("$RESOLVE" open "$TASK" --method B --why 'Workflow is not callable here' --range Reproduce:Done)"
+  printf '%s\n' 'task_id=042' "task_dir=$TASK" 'profile=bug' 'start_stage=Reproduce' 'end_stage=null' \
+    'stage_scope=forward' 'lang=en' 'progress=normal' 'agents={architect: x:y, developer: x:z}' \
+    'method_reason="Workflow is not callable here"' \
+    'directives=[{"stage": "Plan", "text": "leave the Net package alone"}]' \
+    'decisions=[{"ids": ["m1"], "text": "take it"}]' 'run_settings={}' >"$BATS_TEST_TMPDIR/c.txt"
+  run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.txt" --method B
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$flags" ] || { diff <(echo "$flags") <(echo "$output"); return 1; }
+}
+
+@test "a decision whose ids are not a list shows no line" {
+  contract_json '{"decisions": [{"ids": "m1", "text": "take it"}]}' >"$BATS_TEST_TMPDIR/c.json"
+  run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.json" --method A
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -qF 'take it' <<<"$output" || { echo "$output"; return 1; }
+}

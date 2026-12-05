@@ -144,13 +144,15 @@ def load(at=None):
     return doc
 
 
-def directives_of(doc):
+def directives_of(doc, file=None):
+    """The directives of doc; file names the Run.json doc was read from, for the error (the task's
+    by default)."""
     old = doc.get('user_directive')
     head = [{'stage': '*', 'text': old}] if isinstance(old, str) and old.strip() else []
     try:
         return head + [{'stage': d['stage'], 'text': d['text']} for d in doc.get('directives', [])]
     except (TypeError, KeyError):
-        die(2, '%s: unreadable: a directive without stage and text' % path)
+        die(2, '%s: unreadable: a directive without stage and text' % (file or path))
 
 
 def decision(ids, text, titles=None):
@@ -206,8 +208,9 @@ def save(doc, directives, decisions):
         raise
 
 
-def contract(doc, words=None):
-    """The two lists; the directives of words (the epic's file) when given, else of doc."""
+def contract(doc, words=None, words_file=None):
+    """The two lists; the directives of words (the epic's file, read from words_file) when given,
+    else of doc."""
     rnd = doc.get('round')
     live = rnd.get('findings', []) if isinstance(rnd, dict) else []
     decisions = []
@@ -215,7 +218,8 @@ def contract(doc, words=None):
         ids = [i for i in d['ids'] if i in live]
         if ids:
             decisions.append({'ids': ids, 'text': d['text']})
-    return {'directives': directives_of(doc if words is None else words), 'decisions': decisions}
+    return {'directives': directives_of(doc, path) if words is None else directives_of(words, words_file),
+            'decisions': decisions}
 
 
 def say(obj):
@@ -240,7 +244,8 @@ if cmd == 'delete':
 if cmd in ('contract', 'show'):
     opt = parse(rest, {'--directives-from': 'one'})
     doc = load()
-    out = contract(doc, load(opt['--directives-from']) if '--directives-from' in opt else None)
+    epic = opt.get('--directives-from')
+    out = contract(doc, load(epic) if epic else None, os.path.join(epic, 'Run.json') if epic else None)
     if cmd == 'show':
         out['run_settings'] = doc.get('run_settings') or {}
         out['started'] = doc.get('started') or ''
@@ -288,7 +293,6 @@ elif cmd == 'add-decision':
     if '--review' not in opt or ('--only' in opt and not opt['--only']):
         usage('add-decision needs --review and, with --only, ids')
     reply = typed()
-    doc = load()
     call = [os.path.join(HERE, 'fix-choice.sh'), 'parse', opt['--review']]
     if '--only' in opt:
         call += ['--only'] + opt['--only']
@@ -298,6 +302,8 @@ elif cmd == 'add-decision':
     sys.stderr.write(done.stderr.decode('utf-8', errors='replace'))
     if done.returncode != 0:
         sys.exit(done.returncode)
+    # Read after parse, so an unreadable file never hides what parse said of the reply.
+    doc = load()
     named = [line.split()[1][len('id='):] for line in done.stdout.decode('utf-8', errors='replace').splitlines()
              if line.startswith('named ')]
     listed = review_titles(opt['--review'])

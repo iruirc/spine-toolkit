@@ -1091,7 +1091,7 @@ else:
                                capture_output=True, text=True)
         try:
             if shown.returncode:
-                raise ValueError(shown.stderr.strip())
+                raise ValueError
             words = json.loads(shown.stdout)
             directives = words['directives'] if words_ok else []
             decisions = words['decisions'] if own_ok else []
@@ -1105,7 +1105,7 @@ else:
 # which carries the epic's directives - a stage of any profile counts; only an address no profile
 # has is warned about there.
 known = set(titles)
-if profile == 'epic' or os.path.basename(os.path.normpath(TARGET)).endswith('.step'):
+if profile == 'epic' or os.path.basename(os.path.abspath(TARGET)).endswith('.step'):
     for other in os.listdir(os.path.join(CORE, 'workflows')):
         if re.fullmatch(r'profile-[a-z]+\.js', other):
             known.update(t for t, _ in meta_phases(os.path.join(CORE, 'workflows', other)))
@@ -1123,8 +1123,9 @@ def word_lines():
         if stage.strip() != '*' and stage.strip() not in known:
             lines.append(say('warn_directive_stage_unknown', stage=stage))
     for d in decisions:
-        if isinstance(d, dict) and str(d.get('text') or '').strip() and d.get('ids'):
-            lines.append(say('open_decision', ids=', '.join(str(i) for i in d['ids']), text=str(d['text']).strip()))
+        ids = d.get('ids') if isinstance(d, dict) else None
+        if isinstance(ids, list) and ids and str(d.get('text') or '').strip():
+            lines.append(say('open_decision', ids=', '.join(str(i) for i in ids), text=str(d['text']).strip()))
     return lines
 
 

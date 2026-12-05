@@ -140,7 +140,9 @@ const KNOWN_FAILURES = typeof A.known_failures === 'string' ? A.known_failures :
 // every brief is what it was without them. A contract of the old shape names one user_directive,
 // which is read as a directive for every stage.
 const DIRECTIVES = Array.isArray(A.directives)
-  ? A.directives.filter((d) => d && typeof d.stage === 'string' && d.stage.trim() && typeof d.text === 'string' && d.text.trim()).map((d) => ({ stage: d.stage.trim(), text: d.text.trim() }))
+  ? A.directives
+    .filter((d) => d && typeof d.stage === 'string' && d.stage.trim() && typeof d.text === 'string' && d.text.trim())
+    .map((d) => ({ stage: d.stage.trim(), text: d.text.trim() }))
   : typeof A.user_directive === 'string' && A.user_directive.trim() ? [{ stage: '*', text: A.user_directive.trim() }] : []
 const DECISIONS = (Array.isArray(A.decisions) ? A.decisions : [])
   .filter((d) => d && Array.isArray(d.ids) && typeof d.text === 'string' && d.text.trim())

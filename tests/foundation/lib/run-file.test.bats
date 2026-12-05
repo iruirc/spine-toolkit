@@ -441,3 +441,28 @@ PY
     [[ "$stderr" == run-file:* ]] || { echo "stderr for $bad: $stderr"; return 1; }
   done
 }
+
+@test "a malformed directive in the epic's file is reported against that file" {
+  EPIC="$BATS_TEST_TMPDIR/epic"
+  mkdir -p "$EPIC"
+  printf '%s' '{"directives": [{"text": "no stage"}]}' >"$EPIC/Run.json"
+  run --separate-stderr "$RF" contract "$TASK" --directives-from "$EPIC"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  [[ "$stderr" == *"$EPIC/Run.json"* ]] || { echo "stderr: $stderr"; return 1; }
+}
+
+@test "over an unreadable file a reply parse refuses still gets parse's exit, and the file stays" {
+  printf '%s' 'not json {' >"$RUN"
+  run decide 'm9: x'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  run decide 'no id here'
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$(cat "$RUN")" = 'not json {' ]
+}
+
+@test "a decision under --only still takes its id off another entry" {
+  decide 'm1 m2: a'
+  decide 'm1: b' --only m1 m6
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1 m2: a"},{"ids":["m1"],"text":"m1: b"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+}
