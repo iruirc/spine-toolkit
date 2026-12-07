@@ -163,12 +163,17 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 @test "the Method B round writes the Left mark" {
   for w in feature bug refactor test quick; do
     sentence="$(grep -o 'a finding left unfixed stays unticked.*the row goes to' "$ROOT/skills/workflow-$w/SKILL.md" | head -1)"
-    for f in '**Left:**' '**Decisions:**'; do
+    for f in '`**Left:** validation`' '`**Left:** done`' '`**Left:** owner`' 'lowercase and with no backticks' \
+             'an optional line `**Decisions:**`' '`(recommended)` when there are two or more' \
+             'none of those decisions is "do not fix", "a separate task" or "go on"' \
+             'stay in English whatever the prose language'; do
       grep -qF -- "$f" <<<"$sentence" || { echo "workflow-$w: the unfixed-finding sentence lost: $f"; return 1; }
     done
   done
   d="$(section "$ROOT/skills/task-documents/SKILL.md" 'Plan.md')"
-  for f in '**Left:**' '**Decisions:**' '`validation`' '`done`' '`owner`'; do
+  for f in '`**Left:** validation`' '`**Left:** done`' '`**Left:** owner`' 'lowercase and with no backticks' \
+           'an optional line `**Decisions:**`' '`(recommended)` when there are two or more' '"a separate task"' \
+           'stay in English whatever the prose language'; do
     grep -qF -- "$f" <<<"$d" || { echo "task-documents Plan.md lost: $f"; return 1; }
   done
 }

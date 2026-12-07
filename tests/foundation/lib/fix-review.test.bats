@@ -149,7 +149,9 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     ph="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" true)" | prompt_of "$l:R2")"
-    for f in '**Left:**' 'validation' 'done' 'owner' '**Decisions:**' '(recommended)' 'a separate task'; do
+    for f in '"**Left:** validation"' '"**Left:** done"' '"**Left:** owner"' 'lowercase and bare' '"**Decisions:**"' \
+             'one ends in "(recommended)"' 'an optional line' '"a separate task" and "go on" are never decisions' \
+             'stay in English whatever the prose language'; do
       grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: fix brief lost: $f"; return 1; }
     done
   done

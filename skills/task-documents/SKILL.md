@@ -81,13 +81,13 @@ Written by the epic's planner from the epic's `Task.md`, `Research.md` and `Ques
 - A decision is stated in words, its label in brackets: "the cart keeps its items after sign-out (`u3`)", never "per `u3`".
 - Carry no history of superseded revisions: the decision goes to `Questions.md`, the plan states the current one.
 
-Phases added later keep this shape: the progress table stays a top-level table in the first part. A review-fix round (`Review fixes <n>`) or a catch-up (`Catch-up: commits after Done`) adds its row there, and its detail section under `## For the implementer`. A review-fix round leaves a finding unfixed with its checkbox unticked. Under it come its prose, then a line of its own, never a list item: `**Left:** validation`, `**Left:** done` or `**Left:** owner`.
+Phases added later keep this shape: the progress table stays a top-level table in the first part. A review-fix round (`Review fixes <n>`) or a catch-up (`Catch-up: commits after Done`) adds its row there, and its detail section under `## For the implementer`. A review-fix round leaves a finding unfixed with its checkbox unticked. Under it come its prose, then a line of its own, never a list item: `**Left:** validation`, `**Left:** done` or `**Left:** owner`, the value lowercase and with no backticks.
 
 - `validation`: the next Validation closes it, by a driver run, a manual run or any check of that stage. Code would not.
 - `done`: Done closes it by a record in the task's own files, a lesson or a report line. Code would not.
 - `owner`: a round fixes it only on the owner's decision.
 
-Under `owner` only, a line `**Decisions:**` follows the mark. Then comes one plain list item `- <decision>` per decision after which a round fixes the finding. One ends in `(recommended)` when there are two or more. "Do not fix", "a separate task" and "go on" are never decisions.
+Under `owner` only, an optional line `**Decisions:**` follows the mark, written only when a decision exists after which a round fixes the finding. Then comes one plain list item `- <decision>` per decision. One ends in `(recommended)` when there are two or more. "Do not fix", "a separate task" and "go on" are never decisions. The marks, the values and `(recommended)` stay in English whatever the prose language.
 
 At `lite` the folded research section is the first section under `## For the implementer`.
 
