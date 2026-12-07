@@ -494,3 +494,28 @@ shown_prompt() {
   [ "$status" -eq 1 ]
   [ ! -e "$RUN" ]
 }
+
+@test "add-decision --prompt records a way copied under the owner's id, from either prompt" {
+  way='raise ValueError with a message for the caller'
+  finding='m2 — Icon is a pixel off'
+  prompts=(
+    "$(printf '%s\n' 'Pick the findings:' "$finding" "- $way" '- leave it')"
+    "$(printf '%s\n' 'Pick the findings:' "$finding" 'Ways: raise ValueError with a message for the caller; leave it')"
+  )
+  for p in 0 1; do
+    printf '%s\n' "${prompts[$p]}" >"$BATS_TEST_TMPDIR/prompt"
+    rm -f "$RUN"
+    run decide "$(printf '%s\n%s' 'm2:' "$way")" --prompt "$BATS_TEST_TMPDIR/prompt"
+    [ "$status" -eq 0 ] || { echo "$p: $output"; return 1; }
+    [ "$output" = 'named id=m2 bare=0' ] || { echo "$p: $output"; return 1; }
+    [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m2:\n'"$way"'"}]' ] || { echo "$p: $(cat "$RUN")"; return 1; }
+  done
+}
+
+@test "add-decision --prompt of a finding line and its way line pasted together writes no file" {
+  finding='m2 — Icon is a pixel off'
+  printf '%s\n' 'Pick the findings:' "$finding" '- leave the icon as it is' >"$BATS_TEST_TMPDIR/prompt"
+  run decide "$(printf '%s\n' "$finding" '- leave the icon as it is')" --prompt "$BATS_TEST_TMPDIR/prompt"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ ! -e "$RUN" ]
+}

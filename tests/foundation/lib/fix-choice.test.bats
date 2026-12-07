@@ -548,3 +548,91 @@ prompt() { printf '%s\n' "$1" >"$BATS_TEST_TMPDIR/prompt"; }
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = 'named id=m2 bare=1' ] || { echo "$output"; return 1; }
 }
+
+# A review whose finding m2 lists two ways, and the two prompts that print them: P1 one way to a
+# line, P2 the ways inside one longer line.
+echo_review() {
+  cat >"$R" <<'MD'
+## Findings
+
+**m2. Average divides by zero**
+
+**Ways:**
+- raise ValueError with a message for the caller
+- return None and log it (recommended)
+MD
+  FINDING='m2 — Average divides by zero'
+  WAY='raise ValueError with a message for the caller'
+}
+
+prompt_p1() { prompt "$(printf '%s\n' 'Pick the findings:' "$FINDING" "- $WAY" '- return None and log it')"; }
+prompt_p2() { prompt "$(printf '%s\n' 'Pick the findings:' "$FINDING" 'Ways: raise ValueError with a message for the caller; return None and log it')"; }
+
+@test "a way copied from a one-way-per-line prompt under the owner's id is the owner's" {
+  echo_review
+  prompt_p1
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm2:' "$WAY")"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m2 bare=0' ] || { echo "$output"; return 1; }
+}
+
+@test "a way copied from inside a longer prompt line under the owner's id is the owner's" {
+  echo_review
+  prompt_p2
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm2:' "$WAY")"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m2 bare=0' ] || { echo "$output"; return 1; }
+}
+
+@test "a one-line reply that names a way is unchanged under either prompt" {
+  echo_review
+  for p in prompt_p1 prompt_p2; do
+    "$p"
+    run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"m2: $WAY"
+    [ "$status" -eq 0 ] || { echo "$p: $output"; return 1; }
+    [ "$output" = 'named id=m2 bare=0' ] || { echo "$p: $output"; return 1; }
+  done
+}
+
+@test "a finding line and its way line pasted together name nothing" {
+  echo_review
+  prompt_p1
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' "$FINDING" "- $WAY")"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "dropped text=$FINDING" "dropped text=- $WAY")" ] || { echo "$output"; return 1; }
+  prompt_p2
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' "$FINDING" 'Ways: raise ValueError with a message for the caller; return None and log it')"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "a way line next to a pasted line is echo even when it names no finding" {
+  echo_review
+  prompt_p1
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' "$FINDING" '' "- $WAY" 'm2: take the first way')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "dropped text=$FINDING" "dropped text=- $WAY" 'named id=m2 bare=0')" ] || { echo "$output"; return 1; }
+}
+
+@test "a reply line that is a piece of a longer prompt line is the owner's" {
+  echo_review
+  prompt_p2
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm2: take it as written:' 'return None and log it')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m2 bare=0' ] || { echo "$output"; return 1; }
+}
+
+# scripts/lib/prompt_echo.py is read by two scripts and named by no other test, so it is called here.
+@test "strip_echo of scripts/lib/prompt_echo.py keeps a lone candidate that names no id" {
+  run python3 -c '
+import sys
+sys.path.insert(0, sys.argv[1] + "/scripts/lib")
+from prompt_echo import strip_echo
+prompt = "m2 - Average divides by zero\n- raise ValueError with a message for the caller\n"
+way = "raise ValueError with a message for the caller"
+assert strip_echo("m2:\n" + way, prompt, ["m2"]) == ("m2:\n" + way, []), "lone way kept"
+assert strip_echo("m2 - Average divides by zero\n- " + way, prompt, ["m2"]) == ("", ["m2 - Average divides by zero", "- " + way]), "block dropped"
+assert strip_echo(way, prompt) == (way, []), "no ids, no neighbour"
+assert strip_echo("a\n\n" + way, prompt, ["m2"]) == ("a\n\n" + way, []), "a blank line is not a neighbour"
+' "$ROOT"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}

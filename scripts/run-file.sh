@@ -321,7 +321,7 @@ elif cmd == 'add-decision':
     text = reply
     if '--prompt' in opt:
         with open(opt['--prompt'], encoding='utf-8', errors='replace') as fh:
-            text = strip_echo(reply, fh.read())[0].rstrip('\r\n')
+            text = strip_echo(reply, fh.read(), list(listed))[0].rstrip('\r\n')
     save(doc, directives_of(doc), kept + [decision(named, text, titles)])
 
 elif cmd == 'round':

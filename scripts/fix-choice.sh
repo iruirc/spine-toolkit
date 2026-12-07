@@ -13,11 +13,13 @@
 #          "fix-choice: <line>: <message>", the findings still printed), usage, a missing file.
 #        scripts/fix-choice.sh parse <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
 #          The flags come in any order. --prompt names the file of the prompt the owner answered:
-#          a reply line that says what a prompt line of two words or more says, or of four words
-#          or more that the prompt says anywhere, as a wrapped line's halves do
+#          a reply line that says what a prompt line of two words or more says, or that is one of
+#          two or more consecutive lines the prompt says together, as a wrapped line's halves are
 #          (scripts/lib/prompt_echo.py: emphasis and code marks, markers, quotes and spacing
-#          aside) is echo, printed first as "dropped text=<line>", and the ids
-#          are read from the lines left. Only echo left names nothing, so exit 1.
+#          aside), is echo when it names a finding of the review or sits next to another such line,
+#          so a line the owner typed alone to name a way copied from the prompt is the owner's. Echo
+#          is printed first as "dropped text=<line>", and the ids are read from the lines left. Only
+#          echo left names nothing, so exit 1.
 #          "named id=<id> bare=<0|1>" for each finding the reply names as a word of its own, once, in
 #          the order of its first mention: an exact id first, else the one id equal to it but for case.
 #          A mention's own text runs from its end to the next mention (named or unknown, a range
@@ -93,6 +95,7 @@ with open(path, encoding='utf-8', errors='replace') as fh:
 for n, message in problems:
     print('fix-choice: %d: %s' % (n, message), file=sys.stderr)
 letters = {re.sub(r'\d', '', f.id).casefold() for f in findings if f.id}
+review_ids = [f.id for f in findings if f.id]
 if only is not None:
     findings = [f for f in findings if f.id in only]
 
@@ -112,7 +115,7 @@ named, unknown = [], []
 with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
     reply = fh.read()
 if prompt is not None:
-    reply, dropped = strip_echo(reply, prompt)
+    reply, dropped = strip_echo(reply, prompt, review_ids)
     for line in dropped:
         print('dropped text=%s' % line)
 
