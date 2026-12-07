@@ -519,3 +519,32 @@ shown_prompt() {
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
   [ ! -e "$RUN" ]
 }
+
+@test "add-decision --prompt with a prompt file that is missing is usage and writes nothing" {
+  run --separate-stderr decide 'm1: a' --prompt "$BATS_TEST_TMPDIR/no-such-prompt"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  [ ! -e "$RUN" ]
+  decide 'm2: b'
+  before="$(cat "$RUN")"
+  run --separate-stderr decide 'm1: a' --prompt "$BATS_TEST_TMPDIR/no-such-prompt"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  [ "$(cat "$RUN")" = "$before" ]
+}
+
+@test "add-decision --prompt records a CRLF reply without the carriage returns or the echo line" {
+  shown_prompt
+  run decide "$(printf 'D4: rewrite the check\r\n- %s\r\nsecond line of mine\r\n' "${PROMPT_LINES[2]}")" \
+    --prompt "$BATS_TEST_TMPDIR/prompt"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"D4: rewrite the check\nsecond line of mine"}]' ] \
+    || { cat "$RUN"; return 1; }
+  [[ "$(cat "$RUN")" != *'\r'* ]] || { cat "$RUN"; return 1; }
+}
+
+@test "add-decision --prompt records the kept text without the blank lines the echo left" {
+  shown_prompt
+  reply="$(printf '%s\n' "- ${PROMPT_LINES[0]}" '' 'D4: first' '' 'second' '' "- ${PROMPT_LINES[2]}" '')"
+  run decide "$reply" --prompt "$BATS_TEST_TMPDIR/prompt"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"D4: first\n\nsecond"}]' ] || { cat "$RUN"; return 1; }
+}

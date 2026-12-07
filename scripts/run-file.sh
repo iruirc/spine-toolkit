@@ -17,7 +17,8 @@
 #          passes its output on, the "dropped" lines of an echoed prompt included. On exit 0 the ids
 #          it names leave every older decision, a decision left with no id is dropped, and the reply
 #          is appended with those ids and, kept beside them, each one's title as fix-choice.sh list
-#          prints it; with --prompt it records only the lines parse kept. Exit: that of parse (0; 1
+#          prints it; with --prompt it records only the lines parse kept, without the blank lines
+#          the echo left at either end. Exit: that of parse (0; 1
 #          no id named; 3 an unknown id; 2 usage, a missing review or prompt); the file changes only
 #          on 0.
 #        scripts/run-file.sh round <task dir> --review <Review.md> --n <N> --findings <id>…
@@ -321,7 +322,12 @@ elif cmd == 'add-decision':
     text = reply
     if '--prompt' in opt:
         with open(opt['--prompt'], encoding='utf-8', errors='replace') as fh:
-            text = strip_echo(reply, fh.read(), list(listed))[0].rstrip('\r\n')
+            lines = strip_echo(reply, fh.read(), list(listed))[0].split('\n')
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        text = '\n'.join(lines)
     save(doc, directives_of(doc), kept + [decision(named, text, titles)])
 
 elif cmd == 'round':

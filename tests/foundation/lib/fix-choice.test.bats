@@ -698,6 +698,35 @@ MD
   [ "$output" = "$(printf '%s\n' "dropped text=$head" 'dropped text=now' 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
 }
 
+@test "a reply line that starts with a number or a dash is not echo of the line without it" {
+  grouped
+  prompt '5 cm is too wide for the label on a narrow screen'
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm1: 1.5 cm is too wide for the label on a narrow screen' '1.5 cm is too wide for the label on a narrow screen' '-5 cm is too wide for the label on a narrow screen')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m1 bare=0' ] || { echo "$output"; return 1; }
+  prompt '5 cm is too wide'
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm1' '1.5 cm is too wide')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'named id=m1 bare=0' ] || { echo "$output"; return 1; }
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'1. 5 cm is too wide'
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = 'dropped text=1. 5 cm is too wide' ] || { echo "$output"; return 1; }
+}
+
+@test "a reply line that is only a review id is never half of a wrap" {
+  cat >"$R" <<'MD'
+## Findings
+
+**m2. Average divides by zero**
+
+**m3. Icon is a pixel off**
+MD
+  prompt "$(printf '%s\n' 'Pick the findings:' 'm2: raise ValueError with a message for the caller')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm3' 'm2:' 'raise ValueError with a message for the caller')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m3 bare=1' 'named id=m2 bare=0')" ] || { echo "$output"; return 1; }
+}
+
 # scripts/lib/prompt_echo.py is read by two scripts and named by no other test, so it is called here.
 @test "strip_echo of scripts/lib/prompt_echo.py keeps a lone candidate only under an id" {
   run python3 -c '

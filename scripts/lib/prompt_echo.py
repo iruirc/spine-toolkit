@@ -27,7 +27,7 @@ Read by scripts/fix-choice.sh (parse --prompt) and scripts/run-file.sh (add-deci
 
 import re
 
-_MARKER = re.compile(r'^(?:[-*•>]|\d+[.)])\s*')
+_MARKER = re.compile(r'^(?:[-*•>]|\d+[.)])(?:\s+|$)')
 _EMPHASIS = re.compile(r'\*\*|__|`')
 _QUOTES = '"\'`«»“”'
 _WRAPPED_MIN_WORDS = 4
@@ -60,17 +60,23 @@ def strip_echo(reply, prompt, ids=()):
     raw = reply.split('\n')
     norm = [_normal(line) for line in raw]
 
+    def id_only(i):
+        """Whether line i is only a finding's id, with or without a colon after it."""
+        return norm[i].rstrip(':') in ids
+
     def wrapped(i):
         """Line i and the non-blank line before or after it, joined and normalized, are a piece of
         one line of the prompt, of four words or more, and one of the two has two words or more."""
+        if id_only(i):
+            return False
         for j in (i - 1, i + 1):
-            if 0 <= j < len(norm) and norm[j] and max(len(norm[i].split()), len(norm[j].split())) >= 2:
+            if 0 <= j < len(norm) and norm[j] and not id_only(j) and max(len(norm[i].split()), len(norm[j].split())) >= 2:
                 pair = _normal(raw[min(i, j)] + ' ' + raw[max(i, j)])
                 if len(pair.split()) >= _WRAPPED_MIN_WORDS and any(' ' + pair + ' ' in line for line in padded):
                     return True
         return False
 
-    candidate = [bool(n) and (n in said or wrapped(i)) for i, n in enumerate(norm)]
+    candidate = [bool(n) and not id_only(i) and (n in said or wrapped(i)) for i, n in enumerate(norm)]
 
     def nearest(i, step):
         """The index of the non-blank line before (step -1) or after (step 1) line i, or None."""
@@ -93,5 +99,5 @@ def strip_echo(reply, prompt, ids=()):
         if candidate[i] and (_names(norm[i], ids) or pasted(i) or not owner_way(i)):
             dropped.append(line.rstrip('\r'))
         else:
-            kept.append(line)
+            kept.append(line.rstrip('\r'))
     return '\n'.join(kept), dropped
