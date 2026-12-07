@@ -955,3 +955,81 @@ MD
   [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation title=Renderer drops the raw path' \
     'finding id=m2 section=Minor ways=0 left=- title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 }
+
+# The case scenarios of the round marks: each is a Review.md and a Plan.md read through `list --plan`.
+@test "a preview the driver did not run is left to Validation" {
+  cat >"$R" <<'MD'
+## Findings
+
+### Minor
+
+- **m1 — Preview of the badge never ran in the driver**
+MD
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Preview of the badge never ran in the driver
+  The preview needs a running app, and Validation did not drive one.
+  Only a driver run at Validation shows whether the badge draws.
+  **Left:** validation
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation title=Preview of the badge never ran in the driver' ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a shared renderer the round may not change needs the owner's decision" {
+  cat >"$R" <<'MD'
+## Findings
+
+### Major
+
+**m1 — Notification text loses its line breaks**
+
+**Impact:** a multi-line message reads as one line.
+
+**Ways:**
+- change the shared notification renderer to keep line breaks (recommended)
+- wrap the text in the caller before it reaches the renderer
+MD
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Notification text loses its line breaks
+  Other commands render through the same notification renderer.
+  This task may not change it without the owner.
+  **Left:** owner
+  **Decisions:**
+  - allow changing the shared renderer in this task
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Major ways=2 left=owner title=Notification text loses its line breaks' \
+    'way id=m1 recommended=1 text=change the shared notification renderer to keep line breaks' \
+    'way id=m1 recommended=0 text=wrap the text in the caller before it reaches the renderer' \
+    'decision id=m1 recommended=0 text=allow changing the shared renderer in this task')" ] || { echo "$output"; return 1; }
+  [ "$(grep -c '^decision ' <<<"$output")" -eq 1 ] || { echo "$output"; return 1; }
+  ! grep -q '^decision .*change the shared notification renderer' <<<"$output" || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a lesson for later tasks sits under For Done" {
+  cat >"$R" <<'MD'
+## Findings
+
+### Minor
+
+- **m1 — Badge count drifts by one**
+
+## For Done
+
+**m2 — Keep the driver run in the Validation plan**
+
+**Impact:** a preview checked only by reading the code was missed twice; later tasks plan the driver run first.
+MD
+  run --separate-stderr "$FC" list "$R" --only m2
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m2 section=For Done ways=0 title=Keep the driver run in the Validation plan' ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
