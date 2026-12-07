@@ -1342,6 +1342,45 @@ empty_scene_data() { python3 -c 'import json,sys; d=json.load(sys.stdin); sys.ex
   empty_scene_data <<<"$output" || { echo "no config: $output"; return 1; }
 }
 
+# The declared modules as one canonical JSON line.
+scopes() { python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["test_scopes"], sort_keys=True))'; }
+
+@test "test_scopes is an empty list with no block or an empty block" {
+  run "$RESOLVE" json "$TASK"
+  [ "$(scopes <<<"$output")" = '[]' ] || { echo "$output"; return 1; }
+  printf '\n## TestScopes\n\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(scopes <<<"$output")" = '[]' ] || { echo "$output"; return 1; }
+}
+
+@test "test_scopes reads the table, header and separator aside, cells stripped" {
+  printf '\n## TestScopes\n\n| Module | Parts below | Always |\n|---|---|---|\n| :engine | com/example/engine | architecture,  smoke |\n|  :cli  |  com/example/cli  |  |\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(scopes <<<"$output")" = '[{"always": ["architecture", "smoke"], "module": ":engine", "parts_below": "com/example/engine"}, {"always": [], "module": ":cli", "parts_below": "com/example/cli"}]' ] || { echo "$output"; return 1; }
+}
+
+@test "a test_scopes line the reader cannot take stops the run and names the block" {
+  for bad in 'just prose' '| :a | com/x |' '|  | com/x | a |' '| :a |  | a |' '| :a | /com/x | a |' '| :a | com/x/ | a |' '| :a | com/../x | a |' '| :a | ~/x | a |'; do
+    printf '# CLAUDE-spine-toolkit.md\n\n## Task defaults\n\n[WORKFLOW_MODE] = [manual]\n\n## TestScopes\n\n| Module | Parts below | Always |\n|---|---|---|\n%s\n' "$bad" >"$PROJ/CLAUDE-spine-toolkit.md"
+    run "$RESOLVE" json "$TASK"
+    [ "$status" -eq 2 ] || { echo "accepted: $bad"; return 1; }
+    grep -qF 'TestScopes' <<<"$output" || { echo "no block named for: $bad: $output"; return 1; }
+  done
+  printf '# CLAUDE-spine-toolkit.md\n\n## TestScopes\n\n| :a | com/x | |\n| :a | com/y | |\n' >"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$status" -eq 2 ] || { echo "a repeated module was accepted"; return 1; }
+}
+
+@test "test_scopes is not a setting, and is documented where its neighbours are" {
+  printf '\n## TestScopes\n\n| :engine | com/example/engine | |\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" show "$TASK" --all
+  ! grep -qi 'test_scopes\|TestScopes' <<<"$output" || { echo "$output"; return 1; }
+  grep -F '| `test_scopes` |' "$ROOT/conventions/task-settings.md" | grep -qF '`## TestScopes`' || { echo "task-settings.md: no test_scopes row"; return 1; }
+  grep -qx '## TestScopes' "$ROOT/docs/configuration.md" || { echo "docs/configuration.md: no section"; return 1; }
+  grep -qF '`## TestScopes`' "$ROOT/templates/spine-md/en.md" || { echo "template: not among the hand-filled blocks"; return 1; }
+}
+
 @test "the Scene data line is documented where Known failures is" {
   grep -F '| `scene_data` |' "$ROOT/conventions/task-settings.md" | grep -qF '`- Scene data: <path>`' || { echo "task-settings.md: no scene_data row"; return 1; }
   grep -qF -- '- Scene data: ' "$ROOT/templates/spine-md/en.md" || { echo "template: no example"; return 1; }

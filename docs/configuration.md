@@ -41,7 +41,7 @@ The config's line is the project's default for these fields, and the task's own 
 
 Every other block of the file — `## Persona`, `## Rules`, `## Platform`, `## Agents`, `## Stack`,
 `## Modules`, `## EstimationDeltas`, `## DeliveryMode`, `## AILeverage`, `## Paths`, `## Redact`,
-`## EnvironmentWrites`, `## Orchestration` — is read by a skill for its own purposes and holds no resolved field. One exception
+`## EnvironmentWrites`, `## TestScopes`, `## Orchestration` — is read by a skill for its own purposes and holds no resolved field. One exception
 feeds every task: the folders `## Paths` names under `External packages` and `Roots`,
 with the project root, are the only places a stage agent may search for a file. A second one:
 `Known failures` names the project's registry of failures outside a task (`conventions/known-failures.md`),
@@ -135,7 +135,7 @@ written anew from the template, and `## Stack` and `## Modules` by the platform,
 `## Modules` by hand does not outlive a reconfigure. `## Persona` and `## Rules` come from the
 template: when the project has edited them, `/setup` asks whether to keep the edit or take the new
 template. The project's own blocks — `## Agents`, `## EstimationDeltas`, `## DeliveryMode`,
-`## AILeverage`, `## Paths`, `## Redact`, `## EnvironmentWrites`, and any block the project adds — are filled by hand and
+`## AILeverage`, `## Paths`, `## Redact`, `## EnvironmentWrites`, `## TestScopes`, and any block the project adds — are filled by hand and
 survive `/setup` verbatim. Only the template's note in parentheses inside one of the five the template writes is renewed
 from the new template; a block the project adds is kept whole.
 
@@ -680,6 +680,33 @@ default and leaves the others alone; a malformed row, an unknown key or a placeh
 coefficient it used is a default. `scripts/run-calibration.sh` proposes rows from
 `<Tasks>/_calibration/agent-run-log.md` once it holds three usable rows; the architect shows the proposal to the
 owner at Plan, and nothing is written to the config without the owner.
+
+## TestScopes
+
+A block of the project config, not a field: the modules whose phases check the parts they edit
+rather than the whole module. It is for a project that keeps nearly all its code in one large
+module, where every phase would otherwise run that module's whole suite.
+
+```markdown
+## TestScopes
+| Module | Parts below | Always |
+|---|---|---|
+| :engine | com/example/engine | architecture |
+```
+
+`Module` is the module's name as the platform writes it. `Parts below` is a path from the module's
+source root, with no leading or trailing `/`, no `..` and no `~`; a part is the first folder below
+it, `com/example/engine/io` here. `Always` names the test sets a phase in that module runs every
+time, separated by commas, or nothing; what such a name is, the platform's `test-frameworks` says.
+One row per module; a module the block does not name is checked as before.
+
+How a phase maps its diff onto parts, and what each rung runs inside a declared module, is
+`skills/phase-verification/SKILL.md` → `## Module parts`. Validation still runs a declared module
+whole. `scripts/resolve-settings.sh json` prints the block as `test_scopes`, `[]` without it; a line
+it cannot take — prose, a row of other than three cells, an empty `Module` or `Parts below`, a path
+that breaks the rule above, a module named twice — stops it with exit 2 and names the line, so the
+owner never believes parts run while the whole module does. `/setup` never writes the block and
+never rewrites it.
 
 ## Redact
 

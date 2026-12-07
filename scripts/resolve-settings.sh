@@ -14,7 +14,9 @@ set -euo pipefail
 #                                                  # the path of the registry of failures outside a task
 #                                                  # ("" with no config), scene_data, the path of the
 #                                                  # document naming the generators of manual-check
-#                                                  # scene data ("" with no line), project_config, the file
+#                                                  # scene data ("" with no line), test_scopes, the modules
+#                                                  # ## TestScopes declares ([] with no block; exit 2 on a
+#                                                  # refused line), project_config, the file
 #                                                  # the settings came from, and runtime, the id
 #                                                  # whose runtimes/<id>.json gave the model and
 #                                                  # effort vocabulary (default claude-code), and
@@ -857,6 +859,39 @@ def known_failures(root):
     return paths_line('Known failures') or os.path.join(root, 'KnownFailures.md')
 
 
+def test_scopes():
+    """Not a setting either: the modules whose phase check runs by parts
+    (skills/phase-verification/SKILL.md, ## Module parts), from the table under ## TestScopes:
+    | Module | Parts below | Always |. Empty with no block. A line the reader cannot take ends
+    the run: a module checked whole when the owner declared parts, or by parts the owner never
+    meant, is worse than a stop."""
+    def refuse_line(why, line):
+        print('%s: ## TestScopes: %s: %s' % (CFG, why, line), file=sys.stderr)
+        sys.exit(2)
+    out, seen = [], set()
+    for line in block(CFG, 'TestScopes'):
+        if not (line.startswith('|') and line.endswith('|') and len(line) > 1):
+            refuse_line('not a table row', line)
+        cells = [c.strip() for c in line[1:-1].split('|')]
+        if len(cells) != 3:
+            refuse_line('a row has three cells: Module, Parts below, Always', line)
+        if [c.lower() for c in cells] == ['module', 'parts below', 'always']:
+            continue
+        if all(re.fullmatch(r':?-+:?', c) for c in cells):
+            continue
+        module, below, always = cells
+        if not module or not below:
+            refuse_line('Module and Parts below are required', line)
+        if below.startswith(('/', '~')) or below.endswith('/') or '..' in below.split('/'):
+            refuse_line('Parts below is a path from the source root, with no leading or trailing /, no .. and no ~', line)
+        if module in seen:
+            refuse_line('a module is declared twice', line)
+        seen.add(module)
+        out.append(dict(module=module, parts_below=below,
+                        always=[a.strip() for a in always.split(',') if a.strip()]))
+    return out
+
+
 def scene_data():
     """Not a setting either: the project's document of the generators and presets that give a
     manual-check scene its data (skills/manual-checks). ## Paths names it under Scene data; with no
@@ -883,9 +918,10 @@ def session_core_compat(core_root=None):
 
 if CMD == 'json':
     TASKS_ROOT = configured_tasks_root()
+    TEST_SCOPES = test_scopes()
     print(json.dumps(dict(resolved, sources=sources, plugin_root=os.environ['SPINE_CORE_ROOT'],
                           core_compat=session_core_compat(),
-                          roots=search_roots(), tasks_root=TASKS_ROOT, known_failures=known_failures(TASKS_ROOT), scene_data=scene_data(), project_config=CFG, runtime=RUNTIME,
+                          roots=search_roots(), tasks_root=TASKS_ROOT, known_failures=known_failures(TASKS_ROOT), scene_data=scene_data(), test_scopes=TEST_SCOPES, project_config=CFG, runtime=RUNTIME,
                           model_tiers=MODEL_TIER_OF),
                      ensure_ascii=False, sort_keys=True))
     sys.exit(0)
