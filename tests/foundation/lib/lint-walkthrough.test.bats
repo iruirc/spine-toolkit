@@ -17,8 +17,8 @@ setup_file() {
   git -C "$PROJ" init -q -b main
   commit .gitignore
   "$ROOT/scripts/task-ranges.sh" record "$TASK"
-  commit a.txt; export A1="$(git -C "$PROJ" rev-parse --short HEAD)"
-  commit b.txt; export A2="$(git -C "$PROJ" rev-parse --short HEAD)"
+  commit a.txt; export A1="$(hex_word_sha a.txt)"
+  commit b.txt; export A2="$(hex_word_sha b.txt)"
   commit c.txt; export GONE="$(git -C "$PROJ" rev-parse --short HEAD)"
   git -C "$PROJ" reset -q --hard HEAD~1
 }
@@ -35,6 +35,22 @@ commit() {
   echo "$1 $RANDOM" >>"$PROJ/$1"
   git -C "$PROJ" add -- "$1"
   git -C "$PROJ" -c user.name=t -c user.email=t@t commit -qm "$1"
+}
+
+# The short sha of HEAD, amended until it holds a digit and a letter. A1 and A2 stand bare in
+# ## What changed, where the lint takes a word for a commit only then, so a sha of digits alone,
+# about one run in thirty, read as no reference and failed the test. Amending keeps the history's
+# length. $1 the file HEAD's commit touched.
+hex_word_sha() {
+  local s
+  s="$(git -C "$PROJ" rev-parse --short HEAD)"
+  while [[ ! $s =~ [0-9] || ! $s =~ [a-f] ]]; do
+    echo "$1 $RANDOM" >>"$PROJ/$1"
+    git -C "$PROJ" add -- "$1"
+    git -C "$PROJ" -c user.name=t -c user.email=t@t commit -q --amend --no-edit
+    s="$(git -C "$PROJ" rev-parse --short HEAD)"
+  done
+  echo "$s"
 }
 
 # $1 deep|brief, $2 the body of ## Commits, $3 the perimeter's Range cell ("-" leaves the table
