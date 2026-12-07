@@ -7,17 +7,19 @@ both sides are compared without bold, underline and code marks, list markers, su
 doubled spaces.
 
 A reply line is a candidate for echo when it says what a prompt line of two words or more says, or
-when it has at least four words that the prompt says somewhere and it sits in a run of at least two
-consecutive non-blank reply lines that the prompt says together, as the halves of a line the
-terminal wrapped do. A single line that is only a piece of a longer prompt line is not a candidate.
-A prompt line of one word is never compared on its own: a bare id is as likely the owner's answer as
-the prompt's.
+when it sits next to a non-blank reply line and the two, joined by a space and normalized together
+(so a quote or a marker at the wrap point goes), say at least four words that the prompt says
+somewhere, as the halves of a line the terminal wrapped do. A single line that is only a piece of a
+longer prompt line is not a candidate. A prompt line of one word is never compared on its own: a
+bare id is as likely the owner's answer as the prompt's.
 
 A candidate is dropped when it names a finding of the review, the id as a whole word, as the review
-writes it; or when it names none and a neighbouring non-blank reply line, the previous or the next,
-is a candidate too, since then it is part of a pasted block. A lone candidate that names no finding
-is kept: an owner who names a way by copying its text from the prompt on a line of its own, under
-"m2:", wrote that line. Every other line, a blank one included, is the owner's.
+writes it; or when a neighbouring non-blank reply line, the previous or the next, is a candidate
+too, since then it is part of a pasted block. A lone candidate that names no finding is kept only
+when the nearest non-blank reply line before it names one: an owner who names a way by copying its
+text from the prompt on a line of its own, under "m2:", wrote that line. Any other lone candidate
+is the prompt's own line, pasted by itself, and is dropped. Every other line, a blank one included,
+is the owner's.
 
 Read by scripts/fix-choice.sh (parse --prompt) and scripts/run-file.sh (add-decision --prompt).
 """
@@ -48,43 +50,46 @@ def _names(text, ids):
 
 
 def strip_echo(reply, prompt, ids=()):
-    """(kept, dropped): the lines of reply that prompt says, joined by newlines in their order,
-    dropped as they were, and the rest. ids are the ids of the review's findings."""
+    """(kept, dropped): the lines of reply that are the owner's, joined by newlines in their order,
+    and the echo lines of the prompt, dropped as they were. ids are the ids of the review's
+    findings."""
     lines = [n for n in map(_normal, prompt.split('\n')) if n]
     said = {n for n in lines if len(n.split()) > 1}
     whole = ' ' + ' '.join(lines) + ' '
     raw = reply.split('\n')
     norm = [_normal(line) for line in raw]
 
-    def in_prompt(n):
-        return len(n.split()) >= _WRAPPED_MIN_WORDS and ' ' + n + ' ' in whole
-
     def wrapped(i):
-        """Line i is said by the prompt together with the non-blank line before or after it."""
-        if not in_prompt(norm[i]):
-            return False
+        """Line i and the non-blank line before or after it, joined and normalized, are said by
+        the prompt."""
         for j in (i - 1, i + 1):
             if 0 <= j < len(norm) and norm[j]:
-                pair = norm[min(i, j)] + ' ' + norm[max(i, j)]
-                if ' ' + pair + ' ' in whole:
+                pair = _normal(raw[min(i, j)] + ' ' + raw[max(i, j)])
+                if len(pair.split()) >= _WRAPPED_MIN_WORDS and ' ' + pair + ' ' in whole:
                     return True
         return False
 
     candidate = [bool(n) and (n in said or wrapped(i)) for i, n in enumerate(norm)]
 
-    def neighbour(i):
-        """Whether the previous or the next non-blank line of the reply is a candidate."""
-        for step in (-1, 1):
-            j = i + step
-            while 0 <= j < len(norm) and not norm[j]:
-                j += step
-            if 0 <= j < len(norm) and candidate[j]:
-                return True
-        return False
+    def nearest(i, step):
+        """The index of the non-blank line before (step -1) or after (step 1) line i, or None."""
+        j = i + step
+        while 0 <= j < len(norm) and not norm[j]:
+            j += step
+        return j if 0 <= j < len(norm) else None
+
+    def pasted(i):
+        """Whether a neighbouring non-blank line is a candidate too."""
+        return any(j is not None and candidate[j] for j in (nearest(i, -1), nearest(i, 1)))
+
+    def owner_way(i):
+        """Whether the nearest non-blank line before line i names a finding."""
+        j = nearest(i, -1)
+        return j is not None and _names(norm[j], ids)
 
     kept, dropped = [], []
     for i, line in enumerate(raw):
-        if candidate[i] and (_names(norm[i], ids) or neighbour(i)):
+        if candidate[i] and (_names(norm[i], ids) or pasted(i) or not owner_way(i)):
             dropped.append(line.rstrip('\r'))
         else:
             kept.append(line)

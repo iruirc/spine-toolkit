@@ -621,8 +621,33 @@ prompt_p2() { prompt "$(printf '%s\n' 'Pick the findings:' "$FINDING" 'Ways: rai
   [ "$output" = 'named id=m2 bare=0' ] || { echo "$output"; return 1; }
 }
 
+@test "a prompt line wrapped at a quote is echo on both halves, so it names no finding" {
+  cat >"$R" <<'MD'
+## Findings
+
+**m2. Average divides by zero**
+
+**m3. Label is clipped**
+MD
+  prompt 'm2: the reviewer advised «return None and log it»; I suggest «raise ValueError with a message for the caller» instead, because the caller must know.'
+  first='m2: the reviewer advised «return None and log it»; I suggest'
+  second='«raise ValueError with a message for the caller» instead, because the caller must know.'
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' "$first" "$second" 'm3')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "dropped text=$first" "dropped text=$second" 'named id=m3 bare=1')" ] || { echo "$output"; return 1; }
+}
+
+@test "a pasted outcomes line with no finding before it is echo" {
+  echo_review
+  line='Send the line as it is or your own; "all" fixes everything; "stop" stops here:'
+  prompt "$(printf '%s\n' "$FINDING" "$line")"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' "$line" 'm2')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "dropped text=$line" 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
+}
+
 # scripts/lib/prompt_echo.py is read by two scripts and named by no other test, so it is called here.
-@test "strip_echo of scripts/lib/prompt_echo.py keeps a lone candidate that names no id" {
+@test "strip_echo of scripts/lib/prompt_echo.py keeps a lone candidate only under an id" {
   run python3 -c '
 import sys
 sys.path.insert(0, sys.argv[1] + "/scripts/lib")
@@ -631,8 +656,9 @@ prompt = "m2 - Average divides by zero\n- raise ValueError with a message for th
 way = "raise ValueError with a message for the caller"
 assert strip_echo("m2:\n" + way, prompt, ["m2"]) == ("m2:\n" + way, []), "lone way kept"
 assert strip_echo("m2 - Average divides by zero\n- " + way, prompt, ["m2"]) == ("", ["m2 - Average divides by zero", "- " + way]), "block dropped"
-assert strip_echo(way, prompt) == (way, []), "no ids, no neighbour"
-assert strip_echo("a\n\n" + way, prompt, ["m2"]) == ("a\n\n" + way, []), "a blank line is not a neighbour"
+assert strip_echo(way, prompt, ["m2"]) == ("", [way]), "a lone candidate with no id before it is echo"
+assert strip_echo("m2:\n\n" + way, prompt, ["m2"]) == ("m2:\n\n" + way, []), "a blank line is not a candidate"
+assert strip_echo("m2 - Average divides by zero\n\n- " + way, prompt, ["m2"]) == ("", ["m2 - Average divides by zero", "- " + way]), "a blank line is skipped to find the neighbour"
 ' "$ROOT"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
