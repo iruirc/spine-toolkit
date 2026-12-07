@@ -1,9 +1,11 @@
 """The mark a review-fix round leaves under each finding it did not fix, read from Plan.md.
 
-The section is the first heading whose text holds `Review fixes <n>` as a whole token, the number
-not followed by another digit - `Review fixes 1`, `Phase R1 — Review fixes 1`, `R1. Review fixes 1
-(P0)`, but not `Review fixes 10` for round 1 -, at any level, until the next heading at that level
-or above. Under it an item is `- [ ] <id> — <title>` or `- [ ] <id>. <title>` (the separators of
+The section is the first heading whose text ENDS with `Review fixes <n>`: after the number only
+closing `**` or backticks, then optionally a `:` or a parenthetical, then the end of the heading -
+`Review fixes 1`, `Phase R1 — Review fixes 1`, `R1. Review fixes 1 (P0)`, `R1 — **Review fixes 1**`,
+`Phase R1 - Review fixes 1:`, but not `Review fixes 10` or `Review fixes 1.2` for round 1, nor a
+prose heading such as `Notes: we deferred Review fixes 1 work` -, at any level, until the next
+heading at that level or above. Under it an item is `- [ ] <id> — <title>` or `- [ ] <id>. <title>` (the separators of
 review_findings), with the id shaped as a finding's, plain, in backticks or bold as a bold finding
 line of review_findings is (`- [ ] **m1. Title**`, `- [ ] **m1** — Title`), after an optional
 second list marker (`- [ ] - **m1 — Title**`); a ticked `- [x]` item is skipped with its lines. Under an unticked item, up to the next item line or heading, two marks are read:
@@ -32,7 +34,7 @@ Note = collections.namedtuple('Note', 'left decisions line')
 
 LEFT_VALUES = ('validation', 'done', 'owner')
 
-_SECTION = re.compile(r'(?<!\w)Review fixes (\d+)(?!\d)')
+_SECTION = re.compile(r'(?<!\w)Review fixes (\d+)(?:\*\*|`)*:?(?:\s*\([^()]*\))?:?\s*$')
 _ITEM = re.compile(r'^\s*[-*+]\s+\[([ xX])\]')
 _OPEN_ITEM = re.compile(r'^\s*[-*+]\s+\[ \]\s+(?:[-*+]\s+)?(.*)$')
 _PLAIN_ID = re.compile(r'^(`?)(%s)\1%s' % (LABEL, _SEP))

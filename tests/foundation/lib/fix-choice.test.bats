@@ -975,6 +975,7 @@ MD
     'finding id=m2 section=Minor ways=0 left=- title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 
   for heading in '### Phase R1 — Review fixes 1' '### R1. Review fixes 1' '## Review fixes 1 (P0)' \
+    '## Phase R1 - Review fixes 1:' '## R1 — **Review fixes 1**' \
     "### $(unescape '\u0424\u0430\u0437\u0430') R1 — Review fixes 1"; do
     round_plan <<MD
 $heading
@@ -986,6 +987,37 @@ MD
     [ "$status" -eq 0 ] || { echo "$heading: $output $stderr"; return 1; }
     [ "$output" = 'finding id=m1 section=Minor ways=0 left=done title=Renderer drops the raw path' ] || { echo "$heading: $output"; return 1; }
   done
+}
+
+@test "a prose heading that mentions Review fixes 1 before the real section is not the section" {
+  round_review
+  round_plan <<'MD'
+## Notes: we deferred Review fixes 1 work
+
+- [ ] m2 — Label overlaps the price
+  **Left:** done
+
+## Phase R1 — Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** validation
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+}
+
+@test "round 1 does not read the section of Review fixes 1.2" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1.2
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [[ "$stderr" =~ ^fix-choice:\ 0:\ no\ section\ Review\ fixes\ 1$ ]] || { echo "$stderr"; return 1; }
 }
 
 @test "round 1 does not read the section of Review fixes 10" {

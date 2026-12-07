@@ -152,7 +152,7 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     for f in '"**Left:** validation"' '"**Left:** done"' '"**Left:** owner"' 'lowercase and bare' '"**Decisions:**"' \
              'one ends in "(recommended)"' 'an optional line' '"a separate task" and "go on" are never decisions' \
              'stay in English whatever the prose language' 'a detail section whose heading holds "Review fixes 2"' \
-             "the marks below go under a finding's checkbox in that section, where they are read"; do
+             "the marks below go under a finding's checkbox in that section, where they are read — and a **Verification:** line chosen by the spine-toolkit:phase-verification skill"; do
       grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: fix brief lost: $f"; return 1; }
     done
   done
