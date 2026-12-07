@@ -115,12 +115,15 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   done
 }
 
-@test "State Detection reads old Plan.md icons by the convention" {
+@test "State Detection and task-status read Plan.md icons by the convention, with no old set" {
   d="$(section "$S" 'State Detection')"
   grep -qF 'conventions/status-icons.md' <<<"$d" || { echo "State Detection does not name the icons convention"; return 1; }
-  grep -qF 'Reading old Plan.md files' <<<"$d" || { echo "State Detection does not read old icons by the convention"; return 1; }
   grep -qF 'conventions/status-icons.md' "$ROOT/skills/task-status/SKILL.md" || { echo "task-status does not name the icons convention"; return 1; }
-  grep -qF 'Reading old Plan.md files' "$ROOT/skills/task-status/SKILL.md" || { echo "task-status does not read old icons by the convention"; return 1; }
+  readers=("$S" "$ROOT/skills/task-status/SKILL.md" "$ROOT/conventions/status-icons.md" "$ROOT/scripts/task-ranges.sh")
+  for f in "${readers[@]}"; do
+    ! grep -qF 'Reading old Plan.md files' "$f" || { echo "$f: the old-icon reading rule is still there"; return 1; }
+    ! grep -qE '⬜|🔄|🚫|⊘' "$f" || { echo "$f: an old icon is still read"; return 1; }
+  done
 }
 
 @test "fix-review is legal after APPROVED with the findings the owner chose" {

@@ -264,7 +264,7 @@ The orchestrator does not activate on every user request — light commands bypa
 
 The source of truth is `Plan.md`, its progress table with the icons of `conventions/status-icons.md`.
 
-Legend: `⚪` = todo (planned), `🔵` = in progress, `✅` = done, `⏸️` = paused, `⛔` = blocked, `⏭️` = skipped. A `Plan.md` written before the switch carries the old icons; read them by that convention's section "Reading old Plan.md files".
+Legend: `⚪` = todo (planned), `🔵` = in progress, `✅` = done, `⏸️` = paused, `⛔` = blocked, `⏭️` = skipped.
 
 State Detection is **profile-aware** and **purely file-existence driven** — the orchestrator never parses inline content of `Task.md`. Per-profile mapping from filesystem markers in the task folder to a `start_stage`:
 

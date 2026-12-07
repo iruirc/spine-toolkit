@@ -236,8 +236,8 @@ elif CMD == 'tips':
         plan = os.path.join(TASK, 'Plan.md')
         text = open(plan, encoding='utf-8').read() if os.path.isfile(plan) else ''
         # A round is a progress row, a status in it, whose id is R<n>; the title is the fallback for a Plan.md that predates the id.
-        # The statuses are the ones of conventions/status-icons.md, read under either icon set.
-        rounds = re.findall(r'^\|\s*R(\d+)\s*\|.*(?:⚪|⬜|🔵|🔄|✅|⏸️?|⛔|🚫|⏭️?|⊘)', text, re.M) + re.findall(r'Review fixes (\d+)', text)
+        # The statuses are the ones of conventions/status-icons.md, by its reader regex.
+        rounds = re.findall(r'^\|\s*R(\d+)\s*\|.*(?:⚪|🔵|✅|⏸️?|⛔|⏭️?)', text, re.M) + re.findall(r'Review fixes (\d+)', text)
         lines.append('[REVIEW_FIXES] = %d' % max([int(n) for n in rounds] or [0]))
     print('\n'.join(lines))
 elif CMD == 'ranges':

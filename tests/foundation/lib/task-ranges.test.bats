@@ -178,34 +178,31 @@ origin_at() { # $1 commit: origin/main stands there and is the remote's HEAD, as
   [ "$(state . <<<"$output")" = "ok 0" ] || { echo "$output"; return 1; }
 }
 
-@test "tips --kind done finds fix rounds under the new icons, the old ones and both" {
+@test "tips --kind done finds fix rounds under every phase icon" {
   printf '| R1 | Review fixes 1 | ✅ |\n| R2 | Review fixes 2 | ⏸️ |\n' >"$TASK/Plan.md"
   run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "new and old icons, titles Review fixes: $output"; return 1; }
+  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "titles Review fixes: $output"; return 1; }
   printf '| R1 | Correcciones 1 | 🔵 |\n| R3 | Correcciones 3 | ⚪ |\n' >"$TASK/Plan.md"
   run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 3' <<<"$output" || { echo "new icons: $output"; return 1; }
-  printf '| R1 | Correcciones 1 | 🔄 |\n| R2 | Correcciones 2 | ⏭️ |\n' >"$TASK/Plan.md"
-  run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "mixed icons: $output"; return 1; }
+  grep -qx '\[REVIEW_FIXES\] = 3' <<<"$output" || { echo "in progress and waiting: $output"; return 1; }
   printf '| R4 | Correcciones 4 | ⛔ |\n' >"$TASK/Plan.md"
   run "$TR" tips "$TASK" --kind done
   grep -qx '\[REVIEW_FIXES\] = 4' <<<"$output" || { echo "blocked icon: $output"; return 1; }
+  printf '| R5 | Correcciones 5 | ⏭️ |\n' >"$TASK/Plan.md"
+  run "$TR" tips "$TASK" --kind done
+  grep -qx '\[REVIEW_FIXES\] = 5' <<<"$output" || { echo "skipped icon: $output"; return 1; }
   printf '| R2 | Correcciones 2 | ⏸ |\n' >"$TASK/Plan.md"
   run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "old paused icon without the variation selector: $output"; return 1; }
-  printf '| R3 | Correcciones 3 | ⬜ |\n' >"$TASK/Plan.md"
+  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "paused icon without the variation selector: $output"; return 1; }
+  printf '| R3 | Correcciones 3 | ⏭ |\n' >"$TASK/Plan.md"
   run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 3' <<<"$output" || { echo "old todo icon: $output"; return 1; }
-  printf '| R4 | Correcciones 4 | 🚫 |\n' >"$TASK/Plan.md"
-  run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 4' <<<"$output" || { echo "old blocked icon: $output"; return 1; }
-  printf '| R5 | Correcciones 5 | ⊘ |\n' >"$TASK/Plan.md"
-  run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 5' <<<"$output" || { echo "old skipped icon: $output"; return 1; }
-  printf '| R1 | Correcciones 1 | ✅ |\n| R2 | Correcciones 2 | ⏸ |\n' >"$TASK/Plan.md"
-  run "$TR" tips "$TASK" --kind done
-  grep -qx '\[REVIEW_FIXES\] = 2' <<<"$output" || { echo "the higher round on an old icon: $output"; return 1; }
+  grep -qx '\[REVIEW_FIXES\] = 3' <<<"$output" || { echo "skipped icon without the variation selector: $output"; return 1; }
+}
+
+@test "the round regex of task-ranges.sh is the reader regex of the convention" {
+  want="$(sed -n '/^## The reader regex/,/^## /p' "$ROOT/conventions/status-icons.md" | grep -o '`(?:[^`]*`' | tr -d '`')"
+  [ -n "$want" ] || { echo "no reader regex in the convention"; return 1; }
+  grep -qF -- "$want" "$ROOT/scripts/task-ranges.sh" || { echo "task-ranges.sh does not use $want"; return 1; }
 }
 
 @test "the first record line of a repository wins" {
