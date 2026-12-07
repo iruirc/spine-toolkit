@@ -178,6 +178,35 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   done
 }
 
+@test "Method B Validation and Done read the Left mark" {
+  for w in feature bug refactor test quick; do
+    f="$ROOT/skills/workflow-$w/SKILL.md"
+    v="$(grep '^- \*\*Validation\*\*' "$f")"
+    for x in 'closes the findings the round left to it' '`**Left:** validation`' 'with `→ Validation` under it' \
+             'what closed it, the `Validation.md` section and the evidence path' 'is named in the stage summary like any red check'; do
+      grep -qF -- "$x" <<<"$v" || { echo "workflow-$w: the Validation bullet lost: $x"; return 1; }
+    done
+    d="$(awk '/^- \*\*Done\*\*/{f=1} f&&/^- \*\*[A-Z]/&&!/^- \*\*Done\*\*/{exit} f' "$f")"
+    for x in 'also closes every unticked finding of the last `Review fixes <n>` section that carries `**Left:** done`' \
+             'lists it under `## Review findings closed`' 'one it left open stops the workflow at `done-findings-open`'; do
+      grep -qF -- "$x" <<<"$d" || { echo "workflow-$w: the Done bullet lost: $x"; return 1; }
+    done
+  done
+}
+
+@test "a lesson for later tasks goes under For Done" {
+  for w in feature bug refactor test quick; do
+    r="$(grep '^- \*\*Review\*\*' "$ROOT/skills/workflow-$w/SKILL.md")"
+    for x in 'only future tasks' 'goes under `## For Done`' 'its lesson is a separate `## For Done` item'; do
+      grep -qF -- "$x" <<<"$r" || { echo "workflow-$w: the Review bullet lost: $x"; return 1; }
+    done
+  done
+  d="$(section "$ROOT/skills/task-documents/SKILL.md" 'Review.md')"
+  for x in 'only future tasks' 'goes under `## For Done`' 'its lesson is a separate `## For Done` item' 'seven rules hold'; do
+    grep -qF -- "$x" <<<"$d" || { echo "task-documents Review.md lost: $x"; return 1; }
+  done
+}
+
 @test "auto leaves out a finding the Done stage closes and runs no round when none is left" {
   g="$(section "$S" 'Gating')"
   for f in 'a finding the Done stage closes, as **The fix choice.** defines it, never goes to a round' \

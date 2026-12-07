@@ -157,6 +157,44 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
   done
 }
 
+@test "Validation runs the findings a round left to it" {
+  for pair in $PAIRS quick:Edit; do
+    p="${pair%%:*}"
+    l="$(tr '[:upper:]' '[:lower:]' <<<"${pair#*:}")"
+    v="$(run_profile "$p" "$(contract Validation '')" "$(replies "$l" true)" | prompt_of validation)"
+    for f in 'Findings a fix round left to this stage' '"**Left:** validation"' '"→ Validation"' 'last "Review fixes <n>" section' \
+             'tick the item, write under it what closed it' 'and name it in Validation.md' \
+             'leaves the item unticked, and the summary names it like any red check'; do
+      grep -qF -- "$f" <<<"$v" || { echo "profile-$p: the Validation prompt lost: $f"; return 1; }
+    done
+  done
+}
+
+@test "Done closes the findings a round left to it, and one it left open stops the run" {
+  for pair in $PAIRS quick:Edit; do
+    p="${pair%%:*}"; l="$(tr '[:upper:]' '[:lower:]' <<<"${pair#*:}")"
+    d="$(run_profile "$p" "$(contract Done '')" "$(replies "$l" true)" | prompt_of done)"
+    for f in 'Findings a fix round left to Done' '"**Left:** done"' '## Review findings closed' 'last "Review fixes <n>" section' \
+             'left_open' 'keep them out of closed_findings, which counts ## For Done items only'; do
+      grep -qF -- "$f" <<<"$d" || { echo "profile-$p: the Done prompt lost: $f"; return 1; }
+    done
+    rep="$(replies "$l" true | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); o.done.left_open = ["m3 — the retry check"]; console.log(JSON.stringify(o))')"
+    out="$(run_profile "$p" "$(contract Done '')" "$rep")"
+    [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = ask_user ] || { echo "profile-$p: Done with a finding left open did not stop: $(pick 'o.result' <<<"$out")"; return 1; }
+    grep -qF 'the retry check' <<<"$out" || { echo "profile-$p: the open finding is not named"; return 1; }
+  done
+}
+
+@test "the reviewer puts a lesson for future tasks under For Done" {
+  for pair in $PAIRS quick:Edit; do
+    p="${pair%%:*}"; l="$(tr '[:upper:]' '[:lower:]' <<<"${pair#*:}")"
+    r="$(run_profile "$p" "$(contract Review '')" "$(replies "$l" true)" | prompt_of review)"
+    for f in 'concerns only future tasks and changes nothing in this one' 'its lesson a separate ## For Done item'; do
+      grep -qF -- "$f" <<<"$r" || { echo "profile-$p: the Review prompt lost: $f"; return 1; }
+    done
+  done
+}
+
 @test "a fix phase that leaves findings unfixed ends the range before Validation" {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
