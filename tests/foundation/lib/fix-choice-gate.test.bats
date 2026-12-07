@@ -25,7 +25,8 @@ fix_choice_outcomes_rounds_spent fix_choice_blocking_needs_fix fix_choice_unknow
 fix_choice_auq_intro fix_choice_auq_findings_header fix_choice_auq_recommended fix_choice_auq_action_question
 fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_action_go_on_incomplete
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
-fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped"
+fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
+info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -429,21 +430,89 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
 # the round's note, never a retelling; a way of the orchestrator's own is said to be its own.
 @test "the offered line quotes the reviewer or the round, never a summary" {
   g="$(section "$S" 'Gating')"
-  for f in 'verbatim from the finding'"'"'s text in `Review.md`' 'the line under its item in `Plan.md`' \
+  for f in 'verbatim from the finding'"'"'s text in `Review.md`' \
            'A stage'"'"'s summary, a retelling in the conversation and the orchestrator'"'"'s own view are not sources'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
 
-# The note under a left item says why the round left it as well as which decision would let a round
-# fix it; sending the whole note makes no decision, and the next round leaves the finding again.
-@test "the offered line for a finding a round left takes only the decision its note names" {
+# The note under a left item says why the round left it; the decision a round needs is the round's
+# own **Decisions:** list, which list --plan prints as decision lines. The prose is not a source.
+@test "the offered line for a finding a round left takes its recommended decision" {
   g="$(section "$S" 'Gating')"
-  for f in 'the decision the line under its item in `Plan.md` names, verbatim, and only that decision' \
-           'describes a decision without making one' \
-           'when the note names no concrete decision, or there is none, the way verbatim from the finding'"'"'s text in `Review.md` — its `recommended=1` way, else its recommendation'"'"'s words' \
+  for f in 'the `decision` with `recommended=1`' 'the one `decision` when `list` prints one' \
+           'the prose of the note under its item in `Plan.md` is not a source' \
+           'its other `decision` lines are named in `{findings}`' \
            'when that names none either, a way of the orchestrator'"'"'s own, announced with `fix_choice_own_way_none`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for f in 'the decision the line under its item in `Plan.md` names' 'describes a decision without making one' \
+           'when the note names no concrete decision' 'when that line names no concrete decision'; do
+    ! grep -qF -- "$f" <<<"$g" || { echo "Gating still has: $f"; return 1; }
+  done
+}
+
+# A round marks each finding it leaves; the stops after it read the mark through list --plan.
+@test "the stops after a round read the round's mark through list --plan" {
+  g="$(section "$S" 'Gating')"
+  for f in '--plan <task dir>/Plan.md --round <n>' 'the stops after Review' \
+           '`<n>` being the number of the `R<n>` row at `⏸️`' 'left=<validation|done|owner|->'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a finding the next stage closes gets no checkbox and is never advised" {
+  g="$(section "$S" 'Gating')"
+  for f in 'A finding the next stage closes is one `list` prints with `left=validation`' \
+           'or one `list` prints with `left=done`, which needs no item under `## For Done`' \
+           'gets no checkbox' '`fix_choice_reason_validation_closes`' \
+           'is never advised and does not count toward the questions or the rule of a stop with one finding'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    [ -n "$(key "$l" fix_choice_reason_validation_closes | grep -v '^$')" ] || { echo "$l: no fix_choice_reason_validation_closes"; return 1; }
+  done
+  key en fix_choice_reason_validation_closes | grep -qF 'Validation' || { echo "en: the reason names no Validation"; return 1; }
+  key ru fix_choice_reason_validation_closes | grep -qF 'Validation' || { echo "ru: the reason names no Validation"; return 1; }
+}
+
+@test "a stop whose every finding left goes to the next stage shows no window" {
+  g="$(section "$S" 'Gating')"
+  for f in 'whose every finding has no checkbox, the window is not shown' \
+           'announce `info_fix_choice_left_next_stage` with `{ids}`, each finding with the stage that closes it, then ask `stage_done_prompt`, whose continue option is the stop'"'"'s go-on outcome' \
+           'the row `R<n>` stays at `⏸️`' \
+           'A line with `id=?`, or exit 2 from `list`, keeps the window here too'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    key "$l" info_fix_choice_left_next_stage | grep -qF '{ids}' || { echo "$l: info_fix_choice_left_next_stage has no {ids}"; return 1; }
+  done
+}
+
+@test "the offered line names exactly the advised findings" {
+  g="$(section "$S" 'Gating')"
+  for f in '`{line}` names exactly the findings `{recommendation}` advises' \
+           'when `{recommendation}` advises none, `{line}` is the stop'"'"'s go-on word in the project'"'"'s language' \
+           'at the `CHANGES_REQUESTED` stop, which has no go-on word, `{line}` is built as above'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a typed reply drops a finding the next stage closes" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a named finding `list` printed with `left=validation` or `left=done` drops out of the round whatever its `bare=`' \
+           'a reply whose every named finding is one of those announces `info_fix_choice_left_next_stage` with their `{ids}` and asks `stage_done_prompt`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "the Plan.md edits mark the next stage instead of the owner" {
+  g="$(section "$S" 'Gating')"
+  b="$(awk 'index($0,"**After Review fixes: findings left.**")==1{f=1} f&&/^These `Plan.md` edits/{exit} f' <<<"$g")"
+  [ -n "$b" ] || { echo "no section After Review fixes: findings left"; return 1; }
+  for f in 'gets a line `→ Validation`' 'gets a line `→ Done`' 'both stay unticked' \
+           '`⏭️ left by owner, <date>` goes only to a finding `list` printed with `left=owner`'; do
+    grep -qF -- "$f" <<<"$b" || { echo "findings left lost: $f"; return 1; }
   done
 }
 

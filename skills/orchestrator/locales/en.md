@@ -459,6 +459,9 @@ cosmetic
 ## fix_choice_reason_done_closes
 the Done stage closes it
 
+## fix_choice_reason_validation_closes
+the Validation stage checks it
+
 ## fix_choice_auq_findings_header
 Findings {n}/{total}
 
@@ -530,6 +533,9 @@ Review's blocking findings {ids} are closed by the Done stage, not by a fix roun
 
 ## info_fix_choice_done_only_approved
 The Done stage closes all of Review's findings, {ids}; a fix round would leave them, so there is nothing to choose.
+
+## info_fix_choice_left_next_stage
+The stage after this one closes the findings the round left, {ids}; a fix round would leave them, so there is nothing to choose.
 
 ## info_fix_choice_done_dropped
 The Done stage closes {ids}; they do not go to the fix round.

@@ -459,6 +459,9 @@ Review fixes {n}: остались неисправленные находки: 
 ## fix_choice_reason_done_closes
 это закроет стадия Done
 
+## fix_choice_reason_validation_closes
+это проверит стадия Validation
+
 ## fix_choice_auq_findings_header
 Находки {n}/{total}
 
@@ -530,6 +533,9 @@ Review fixes {n}: остались неисправленные находки: 
 
 ## info_fix_choice_done_only_approved
 Все находки Review, {ids}, закроет стадия Done; раунд исправлений их бы оставил, поэтому выбирать нечего.
+
+## info_fix_choice_left_next_stage
+Оставленные раундом находки, {ids}, закроет следующая стадия; раунд исправлений их бы оставил, поэтому выбирать нечего.
 
 ## info_fix_choice_done_dropped
 {ids} закроет стадия Done; в раунд они не идут.
