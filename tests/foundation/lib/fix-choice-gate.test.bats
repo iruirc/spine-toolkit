@@ -501,9 +501,26 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
 @test "a typed reply drops a finding the next stage closes" {
   g="$(section "$S" 'Gating')"
   for f in 'a named finding `list` printed with `left=validation` or `left=done` drops out of the round whatever its `bare=`' \
-           'a reply whose every named finding is one of those announces `info_fix_choice_left_next_stage` with their `{ids}` and asks `stage_done_prompt`'; do
+           'and is announced with `info_fix_choice_left_next_stage`, `{ids}` being the ones dropped, each with the stage that closes it' \
+           'never with `info_fix_choice_done_dropped`, which names only Done' \
+           'a reply whose every named finding is one of those announces the same and asks `stage_done_prompt`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
+  ! grep -qF 'and is announced with `info_fix_choice_done_dropped`; a reply whose every named finding' <<<"$g" \
+    || { echo "Gating: a finding the next stage closes is still announced as closed by Done"; return 1; }
+}
+
+@test "auto goes on from Validation when every finding a round left goes to the next stage" {
+  g="$(section "$S" 'Gating')"
+  b="$(awk 'index($0,"**After Review fixes: findings left.**")==1{f=1} f&&/^These `Plan.md` edits/{exit} f' <<<"$g")"
+  a="$(grep -F -- '- `auto`:' <<<"$b")"
+  [ -n "$a" ] || { echo "no auto branch of findings left"; return 1; }
+  for f in 'When every finding the round left is one it prints with `left=validation` or `left=done`, the round'"'"'s mark leaves the owner nothing to decide, and there is no stop' \
+           'announce `info_fix_choice_left_next_stage` with `{ids}`, each finding with the stage that closes it; and the range goes on from Validation' \
+           'Otherwise — some finding left to the owner — stop the loop with `auq_fix_rounds_spent`'; do
+    grep -qF -- "$f" <<<"$a" || { echo "auto branch lost: $f"; return 1; }
+  done
+  grep -qF 'In `auto` that stop is never reached' <<<"$g" || { echo "Gating: the no-window stop still claims auto"; return 1; }
 }
 
 @test "the Plan.md edits mark the next stage instead of the owner" {
