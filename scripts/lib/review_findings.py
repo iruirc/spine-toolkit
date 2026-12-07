@@ -84,6 +84,28 @@ def _label(body):
     return 0 < len(head.split()) <= LABEL_MAX_WORDS
 
 
+def read_choices(lines, start):
+    """The list items from lines[start] on, as Way, and the index where they stop.
+
+    Each item is `- text`, the recommended one ending in `(recommended)`, which is stripped from its
+    text; a Way's line is the 1-based number of its line. The first line that is not a plain item, a
+    blank line or a bold item included, ends them. Returns (ways, index of that line or len(lines)).
+    """
+    ways = []
+    i = start
+    while i < len(lines):
+        item = _WAY_ITEM.match(lines[i].strip())
+        if not item or item.group(1).startswith('**'):
+            break
+        text = item.group(1).strip()
+        rec = text.endswith(_RECOMMENDED)
+        if rec:
+            text = text[:-len(_RECOMMENDED)].rstrip()
+        ways.append(Way(text, rec, i + 1))
+        i += 1
+    return ways, i
+
+
 def read(text):
     """The findings of a Review.md and the problems met on the way.
 
@@ -98,7 +120,7 @@ def read(text):
     fence = None
     cur = None      # index of the finding the lines below belong to
     ways = {}       # finding index -> (line of **Ways:**, [Way])
-    collecting = None
+    skip = 0        # lines up to this number were read as the items of a **Ways:** label
 
     def add(fid, title, n):
         nonlocal cur
@@ -110,7 +132,10 @@ def read(text):
         findings.append(Finding(fid, section, title, n, (), 0))
         cur = len(findings) - 1
 
-    for n, line in enumerate(text.splitlines(), 1):
+    lines = text.splitlines()
+    for n, line in enumerate(lines, 1):
+        if n <= skip:
+            continue
         f = _FENCE.match(line)
         if fence:
             if f and f.group(1) == fence:
@@ -121,7 +146,7 @@ def read(text):
             continue
         h = _HEADING.match(line)
         if h:
-            cur = collecting = None
+            cur = None
             level, title = len(h.group(1)), h.group(2)
             key = _plain(title).lower()
             if key in _SECTIONS:
@@ -145,19 +170,9 @@ def read(text):
         if area is None:
             continue
         stripped = line.strip()
-        if collecting is not None:
-            item = _WAY_ITEM.match(stripped)
-            if item and not item.group(1).startswith('**'):
-                text = item.group(1).strip()
-                rec = text.endswith(_RECOMMENDED)
-                if rec:
-                    text = text[:-len(_RECOMMENDED)].rstrip()
-                collecting.append(Way(text, rec, n))
-                continue
-            collecting = None
         if _LIST.sub('', stripped, count=1) == _WAYS and cur is not None:
-            collecting = []
-            ways[cur] = (n, collecting)
+            items, skip = read_choices(lines, n)
+            ways[cur] = (n, items)
             continue
         if line[:1].isspace():
             continue

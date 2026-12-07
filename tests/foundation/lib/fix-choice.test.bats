@@ -749,3 +749,209 @@ assert strip_echo("m2 - Average divides by zero\n\n- " + way, prompt, ["m2"]) ==
 ' "$ROOT"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
+
+# A review with four Minor/Major findings and a Plan.md whose section "Review fixes <heading>" holds
+# the lines given on stdin; the round marks are what `list --plan` reads under each item left open.
+round_review() {
+  cat >"$R" <<'MD'
+## Findings
+
+### Major
+
+**M1. Total goes below zero**
+
+### Minor
+
+- **m1 — Renderer drops the raw path**
+- **m2 — Label overlaps the price**
+- **m3 — Icon is a pixel off**
+MD
+}
+
+round_plan() {
+  { printf '%s\n' '# Plan' '' '## Phases' '' '- [x] 1.1 Build the cart' ''; cat; } >"$BATS_TEST_TMPDIR/Plan.md"
+  P="$BATS_TEST_TMPDIR/Plan.md"
+}
+
+@test "list --plan reads the left mark and the decisions of each finding a round left" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [x] M1 — Total goes below zero
+- [ ] m1 — Renderer drops the raw path
+  The shared renderer cannot show the path.
+  Widening it touches three screens.
+  **Left:** owner
+  **Decisions:**
+  - widen the shared renderer in this task (recommended)
+  - keep the renderer and log the raw path
+  → R2
+- [ ] m2. Label overlaps the price
+  **Left:** validation
+- [ ] m3 — Icon is a pixel off
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 m2 m3 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner title=Renderer drops the raw path' \
+    'decision id=m1 recommended=1 text=widen the shared renderer in this task' \
+    'decision id=m1 recommended=0 text=keep the renderer and log the raw path' \
+    'finding id=m2 section=Minor ways=0 left=validation title=Label overlaps the price' \
+    'finding id=m3 section=Minor ways=0 left=done title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "list --plan reads only the round it is given" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** validation
+
+### Review fixes 2
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+MD
+  run "$FC" list "$R" --only m1 --plan "$P" --round 2
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  run "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+}
+
+@test "list --plan skips a ticked item and marks a finding outside the round with a dash" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [x] m2 — Label overlaps the price
+  **Left:** validation
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+MD
+  run "$FC" list "$R" --only M1 m1 m2 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 left=- title=Total goes below zero' \
+    'finding id=m1 section=Minor ways=0 left=done title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+}
+
+@test "an unticked item without a mark is left to the owner" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  The fix needs a decision.
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=owner title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "an unknown mark, decisions outside owner, and a missing section exit 2 with the findings printed" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** later
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=owner title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [[ "$stderr" =~ ^fix-choice:\ 10:\ unknown\ \*\*Left:\*\*\ value:\ later$ ]] || { echo "$stderr"; return 1; }
+
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+  **Decisions:**
+  - widen it (recommended)
+  - keep it
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [[ "$stderr" =~ ^fix-choice:\ 11:\ \*\*Decisions:\*\*\ without\ \*\*Left:\*\*\ owner$ ]] || { echo "$stderr"; return 1; }
+
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 2
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=- title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [[ "$stderr" =~ ^fix-choice:\ 0:\ no\ section\ Review\ fixes\ 2$ ]] || { echo "$stderr"; return 1; }
+}
+
+@test "list without --plan prints no left field" {
+  grouped
+  run "$FC" list "$R"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -q 'left=' <<<"$output" || { echo "$output"; return 1; }
+  ! grep -q '^decision ' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "--plan without --round, --round without --plan, --round 0, and --plan with parse are usage errors" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+MD
+  run "$FC" list "$R" --plan "$P"
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  run "$FC" list "$R" --round 1
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  run "$FC" list "$R" --plan "$P" --round 0
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  run "$FC" list "$R" --plan "$P" --round one
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  run "$FC" list "$R" --plan "$BATS_TEST_TMPDIR/none.md" --round 1
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  run "$FC" parse "$R" --plan "$P" --round 1 <<<"m1"
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+}
+
+@test "a single decision carries no recommended mark" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** owner
+  **Decisions:**
+  - keep the renderer and log the raw path
+MD
+  run "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner title=Renderer drops the raw path' \
+    'decision id=m1 recommended=0 text=keep the renderer and log the raw path')" ] || { echo "$output"; return 1; }
+}
+
+@test "a heading section at level two reads the same" {
+  round_review
+  round_plan <<'MD'
+## Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** validation
+
+## Notes
+
+- [ ] m2 — Label overlaps the price
+  **Left:** done
+MD
+  run "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+}

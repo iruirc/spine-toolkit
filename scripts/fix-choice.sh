@@ -3,14 +3,21 @@
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → The fix choice.
 # What a finding and its id look like: scripts/lib/review_findings.py.
 #
-# Usage: scripts/fix-choice.sh list <Review.md> [--only <id>…]
+# Usage: scripts/fix-choice.sh list <Review.md> [--only <id>…] [--plan <Plan.md> --round <n>]
 #          One line per finding, "finding id=<id> section=<section> ways=<N> title=<title>", then
 #          one line per way its **Ways:** label lists, "way id=<id> recommended=<0|1> text=<text>"
 #          (ways=0 and no way line without the label); a bold finding
 #          without an id is printed with id=?, so "all" can still take it; --only keeps the findings
 #          it names.
-#          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id (each on stderr as
-#          "fix-choice: <line>: <message>", the findings still printed), usage, a missing file.
+#          --plan and --round come together: the mark round <n> left in Plan.md under the section
+#          "Review fixes <n>" (scripts/lib/round_notes.py). The finding line then carries
+#          "left=<left>" before the title: validation, done or owner as the round marked it, "-"
+#          for a finding the round did not leave, and after its way lines one line per decision
+#          the round offers the owner, "decision id=<id> recommended=<0|1> text=<text>". Without
+#          --plan the output has no left field and no decision line.
+#          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id, or a problem with
+#          the marks of the round (each on stderr as "fix-choice: <line>: <message>", the findings
+#          still printed), usage, a missing file.
 #        scripts/fix-choice.sh parse <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
 #          The flags come in any order. --prompt names the file of the prompt the owner answered:
 #          a reply line that says what a prompt line of two words or more says, or that is one of
@@ -47,8 +54,10 @@ sys.path.insert(0, sys.argv[1])
 import re
 from prompt_echo import strip_echo
 from review_findings import read
+from round_notes import read as read_round
 
-USAGE = 'usage: fix-choice.sh list|parse <Review.md> [--only <id>...] [--prompt <file>]'
+USAGE = ('usage: fix-choice.sh list <Review.md> [--only <id>...] [--plan <Plan.md> --round <n>]'
+         ' | parse <Review.md> [--only <id>...] [--prompt <file>]')
 
 
 def usage():
@@ -62,6 +71,8 @@ if len(args) < 2 or args[0] not in ('list', 'parse'):
 cmd, path, rest = args[0], args[1], args[2:]
 only = None
 prompt_file = None
+plan_file = None
+round_n = None
 i = 0
 while i < len(rest):
     flag = rest[i]
@@ -78,7 +89,27 @@ while i < len(rest):
             usage()
         prompt_file = rest[i]
         i += 1
+    elif flag in ('--plan', '--round') and cmd == 'list':
+        if i >= len(rest):
+            usage()
+        if flag == '--plan':
+            plan_file = rest[i]
+        else:
+            if not rest[i].isascii() or not rest[i].isdigit() or int(rest[i]) < 1:
+                usage()
+            round_n = int(rest[i])
+        i += 1
     else:
+        usage()
+if (plan_file is None) != (round_n is None):
+    usage()
+plan = None
+if plan_file is not None:
+    try:
+        with open(plan_file, encoding='utf-8', errors='replace') as fh:
+            plan = fh.read()
+    except OSError:
+        print('fix-choice: cannot read the plan: %s' % plan_file, file=sys.stderr)
         usage()
 prompt = None
 if prompt_file is not None:
@@ -102,10 +133,21 @@ if only is not None:
     findings = [f for f in findings if f.id in only]
 
 if cmd == 'list':
+    notes = {}
+    if plan is not None:
+        notes, round_problems = read_round(plan, round_n)
+        for n, message in round_problems:
+            print('fix-choice: %d: %s' % (n, message), file=sys.stderr)
+        problems = problems + round_problems
     for f in findings:
-        print('finding id=%s section=%s ways=%d title=%s' % (f.id or '?', f.section, len(f.ways), f.title))
+        fid = f.id or '?'
+        note = notes.get(f.id) if f.id else None
+        left = '' if plan is None else ' left=%s' % (note.left if note else '-')
+        print('finding id=%s section=%s ways=%d%s title=%s' % (fid, f.section, len(f.ways), left, f.title))
         for w in f.ways:
-            print('way id=%s recommended=%d text=%s' % (f.id or '?', int(w.recommended), w.text))
+            print('way id=%s recommended=%d text=%s' % (fid, int(w.recommended), w.text))
+        for d in (note.decisions if note else ()):
+            print('decision id=%s recommended=%d text=%s' % (fid, int(d.recommended), d.text))
     sys.exit(2 if problems else 0 if findings else 1)
 
 TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
