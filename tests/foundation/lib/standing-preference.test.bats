@@ -113,3 +113,10 @@ pos() {   # <text> <needle> — byte offset of the first match, or nothing
   grep -qF 'once per run of an epic' <<<"$para" || { echo "not once per epic run"; return 1; }
   grep -qF 'source `task` — keeps its value' <<<"$para" || { echo "a step with source task is not kept"; return 1; }
 }
+
+@test "the contract's drive_app paragraph has no \"nothing to drive\"" {
+  line="$(grep -m1 -F '`drive_app` — ' "$SKILL")"
+  [ -n "$line" ] || { echo "no drive_app paragraph in the contract"; return 1; }
+  ! grep -qF 'nothing to drive' <<<"$line" || { echo "off is still described as nothing to drive"; return 1; }
+  grep -qF 'ManualChecks.md' <<<"$line" || { echo "off does not send the checks to ManualChecks.md"; return 1; }
+}

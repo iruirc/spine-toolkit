@@ -258,8 +258,10 @@ what a new project is given, while a config that never named the setting was alr
 
 Whether the Validation stage may drive the running app through this platform's own tooling: `auto` —
 the profile decides (FEATURE: when the feature has a UI layer; BUG: always, to replay the
-reproduction; REFACTOR: when UI code was touched; TEST: only for UI tests); `off` — never, because
-this project has nothing to drive or no way to drive it. A platform whose validator has no such
+reproduction; REFACTOR: when UI code was touched; TEST: only for UI tests); `off` — agents do not
+drive the app, and the checks that need it go to a person in `ManualChecks.md`. One run turns the
+driver on in its own words ("drive it this time" → `drive_app=auto`), which outranks the task and
+the project config (`../conventions/task-settings.md`). A platform whose validator has no such
 tooling at all declares the deviation itself; this field is for the project's own choice.
 
 `off` does not delete the check: the validator writes the cases a human has to run into a separate

@@ -290,3 +290,11 @@ mk_task() {
   grep -q '^@./SPINE.md$' "$ROOT/templates/claude-md-stub/ru.md"
   ! grep -rq 'CLAUDE-spine-toolkit' "$ROOT/templates/claude-md-stub"
 }
+
+@test "[DRIVE_APP] says off is not driving unless a run asks" {
+  sec="$(awk '/^### \[DRIVE_APP\]/{f=1;next} f&&/^### /{exit} f' "$ROOT/docs/configuration.md")"
+  [ -n "$sec" ] || { echo "no ### [DRIVE_APP] section"; return 1; }
+  grep -qF 'ManualChecks.md' <<<"$sec" || { echo "off does not send the checks to ManualChecks.md"; return 1; }
+  grep -qF 'drive_app=auto' <<<"$sec" || { echo "off does not say a run can turn the driver on"; return 1; }
+  ! grep -qF 'nothing to drive' <<<"$sec" || { echo "off is still described as nothing to drive"; return 1; }
+}
