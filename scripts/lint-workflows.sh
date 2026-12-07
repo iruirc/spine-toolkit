@@ -251,7 +251,7 @@ for fname in files:
     for line in body.split('\n'):
         if line.lstrip().startswith('//'):
             continue
-        m = re.search(r"runs\('([A-Za-z-]+)'\)", line)
+        m = re.search(r"runs(?:AfterRound)?\('([A-Za-z-]+)'\)", line)
         if m and re.match(r'\s*(\}\s*else\s*)?if\s*\(', line):
             stage = m.group(1)
         for nm in re.finditer(r"need\('([A-Za-z-]+)'((?:\s*,\s*'[a-z]+')+)\)", line):

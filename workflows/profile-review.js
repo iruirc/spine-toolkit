@@ -226,6 +226,8 @@ const CATCH_UP = RANGED && A.action === 'catch-up'
 // fix-review: one phase built from Review's findings instead of Plan.md's own (orchestrator, Gating).
 const FIX_REVIEW = RANGED && A.action === 'fix-review' && Array.isArray(A.fix_findings) && A.fix_findings.length > 0
 const FIX_ROUND = Number.isInteger(A.fix_round) && A.fix_round > 0 ? A.fix_round : 1
+// The verdict of the last Review before this round, as the orchestrator read it from Review.md.
+const PRIOR_REVIEW_STATUS = ['APPROVED', 'CHANGES_REQUESTED', 'DISCUSSION'].includes(A.prior_review_status) ? A.prior_review_status : ''
 const FIX_PLAN = { artifact_path: `${DIR}/Plan.md`, phases: [{ id: `R${FIX_ROUND}`, title: `Review fixes ${FIX_ROUND}`, kind: 'code' }] }
 // The fix phase is not in Plan.md yet, so its guidance says how to add it; any other phase keeps its own.
 const fixGuidance = (guidance) =>
@@ -257,6 +259,10 @@ const reviewScope = (fallback) => {
   return `Before you read anything else, and before you overwrite Review.md, run ${command} and keep what it prints. Review exactly those ranges, one per repository, and nothing outside them; write what it printed under ### Scope. Return in ranges_fallback every repository it marks with fallback. A repository it prints with no range: review this task's own commits there and say so under ### Scope.${
     again
       ? ` Your previous review (${PRIOR_REVIEW || `${DIR}/Review.md — read it before you overwrite it`}) already reviewed what came before these ranges; do not read those commits again. Check two things. First, mark each of its Critical and Major findings Resolved, Still open or Regressed. A prior Critical or Major that is Still open or Regressed is a finding of this review too: list it under ### Findings at its severity and in blocking_findings. Second, check whether these commits break what was approved. Open code outside the ranges only as context for that, and raise no new finding on commits outside them.${REVIEW_SINCE === 'base' ? '' : ' If you judge the task needs a full re-read, say so in your summary: the owner runs restart from Review.'} When every repository it printed has 0 commits, do not rescan the tree; restate the open items of the previous verdict.`
+      : ''
+  }${
+    roundNoCode()
+      ? " The fix round before this review changed only the task's own files, so the ranges hold no commit. Do not restate the open items as they stand: read the task files the round changed against each prior finding they address, and mark it Resolved when they close it."
       : ''
   }`
 }
@@ -498,6 +504,16 @@ const lens = (role) => {
 // fix-review: what task-ranges.sh untouched printed after the fix phase; none means the round left no code to validate.
 let roundCode = ''
 const roundNoCode = () => FIX_REVIEW && roundCode.split('\n')[0].trim() === 'none'
+// Whether a stage runs after this round: a round that touched no code leaves nothing for Validation to
+// check, and nothing for Review to read when its last verdict was an approval. The skip is a stage entry
+// of its own, so the orchestrator sees it rather than a stage that quietly vanished.
+const runsAfterRound = (stage) => {
+  if (!runs(stage)) return false
+  if (!roundNoCode() || !(stage === 'Validation' || (stage === 'Review' && PRIOR_REVIEW_STATUS === 'APPROVED'))) return true
+  result.stages.push({ stage, agent: AGENT_OF[stage] || 'unnamed', ok: true, artifact_path: null, summary: `skipped: round R${FIX_ROUND} touched no code`, status: null, directive_declined: '', skipped: 'round_no_code' })
+  result.notes.push(`${stage} skipped: round R${FIX_ROUND} touched no code (task-ranges.sh untouched printed none).`)
+  return false
+}
 const finish = (next, extra) => ({
   status: extra && extra.status ? extra.status : result.status,
   last_completed_stage: result.last_completed_stage,
