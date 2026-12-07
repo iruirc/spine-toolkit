@@ -19,6 +19,8 @@ points into that section of `SKILL.md`.
 
 ## Resolution Algorithm
 
+**The standing preference.** Step 3.5 runs once per run of an epic, on the settings the epic's own `resolve-settings.sh json` call resolved, not once per step. `auq_standing_preference_task` writes the epic's `Task.md`: `resolve-settings.sh write` from the epic folder, or from a `.step` folder, which writes the epic's file too, so every step takes the value with source `epic`. A step whose own `Task.md` names the field — source `task` — keeps its value: the epic's window does not touch it.
+
 **The step question.** Step 6, the branch for a dispatch that is an entry of an epic's `pending_steps`:
 
 ```

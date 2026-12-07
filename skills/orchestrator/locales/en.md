@@ -596,6 +596,21 @@ Discard
 This run continues the previous one ({started}): settings {settings}; the owner's words it kept:
 {directive}
 
+## auq_standing_preference_question
+{origin} says {field} should be {preference}. This run resolved it to {value}, from {source}. Write {preference} into a settings file so that later runs take it?
+
+## auq_standing_preference_project
+Write it to the project config
+
+## auq_standing_preference_task
+Write it to the task's Task.md
+
+## auq_standing_preference_skip
+Don't write it
+
+## info_standing_preference_auto
+{field} resolved to {value}, from {source}, while a standing preference says {preference}. Nothing was written; to keep it, set it in the project config or the task's Task.md.
+
 ## info_directive_declined
 {stage} did not do part of the owner's directive: {what}
 

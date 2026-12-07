@@ -596,6 +596,21 @@ Review fixes {n}: остались неисправленные находки: 
 Этот запуск продолжает прошлый ({started}): настройки {settings}; слова владельца, которые он хранит:
 {directive}
 
+## auq_standing_preference_question
+{origin}: {field} — {preference}. В этом запуске {field} — {value}, источник — {source}. Записать {preference} в файл настроек, чтобы следующие запуски брали его?
+
+## auq_standing_preference_project
+Записать в конфиг проекта
+
+## auq_standing_preference_task
+Записать в Task.md задачи
+
+## auq_standing_preference_skip
+Не записывать
+
+## info_standing_preference_auto
+{field} — {value}, источник — {source}, а постоянное предпочтение — {preference}. Ничего не записано; чтобы оно действовало, задайте его в конфиге проекта или в Task.md задачи.
+
 ## info_directive_declined
 {stage} не выполнила часть уточнения владельца: {what}
 

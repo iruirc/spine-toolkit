@@ -393,6 +393,43 @@ Algorithm:
      Run.json, end the turn.
    • `manual` → keep unmet_deps for step 6.
 
+3.5. The standing preference — after step 3, before the first dispatch, in every run:
+   • compare the settings step 3 printed with what the orchestrator knows outside this run's typed
+     text: Claude's memory, an earlier conversation
+   • a field gets a window only when all three hold:
+       – the preference is standing, a rule for later runs and not a one-off request, and it names
+         the behaviour of one field of the `conventions/task-settings.md` table that a `Task.md` can set;
+       – that field resolved to another value;
+       – its entry in step 3's `sources` is not `run`: a field this run set itself asks nothing.
+   ↓ a vague recollection that names no field's behaviour gives no window
+   • `manual` → one AUQ per diverging field, one after another: one stop, one decision.
+     The question `auq_standing_preference_question`: `{field}` — the field as `Task.md` spells it
+     (`[DRIVE_APP]`, `[MODELS] reviewer`); `{value}` — the resolved value; `{source}` — its entry in
+     `sources` (`project`, `task`, `epic`, `default`); `{preference}` — the value the preference names;
+     `{origin}` — where it comes from, in a few words of the project's language ("Project memory",
+     "Память проекта"). Options, in this order:
+       1. `auq_standing_preference_project` → write it into the project config
+       2. `auq_standing_preference_task` → write it into the task's `Task.md`; at an epic's step, the
+          epic's `Task.md` (→ references/epic.md, **The standing preference.**)
+       3. `auq_standing_preference_skip` → nothing changes; the run goes on with the resolved value,
+          and no line to retype is offered: an owner who wants otherwise this time says it in the command
+     Picking an option is the owner's consent, as in **After Validation: failures outside the task.**
+     The answer passes nothing to an agent — only the file does, and the file is source `project`,
+     `task` or `epic`, never the run's words. Text in "Other": answer it and show the window again,
+     writing nothing.
+   ↓ options 1 and 2 write the field, option 1 with `--to project`, option 2 with `--to task`:
+       bash "<core root>/scripts/resolve-settings.sh" write <task dir> --to project|task --set <field>[.<key>]=<value>
+     exit 2 → report the script's own stderr, write nothing, go on with the resolved value.
+     exit 0 → the one line of stdout is the file written: commit it as a commit of its own, by
+     `conventions/commit-messages.md`, in the repository that holds it (a file outside git is
+     edited without a commit). Then run step 3's call, `resolve-settings.sh json`, again with the
+     same arguments; everything after — the Driver pre-flight, the contract, the opening block —
+     takes the new output. With the divergence written, later runs show no window for it.
+   • `auto` → no window, nothing written: for each diverging field announce
+     `info_standing_preference_auto` (`{field}`, `{value}`, `{source}`, `{preference}`) and go on.
+   • never: a value for this run taken from memory — `run_settings` stay what the owner typed —
+     and nothing is written to `Run.json`.
+
 4. Resolve stack (per-axis; replaces the old monolithic chain):
    4.0 if stack_override is set (stack explicitly named in the request):
           stack := stack_override
@@ -1068,6 +1105,7 @@ durations inside an `auto` run do not exist; do not invent them.
 - **The question comes last.** Everything printed after a stage goes before the question: the stage report, `estimation_run_forecast`, `known_failures_outside`, what comes next. Nothing follows the window or the numbered options.
 - **One stop, one decision, one way to answer.** A stop asks through a window or through a typed line, never both: no window beside numbered options or a request to type a line, and no typed line beside a window. A stop asked before the gate — `known_failures_cleared`, the open questions, **The fix choice.** — is a stop of its own: the gate comes after its answer, or not at all where Gating says that stop takes its place.
 - **What the orchestrator noticed.** When the orchestrator itself sees after a stage something that needs the owner's decision — a consequence a fix round's summary names, say — it writes one paragraph before the gate: what it saw and what it advises. The paragraph carries no options, no numbers, no question and no line to copy. Review decides it, where it becomes a finding and goes the way of **The fix choice.**; an owner who wants to decide now picks `stage_done_option_stop` and types the instruction as a message.
+- **A setting is not retyped.** No gate offers a line or a command for the owner to retype a decision a settings file can hold — a standing preference the orchestrator knows from its memory or an earlier conversation included. Such a decision goes through Resolution step 3.5, which offers to write it once. A divergence first seen at a gate is one paragraph by **What the orchestrator noticed.** — the field, its value, its source — and the window of step 3.5 comes at the start of the next run.
 - **The line it offered.** In any later message, a line the orchestrator offered — the `{line}` of **The fix choice.**, or any other line it gave the owner to send as it is — and the owner sent is named as the line it offered and the owner sent, never as the owner's wording or anything that means the same: its words are the reviewer's, the round's or the orchestrator's own, and only the sending is the owner's.
 - **Text in "Other".** Answer it and show the gate again: nothing is dispatched and nothing is written to `Run.json`. An answer picked or typed in a window is not typed text (**A choice that must be typed.**). With no window, a reply to the numbered options that is neither the number nor the label of an option is read the same way: answer it and ask the gate again.
 
