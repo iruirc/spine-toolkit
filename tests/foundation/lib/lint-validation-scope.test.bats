@@ -68,6 +68,24 @@ finds() { # the lint's output has a finding of this class
   [ -z "$output" ] || { echo "$output"; return 1; }
 }
 
+@test "a section a fix round appends reaches nothing the lint reads" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  vmd PASSED "$(app_row)" "$(core_row)"
+  run "$LINT" "$TASK"
+  ok_status="$status"; ok_out="$output"
+  printf '\n## After review fixes\n\nR1: no code since the last green Validation — task-ranges.sh untouched printed none.\n' >>"$TASK/Validation.md"
+  run "$LINT" "$TASK"
+  [ "$status|$output" = "$ok_status|$ok_out" ] || { echo "$ok_status|$ok_out"; echo "$status|$output"; return 1; }
+  commit "$PROJ" b.txt
+  run "$LINT" "$TASK"
+  stale_status="$status"; stale_out="$output"
+  [ "$stale_status" -eq 1 ] || { echo "$stale_status $stale_out"; return 1; }
+  printf '\nR2: no code since the last green Validation — task-ranges.sh untouched printed none.\n' >>"$TASK/Validation.md"
+  run "$LINT" "$TASK"
+  [ "$status|$output" = "$stale_status|$stale_out" ] || { echo "$stale_status|$stale_out"; echo "$status|$output"; return 1; }
+}
+
 @test "no regression set is a section finding" {
   printf '[VALIDATION_STATUS] = FAILED\n\n## Summary\n\nNothing.\n' >"$TASK/Validation.md"
   run "$LINT" "$TASK"

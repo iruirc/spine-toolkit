@@ -340,7 +340,7 @@ The `**Result:**` line carries one mark per case: PASS, FAIL or BLOCKED, with it
 
 `[MANUAL_CHECKS_CHECK]` decides whether the file is walked by someone who was not there before it is handed over; it reaches a run as the contract's `manual_checks_check`, `on` by default.
 
-**When.** Validation returned `PASSED`, the file holds at least one case, and this Validation wrote or changed it — a case added, removed or rewritten; moving `[COVERS]` alone is no change. The author never checks its own file: the dispatcher does — the profile script under Method A, the workflow skill's main context under Method B.
+**When.** Validation returned `PASSED`, the file holds at least one case, and this Validation wrote or changed it — a case added, removed or rewritten; moving `[COVERS]` alone is no change. The author never checks its own file: the dispatcher does — the profile script under Method A, the workflow skill's main context under Method B. The check also runs after a committed `Review fixes <n>` phase that returned `manual_checks_changed` true, with code or without: the phase's agent is then the author, and the dispatcher runs the reader and one revision on the file as it stands, though no Validation follows a round with no code.
 
 **The reader** is a fresh dispatch of the validator's role, tuned `light`, and the style decides who it plays. In `full` it is a tester with no access to the code. In `brief` it is a tester who knows the app but not the task: the app's screens and buttons are theirs, the task's scenes, data and conditions are not. Of the task and the repository it reads `ManualChecks.md`, except its `## Code references`, and nothing else — no other file of the task, no source file, no git — and returns two lists:
 

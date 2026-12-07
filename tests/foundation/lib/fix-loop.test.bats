@@ -234,3 +234,35 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   grep -qF 'A finding the Done stage closes never takes a round and never spends one.' <<<"$d" \
     || { echo "docs/configuration.md [FIX_ROUNDS] is silent on Done-closed findings"; return 1; }
 }
+
+@test "every Method B skill runs untouched after a fix round and names round_code" {
+  for p in bug feature refactor test quick; do
+    f="$ROOT/skills/workflow-$p/SKILL.md"
+    for s in 'task-ranges.sh untouched' '`round_code`' '## After review fixes' '`prior_review_status`' \
+             '`manual_checks_changed`' "changed only the task's own files, so the ranges hold no commit"; do
+      grep -qF -- "$s" "$f" || { echo "workflow-$p lost: $s"; return 1; }
+    done
+  done
+}
+
+@test "a finding left to Validation keeps Validation running in every Method B skill" {
+  for p in bug feature refactor test quick; do
+    grep -F -- '`**Left:** validation`' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF 'never skipped' \
+      || { echo "workflow-$p: Validation can be skipped with a finding left to it"; return 1; }
+  done
+}
+
+@test "task-documents and manual-checks know the round without code" {
+  d="$(section "$ROOT/skills/task-documents/SKILL.md" 'Validation.md')"
+  for f in '## After review fixes' 'task-ranges.sh untouched' 'lint-validation-scope.sh'; do
+    grep -qF -- "$f" <<<"$d" || { echo "task-documents Validation.md lost: $f"; return 1; }
+  done
+  c="$(section "$ROOT/skills/manual-checks/SKILL.md" 'Check')"
+  for f in 'Review fixes' '`manual_checks_changed`'; do
+    grep -qF -- "$f" <<<"$c" || { echo "manual-checks Check lost: $f"; return 1; }
+  done
+}
+
+@test "stage-dispatch names round_code in the code stage's reply" {
+  grep -qF '`round_code`' "$ROOT/conventions/stage-dispatch.md" || { echo "stage-dispatch is silent on round_code"; return 1; }
+}

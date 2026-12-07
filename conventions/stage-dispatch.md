@@ -36,6 +36,7 @@ Long-running commands: follow {core}/conventions/agent-tooling.md → Long-runni
 A Review stage's prompt also names the task's `review_since` and the `task-ranges.sh ranges` command Review runs with it as its first step, worded as the Method A Review prompt words them, and asks the agent to name, in its reply and under `### Scope` of `Review.md`, every repository the command marked with `fallback`.
 A Validation stage's prompt names the range of the task's `validation_ranges.task` and, when it is not null, of `validation_ranges.rerun`, worded as the Method A Validation prompt words them; a null `rerun` means every module of the set that no carried run covers — a phase's `ran:` line or a green row of an earlier `Validation.md`.
 A Validation stage's prompt also names the task's `known_failures` registry, worded as the Method A brief words it: "The project's known failures registry is <path>; a missing file is an empty registry.", or "The project keeps no known failures registry." when `known_failures` is empty.
+A code stage's prompt under `fix-review` asks for two things in its reply, worded as the Method A brief words them: `round_code`, what `task-ranges.sh untouched <task dir>` printed after the round's commit, verbatim, beside the findings it left unfixed; and `manual_checks_changed`, whether the round added, removed or rewrote a case of `ManualChecks.md`. The workflow skill reads `round_code` to decide whether Validation and Review run after the round.
 
 ## Owner's directive
 
