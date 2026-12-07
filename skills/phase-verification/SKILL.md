@@ -11,6 +11,7 @@ Every phase ends buildable, green and committed, so it can be reverted or bisect
 
 - **Perimeter** — the modules a phase edits.
 - **Dependent** — a module the phase does not edit that builds from the perimeter's source in this task's checkouts. A consumer pinned to a published version cannot see the change and is not a dependent here.
+- **Part** — a piece of a module the project declares to be checked by parts; `## Module parts`.
 
 ## The rungs
 
@@ -22,7 +23,7 @@ Each rung includes the one above it.
 | `surface` | what dependents build against changes, but not what they observe: new API nobody calls yet, removal of something nobody calls any more, build configuration | + a build of every dependent — the narrowest build that covers them all |
 | `behaviour` | what dependents observe changes: the semantics of an existing call, a default value, a shared test fixture | + the tests of the dependents that observe it, by name — not all dependents |
 
-The tests of the perimeter are every test of the modules it edits (with no modules, the whole suite is the perimeter's tests, not finding 3 of `## Review`): Validation counts that run. A dependent's tests are named by class, never run whole; a full test plan of the app, or all tests, in a phase's checkbox at `proportional` is finding 3 of `## Review`.
+The tests of the perimeter are every test of the modules it edits, in a declared module those of the parts it edits (`## Module parts`) (with no modules, the whole suite is the perimeter's tests, not finding 3 of `## Review`): Validation counts that run. A dependent's tests are named by class, never run whole; a full test plan of the app, or all tests, in a phase's checkbox at `proportional` is finding 3 of `## Review`.
 
 ## Choosing the rung
 
@@ -32,7 +33,7 @@ Ask in this order and stop at the first yes:
 2. Does anything visible outside the perimeter appear, disappear or change its signature? → `surface`
 3. Otherwise → `internal`
 
-Answer from a **usage search** of what the phase changes, not from memory: a `behaviour` line names the dependents the search found, a `surface` line states that nothing outside calls what changed. How to search is the platform agent's business.
+Answer from a **usage search** of what the phase changes, not from memory: a `behaviour` line names the dependents the search found, a `surface` line states that nothing outside calls what changed. How to search is the platform agent's business. In a declared module, outside the perimeter includes another part of the same module.
 
 **Doubt raises one rung, never to `full`,** and the line says what the doubt is — a changed value written into a serialized format no code search reaches, say. Over-claiming costs a few dependents' tests; under-claiming costs a bisect.
 
@@ -41,6 +42,25 @@ Answer from a **usage search** of what the phase changes, not from memory: a `be
 | adds `Money.round`, nothing outside calls it yet | `surface` |
 | changes the rounding mode inside `Money.add`, which Checkout and Cart call | `behaviour` — Checkout, Cart |
 | renames a private helper | `internal` |
+
+## Module parts
+
+A project whose code sits mostly in one large module declares it in `## TestScopes` of its config (`docs/configuration.md`), and the declaration arrives in the contract as `test_scopes`: per module, `parts_below`, a path from the module's source root, and `always`, test sets that run every time. An empty list, or a module not in it, changes nothing above.
+
+Every file of the phase's diff in a declared module is mapped in this order, and the first rule that fits decides:
+
+1. under a source or test root of the module, below `parts_below` by at least one folder → the part `<parts_below>/<folder>`, the first folder below it; a test file belongs to the part of the same path;
+2. anything else in the module — a file in `parts_below` itself or above it, the module's build script, shared resources, a file whose root is in doubt → the whole module: the phase runs it whole as above, and the line names the file.
+
+| Rung | What runs inside a declared module |
+|---|---|
+| `internal` | build of the module, the tests of the parts the phase edits, the `always` sets |
+| `surface` | the same: the module's build already covers every consumer inside it |
+| `behaviour` | + the tests of the parts the usage search finds observing the change, by class |
+
+The phase's rung is the higher of what the questions give for its parts and for its dependent modules. A part that has no tests gets no checkbox, and the line names it; the build and the `always` sets still cover it. A run of parts gets no `ran:` line, as a run of named classes gets none, so Validation never carries it and runs the module whole itself.
+
+The platform's `test-frameworks`, its `## Module parts` (topic **testing**), says how parts and `always` names become a command. Where the platform has no such section, the declaration does not apply to its modules: the phase runs the module whole, the line says why, and finding 3 does not follow.
 
 ## The line
 
@@ -68,7 +88,7 @@ What Validation runs is the task's regression: everything the task's changes can
 2. every module that depends on one of them, transitively, among the task's checkouts;
 3. the application, or the build that ships them, when any module of the set is in its graph.
 
-A module whose code and dependencies did not change is neither built nor tested: its result cannot differ from the last green run. A file several modules share (a dependency lock file, a common build or lint configuration) changes every module that reads it. A project without modules runs its whole suite, unless no build reads anything the task changed. The unit is the module: tests inside a module are not picked.
+A module whose code and dependencies did not change is neither built nor tested: its result cannot differ from the last green run. A file several modules share (a dependency lock file, a common build or lint configuration) changes every module that reads it. A project without modules runs its whole suite, unless no build reads anything the task changed. The unit is the module: tests inside a module are not picked. Parts (`## Module parts`) narrow a phase's check, never the regression.
 
 **A file no build reads reaches no module.** Such a file is in no target, no resources, no build phase and no build configuration, no build script reads it, and no test opens it by path: a document at the root, a `.gitignore`, a documentation registry. A change to it adds nothing to the set. A repository whose changed files are all of this kind has one `none` row, `no module reached`, and runs nothing; in a repository where other files changed too, only those give modules. A project without modules is no exception. How a platform proves that no build reads a file is its validator's to say. Doubt counts the file as read. Each such file is named in `## Scope` of `Validation.md` by the line `No build reads: <files> — <how checked>`, one line per repository.
 
@@ -121,8 +141,8 @@ The value arrives in the contract as `phase_verification`; `conventions/task-set
 Five findings, read against `Plan.md`, the diff and `Validation.md`:
 
 1. a phase with no `**Verification:**` line;
-2. an under-claimed rung — the questions above, asked of the phase's diff, give a higher rung than its line;
-3. at `proportional`, a phase that repeats the full regression — a `full` line, or checkboxes that run the whole suite, a project without modules aside, where the whole suite is the perimeter's tests;
+2. an under-claimed rung — the questions above, asked of the phase's diff, give a higher rung than its line; in a declared module they are asked of another part of the same module too;
+3. at `proportional`, a phase that repeats the full regression — a `full` line, or checkboxes that run the whole suite, a project without modules aside, where the whole suite is the perimeter's tests; or a phase that ran a declared module whole when every file of its diff in that module maps to a part;
 4. a module outside the set that Validation ran — Minor, with its cost in time from the log;
 5. a module of the set that Validation did not run — Major.
 

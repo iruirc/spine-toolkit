@@ -150,7 +150,10 @@ Three things every role agent needs:
    ecosystem's test runner, and only your validator can drive a running instance of the app. The
    same split holds per phase: core names a `**Verification:**` rung — `surface` means a build of
    every dependent — and your agent turns it into the narrowest command that covers it
-   (`skills/phase-verification/SKILL.md`).
+   (`skills/phase-verification/SKILL.md`). Where your test runner can run a part of a module, say
+   how under `## Module parts` of your `test-frameworks`: how a part, a source folder, becomes a
+   filter, how an `always` name runs, and what a filter that matches nothing does. Without that
+   section a module the project declares in `## TestScopes` still runs whole.
 4. **An agent that writes test code takes the framework from core and the syntax from you.** Which
    framework a given file is written in is `skills/test-authoring/SKILL.md`: the file being
    extended, then the surface, then the value the project gives your `tests` axis. What that

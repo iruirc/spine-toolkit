@@ -79,7 +79,8 @@ section() { # $1 = file, $2 = heading text without "## "
 
 @test "the skill stays within its budget and ships no locales" {
   n="$(wc -l < "$SKILL" | tr -d ' ')"
-  [ "$n" -le 130 ] || { echo "SKILL.md is $n lines, budget 130"; return 1; }
+  # 130 until ## Module parts (2026-12): the section is the rule for a declared module, not prose.
+  [ "$n" -le 150 ] || { echo "SKILL.md is $n lines, budget 150"; return 1; }
   [ ! -d "$ROOT/skills/phase-verification/locales" ] || { echo "phase-verification must not carry locales/"; return 1; }
 }
 
@@ -113,4 +114,38 @@ section() { # $1 = file, $2 = heading text without "## "
   for p in feature bug refactor test; do
     [[ " $PROFILES " == *" $p "* ]] || { echo "PROFILES lost $p"; return 1; }
   done
+}
+
+@test "a declared module is checked by parts, and only by the declaration" {
+  mp="$(section "$SKILL" 'Module parts')"
+  [ -n "$mp" ] || { echo "no ## Module parts"; return 1; }
+  grep -qF '`test_scopes`' <<<"$mp" || { echo "the section does not read the contract field"; return 1; }
+  grep -qF '`## TestScopes`' <<<"$mp" || { echo "the section does not name the block"; return 1; }
+  grep -qF 'the first folder below' <<<"$mp" || { echo "a part is not defined by the path"; return 1; }
+  grep -qF 'the whole module' <<<"$mp" || { echo "a file outside every part does not send the phase to the whole module"; return 1; }
+  grep -qF 'by class' <<<"$mp" || { echo "behaviour does not add the consuming parts by class"; return 1; }
+  grep -qF 'no `ran:` line' <<<"$mp" || { echo "a parts run could be carried by Validation"; return 1; }
+  grep -qF 'has no tests' <<<"$mp" || { echo "an empty part reaches the filter"; return 1; }
+}
+
+@test "a platform with no parts section keeps the module whole, and no finding follows" {
+  mp="$(section "$SKILL" 'Module parts')"
+  grep -qF '`## Module parts`' <<<"$mp" || { echo "the platform section is not named"; return 1; }
+  grep -qF 'does not apply' <<<"$mp" || { echo "a platform without the section is not covered"; return 1; }
+}
+
+@test "the regression still runs a declared module whole" {
+  reg="$(section "$SKILL" "Validation's regression")"
+  grep -qF 'tests inside a module are not picked' <<<"$reg" || { echo "the regression lost its unit"; return 1; }
+  grep -qF '`## Module parts`' <<<"$reg" || { echo "the regression does not say parts are a phase's alone"; return 1; }
+}
+
+@test "Review sees a declared module run whole and a part's consumer missed" {
+  rev="$(section "$SKILL" 'Review')"
+  grep -qF 'declared module' <<<"$rev" || { echo "finding 3 does not cover a declared module run whole"; return 1; }
+  grep -qF 'another part' <<<"$rev" || { echo "finding 2 does not ask the questions of the parts"; return 1; }
+}
+
+@test "the platform how-to asks for a parts section in test-frameworks" {
+  grep -qF '`## Module parts`' "$ROOT/docs/building-a-platform.md" || { echo "a platform author is never told about module parts"; return 1; }
 }
