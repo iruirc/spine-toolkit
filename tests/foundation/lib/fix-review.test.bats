@@ -145,6 +145,16 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
   done
 }
 
+@test "the fix phase asks a Left mark under every finding it leaves" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    ph="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    for f in '**Left:**' 'validation' 'done' 'owner' '**Decisions:**' '(recommended)' 'a separate task'; do
+      grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: fix brief lost: $f"; return 1; }
+    done
+  done
+}
+
 @test "a fix phase that leaves findings unfixed ends the range before Validation" {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"

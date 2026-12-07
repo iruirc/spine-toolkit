@@ -160,6 +160,19 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   done
 }
 
+@test "the Method B round writes the Left mark" {
+  for w in feature bug refactor test quick; do
+    sentence="$(grep -o 'a finding left unfixed stays unticked.*the row goes to' "$ROOT/skills/workflow-$w/SKILL.md" | head -1)"
+    for f in '**Left:**' '**Decisions:**'; do
+      grep -qF -- "$f" <<<"$sentence" || { echo "workflow-$w: the unfixed-finding sentence lost: $f"; return 1; }
+    done
+  done
+  d="$(section "$ROOT/skills/task-documents/SKILL.md" 'Plan.md')"
+  for f in '**Left:**' '**Decisions:**' '`validation`' '`done`' '`owner`'; do
+    grep -qF -- "$f" <<<"$d" || { echo "task-documents Plan.md lost: $f"; return 1; }
+  done
+}
+
 @test "auto leaves out a finding the Done stage closes and runs no round when none is left" {
   g="$(section "$S" 'Gating')"
   for f in 'a finding the Done stage closes, as **The fix choice.** defines it, never goes to a round' \
