@@ -1372,6 +1372,18 @@ scopes() { python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["t
   [ "$status" -eq 2 ] || { echo "a repeated module was accepted"; return 1; }
 }
 
+@test "a test_scopes module and path in backticks read as the names they quote" {
+  printf '\n## TestScopes\n\n| `:engine` | `com/example/engine` | `architecture` |\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(scopes <<<"$output")" = '[{"always": ["architecture"], "module": ":engine", "parts_below": "com/example/engine"}]' ] || { echo "$output"; return 1; }
+}
+
+@test "a note in parentheses above the table stops the run instead of hiding the rows" {
+  printf '\n## TestScopes\n\n(Parts run per phase; see docs) for details.\n| :engine | com/example/engine | |\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$status" -eq 2 ] || { echo "the rows were swallowed: $output"; return 1; }
+}
+
 @test "test_scopes is not a setting, and is documented where its neighbours are" {
   printf '\n## TestScopes\n\n| :engine | com/example/engine | |\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
   run "$RESOLVE" show "$TASK" --all

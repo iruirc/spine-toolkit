@@ -698,7 +698,9 @@ module, where every phase would otherwise run that module's whole suite.
 source root, with no leading or trailing `/`, no `..` and no `~`; a part is the first folder below
 it, `com/example/engine/io` here. `Always` names the test sets a phase in that module runs every
 time, separated by commas, or nothing; what such a name is, the platform's `test-frameworks` says.
-One row per module; a module the block does not name is checked as before.
+One row per module; a module the block does not name is checked as before. A name in backticks
+reads as the name it quotes. Every line of the block is a table row: a note in it, parentheses
+included, is refused like any other line that is not a row.
 
 How a phase maps its diff onto parts, and what each rung runs inside a declared module, is
 `skills/phase-verification/SKILL.md` → `## Module parts`. Validation still runs a declared module

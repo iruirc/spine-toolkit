@@ -868,8 +868,26 @@ def test_scopes():
     def refuse_line(why, line):
         print('%s: ## TestScopes: %s: %s' % (CFG, why, line), file=sys.stderr)
         sys.exit(2)
+    def raw_lines():
+        # Not block(): it skips a line opening with "(" up to the next one closing with ")", and a
+        # note left open would hide every row below it. Here every non-empty line is a row or a refusal.
+        if not CFG:
+            return []
+        out, inside = [], False
+        with open(CFG, encoding='utf-8') as fh:
+            for line in fh:
+                if line.startswith('## '):
+                    if inside:
+                        break
+                    inside = line.strip() == '## TestScopes'
+                    continue
+                if inside and line.strip():
+                    out.append(line.strip())
+        return out
+    def unquote(cell):
+        return cell[1:-1].strip() if len(cell) > 1 and cell.startswith('`') and cell.endswith('`') else cell
     out, seen = [], set()
-    for line in block(CFG, 'TestScopes'):
+    for line in raw_lines():
         if not (line.startswith('|') and line.endswith('|') and len(line) > 1):
             refuse_line('not a table row', line)
         cells = [c.strip() for c in line[1:-1].split('|')]
@@ -879,7 +897,7 @@ def test_scopes():
             continue
         if all(re.fullmatch(r':?-+:?', c) for c in cells):
             continue
-        module, below, always = cells
+        module, below, always = unquote(cells[0]), unquote(cells[1]), cells[2]
         if not module or not below:
             refuse_line('Module and Parts below are required', line)
         if below.startswith(('/', '~')) or below.endswith('/') or '..' in below.split('/'):
@@ -888,7 +906,7 @@ def test_scopes():
             refuse_line('a module is declared twice', line)
         seen.add(module)
         out.append(dict(module=module, parts_below=below,
-                        always=[a.strip() for a in always.split(',') if a.strip()]))
+                        always=[unquote(a.strip()) for a in always.split(',') if a.strip()]))
     return out
 
 
