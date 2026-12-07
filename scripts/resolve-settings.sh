@@ -213,7 +213,7 @@ while rest:
         OPEN[arg[2:]] = rest.pop(0)
     else:
         print('usage: resolve-settings.sh json|show|open <task-dir> [--all] [--set <field>[.<key>]=<value>]...'
-              ' | write <task-dir> --to project|task --set <field>[.<key>]=<value>',
+              ' | write <task-dir> --to project|task [--runtime <id>] --set <field>[.<key>]=<value>',
               file=sys.stderr)
         sys.exit(2)
 if CONTRACT is not None:
@@ -558,8 +558,20 @@ if CMD == 'write':
         except ValueError:
             pass
     if answer.get(check) != 'run':
-        sys.stderr.write(probe.stderr)
+        # Only what the probe said about this field, or an error that stopped it: a warning about
+        # another line of the same files is not why this pair was refused.
+        own = re.compile(r'^resolve-settings\.sh: |\b%s\b|\[%s\]' % (re.escape(name), re.escape(field)))
+        sys.stderr.writelines(line for line in probe.stderr.splitlines(True) if own.search(line))
         usage_error("write: '%s=%s' is not a value --set would apply" % (target, value))
+    if map_key is None and isinstance([s[2] for s in SCALARS if s[0] == name][0], list):
+        # A fixed list's value goes in as accept() reads it: lowercased, an older spelling mapped.
+        # The probe already said whatever accept() has to say about it.
+        stderr, sys.stderr = sys.stderr, open(os.devnull, 'w')
+        try:
+            value = accept(name, [s[2] for s in SCALARS if s[0] == name][0], value, target)
+        finally:
+            sys.stderr.close()
+            sys.stderr = stderr
 
     live = re.compile(r'^(\[%s\]\s*=\s*\[)([^\]]*)(\].*)$' % field)
     anchor = re.compile(r'^\[[A-Z_]+\]\s*=\s*\[[^\]]*\]')

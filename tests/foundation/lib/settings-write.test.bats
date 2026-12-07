@@ -116,6 +116,39 @@ source_of() { python3 -c 'import json,sys; print(json.load(sys.stdin)["sources"]
   done
 }
 
+@test "--runtime reaches the check: a model one runtime names is refused under the other" {
+  run "$RESOLVE" write "$TASK" --to task --set models.reviewer=gpt-5.1
+  [ "$status" -eq 2 ] || { echo "accepted without --runtime: $output"; return 1; }
+  ! grep -qF 'reviewer' "$TASK/Task.md" || { cat "$TASK/Task.md"; return 1; }
+  run "$RESOLVE" write "$TASK" --to task --runtime codex-cli --set models.reviewer=gpt-5.1
+  [ "$status" -eq 0 ] || { echo "refused under codex-cli: $output"; return 1; }
+  grep -qxF '[MODELS] = [reviewer: gpt-5.1]' "$TASK/Task.md" || { cat "$TASK/Task.md"; return 1; }
+}
+
+@test "a refused write prints only the lines about its own field" {
+  printf '[TASK_TYPE] = [BUG]\n[SECURITY] = [sometimes]\n' >"$TASK/Task.md"
+  run "$RESOLVE" write "$TASK" --to task --set drive_app=maybe
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  grep -qF -- "--set drive_app: 'maybe' not recognized" <<<"$output" || { echo "$output"; return 1; }
+  grep -qF -- "write: 'drive_app=maybe' is not a value --set would apply" <<<"$output" || { echo "$output"; return 1; }
+  ! grep -qiF 'security' <<<"$output" || { echo "another field's warning came through: $output"; return 1; }
+}
+
+@test "an enum scalar is written in its canonical spelling, an open field and a map value as given" {
+  run "$RESOLVE" write "$TASK" --to task --set walkthrough=on
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF '[WALKTHROUGH] = [deep]' "$TASK/Task.md" || { cat "$TASK/Task.md"; return 1; }
+  run "$RESOLVE" write "$TASK" --to task --set drive_app=OFF
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF '[DRIVE_APP] = [off]' "$TASK/Task.md" || { cat "$TASK/Task.md"; return 1; }
+  run "$RESOLVE" write "$TASK" --to task --set models.reviewer=fast
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF '[MODELS] = [reviewer: fast]' "$TASK/Task.md" || { cat "$TASK/Task.md"; return 1; }
+  run "$RESOLVE" write "$TASK" --to task --set driver=Some-Driver
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF '[DRIVER] = [Some-Driver]' "$TASK/Task.md" || { cat "$TASK/Task.md"; return 1; }
+}
+
 @test "usage errors" {
   run "$RESOLVE" write "$TASK" --set drive_app=off
   [ "$status" -eq 2 ]
