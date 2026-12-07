@@ -36,6 +36,10 @@ set -euo pipefail
 #                                                  # the run's opening block, in the resolved lang
 #        scripts/resolve-settings.sh open --contract <file|-> --method A|B
 #                                                  # the same block, every fact from the Outbound Contract
+#        scripts/resolve-settings.sh write <task-dir> --to project|task [--runtime <id>] --set <field>[.<key>]=<value>
+#                                                  # one setting into the project config, or into the task's
+#                                                  # Task.md (a step writes its epic's); prints the file's
+#                                                  # path. Exit 2, nothing changed, on a pair --set would not apply
 #        scripts/resolve-settings.sh raw  <dir> <block>        # the value lines of one config block
 #        scripts/resolve-settings.sh tasks-root [<dir>]        # the same tasks_root, from the project config at or
 #                                                  # above <dir> (default: the current folder); builds no
@@ -86,7 +90,7 @@ except TasksRootError as e:
 PY
 fi
 
-[ "$#" -ge 2 ] || { echo "usage: $0 json|show|open <task-dir> [--all] [--set <field>=<value>]... | raw <dir> <block> | tasks-root [<dir>]" >&2; exit 2; }
+[ "$#" -ge 2 ] || { echo "usage: $0 json|show|open|write <task-dir> [--all] [--set <field>=<value>]... | raw <dir> <block> | tasks-root [<dir>]" >&2; exit 2; }
 if [ "$1" = open ] && [ "$2" = --contract ]; then
   [ "$#" -ge 3 ] || { echo "usage: $0 open --contract <file|-> --method A|B" >&2; exit 2; }
   # The script below is python's stdin, so a contract on stdin goes to a file first.
@@ -105,7 +109,7 @@ fi
 export SPINE_CORE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 python3 - "$ROLES" "$UNSET_MODELS" "$CAPS" "$@" <<'PY'
-import glob, json, os, re, subprocess, sys
+import glob, json, os, re, shutil, subprocess, sys, tempfile
 
 ROLES, UNSET_MODELS = (s.split() for s in sys.argv[1:3])
 
@@ -189,12 +193,16 @@ RUN_SET = []
 # defaults (conventions/task-settings.md → Runtime). The caller names the host it runs in;
 # nothing here infers one. Absent, the Claude Code vocabulary applies, as it always did.
 RUNTIME, RUNTIME_SEEN = 'claude-code', False
+# write's own flag: where the pair goes, project or task.
+WRITE_TO = []
 rest = sys.argv[7:] if CMD == 'raw' or CONTRACT is not None else sys.argv[6:]
 while rest:
     arg = rest.pop(0)
     if arg == '--all' and CMD == 'show':
         SHOW_ALL = True
-    elif arg == '--runtime' and CMD in ('json', 'show', 'open') and CONTRACT is None and rest:
+    elif arg == '--to' and CMD == 'write' and rest:
+        WRITE_TO.append(rest.pop(0))
+    elif arg == '--runtime' and CMD in ('json', 'show', 'open', 'write') and CONTRACT is None and rest:
         if RUNTIME_SEEN:
             usage_error('--runtime: given twice')
         RUNTIME, RUNTIME_SEEN = rest.pop(0), True
@@ -204,7 +212,8 @@ while rest:
             and (CONTRACT is None or arg == '--method'):
         OPEN[arg[2:]] = rest.pop(0)
     else:
-        print('usage: resolve-settings.sh json|show|open <task-dir> [--all] [--set <field>[.<key>]=<value>]...',
+        print('usage: resolve-settings.sh json|show|open <task-dir> [--all] [--set <field>[.<key>]=<value>]...'
+              ' | write <task-dir> --to project|task --set <field>[.<key>]=<value>',
               file=sys.stderr)
         sys.exit(2)
 if CONTRACT is not None:
@@ -510,6 +519,109 @@ refuse_old_format(CFG)
 if CMD == 'raw':
     for line in block(CFG, BLOCK):
         print(line)
+    sys.exit(0)
+if CMD == 'write':
+    # One pair, validated by the resolver's own json so no rule is kept twice, then one line of one file.
+    if len(WRITE_TO) != 1 or WRITE_TO[0] not in ('project', 'task'):
+        usage_error('write: exactly one --to project|task')
+    if len(RUN_SET) != 1:
+        usage_error('write: exactly one --set <field>[.<key>]=<value>')
+    target, value = RUN_SET[0]
+    name, _, key = target.partition('.')
+    if not key and name in [s[0] for s in SCALARS]:
+        field, check, map_key = [s[1] for s in SCALARS if s[0] == name][0], name, None
+    elif key and name in [m[0] for m in MAPS]:
+        field, check, map_key = [m[1] for m in MAPS if m[0] == name][0], '%s.%s' % (name, key.lower()), key
+    elif key and name == 'budgets':
+        field, check, map_key = 'BUDGETS', 'words_per_sentence', key
+    else:
+        usage_error("write: '%s' is not a field a run can set" % target)
+    if re.search(r'[\[\]]', value):
+        usage_error("write: '%s': a value cannot hold a bracket" % target)
+    if WRITE_TO[0] == 'project':
+        path = CFG
+        if not path:
+            usage_error('write: no project config (SPINE.md) at or above %s' % TARGET)
+    else:
+        files = task_files()
+        path = files[-1][1] if files[-1][0] == 'epic' else files[0][1]
+        if not os.path.isfile(path):
+            usage_error('write: %s does not exist' % path)
+    cmd = [os.path.join(os.environ['SPINE_CORE_ROOT'], 'scripts', 'resolve-settings.sh'), 'json', TARGET]
+    if RUNTIME_SEEN:
+        cmd += ['--runtime', RUNTIME]
+    probe = subprocess.run(cmd + ['--set', '%s=%s' % (target, value)], capture_output=True, text=True)
+    answer = {}
+    if probe.returncode == 0:
+        try:
+            answer = json.loads(probe.stdout).get('sources', {})
+        except ValueError:
+            pass
+    if answer.get(check) != 'run':
+        sys.stderr.write(probe.stderr)
+        usage_error("write: '%s=%s' is not a value --set would apply" % (target, value))
+
+    live = re.compile(r'^(\[%s\]\s*=\s*\[)([^\]]*)(\].*)$' % field)
+    anchor = re.compile(r'^\[[A-Z_]+\]\s*=\s*\[[^\]]*\]')
+    with open(path, encoding='utf-8', newline='') as fh:
+        lines = fh.readlines()
+
+    def split_eol(line):
+        body = line.rstrip('\r\n')
+        return body, line[len(body):]
+
+    def with_entry(content):
+        """A map line's bracket content with map_key set: its entry replaced in place, else appended."""
+        parts, found = content.split(','), False
+        for i, part in enumerate(parts):
+            m = re.match(r'^(\s*)(\S+?)\s*:\s*\S.*?(\s*)$', part)
+            if m and m.group(2).lower() == map_key.lower():
+                parts[i], found = '%s%s: %s%s' % (m.group(1), m.group(2), value, m.group(3)), True
+        if found:
+            return ','.join(parts), True
+        return (content.rstrip() + ', ' if content.strip() else '') + '%s: %s' % (map_key, value), False
+
+    changed = False
+    live_at = [i for i, line in enumerate(lines) if live.match(split_eol(line)[0])]
+    if map_key is None:
+        if live_at:
+            body, eol = split_eol(lines[live_at[0]])
+            m = live.match(body)
+            lines[live_at[0]] = m.group(1) + value + m.group(3) + eol
+            changed = True
+    elif live_at:
+        # A later line of the same map wins, so the key is set wherever a line already names it.
+        for i in live_at:
+            body, eol = split_eol(lines[i])
+            m = live.match(body)
+            content, found = with_entry(m.group(2))
+            if found:
+                lines[i], changed = m.group(1) + content + m.group(3) + eol, True
+        if not changed:
+            body, eol = split_eol(lines[live_at[0]])
+            m = live.match(body)
+            lines[live_at[0]] = m.group(1) + with_entry(m.group(2))[0] + m.group(3) + eol
+            changed = True
+    if not changed:
+        new = '[%s] = [%s]' % (field, value if map_key is None else '%s: %s' % (map_key, value))
+        last = max((i for i, line in enumerate(lines) if anchor.match(line)), default=len(lines) - 1)
+        eol = '\r\n' if lines and lines[last].endswith('\r\n') else '\n'
+        if lines and not lines[last].endswith('\n'):
+            lines[last] += eol
+        lines.insert(last + 1, new + eol)
+
+    real = os.path.realpath(path)
+    fd, tmp = tempfile.mkstemp(prefix='.write-', dir=os.path.dirname(real))
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as fh:
+            fh.writelines(lines)
+        shutil.copymode(real, tmp)
+        os.replace(tmp, real)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+    print(os.path.abspath(path))
     sys.exit(0)
 if CMD not in ('json', 'show', 'open'):
     print('unknown command "%s"' % CMD, file=sys.stderr)

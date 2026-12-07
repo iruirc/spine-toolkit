@@ -101,6 +101,15 @@ The task's own `[WALKTHROUGH]` is checked before the `lite` gate and wins outrig
 config is checked *after* the gate, so it never overrides `lite` the way the task's own line can
 (the second decision below).
 
+`resolve-settings.sh write <task-dir> --to project|task --set <field>[.<key>]=<value>` sets one field,
+or one key of a map, in the project config (`--to project`) or in the task's `Task.md` (`--to task`;
+a step writes its epic's), and prints the path of the file it wrote. It refuses, with exit 2 and no
+file changed, a pair `--set` would not apply: an unknown field, a project-only field, a value the
+field does not take, a `scale=lite` the ratchet would not honour. The check is the resolver's own
+`json --set`, so no rule is kept twice. A line already in the file keeps its comment and changes
+only its bracket; a missing one is added after the file's last field line. It is the only way the
+orchestrator writes a setting (`skills/orchestrator/SKILL.md` → Resolution step 3.5).
+
 `walkthrough_check` follows the depth it checks. Its chain is the ordinary one and ends at `auto`,
 but only `on`, `once` or `off` leaves the resolver: `auto` becomes `once` where `walkthrough` resolved
 to `deep` and `off` where it resolved to `brief`. `once` is one read and one revision; `on` adds a
