@@ -237,3 +237,10 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     done
   done
 }
+
+@test "no copy of the Left rules reads only the last Review fixes round" {
+  for f in "$ROOT"/workflow-src/prelude.js "$ROOT"/workflows/profile-*.js "$ROOT"/skills/workflow-*/SKILL.md "$ROOT"/skills/task-documents/SKILL.md; do
+    if grep -qE 'last .?Review fixes' "$f"; then echo "$f still says last Review fixes"; return 1; fi
+  done
+  grep -qF 'the unticked findings of any Review fixes section marked' "$ROOT/workflow-src/prelude.js" || { echo "left_open description lost"; return 1; }
+}

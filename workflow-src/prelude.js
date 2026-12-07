@@ -311,7 +311,7 @@ const ARTIFACT = {
   },
 }
 // Done also says which of Review's done_findings it closed.
-const DONE_ARTIFACT = { ...ARTIFACT, properties: { ...ARTIFACT.properties, closed_findings: { type: 'array', items: { type: 'string' } }, walkthrough_findings: { type: 'array', items: { type: 'string' }, description: 'the ## For Done items about Walkthrough.md, left to its writer' }, left_open: { type: 'array', items: { type: 'string' }, description: 'the unticked findings of the last Review fixes section marked **Left:** done that you did not close' }, committed_outside_tasks: { type: 'boolean', description: 'whether any commit you made changes a file outside the task root' } }, required: [...ARTIFACT.required, 'committed_outside_tasks'] }
+const DONE_ARTIFACT = { ...ARTIFACT, properties: { ...ARTIFACT.properties, closed_findings: { type: 'array', items: { type: 'string' } }, walkthrough_findings: { type: 'array', items: { type: 'string' }, description: 'the ## For Done items about Walkthrough.md, left to its writer' }, left_open: { type: 'array', items: { type: 'string' }, description: 'the unticked findings of any Review fixes section marked **Left:** done that you did not close' }, committed_outside_tasks: { type: 'boolean', description: 'whether any commit you made changes a file outside the task root' } }, required: [...ARTIFACT.required, 'committed_outside_tasks'] }
 
 const PLAN = {
   type: 'object',
