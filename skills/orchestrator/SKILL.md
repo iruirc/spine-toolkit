@@ -395,19 +395,28 @@ Algorithm:
 
 3.5. The standing preference — after step 3, before the first dispatch, in every run:
    • compare the settings step 3 printed with what the orchestrator knows outside this run's typed
-     text: Claude's memory, an earlier conversation
+     text: the host's memory (in Claude Code, Claude's memory), an earlier conversation
    • a field gets a window only when all three hold:
        – the preference is standing, a rule for later runs and not a one-off request, and it names
          the behaviour of one field of the `conventions/task-settings.md` table that a `Task.md` can set;
        – that field resolved to another value;
        – its entry in step 3's `sources` is not `run`: a field this run set itself asks nothing.
    ↓ a vague recollection that names no field's behaviour gives no window
+   • a write is offered only into a file that is the field's source or ranks above it, in the
+     chain run → `Task.md` → the epic's `Task.md` → the project config → default: a file ranked
+     below the source would leave the field as it resolved, and the window would come back every run.
+       – `auq_standing_preference_project` — when the source is `project` or `default`;
+       – `auq_standing_preference_task` — from a task, any source but `run`; from an epic's `.step`
+         folder, whose `--to task` writes the epic's `Task.md`, any source but `task`;
+       – `auq_standing_preference_skip` — always.
+   ↓ neither write option left — a step whose own `Task.md` holds the value → no window and no
+     paragraph, in `manual` and `auto` alike: the owner's own file decided
    • `manual` → one AUQ per diverging field, one after another: one stop, one decision.
      The question `auq_standing_preference_question`: `{field}` — the field as `Task.md` spells it
      (`[DRIVE_APP]`, `[MODELS] reviewer`); `{value}` — the resolved value; `{source}` — its entry in
      `sources` (`project`, `task`, `epic`, `default`); `{preference}` — the value the preference names;
      `{origin}` — where it comes from, in a few words of the project's language ("Project memory",
-     "Память проекта"). Options, in this order:
+     "Память проекта"). Options, in this order, each only where the ranking above offers it:
        1. `auq_standing_preference_project` → write it into the project config
        2. `auq_standing_preference_task` → write it into the task's `Task.md`; at an epic's step, the
           epic's `Task.md` (→ references/epic.md, **The standing preference.**)
@@ -418,7 +427,9 @@ Algorithm:
      `task` or `epic`, never the run's words. Text in "Other": answer it and show the window again,
      writing nothing.
    ↓ options 1 and 2 write the field, option 1 with `--to project`, option 2 with `--to task`:
-       bash "<core root>/scripts/resolve-settings.sh" write <task dir> --to project|task --set <field>[.<key>]=<value>
+       bash "<core root>/scripts/resolve-settings.sh" write <task dir> --to project|task --set <key>=<preference>
+     `<key>` is the field's name in the `resolve-settings.sh json` output (`drive_app`, `models.reviewer`),
+     not its `Task.md` spelling; the value written is `{preference}`, never `{value}`.
      exit 2 → report the script's own stderr, write nothing, go on with the resolved value.
      exit 0 → the one line of stdout is the file written: commit it as a commit of its own, by
      `conventions/commit-messages.md`, in the repository that holds it (a file outside git is

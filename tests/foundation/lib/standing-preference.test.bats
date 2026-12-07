@@ -59,7 +59,29 @@ pos() {   # <text> <needle> — byte offset of the first match, or nothing
 }
 
 @test "auto prints a line and writes nothing" {
-  grep -qF '`info_standing_preference_auto`' <<<"$(step_block)"
+  block="$(step_block)"
+  grep -qF '`info_standing_preference_auto`' <<<"$block" || { echo "no auto line"; return 1; }
+  grep -qE '`auto` → no window, nothing written' <<<"$block" || { echo "auto does not say nothing is written"; return 1; }
+  grep -qF 'nothing is written to `Run.json`' <<<"$block" || { echo "step 3.5 does not keep Run.json out"; return 1; }
+}
+
+@test "the write takes the json key and the preference, never the resolved value" {
+  block="$(step_block)"
+  grep -qF -- '--set <key>=<preference>' <<<"$block" || { echo "write template is not --set <key>=<preference>"; return 1; }
+  ! grep -qF -- '--set <field>' <<<"$block" || { echo "write template still uses <field>"; return 1; }
+  grep -qF 'the value written is `{preference}`, never `{value}`' <<<"$block" || { echo "no rule on the value written"; return 1; }
+}
+
+@test "a write is offered only into the field's source or a file above it" {
+  block="$(step_block)"
+  grep -qF "a write is offered only into a file that is the field's source or ranks above it" <<<"$block" \
+    || { echo "no ranking rule"; return 1; }
+  grep -qF 'run → `Task.md` → the epic'"'"'s `Task.md` → the project config → default' <<<"$block" \
+    || { echo "the chain is not named"; return 1; }
+  grep -qF '`auq_standing_preference_project` — when the source is `project` or `default`' <<<"$block" \
+    || { echo "project option's condition missing"; return 1; }
+  grep -qF 'any source but `task`' <<<"$block" || { echo "the .step condition is missing"; return 1; }
+  grep -qF 'neither write option left' <<<"$block" || { echo "no rule for no write option"; return 1; }
 }
 
 @test "the keys exist in both locales with their placeholders" {
@@ -86,5 +108,8 @@ pos() {   # <text> <needle> — byte offset of the first match, or nothing
 }
 
 @test "an epic's window writes the epic's Task.md" {
-  grep -qF 'auq_standing_preference_task' "$EPIC"
+  para="$(awk '/^\*\*The standing preference\.\*\*/{f=1} f&&/^$/{exit} f' "$EPIC")"
+  grep -qF 'auq_standing_preference_task' <<<"$para" || { echo "no task option in the epic paragraph"; return 1; }
+  grep -qF 'once per run of an epic' <<<"$para" || { echo "not once per epic run"; return 1; }
+  grep -qF 'source `task` — keeps its value' <<<"$para" || { echo "a step with source task is not kept"; return 1; }
 }

@@ -609,7 +609,7 @@ Write it to the task's Task.md
 Don't write it
 
 ## info_standing_preference_auto
-{field} resolved to {value}, from {source}, while a standing preference says {preference}. Nothing was written; to keep it, set it in the project config or the task's Task.md.
+{field} resolved to {value}, from {source}, while a standing preference says {preference}. Nothing was written; to apply the preference, set it in the project config or the task's Task.md.
 
 ## info_directive_declined
 {stage} did not do part of the owner's directive: {what}
