@@ -4,15 +4,18 @@ An owner who answers a prompt in a terminal often pastes it back with their own 
 holds the prompt's lines as well as the words meant for the run. `strip_echo` takes those lines out.
 The prompt holds the markdown as printed and the owner copies the text the terminal rendered, so
 both sides are compared without bold, underline and code marks, list markers, surrounding quotes or
-doubled spaces.
+doubled spaces. A list marker is a dash, an asterisk, a bullet, a quote mark or a number with a dot
+or a bracket, and it counts only with whitespace (or the end of the line) after it: the "1." of
+"1.5 cm" and the "-" of "-5" are not markers.
 
 A reply line is a candidate for echo when it says what a prompt line of two words or more says, or
 when it and a neighbouring non-blank reply line, joined by a space and normalized together (so a
 quote or a marker at the wrap point goes), are at least four words of one prompt line, one of the
 two having two words or more, as the halves of a line the terminal wrapped are. A single line that
 is only a piece of a longer prompt line is not a candidate. A prompt line of one word is never
-compared on its own, and a reply line of one word is echo only as half of such a wrap: a bare id
-is as likely the owner's answer as the prompt's.
+compared on its own, and a reply line of one word is echo only as half of such a wrap, a bare id
+excepted: a reply line that is only a review id, with or without a colon after it, is never a
+candidate, not even as half of a wrap, since it is as likely the owner's answer as the prompt's.
 
 A candidate is dropped when it names a finding of the review, the id as a whole word, as the review
 writes it; or when a neighbouring non-blank reply line, the previous or the next, is a candidate
@@ -21,6 +24,7 @@ when the nearest non-blank reply line before it names one: an owner who names a 
 text from the prompt on a line of its own, under "m2:", wrote that line. Any other lone candidate
 is the prompt's own line, pasted by itself, and is dropped. Every other line, a blank one included,
 is the owner's.
+The kept lines come back without their carriage returns.
 
 Read by scripts/fix-choice.sh (parse --prompt) and scripts/run-file.sh (add-decision --prompt).
 """

@@ -16,7 +16,9 @@
 #          a reply line that says what a prompt line of two words or more says, or that is one of
 #          two or more consecutive lines the prompt says together, as a wrapped line's halves are
 #          (scripts/lib/prompt_echo.py: emphasis and code marks, markers, quotes and spacing
-#          aside), is echo when it names a finding of the review or sits next to another such line,
+#          aside; a list marker needs whitespace after it, so "1.5 cm" and "-5" keep theirs; a line
+#          that is only a review id, with or without a colon, is never a candidate, not even as
+#          half of a wrap), is echo when it names a finding of the review or sits next to another such line,
 #          so a line the owner typed alone to name a way copied from the prompt is the owner's. Echo
 #          is printed first as "dropped text=<line>", and the ids are read from the lines left. Only
 #          echo left names nothing, so exit 1.

@@ -516,8 +516,14 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
   ! grep -qF 'for want of one' <<<"$g" || { echo "Gating: the example names the round's history"; return 1; }
   grep -qF 'name that value or choice itself' <<<"$g" || { echo "Gating: the example does not name the decision"; return 1; }
   w="the way verbatim from the finding's text in \`Review.md\` — its \`recommended=1\` way, else its recommendation's words, which the orchestrator reads in \`Review.md\` itself"
-  [ "$(grep -cF -- "$w" <<<"$g")" -ge 2 ] || { echo "Gating: step 2 and step 3 word the fallback differently"; return 1; }
-  grep -qF -- "$w; and from its title only when neither names one" <<<"$g" || { echo "Gating: step 2 does not take the title last"; return 1; }
+  two="$(grep -E '^2\. The window\.' <<<"$g")"
+  three="$(grep -E '^3\. The typed line' <<<"$g")"
+  [ -n "$two" ] && [ -n "$three" ] || { echo "Gating: step 2 or step 3 not found"; return 1; }
+  grep -qF -- "$w" <<<"$two" || { echo "Gating: step 2 words the fallback differently"; return 1; }
+  grep -qF -- "$w" <<<"$three" || { echo "Gating: step 3 words the fallback differently"; return 1; }
+  grep -qF -- "$w; and from its title only when neither names one" <<<"$two" || { echo "Gating: step 2 does not take the title last"; return 1; }
+  grep -qF "step 2 follows step 3's order up to the orchestrator's own way, which it never invents, and names the finding's title in its place" <<<"$two" \
+    || { echo "Gating: step 2 reads as contradicting step 3"; return 1; }
 }
 
 @test "the prompt file of a typed reply keeps the window's text after the window is answered" {
