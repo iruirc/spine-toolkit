@@ -182,12 +182,14 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   for w in feature bug refactor test quick; do
     f="$ROOT/skills/workflow-$w/SKILL.md"
     v="$(grep '^- \*\*Validation\*\*' "$f")"
+    grep -qF 'every unticked finding of any `Review fixes <n>` section of `Plan.md` that carries `**Left:** validation`' <<<"$v" || { echo "workflow-$w: Validation does not read every round"; return 1; }
+    if grep -qF 'of the last `Review fixes' "$f"; then echo "workflow-$w: a copy still says last"; return 1; fi
     for x in 'closes the findings the round left to it' '`**Left:** validation`' 'with `→ Validation` under it' \
              'what closed it, the `Validation.md` section and the evidence path' 'is named in the stage summary like any red check'; do
       grep -qF -- "$x" <<<"$v" || { echo "workflow-$w: the Validation bullet lost: $x"; return 1; }
     done
     d="$(awk '/^- \*\*Done\*\*/{f=1} f&&/^- \*\*[A-Z]/&&!/^- \*\*Done\*\*/{exit} f' "$f")"
-    for x in 'also closes every unticked finding of the last `Review fixes <n>` section that carries `**Left:** done`' \
+    for x in 'also closes every unticked finding of any `Review fixes <n>` section that carries `**Left:** done`' \
              'lists it under `## Review findings closed`' 'one it left open stops the workflow at `done-findings-open`'; do
       grep -qF -- "$x" <<<"$d" || { echo "workflow-$w: the Done bullet lost: $x"; return 1; }
     done

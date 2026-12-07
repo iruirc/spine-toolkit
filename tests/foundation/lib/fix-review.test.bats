@@ -162,11 +162,12 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     p="${pair%%:*}"
     l="$(tr '[:upper:]' '[:lower:]' <<<"${pair#*:}")"
     v="$(run_profile "$p" "$(contract Validation '')" "$(replies "$l" true)" | prompt_of validation)"
-    for f in 'Findings a fix round left to this stage' '"**Left:** validation"' '"→ Validation"' 'last "Review fixes <n>" section' \
+    for f in 'Findings a fix round left to this stage' '"**Left:** validation"' '"→ Validation"' 'read every "Review fixes <n>" section' 'in any of them with a line of its own' \
              'tick the item, write under it what closed it' 'and name it in Validation.md' \
              'leaves the item unticked, and the summary names it like any red check'; do
       grep -qF -- "$f" <<<"$v" || { echo "profile-$p: the Validation prompt lost: $f"; return 1; }
     done
+    if grep -qF 'last "Review fixes' <<<"$v"; then echo "profile-$p: Validation reads only the last round"; return 1; fi
   done
 }
 
@@ -174,13 +175,15 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
   for pair in $PAIRS quick:Edit; do
     p="${pair%%:*}"; l="$(tr '[:upper:]' '[:lower:]' <<<"${pair#*:}")"
     d="$(run_profile "$p" "$(contract Done '')" "$(replies "$l" true)" | prompt_of done)"
-    for f in 'Findings a fix round left to Done' '"**Left:** done"' '## Review findings closed' 'last "Review fixes <n>" section' \
+    for f in 'Findings a fix round left to Done' '"**Left:** done"' '## Review findings closed' 'read every "Review fixes <n>" section' 'in any of them with a line of its own' \
              'left_open' 'keep them out of closed_findings, which counts ## For Done items only'; do
       grep -qF -- "$f" <<<"$d" || { echo "profile-$p: the Done prompt lost: $f"; return 1; }
     done
+    if grep -qF 'last "Review fixes' <<<"$d"; then echo "profile-$p: Done reads only the last round"; return 1; fi
     rep="$(replies "$l" true | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); o.done.left_open = ["m3 — the retry check"]; console.log(JSON.stringify(o))')"
     out="$(run_profile "$p" "$(contract Done '')" "$rep")"
     [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = ask_user ] || { echo "profile-$p: Done with a finding left open did not stop: $(pick 'o.result' <<<"$out")"; return 1; }
+    grep -qF 'left to Done by a fix round' <<<"$out" || { echo "profile-$p: the gate note names only Review's findings"; return 1; }
     grep -qF 'the retry check' <<<"$out" || { echo "profile-$p: the open finding is not named"; return 1; }
   done
 }
