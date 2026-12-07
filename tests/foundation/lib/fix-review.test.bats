@@ -78,6 +78,7 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
     ph="$(run_profile "$p" "$(contract "$s" '')" "$(replies "$l" true)" | prompt_of "$l:1")"
     [ -n "$ph" ] || { echo "profile-$p: the planned phase did not run"; return 1; }
     if grep -qF 'not in Plan.md yet' <<<"$ph"; then echo "profile-$p: a plain run got the fix guidance"; return 1; fi
+    if grep -qF 'untouched' <<<"$ph"; then echo "profile-$p: a plain run got the untouched duty"; return 1; fi
   done
 }
 
@@ -253,4 +254,41 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
   done
   grep -qF "in the round's detail section, whose heading holds \`Review fixes <n>\`. Under the item come" "$ROOT/skills/task-documents/SKILL.md" \
     || { echo "task-documents does not name the section heading"; return 1; }
+}
+
+# The R2 reply carries round_code ($2) and manual_checks_changed ($3, true|false); the ManualChecks
+# reader finds one smell and the revision answers.
+replies_round() {
+  replies "$1" true | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const r = o[process.argv[1] + ":R2"]; r.round_code = process.argv[2]; r.manual_checks_changed = process.argv[3] === "true"; o["manual-checks:check"] = {walk: ["open the screen"], smells: [{case: "MC-1", step: 2, kind: "needs the code", quote: "see the flag", missing: "where the flag is"}]}; o["manual-checks:revise"] = {ok: true, artifact_path: "m", summary: "s", changed: true, lines_before: 10, lines_after: 10}; console.log(JSON.stringify(o))' "$1" "$2" "$3"
+}
+
+@test "the fix brief runs untouched after the commit and writes the After review fixes line" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    ph="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    for f in '/core/scripts/task-ranges.sh" untouched /p/Tasks/ACTIVE/001-x' 'round_code' '## After review fixes' 'R2: no code since the last green Validation — task-ranges.sh untouched printed none.' 'manual_checks_changed'; do
+      grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: fix brief lost: $f"; return 1; }
+    done
+  done
+}
+
+@test "the result carries round_code from the fix phase" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' false)")"
+    [ "$(pick 'o.result.round_code' <<<"$out")" = 'code .: 1 commits since validated' ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+  done
+}
+
+@test "a fix phase that changed ManualChecks.md gets the fresh reader" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' true)")"
+    [ "$(pick "o.calls.filter((c) => c.label === 'manual-checks:check').length" <<<"$out")" = 1 ] || { echo "profile-$p: no reader after a changed ManualChecks.md"; return 1; }
+    [ "$(pick "o.calls.findIndex((c) => c.label === 'manual-checks:check') < o.calls.findIndex((c) => c.label === 'validation')" <<<"$out")" = true ] || { echo "profile-$p: the reader did not run before Validation"; return 1; }
+    out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"manual_checks_check\": \"off\"")" "$(replies_round "$l" 'code .: 1 commits since validated' true)")"
+    [ -z "$(prompt_of manual-checks:check <<<"$out")" ] || { echo "profile-$p: the reader ran with manual_checks_check off"; return 1; }
+    out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' false)")"
+    [ -z "$(prompt_of manual-checks:check <<<"$out")" ] || { echo "profile-$p: the reader ran with ManualChecks.md unchanged"; return 1; }
+  done
 }

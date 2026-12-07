@@ -208,7 +208,7 @@ const FIX_PLAN = { artifact_path: `${DIR}/Plan.md`, phases: [{ id: `R${FIX_ROUND
 // The fix phase is not in Plan.md yet, so its guidance says how to add it; any other phase keeps its own.
 const fixGuidance = (guidance) =>
   FIX_REVIEW
-    ? `${guidance}\n\nThis phase is not in Plan.md yet: first append it — a row in the top-level table with id R${FIX_ROUND}, titled exactly "Review fixes ${FIX_ROUND}", in English whatever the prose language, and a detail section whose heading holds "Review fixes ${FIX_ROUND}" with the findings below as its checkboxes — the marks below go under a finding's checkbox in that section, where they are read — and a **Verification:** line chosen by the spine-toolkit:phase-verification skill. Then fix exactly these findings, nothing else, commit, and mark the phase ✅. A finding whose entry in Review.md lists ways under **Ways:** is fixed the way marked (recommended), unless an owner's decision of this round names another. A finding you do not fix — you decline it, cannot do it, or it needs a decision the owner has not given — you leave its checkbox unticked and write a line under its checkbox: why, and which decision of the owner would let a round fix it; after that prose, mark it with a line of its own that is exactly "**Left:** validation", "**Left:** done" or "**Left:** owner" — the mark starts the line and is not a list item, the value is lowercase and bare, with no backticks and no capital. validation means the next Validation closes it (a driver run, a manual run, any check of that stage) and code would not; done means Done closes it by a record in the task's own files (a lesson, a report line) and code would not; owner means a round fixes it only on the owner's decision. Only under owner, and only when there is a decision after which a round fixes the finding, you may add after the mark an optional line "**Decisions:**" followed by one plain list item "- <decision>" per decision, and with two or more of them one ends in "(recommended)"; the first line that is not an item ends the list. "Do not fix", "a separate task" and "go on" are never decisions. The marks "**Left:**" and "**Decisions:**", the values and "(recommended)" stay in English whatever the prose language. Commit what you fixed, mark the row ⏸️ instead of ✅, and return each such finding verbatim in unfixed, followed by " — " and why; return ok true and committed true, since the phase did what it could and is recorded. Fixed none of them: commit nothing and return committed false, saying why. This phase is done when every finding is either fixed and ticked or returned in unfixed — that overrides the rule below that every checkbox be ticked. Nothing in the stage guidance above adds work to this phase — a regression test included — unless a finding asks for it. Findings:\n- ${A.fix_findings.join('\n- ')}`
+    ? `${guidance}\n\nThis phase is not in Plan.md yet: first append it — a row in the top-level table with id R${FIX_ROUND}, titled exactly "Review fixes ${FIX_ROUND}", in English whatever the prose language, and a detail section whose heading holds "Review fixes ${FIX_ROUND}" with the findings below as its checkboxes — the marks below go under a finding's checkbox in that section, where they are read — and a **Verification:** line chosen by the spine-toolkit:phase-verification skill. Then fix exactly these findings, nothing else, commit, and mark the phase ✅. A finding whose entry in Review.md lists ways under **Ways:** is fixed the way marked (recommended), unless an owner's decision of this round names another. A finding you do not fix — you decline it, cannot do it, or it needs a decision the owner has not given — you leave its checkbox unticked and write a line under its checkbox: why, and which decision of the owner would let a round fix it; after that prose, mark it with a line of its own that is exactly "**Left:** validation", "**Left:** done" or "**Left:** owner" — the mark starts the line and is not a list item, the value is lowercase and bare, with no backticks and no capital. validation means the next Validation closes it (a driver run, a manual run, any check of that stage) and code would not; done means Done closes it by a record in the task's own files (a lesson, a report line) and code would not; owner means a round fixes it only on the owner's decision. Only under owner, and only when there is a decision after which a round fixes the finding, you may add after the mark an optional line "**Decisions:**" followed by one plain list item "- <decision>" per decision, and with two or more of them one ends in "(recommended)"; the first line that is not an item ends the list. "Do not fix", "a separate task" and "go on" are never decisions. The marks "**Left:**" and "**Decisions:**", the values and "(recommended)" stay in English whatever the prose language. Commit what you fixed, mark the row ⏸️ instead of ✅, and return each such finding verbatim in unfixed, followed by " — " and why; return ok true and committed true, since the phase did what it could and is recorded. Fixed none of them: commit nothing and return committed false, saying why. This phase is done when every finding is either fixed and ticked or returned in unfixed — that overrides the rule below that every checkbox be ticked. Nothing in the stage guidance above adds work to this phase — a regression test included — unless a finding asks for it. After your commit — or, when you commit nothing, before you return — run "${core('scripts/task-ranges.sh')}" untouched ${DIR} and return what it printed, verbatim, in round_code. When its first line is exactly none, append to ${DIR}/Validation.md, under a heading "## After review fixes" that you add at the end of the file when it is not there, the line "R${FIX_ROUND}: no code since the last green Validation — task-ranges.sh untouched printed none." Return manual_checks_changed true when this phase added, removed or rewrote a case of ${DIR}/ManualChecks.md; moving [COVERS] alone is no change.\n\nFindings:\n- ${A.fix_findings.join('\n- ')}`
     : guidance
 // Fixes that follow a catch-up close that catch-up too.
 const AFTER_DONE = FIX_REVIEW && A.after_done === true
@@ -349,6 +349,8 @@ const PHASE = {
     summary: { type: 'string' },
     directive_declined: DECLINED,
     unfixed: { type: 'array', items: { type: 'string' }, description: 'fix-review only: each finding left unfixed, verbatim, then " — " and why' },
+    round_code: { type: 'string', description: 'fix-review only: what task-ranges.sh untouched printed after the commit, verbatim' },
+    manual_checks_changed: { type: 'boolean', description: 'fix-review only: this phase added, removed or rewrote a case of ManualChecks.md; moving [COVERS] alone is no change' },
     stop_reason: { type: 'string', enum: ['behavior_change_required', 'refactor_required'], description: 'set only when the phase stopped because finishing it would cross the profile: a change of observable behaviour, or production code a test cannot reach without a refactor' },
   },
 }
@@ -471,6 +473,9 @@ const lens = (role) => {
   return null
 }
 
+// fix-review: what task-ranges.sh untouched printed after the fix phase; none means the round left no code to validate.
+let roundCode = ''
+const roundNoCode = () => FIX_REVIEW && roundCode.split('\n')[0].trim() === 'none'
 const finish = (next, extra) => ({
   status: extra && extra.status ? extra.status : result.status,
   last_completed_stage: result.last_completed_stage,
@@ -483,6 +488,7 @@ const finish = (next, extra) => ({
   scale_escalation: scaleEscalation,
   ...(rangesFallback.length ? { ranges_fallback: rangesFallback } : {}),
   ...(extra || {}),
+  ...(FIX_REVIEW ? { round_code: roundCode } : {}),
   ...(fixUnfixed.length ? { unfixed_findings: fixUnfixed, status: 'ok' } : {}),
 })
 // stages[] is the per-stage report auto has no other source for: there one return covers the whole
@@ -576,6 +582,12 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
       { label: `${stage.toLowerCase()}:${ph.id}`, phase: stage, agentType: A.agents[role], schema: PHASE, ...tuning(role, 'stage') },
     )
     if (done && done.directive_declined) declinedIn[stage] = [declinedIn[stage], `${ph.id}: ${done.directive_declined}`].filter(Boolean).join('; ')
+    if (FIX_REVIEW && done) {
+      roundCode = typeof done.round_code === 'string' ? done.round_code : ''
+      if (done.committed && done.manual_checks_changed === true && MANUAL_CHECKS_CHECK === 'on') {
+        await checkManualChecks(stage, role, A.agents[role], `${DIR}/ManualChecks.md`)
+      }
+    }
     if (FIX_REVIEW && done && done.committed && Array.isArray(done.unfixed) && done.unfixed.length) {
       fixUnfixed.push(...done.unfixed)
       result.notes.push(`${stage} left findings unfixed in phase ${ph.id}: ${done.unfixed.join('; ')}`)
