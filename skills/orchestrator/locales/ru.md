@@ -605,11 +605,29 @@ Review fixes {n}: остались неисправленные находки: 
 ## auq_standing_preference_task
 Записать в Task.md задачи
 
+## auq_standing_preference_epic
+Записать в Task.md эпика
+
 ## auq_standing_preference_skip
 Не записывать
 
 ## info_standing_preference_auto
-{field} — {value}, источник — {source}, а постоянное предпочтение — {preference}. Ничего не записано; чтобы оно действовало, задай его в конфиге проекта или в Task.md задачи.
+{field} — {value}, источник — {source}, а постоянное предпочтение — {preference}. Ничего не записано; чтобы оно действовало, задай его {files}.
+
+## info_standing_preference_in_project
+в конфиге проекта
+
+## info_standing_preference_in_task
+в Task.md задачи
+
+## info_standing_preference_in_epic
+в Task.md эпика
+
+## info_standing_preference_or
+или
+
+## info_standing_preference_uncommitted
+В {file} были свои незакоммиченные правки, поэтому настройка записана, но не закоммичена.
 
 ## info_directive_declined
 {stage} не выполнила часть уточнения владельца: {what}

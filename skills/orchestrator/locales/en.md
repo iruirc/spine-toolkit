@@ -605,11 +605,29 @@ Write it to the project config
 ## auq_standing_preference_task
 Write it to the task's Task.md
 
+## auq_standing_preference_epic
+Write it to the epic's Task.md
+
 ## auq_standing_preference_skip
 Don't write it
 
 ## info_standing_preference_auto
-{field} resolved to {value}, from {source}, while a standing preference says {preference}. Nothing was written; to apply the preference, set it in the project config or the task's Task.md.
+{field} resolved to {value}, from {source}, while a standing preference says {preference}. Nothing was written; to apply the preference, set it {files}.
+
+## info_standing_preference_in_project
+in the project config
+
+## info_standing_preference_in_task
+in the task's Task.md
+
+## info_standing_preference_in_epic
+in the epic's Task.md
+
+## info_standing_preference_or
+or
+
+## info_standing_preference_uncommitted
+{file} had uncommitted changes of its own, so the setting was written but not committed.
 
 ## info_directive_declined
 {stage} did not do part of the owner's directive: {what}

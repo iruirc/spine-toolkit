@@ -406,8 +406,9 @@ Algorithm:
      chain run → `Task.md` → the epic's `Task.md` → the project config → default: a file ranked
      below the source would leave the field as it resolved, and the window would come back every run.
        – `auq_standing_preference_project` — when the source is `project` or `default`;
-       – `auq_standing_preference_task` — from a task, any source but `run`; from an epic's `.step`
-         folder, whose `--to task` writes the epic's `Task.md`, any source but `task`;
+       – `auq_standing_preference_task` — from a task, any source but `run`;
+       – `auq_standing_preference_epic` in its place from an epic's `.step` folder, whose `--to task`
+         writes the epic's `Task.md`: any source but `task`;
        – `auq_standing_preference_skip` — always.
    ↓ neither write option left — a step whose own `Task.md` holds the value → no window and no
      paragraph, in `manual` and `auto` alike: the owner's own file decided
@@ -415,11 +416,12 @@ Algorithm:
      The question `auq_standing_preference_question`: `{field}` — the field as `Task.md` spells it
      (`[DRIVE_APP]`, `[MODELS] reviewer`); `{value}` — the resolved value; `{source}` — its entry in
      `sources` (`project`, `task`, `epic`, `default`); `{preference}` — the value the preference names;
-     `{origin}` — where it comes from, in a few words of the project's language ("Project memory",
-     "Память проекта"). Options, in this order, each only where the ranking above offers it:
+     `{origin}` — where it comes from, in a few words of the project's language ("Project memory").
+     Options, in this order, each only where the ranking above offers it:
        1. `auq_standing_preference_project` → write it into the project config
-       2. `auq_standing_preference_task` → write it into the task's `Task.md`; at an epic's step, the
-          epic's `Task.md` (→ references/epic.md, **The standing preference.**)
+       2. `auq_standing_preference_task` → write it into the task's `Task.md`; at an epic's step,
+          `auq_standing_preference_epic` in its place → the epic's `Task.md`
+          (→ references/epic.md, **The standing preference.**)
        3. `auq_standing_preference_skip` → nothing changes; the run goes on with the resolved value,
           and no line to retype is offered: an owner who wants otherwise this time says it in the command
      Picking an option is the owner's consent, as in **After Validation: failures outside the task.**
@@ -427,17 +429,27 @@ Algorithm:
      `task` or `epic`, never the run's words. Text in "Other": answer it and show the window again,
      writing nothing.
    ↓ options 1 and 2 write the field, option 1 with `--to project`, option 2 with `--to task`:
-       bash "<core root>/scripts/resolve-settings.sh" write <task dir> --to project|task --set <key>=<preference>
+       bash "<core root>/scripts/resolve-settings.sh" write <task dir> --to project|task --runtime <runtime> --set <key>=<preference>
+     `--runtime` as in step 3: the check takes that runtime's model and effort vocabulary.
      `<key>` is the field's name in the `resolve-settings.sh json` output (`drive_app`, `models.reviewer`),
      not its `Task.md` spelling; the value written is `{preference}`, never `{value}`.
+     Before the call, look at the file the option writes — the project config, the task's `Task.md`,
+     at a step the epic's — with `git status --porcelain -- <file>` in the repository that holds it.
      exit 2 → report the script's own stderr, write nothing, go on with the resolved value.
-     exit 0 → the one line of stdout is the file written: commit it as a commit of its own, by
-     `conventions/commit-messages.md`, in the repository that holds it (a file outside git is
-     edited without a commit). Then run step 3's call, `resolve-settings.sh json`, again with the
+     exit 0 → the one line of stdout is the file written. It had no uncommitted changes before the
+     call → commit it as a commit of its own, by `conventions/commit-messages.md`, in that repository
+     (a file outside git is edited without a commit). It had some → no commit, which would take the
+     owner's own edits with it: announce `info_standing_preference_uncommitted` (`{file}`) and leave
+     the file as it is. Then run step 3's call, `resolve-settings.sh json`, again with the
      same arguments; everything after — the Driver pre-flight, the contract, the opening block —
      takes the new output. With the divergence written, later runs show no window for it.
    • `auto` → no window, nothing written: for each diverging field announce
-     `info_standing_preference_auto` (`{field}`, `{value}`, `{source}`, `{preference}`) and go on.
+     `info_standing_preference_auto` (`{field}`, `{value}`, `{source}`, `{preference}`, `{files}`) and
+     go on. `{files}` names only the files the ranking above offers, two of them joined by
+     `info_standing_preference_or` with a space either side: `info_standing_preference_in_project`
+     where the project option is offered, `info_standing_preference_in_task` where the task option
+     is, `info_standing_preference_in_epic` where the epic option is. A field the ranking offers no
+     file for gets no line, as it gets no window.
    • never: a value for this run taken from memory — `run_settings` stay what the owner typed —
      and nothing is written to `Run.json`.
 
