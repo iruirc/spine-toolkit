@@ -299,12 +299,18 @@ no_code_block() {
     || { echo "the manual go-on bullet ignores a round with no code"; return 1; }
   grep -E '^- `auto`:' <<<"$b" | grep -qF '**After Review fixes: no code.**' \
     || { echo "the auto bullet ignores a round with no code"; return 1; }
+  a="$(section "$S" 'Gating' | grep -F 'At the two stops that show the findings a round left')"
+  for f in '**After Review fixes: no code.**' 'info_round_no_code' 'no second question'; do
+    grep -qF -- "$f" <<<"$a" || { echo "the stop with no checkbox lost: $f"; return 1; }
+  done
+  grep -qF 'goes on from Validation without it' <<<"$a" && { echo "the auto sentence still goes on from Validation only"; return 1; }
+  true
 }
 
 @test "State Detection shows the question again after a stop" {
   i="$(section "$S" 'State Detection' | grep -E '^7\. ')"
   for f in '## After review fixes' 'task-ranges.sh" untouched <task dir>' '[REVIEW_FIXES]' 'APPROVED' 'round_no_code_prompt' \
-           'checked before item 1'; do
+           'checked before item 1' 'carries a line `→ Validation`'; do
     grep -qF -- "$f" <<<"$i" || { echo "State Detection item 7 lost: $f"; return 1; }
   done
 }
