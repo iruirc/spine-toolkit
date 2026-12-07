@@ -886,22 +886,31 @@ def test_scopes():
         return out
     def unquote(cell):
         return cell[1:-1].strip() if len(cell) > 1 and cell.startswith('`') and cell.endswith('`') else cell
-    out, seen = [], set()
-    for line in raw_lines():
+    def cells_of(line):
         if not (line.startswith('|') and line.endswith('|') and len(line) > 1):
-            refuse_line('not a table row', line)
+            refuse_line('a row starts and ends with |', line)
         cells = [c.strip() for c in line[1:-1].split('|')]
         if len(cells) != 3:
             refuse_line('a row has three cells: Module, Parts below, Always', line)
+        return cells
+    def separator(cells):
+        return all(re.fullmatch(r':?-+:?', c) for c in cells)
+    rows = [(line, cells_of(line)) for line in raw_lines()]
+    out, seen = [], set()
+    for i, (line, cells) in enumerate(rows):
+        # The header is the row above the separator, whatever its words; with no separator,
+        # only the expected words make one.
+        if i + 1 < len(rows) and separator(rows[i + 1][1]):
+            continue
         if [c.lower() for c in cells] == ['module', 'parts below', 'always']:
             continue
-        if all(re.fullmatch(r':?-+:?', c) for c in cells):
+        if separator(cells):
             continue
         module, below, always = unquote(cells[0]), unquote(cells[1]), cells[2]
         if not module or not below:
             refuse_line('Module and Parts below are required', line)
-        if below.startswith(('/', '~')) or below.endswith('/') or '..' in below.split('/'):
-            refuse_line('Parts below is a path from the source root, with no leading or trailing /, no .. and no ~', line)
+        if any(seg in ('', '.', '..') or seg.startswith('~') for seg in below.split('/')):
+            refuse_line('Parts below is a path from the source root, with no leading, trailing or doubled /, no . or .. and no ~', line)
         if module in seen:
             refuse_line('a module is declared twice', line)
         seen.add(module)

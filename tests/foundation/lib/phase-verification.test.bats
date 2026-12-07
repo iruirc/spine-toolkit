@@ -133,6 +133,11 @@ section() { # $1 = file, $2 = heading text without "## "
   mp="$(section "$SKILL" 'Module parts')"
   grep -qF '`## Module parts`' <<<"$mp" || { echo "the platform section is not named"; return 1; }
   grep -qF 'does not apply' <<<"$mp" || { echo "a platform without the section is not covered"; return 1; }
+  grep -qF '`<part>`: no tests' <<<"$mp" || { echo "the line for a part without tests has no fixed form"; return 1; }
+  grep -qF '`## TestScopes` does not apply: the platform has no module parts' <<<"$mp" || { echo "the line for a platform without parts has no fixed form"; return 1; }
+  f3="$(section "$SKILL" 'Review' | grep '^3\. ')"
+  grep -qF 'at `proportional`, a phase that ran a declared module whole' <<<"$f3" || { echo "finding 3: the module-whole clause is not bound to proportional"; return 1; }
+  grep -qF 'unless the platform has no `## Module parts`' <<<"$f3" || { echo "finding 3: the platform exception is only in ## Module parts"; return 1; }
 }
 
 @test "the regression still runs a declared module whole" {

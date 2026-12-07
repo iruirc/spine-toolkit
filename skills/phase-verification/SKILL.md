@@ -58,9 +58,9 @@ Every file of the phase's diff in a declared module is mapped in this order, and
 | `surface` | the same: the module's build already covers every consumer inside it |
 | `behaviour` | + the tests of the parts the usage search finds observing the change, by class |
 
-The phase's rung is the higher of what the questions give for its parts and for its dependent modules. A part that has no tests gets no checkbox, and the line names it; the build and the `always` sets still cover it. A run of parts gets no `ran:` line, as a run of named classes gets none, so Validation never carries it and runs the module whole itself.
+The phase's rung is the higher of what the questions give for its parts and for its dependent modules. A part that has no tests gets no checkbox, and the line says `` `<part>`: no tests ``; the build and the `always` sets still cover it. A run of parts gets no `ran:` line, as a run of named classes gets none, so Validation never carries it and runs the module whole itself.
 
-The platform's `test-frameworks`, its `## Module parts` (topic **testing**), says how parts and `always` names become a command. Where the platform has no such section, the declaration does not apply to its modules: the phase runs the module whole, the line says why, and finding 3 does not follow.
+The platform's `test-frameworks`, its `## Module parts` (topic **testing**), says how parts and `always` names become a command. Where the platform has no such section, the declaration does not apply to its modules: the phase runs the module whole, the line says `` `## TestScopes` does not apply: the platform has no module parts ``, and finding 3 does not follow.
 
 ## The line
 
@@ -142,7 +142,7 @@ Five findings, read against `Plan.md`, the diff and `Validation.md`:
 
 1. a phase with no `**Verification:**` line;
 2. an under-claimed rung — the questions above, asked of the phase's diff, give a higher rung than its line; in a declared module they are asked of another part of the same module too;
-3. at `proportional`, a phase that repeats the full regression — a `full` line, or checkboxes that run the whole suite, a project without modules aside, where the whole suite is the perimeter's tests; or a phase that ran a declared module whole when every file of its diff in that module maps to a part;
+3. at `proportional`, a phase that repeats the full regression — a `full` line, or checkboxes that run the whole suite, a project without modules aside, where the whole suite is the perimeter's tests; or, at `proportional`, a phase that ran a declared module whole when every file of its diff in that module maps to a part, unless the platform has no `## Module parts`;
 4. a module outside the set that Validation ran — Minor, with its cost in time from the log;
 5. a module of the set that Validation did not run — Major.
 

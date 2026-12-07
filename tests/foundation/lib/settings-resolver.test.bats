@@ -1361,7 +1361,7 @@ scopes() { python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["t
 }
 
 @test "a test_scopes line the reader cannot take stops the run and names the block" {
-  for bad in 'just prose' '| :a | com/x |' '|  | com/x | a |' '| :a |  | a |' '| :a | /com/x | a |' '| :a | com/x/ | a |' '| :a | com/../x | a |' '| :a | ~/x | a |'; do
+  for bad in 'just prose' '| :a | com/x |' '|  | com/x | a |' '| :a |  | a |' '| :a | /com/x | a |' '| :a | com/x/ | a |' '| :a | com/../x | a |' '| :a | ~/x | a |' '| :a | com//x | a |' '| :a | com/./x | a |' '| :a | com/~y | a |'; do
     printf '# CLAUDE-spine-toolkit.md\n\n## Task defaults\n\n[WORKFLOW_MODE] = [manual]\n\n## TestScopes\n\n| Module | Parts below | Always |\n|---|---|---|\n%s\n' "$bad" >"$PROJ/CLAUDE-spine-toolkit.md"
     run "$RESOLVE" json "$TASK"
     [ "$status" -eq 2 ] || { echo "accepted: $bad"; return 1; }
@@ -1370,6 +1370,20 @@ scopes() { python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["t
   printf '# CLAUDE-spine-toolkit.md\n\n## TestScopes\n\n| :a | com/x | |\n| :a | com/y | |\n' >"$PROJ/CLAUDE-spine-toolkit.md"
   run "$RESOLVE" json "$TASK"
   [ "$status" -eq 2 ] || { echo "a repeated module was accepted"; return 1; }
+}
+
+@test "the row above the separator is the header, whatever its words" {
+  printf '\n## TestScopes\n\n| Module | Parts | Always |\n|---|---|---|\n| :engine | com/example/engine | |\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(scopes <<<"$output")" = '[{"always": [], "module": ":engine", "parts_below": "com/example/engine"}]' ] || { echo "$output"; return 1; }
+}
+
+@test "a test_scopes row without the outer pipes is refused with what to fix" {
+  printf '\n## TestScopes\n\n:engine | com/example/engine | a\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$status" -eq 2 ] || { echo "accepted: $output"; return 1; }
+  grep -qF 'a row starts and ends with |' <<<"$output" || { echo "$output"; return 1; }
 }
 
 @test "a test_scopes module and path in backticks read as the names they quote" {

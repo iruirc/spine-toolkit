@@ -197,7 +197,7 @@ answers.
 | `tasks_root` | — | `## Paths`, line `- Tasks: <path>` | a path from the project root, a leading `/` included, inside the project, not the project root, not the `Directions` folder or inside it; never `~` | `<project root>/Tasks`; `""` with no config |
 | `known_failures` | — | `## Paths`, line `- Known failures: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `KnownFailures.md` in the task root; `""` with no config |
 | `scene_data` | — | `## Paths`, line `- Scene data: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `""`: no line, an empty one, or no config |
-| `test_scopes` | — | `## TestScopes`, a table of `Module`, `Parts below`, `Always` | one row per module; `Parts below` a path from the module's source root, no leading or trailing `/`, no `..`, no `~`; a line that does not parse stops the run | `[]`: no block, an empty one, or no config |
+| `test_scopes` | — | `## TestScopes`, a table of `Module`, `Parts below`, `Always` | one row per module; `Parts below` a path from the module's source root, no leading, trailing or doubled `/`, no `.` or `..` segment, no `~`; a line that does not parse stops the run | `[]`: no block, an empty one, or no config |
 
 `<Tasks>` is the task root: the absolute path in the `tasks_root` field (`resolve-settings.sh json`) or
 printed by `resolve-settings.sh tasks-root`. `- Tasks:` in `## Paths` sets it; with no line it is
