@@ -292,6 +292,7 @@ Algorithm:
 4. → references/epic.md, **EPIC after its steps**
 5. **Inline-content note.** If `Task.md` carries embedded reproduce/research/analyze material but no artifact files exist in the task folder, State Detection still picks the first stage of the profile (per the rightmost column of the table); for BUG that stage checks a root cause `Task.md` names at file:line rather than rediscovering it. The user can override via the `confirm_dispatch` picker (Resolution Algorithm step 6) or by passing `--from <stage>`.
 6. **A paused fix round.** FEATURE, BUG, REFACTOR, TEST and QUICK, checked before item 1 — a fix round after Done leaves commits after `[DONE_COMMIT]`, and item 1 would offer a catch-up that runs Validation —: when the task has a last `R<n>` row at `⏸️` in its `Plan.md` progress table — a fix round that left findings unfixed — `continue` does not walk the table, whose "first `⚪` phase" would skip to Validation. It shows **The fix choice.** again (Gating → **After Review fixes: findings left.**), the findings being that row's unticked items in its detail section.
+7. **A stop after a round with no code.** FEATURE, BUG, REFACTOR, TEST and QUICK, checked before item 1 as item 6 is — a round that touched no code leaves no commit after `[DONE_COMMIT]`, and item 1 would call a task that has been through Done finished —: when the last `R<n>` row of the `Plan.md` progress table is `✅`; `## After review fixes` in `Validation.md` holds a line `R<n>:` for that `n`; `bash "<core root>/scripts/task-ranges.sh" untouched <task dir>` prints `none`; line 1 of `Review.md` is `[REVIEW_STATUS] = APPROVED`; and there is no `Done.md`, or its `[REVIEW_FIXES]` is below `n` — `continue` shows `round_no_code_prompt` again (Gating → **After Review fixes: no code.**), `{skipped}` being Validation and Review and `{next}` being `Done`. Any of these false → the items above decide as they would. After `CHANGES_REQUESTED` this item does not fire: the files cannot say whether Review already ran after the round, and `continue` walks the table to Validation, the cautious path.
 
 **Invariant:** `start_stage` produced by State Detection is always a member of the target profile's stage list. Defense-in-depth validation runs in Resolution Algorithm step 5.5 regardless.
 
@@ -527,9 +528,9 @@ Algorithm:
            return {status: error, reason: error_stage_not_in_profile,
                    notes: locale `error_stage_not_in_profile` with placeholders filled}
 
-5.6. Record the base, pick the review base and compute the validation ranges
+5.6. Record the base, pick the review base and compute the validation ranges; read the prior verdict
      (FEATURE, BUG, REFACTOR, TEST, QUICK only; every other profile gets review_since="",
-     validation_ranges={} and no Base.md). It runs at every dispatch, so a
+     validation_ranges={}, prior_review_status="" and no Base.md). It runs at every dispatch, so a
      Review dispatched on its own (manual) gets a review_since picked afresh, and counts its ranges
      itself after the commits the earlier stages made:
    • the range includes the profile's code-changing stage (Execute / Fix / Refactor / Write / Edit),
@@ -554,6 +555,12 @@ Algorithm:
                   or any repository came back rewritten or unknown
        validation_ranges := {task, rerun}
    • otherwise validation_ranges := {}
+   • action=fix-review:
+       prior_review_status := the value of [REVIEW_STATUS] on line 1 of <task dir>/Review.md,
+                              "" when there is no Review.md or line 1 holds no [REVIEW_STATUS]
+     # read before the round runs: the round never rewrites Review.md, and the workflow decides
+     # from it whether Review is skipped after a round with no code
+   • otherwise prior_review_status := ""
    ↓ exit 2 from any call above is a stop, as for resolve-settings.sh: report its stderr, dispatch nothing
 
 5.7. Resolve agents (per-role) — the map every stage dispatches through:
@@ -783,6 +790,7 @@ validation_ranges={"task": {"since": "base", "repos": {".": {"range": "9f8e7d6..
 fix_findings=[]
 fix_round=0
 after_done=false
+prior_review_status=""
 directives=[]
 decisions=[]
 run_settings={}
@@ -899,13 +907,15 @@ size belongs to the task, not to one dispatch.
 
 `fix_findings`, `fix_round`, `after_done` — filled only when `action=fix-review`, as Gating sets them: the findings chosen, verbatim; the number of this fix phase across the task; whether `Done.md` exists, so that Done closes a catch-up the fixes interrupted. Any other action sends `[]`, `0` and `false`. Method A passes them as real JSON; Method B names the findings in the fix stage's prompt.
 
+`prior_review_status` — the verdict the fix round answers: the value of `[REVIEW_STATUS]` on line 1 of `<task dir>/Review.md` when `action=fix-review`, read in Resolution step 5.6 before the round runs — `APPROVED`, `CHANGES_REQUESTED` or `DISCUSSION`. `""` with no `Review.md`, and for any other action and for RESEARCH, REVIEW and EPIC. After a round that touched no code (`round_code` is `none`), the workflow skips Validation, and Review too when this is exactly `APPROVED` (Gating → **After Review fixes: no code.**). Method A passes it as a string; Method B names it in the fix stage's prompt, and the code stage reads it from there.
+
 `archive_paths` — list of paths to backups already created in `_archive/` for stages that will be overwritten (filled before handing off control). Format: `[path1, path2, path3]`. Empty list = `[]`. Method A passes it as a JSON array of strings.
 
 `directives`, `decisions`, `run_settings` — the run's own words (**The run's own words**): the directives, each `{"stage", "text"}` with its text verbatim; the owner's decisions on the findings of the round being run, each `{"ids", "text"}`; and the settings this run overrode as a flat map of `<field>` or `<field>.<key>` to the value, the way `--set` takes them. The two lists are the output of `run-file.sh contract` read right before the dispatch, as it is (**Every dispatch.**). Always present, for every profile: `[]` is a value, the exception to the invariant below, and `{}` is one too. The overridden values already sit in their own fields, resolved; `run_settings` is for a consumer that resolves a folder of its own, as an epic resolves its steps. Method A passes two JSON arrays and a JSON object; Method B writes each list as a JSON literal on its one line, so a line break in a text cannot end the field, and the map in brace syntax.
 
 `progress`, `method_reason` — what the opening block reads (**Progress reporting** → The opening block): the `progress` step 5 resolved, `progress_override` included, and under Method B why the workflow path was not taken, in the resolved `lang` — `""` under Method A. Method B writes the reason as a JSON string literal, as it writes a directive's text. No stage reads either.
 
-**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover.
+**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read.
 
 **RESEARCH-only optional field — `research_agent`.** When `profile=research`, the orchestrator MAY include `research_agent=architect|diagnostics|security` in the args. The field carries a bare **role**, which workflow-research resolves through the `agents` map at dispatch like every other stage owner, mirroring how `[TASK_TYPE]` carries `FEATURE` rather than `spine-toolkit:workflow-feature`. Which of the three the role means on this platform is the platform's business, not the profile's. Resolution:
 
@@ -1206,13 +1216,19 @@ A `fix-review` carries `fix_findings` — the findings chosen, verbatim; `fix_ro
 
 - `manual`: **The fix choice.** with `fix_choice_outcomes_incomplete`, showing the findings left:
   - a reply naming findings, or "all" — a new round on them: the row `R<n>` goes to ✅, each unticked item it takes gets a line `→ R<n+1>` under it, and each one it leaves gets the line its `left=` mark gives it in the paragraph after this list; then `fix-review` with those findings, `fix_round` being `n+1`.
-  - "go on" — the row `R<n>` goes to ✅ and each unticked item gets the line its `left=` mark gives it in the paragraph after this list; then the range goes on from Validation.
+  - "go on" — the row `R<n>` goes to ✅ and each unticked item gets the line its `left=` mark gives it in the paragraph after this list; then the range goes on from Validation — or, when the round's `round_code` is `none` and no finding is marked `left=validation`, from the `{next}` of **After Review fixes: no code.**, with no second question: announce `info_round_no_code` and dispatch `{next}`, since the owner has just answered.
   - "stop" — stop; the row stays at `⏸️`, and a later `continue` shows the stop again (State Detection item 6).
-- `auto`: run `list` as step 1 of **The fix choice.** says, with `--plan` and `--round`. When every finding the round left is one it prints with `left=validation` or `left=done`, the round's mark leaves the owner nothing to decide, and there is no stop: the row `R<n>` goes to ✅, each `left=validation` item gets a line `→ Validation` and each `left=done` item a line `→ Done`, all of them unticked; announce `info_fix_choice_left_next_stage` with `{ids}`, each finding with the stage that closes it; and the range goes on from Validation. A line with `id=?`, or exit 2 from `list`, makes the stop below. Otherwise — some finding left to the owner — stop the loop with `auq_fix_rounds_spent`, `{findings}` being the findings left, shown as **The fix choice.** with `fix_choice_outcomes_rounds_spent`. "all", or a reply naming findings, dispatches only those, after the row `R<n>` goes to ✅ with a line `→ R<n+1>` under each of them, and each one it leaves gets the line its `left=` mark gives it in the paragraph after this list, as a new round above does; "go on" gives each of them the line its `left=` mark gives it and the row ✅, so a later `continue` does not ask again.
+- `auto`: run `list` as step 1 of **The fix choice.** says, with `--plan` and `--round`. When every finding the round left is one it prints with `left=validation` or `left=done`, the round's mark leaves the owner nothing to decide, and there is no stop: the row `R<n>` goes to ✅, each `left=validation` item gets a line `→ Validation` and each `left=done` item a line `→ Done`, all of them unticked; announce `info_fix_choice_left_next_stage` with `{ids}`, each finding with the stage that closes it; and the range goes on from Validation — or, when the round's `round_code` is `none` and no finding is marked `left=validation`, by **After Review fixes: no code.**: announce `info_round_no_code` and dispatch its `{next}`, with no question. A line with `id=?`, or exit 2 from `list`, makes the stop below. Otherwise — some finding left to the owner — stop the loop with `auq_fix_rounds_spent`, `{findings}` being the findings left, shown as **The fix choice.** with `fix_choice_outcomes_rounds_spent`. "all", or a reply naming findings, dispatches only those, after the row `R<n>` goes to ✅ with a line `→ R<n+1>` under each of them, and each one it leaves gets the line its `left=` mark gives it in the paragraph after this list, as a new round above does; "go on" gives each of them the line its `left=` mark gives it and the row ✅, so a later `continue` does not ask again.
 
 The line an unticked item gets above is the one its `left=` mark gives it. On a new round and on "go on" alike, at both stops, the round's mark decides the line of an item the new round does not take: a finding `list` printed with `left=validation` gets a line `→ Validation`, one with `left=done` gets a line `→ Done`, and both stay unticked — the stage that closes such a finding ticks it. `⏭️ left by owner, <date>` goes only to a finding `list` printed with `left=owner`, or with `left=-`, that the owner did not take.
 
 These `Plan.md` edits are the orchestrator's; they are committed with the task's documents, as its other records are.
+
+**After Review fixes: no code.** FEATURE, BUG, REFACTOR, TEST and QUICK. A fix round touched no code when the first line of its `round_code`, trimmed, is exactly `none`: `task-ranges.sh untouched` printed that after the round's commit (`conventions/task-ranges.md`), so the round changed only the task's own files, Validation has nothing new to check, and an approving Review nothing new to read. The source is the run's result, which carries `round_code` whenever the dispatch is a `fix-review`; under Method B, the code stage's reply, which names it. A `round_code` that is empty, missing or anything else is a round with code, and the range goes on as after any round. The rule takes a code-stage return of a `fix-review` with no `unfixed_findings` — a round that left findings is **After Review fixes: findings left.**, whose go-on comes back here — and with no finding of the round carrying `**Left:** validation`: such a finding is a check of the Validation stage, and Validation runs for it. `{n}` is the round's `fix_round`. When the contract's `prior_review_status` is exactly `APPROVED`, `{skipped}` is Validation and Review, joined by the word for "and" in the resolved `lang`, and `{next}` is `Done`; otherwise `{skipped}` is `Validation` and `{next}` is `Review`, which reads the task files the round changed against its findings.
+
+- `manual`: after the code stage, `round_no_code_prompt` with `{n}` and `{skipped}` takes the place of `stage_done_prompt`, one AUQ window, its options in this order: `round_no_code_option_next` with `{next}` — dispatch `{next}`; `round_no_code_option_full` — dispatch Validation, as `stage_done_option_continue` does after any round; `stage_done_option_stop` — stop the run and return `{status: cancelled, reason: status_cancelled_user_no}`. After an `APPROVED` verdict a later `continue` shows the question again (State Detection item 7). The question is a choice in a window and carries no decision on findings, so **A choice that must be typed.** does not reach it, and no option asks the owner to type a line.
+- `auto`: the workflow has already skipped, inside the same run: each skipped stage stands in the result's `stages[]` with `skipped: 'round_no_code'`. Announce `info_round_no_code` with `{n}` and `{skipped}`, the stages whose `stages[].skipped` is `round_no_code`, right after the stage report; there is no question. `auto` runs a round only after `CHANGES_REQUESTED`, so in practice only Validation is skipped.
+- Method B: the code stage's reply names `round_code`; read it there and decide by the same rule, in both modes.
 
 **Error mid-range.** A stage that returns `status: error` ends the range where it stands, in `auto`
 as much as in `manual`. `auto` means no pause between stages that *succeeded*; carrying on past a

@@ -56,7 +56,8 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   sed -n '/^description:/,/^---$/p' "$S" | grep -qF "$ru" || { echo "no Russian trigger in the description"; return 1; }
   sed -n '/^description:/,/^---$/p' "$S" | grep -qF '"fix review N"' || { echo "no English trigger in the description"; return 1; }
   for l in en ru; do
-    for k in error_fix_review_nothing info_fix_round auq_fix_rounds_spent; do
+    for k in error_fix_review_nothing info_fix_round auq_fix_rounds_spent \
+             round_no_code_prompt round_no_code_option_next round_no_code_option_full info_round_no_code; do
       grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no $k"; return 1; }
     done
   done
@@ -265,4 +266,45 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 
 @test "stage-dispatch names round_code in the code stage's reply" {
   grep -qF '`round_code`' "$ROOT/conventions/stage-dispatch.md" || { echo "stage-dispatch is silent on round_code"; return 1; }
+}
+
+@test "the contract carries prior_review_status" {
+  c="$(section "$S" 'Outbound Contract')"
+  grep -qx 'prior_review_status=""' <<<"$c" || { echo "example block: no prior_review_status"; return 1; }
+  p="$(grep -F '`prior_review_status` — ' <<<"$c")"
+  for f in '`[REVIEW_STATUS]`' '`action=fix-review`' 'line 1 of `<task dir>/Review.md`'; do
+    grep -qF -- "$f" <<<"$p" || { echo "field paragraph lost: $f"; return 1; }
+  done
+  grep -qF 'prior_review_status :=' <<<"$(section "$S" 'Resolution Algorithm')" \
+    || { echo "Resolution step 5.6 does not compute prior_review_status"; return 1; }
+}
+
+no_code_block() {
+  section "$S" 'Gating' | awk 'index($0,"**After Review fixes: no code.**")==1{f=1;print;next} f&&/^\*\*/{exit} f'
+}
+
+@test "Gating asks one question after a round with no code" {
+  b="$(no_code_block)"
+  [ -n "$b" ] || { echo "no **After Review fixes: no code.** paragraph"; return 1; }
+  for f in '`round_code`' '`none`' 'round_no_code_prompt' 'round_no_code_option_next' 'round_no_code_option_full' \
+           'stage_done_option_stop' '`**Left:** validation`' 'info_round_no_code' '`auto`' '`prior_review_status`' \
+           "\`stages[].skipped\`"; do
+    grep -qF -- "$f" <<<"$b" || { echo "no-code paragraph lost: $f"; return 1; }
+  done
+}
+
+@test "findings left goes on past Validation when the round touched no code" {
+  b="$(section "$S" 'Gating' | awk 'index($0,"**After Review fixes: findings left.**")==1{f=1} f&&index($0,"**After Review fixes: no code.**")==1{exit} f')"
+  grep -E '^  - "go on"' <<<"$b" | grep -qF '**After Review fixes: no code.**' \
+    || { echo "the manual go-on bullet ignores a round with no code"; return 1; }
+  grep -E '^- `auto`:' <<<"$b" | grep -qF '**After Review fixes: no code.**' \
+    || { echo "the auto bullet ignores a round with no code"; return 1; }
+}
+
+@test "State Detection shows the question again after a stop" {
+  i="$(section "$S" 'State Detection' | grep -E '^7\. ')"
+  for f in '## After review fixes' 'task-ranges.sh" untouched <task dir>' '[REVIEW_FIXES]' 'APPROVED' 'round_no_code_prompt' \
+           'checked before item 1'; do
+    grep -qF -- "$f" <<<"$i" || { echo "State Detection item 7 lost: $f"; return 1; }
+  done
 }
