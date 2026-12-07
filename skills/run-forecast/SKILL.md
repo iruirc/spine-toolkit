@@ -109,6 +109,9 @@ Gates (manual): 3–6. Confidence: Low (uncalibrated).
   `### Estimate maturity` and `### Estimation conditions` serve both units and appear once.
 - The Plan's answer carries the same figures as `run_forecast: {best, worst, gates, confidence}`,
   each a string as the section writes it: `1h20m`, `4h20m`, `3–6`, `Low (uncalibrated)`.
+- When the contract's `test_scopes` is not empty, `### Assumptions` says that the phases in a declared
+  module run its parts, so the module runs whole only at Validation, and that `execute_per_phase` is
+  still the default or the project's row (`phase-verification` → `## Module parts`).
 - If `### Run forecast` already exists, the earlier one moves under `### Estimation history` with
   its date; re-forecasting mid-task is normal.
 

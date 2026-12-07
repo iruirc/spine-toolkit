@@ -166,3 +166,7 @@ section() { # $1 = file, $2 = heading text without "## "
   grep -qF '`test_scopes` —' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator: no field description"; return 1; }
   grep -qE '^test_scopes=' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator: no Method B example line"; return 1; }
 }
+
+@test "the forecast says a declared module runs whole only at Validation" {
+  grep -qF '`test_scopes`' "$ROOT/skills/run-forecast/SKILL.md" || { echo "run-forecast does not mention test_scopes"; return 1; }
+}
