@@ -673,6 +673,31 @@ MD
   [ "$output" = "$(printf '%s\n' 'dropped text=Pick the findings:' 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
 }
 
+@test "a wrap that leaves one word on its own line is echo on both lines" {
+  cat >"$R" <<'MD'
+## Findings
+
+**m2. Average divides by zero**
+
+**m3. Label is clipped**
+MD
+  notice='m2: the reviewer advised «return None and log it»; I suggest «raise ValueError with a message for the caller» instead, because the caller must know.'
+  prompt "$notice"
+  first='m2: the reviewer advised «return None and log it»; I suggest «raise ValueError with a message for the caller» instead, because the caller must'
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' "$first" 'know.' 'm3')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "dropped text=$first" 'dropped text=know.' 'named id=m3 bare=1')" ] || { echo "$output"; return 1; }
+}
+
+@test "a wrap with a one-word tail and no finding in it is echo, and the id after it is bare" {
+  echo_review
+  head='Send the line as it is or your own; "all" fixes everything; "stop" stops here'
+  prompt "$(printf '%s\n' "$FINDING" "$head now")"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' "$head" 'now' 'm2')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "dropped text=$head" 'dropped text=now' 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
+}
+
 # scripts/lib/prompt_echo.py is read by two scripts and named by no other test, so it is called here.
 @test "strip_echo of scripts/lib/prompt_echo.py keeps a lone candidate only under an id" {
   run python3 -c '
@@ -685,6 +710,8 @@ two = "alpha beta gamma delta\nepsilon zeta eta theta\n"
 assert strip_echo("gamma delta\nepsilon zeta", two, ["m2"]) == ("gamma delta\nepsilon zeta", []), "halves of two prompt lines are not a wrap"
 assert strip_echo("gamma delta\neta theta", two, ["m2"]) == ("gamma delta\neta theta", []), "nor are pieces of two lines"
 assert strip_echo("alpha beta gamma\ndelta alpha", "alpha beta gamma delta alpha\n", ["m2"]) == ("", ["alpha beta gamma", "delta alpha"]), "halves of one line are"
+assert strip_echo("alpha beta gamma delta\nepsilon", "alpha beta gamma delta epsilon\n", ["m2"]) == ("", ["alpha beta gamma delta", "epsilon"]), "a one-word tail is half of a wrap"
+assert strip_echo("epsilon", "alpha beta gamma delta epsilon\n", ["m2"]) == ("epsilon", []), "a one-word line alone stays"
 assert strip_echo("m2:\n" + way, prompt, ["m2"]) == ("m2:\n" + way, []), "lone way kept"
 assert strip_echo("m2 - Average divides by zero\n- " + way, prompt, ["m2"]) == ("", ["m2 - Average divides by zero", "- " + way]), "block dropped"
 assert strip_echo(way, prompt, ["m2"]) == ("", [way]), "a lone candidate with no id before it is echo"
