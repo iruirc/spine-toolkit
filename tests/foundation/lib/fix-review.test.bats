@@ -151,7 +151,8 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     ph="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" true)" | prompt_of "$l:R2")"
     for f in '"**Left:** validation"' '"**Left:** done"' '"**Left:** owner"' 'lowercase and bare' '"**Decisions:**"' \
              'one ends in "(recommended)"' 'an optional line' '"a separate task" and "go on" are never decisions' \
-             'stay in English whatever the prose language'; do
+             'stay in English whatever the prose language' 'a detail section whose heading holds "Review fixes 2"' \
+             "the marks below go under a finding's checkbox in that section, where they are read"; do
       grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: fix brief lost: $f"; return 1; }
     done
   done
@@ -243,4 +244,13 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     if grep -qE 'last .?Review fixes' "$f"; then echo "$f still says last Review fixes"; return 1; fi
   done
   grep -qF 'the unticked findings of any Review fixes section marked' "$ROOT/workflow-src/prelude.js" || { echo "left_open description lost"; return 1; }
+}
+
+@test "the skills place the Left mark in the section whose heading holds Review fixes <n>" {
+  for s in feature bug refactor test quick; do
+    grep -qF 'in its detail section, whose heading holds "Review fixes <n>" and is where the marks below are read' "$ROOT/skills/workflow-$s/SKILL.md" \
+      || { echo "workflow-$s does not name the section heading"; return 1; }
+  done
+  grep -qF "in the round's detail section, whose heading holds \`Review fixes <n>\`. Under the item come" "$ROOT/skills/task-documents/SKILL.md" \
+    || { echo "task-documents does not name the section heading"; return 1; }
 }

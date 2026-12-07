@@ -84,18 +84,19 @@ def _label(body):
     return 0 < len(head.split()) <= LABEL_MAX_WORDS
 
 
-def read_choices(lines, start):
+def read_choices(lines, start, stops=()):
     """The list items from lines[start] on, as Way, and the index where they stop.
 
     Each item is `- text`, the recommended one ending in `(recommended)`, which is stripped from its
     text; a Way's line is the 1-based number of its line. The first line that is not a plain item, a
-    blank line or a bold item included, ends them. Returns (ways, index of that line or len(lines)).
+    blank line or a bold item included, ends them, and so does an item whose text starts with one of
+    `stops`. Returns (ways, index of that line or len(lines)).
     """
     ways = []
     i = start
     while i < len(lines):
         item = _WAY_ITEM.match(lines[i].strip())
-        if not item or item.group(1).startswith('**'):
+        if not item or item.group(1).startswith(('**',) + tuple(stops)):
             break
         text = item.group(1).strip()
         rec = text.endswith(_RECOMMENDED)

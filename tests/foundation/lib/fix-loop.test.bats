@@ -142,7 +142,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 @test "auto after a fix round that left findings goes on with those findings only" {
   g="$(section "$S" 'Gating')"
   for f in '`{findings}` being the findings left' '"all", or a reply naming findings, dispatches only those' \
-           '"go on" marks each of them `⏭️ left by owner, <date>`'; do
+           '"go on" gives each of them the line its `left=` mark gives it'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }

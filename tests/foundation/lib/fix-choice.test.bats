@@ -956,6 +956,105 @@ MD
     'finding id=m2 section=Minor ways=0 left=- title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 }
 
+@test "a section heading that holds Review fixes <n> among other words is the round's section" {
+  round_review
+  round_plan <<'MD'
+## Phase R1 — Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** validation
+
+## Phase 2 — Polish
+
+- [ ] m2 — Label overlaps the price
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+
+  for heading in '### Phase R1 — Review fixes 1' '### R1. Review fixes 1' '## Review fixes 1 (P0)' \
+    "### $(unescape '\u0424\u0430\u0437\u0430') R1 — Review fixes 1"; do
+    round_plan <<MD
+$heading
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+MD
+    run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+    [ "$status" -eq 0 ] || { echo "$heading: $output $stderr"; return 1; }
+    [ "$output" = 'finding id=m1 section=Minor ways=0 left=done title=Renderer drops the raw path' ] || { echo "$heading: $output"; return 1; }
+  done
+}
+
+@test "round 1 does not read the section of Review fixes 10" {
+  round_review
+  round_plan <<'MD'
+### Phase R10 — Review fixes 10
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=- title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [[ "$stderr" =~ ^fix-choice:\ 0:\ no\ section\ Review\ fixes\ 1$ ]] || { echo "$stderr"; return 1; }
+  run "$FC" list "$R" --only m1 --plan "$P" --round 10
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+}
+
+@test "an item whose id is bold or in backticks carries its mark" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] **m1. Renderer drops the raw path**
+  **Left:** validation
+- [ ] **m2** — Label overlaps the price
+  **Left:** done
+- [ ] `m3` — Icon is a pixel off
+  **Left:** validation
+- [ ] - **M1 — Total goes below zero**
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only M1 m1 m2 m3 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 left=done title=Total goes below zero' \
+    'finding id=m1 section=Minor ways=0 left=validation title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=done title=Label overlaps the price' \
+    'finding id=m3 section=Minor ways=0 left=validation title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a list item with an arrow or a skip mark after the decisions ends them" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** owner
+  **Decisions:**
+  - widen the shared renderer in this task (recommended)
+  - keep the renderer and log the raw path
+  - → R2
+- [ ] m2 — Label overlaps the price
+  **Left:** owner
+  **Decisions:**
+  - move the label above the price
+  - ⏭️ left by owner, 2026-01-05
+  - → Validation
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner title=Renderer drops the raw path' \
+    'decision id=m1 recommended=1 text=widen the shared renderer in this task' \
+    'decision id=m1 recommended=0 text=keep the renderer and log the raw path' \
+    'finding id=m2 section=Minor ways=0 left=owner title=Label overlaps the price' \
+    'decision id=m2 recommended=0 text=move the label above the price')" ] || { echo "$output"; return 1; }
+}
+
 # The case scenarios of the round marks: each is a Review.md and a Plan.md read through `list --plan`.
 @test "a preview the driver did not run is left to Validation" {
   cat >"$R" <<'MD'

@@ -223,7 +223,47 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
 
 @test "a round on some of the findings left marks the others in manual and in auto" {
   g="$(section "$S" 'Gating')"
-  [ "$(grep -cF 'each one it leaves gets `⏭️ left by owner, <date>`' <<<"$g")" -ge 2 ] || { echo "auto leaves unnamed findings unticked"; return 1; }
+  [ "$(grep -cF 'each one it leaves gets the line its `left=` mark gives it' <<<"$g")" -ge 2 ] || { echo "auto leaves unnamed findings unticked"; return 1; }
+}
+
+@test "the findings-left bullets defer the line of each item to its left mark" {
+  g="$(section "$S" 'Gating')"
+  b="$(awk 'index($0,"**After Review fixes: findings left.**")==1{f=1} f&&/^These `Plan.md` edits/{exit} f' <<<"$g")"
+  [ -n "$b" ] || { echo "no section After Review fixes: findings left"; return 1; }
+  for f in 'each unticked item gets `⏭️' 'each one it leaves gets `⏭️' '"go on" marks each of them `⏭️'; do
+    ! grep -qF -- "$f" <<<"$b" || { echo "findings left still gives every item: $f"; return 1; }
+  done
+  grep -qF '"go on" — the row `R<n>` goes to ✅ and each unticked item gets the line its `left=` mark gives it in the paragraph after this list' <<<"$b" \
+    || { echo "manual go on does not defer to the mark"; return 1; }
+  grep -qF '"go on" gives each of them the line its `left=` mark gives it' <<<"$b" || { echo "auto go on does not defer to the mark"; return 1; }
+  grep -qF 'The line an unticked item gets above is the one its `left=` mark gives it.' <<<"$b" || { echo "the mark paragraph lost its opening"; return 1; }
+}
+
+@test "list takes --plan and --round only after a round, never at the rounds-spent stop after Review" {
+  g="$(section "$S" 'Gating')"
+  for f in 'and with `--plan <task dir>/Plan.md --round <n>` only after a round, where the row `R<n>` stands at `⏸️`' \
+           'The rounds-spent stop reached after Review `CHANGES_REQUESTED` has no `R<n>` at `⏸️`' \
+           'so it runs `list` without `--plan` and `--round`, as every stop after Review does'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a typed reply that drops findings of both kinds announces each with its own key" {
+  g="$(section "$S" 'Gating')"
+  for f in 'The two rules that follow are about the findings of `Review.md` the Done stage closes that drop out, never those dropped by their `left=` mark' \
+           'A mixed reply announces each group with its own key: `info_fix_choice_left_next_stage` for the findings dropped by their `left=` mark, `info_fix_choice_done_dropped` for the findings of `Review.md` the Done stage closes' \
+           'When every named finding drops out and both groups are among them, the round dispatches nothing: announce both keys' \
+           'then ask `stage_done_prompt` as for the `left=` case above, and `fix_choice_done_only` is not printed'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "stage_done_prompt after a done-only or a no-window stop names the stage just finished" {
+  g="$(section "$S" 'Gating')"
+  for f in 'then ask `stage_done_prompt`, `{stage}` being the stage just finished, Review, whose continue option goes on to Done' \
+           '`{stage}` being the stage just finished, the round'"'"'s code stage with its phase `Review fixes <n>`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
 }
 
 @test "the findings of CHANGES_REQUESTED are the blocking ones only in auto" {
@@ -261,13 +301,15 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
   done
 }
 
-@test "advice not to fix a finding names one of four reasons" {
+@test "advice not to fix a finding names one of five reasons" {
   g="$(section "$S" 'Gating')"
-  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic fix_choice_reason_done_closes; do
+  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic fix_choice_reason_done_closes fix_choice_reason_validation_closes; do
     grep -qF -- "\`$k\`" <<<"$g" || { echo "Gating: no $k"; return 1; }
     for l in en ru; do grep -qx "## $k" "$L/$l.md" || { echo "$l: no $k"; return 1; }; done
   done
-  grep -qF 'A finding none of the four fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
+  grep -qF 'A finding none of the five fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
+  grep -qF 'names one of five reasons' <<<"$g" || { echo "Gating: the reasons are not counted five"; return 1; }
+  ! grep -qF 'names one of four reasons' <<<"$g" || { echo "Gating: still four reasons"; return 1; }
 }
 
 @test "a checked finding that waits for the owner's decision asks it typed" {
@@ -285,8 +327,8 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
   g="$(section "$S" 'Gating')"
   grep -qF 'never `fix_choice_reason_out_of_task` or `fix_choice_reason_cosmetic`' <<<"$g" \
     || { echo "Gating: a finding a round left may be called out of task"; return 1; }
-  grep -qF 'takes `fix_choice_reason_needs_way` or `fix_choice_reason_done_closes`' <<<"$g" \
-    || { echo "Gating: a finding a round left cannot be left to Done"; return 1; }
+  grep -qF 'takes `fix_choice_reason_needs_way`, `fix_choice_reason_done_closes` or `fix_choice_reason_validation_closes`' <<<"$g" \
+    || { echo "Gating: a finding a round left cannot be left to Done or Validation"; return 1; }
 }
 
 @test "the ways prompt and its missing reply speak of a decision in both locales" {
@@ -349,8 +391,8 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
 @test "a typed reply sends a finding the Done stage closes to a round only when parse reads words for it" {
   g="$(section "$S" 'Gating')"
   for f in 'a named finding the Done stage closes goes with them only when its line says `bare=0`; with `bare=1` it drops out of the round.' \
-           'When some drop out and others go, print `info_fix_choice_done_dropped` with `{ids}`, the ones dropped, comma-separated, before the dispatch' \
-           'a reply whose every named finding drops out prints `fix_choice_done_only` with `{ids}` and waits for a typed reply, as at step 4' \
+           'when some of them drop out and others go, print `info_fix_choice_done_dropped` with `{ids}`, the ones dropped, comma-separated, before the dispatch' \
+           'a reply whose every named finding is one of them prints `fix_choice_done_only` with `{ids}` and waits for a typed reply, as at step 4' \
            'is a `fix-review` with every finding the stop shows except those the Done stage closes; when it leaves some of them out and others go, print `info_fix_choice_done_dropped` with their `{ids}` before the dispatch' \
            'when those are all it shows, print `fix_choice_done_only` with their `{ids}` and wait for a typed reply, as at step 4' \
            'the bare id is the owner'"'"'s word — a finding the Done stage closes with `bare=1` aside —' \
@@ -399,7 +441,7 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
   g="$(section "$S" 'Gating')"
   for f in 'At the `manual` `APPROVED` stop, and at a `CHANGES_REQUESTED` stop shown as it, whose every finding `list` prints is one the Done stage closes, the window is not shown' \
            'announce `info_fix_choice_done_only_approved` with `{ids}`' \
-           'then ask `stage_done_prompt`, whose continue option goes on to Done' \
+           'then ask `stage_done_prompt`, `{stage}` being the stage just finished, Review, whose continue option goes on to Done' \
            'A line with `id=?`, or exit 2 from `list`, keeps the window' \
            'a stop where only some of them are such findings shows the window'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
@@ -455,8 +497,8 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
 # A round marks each finding it leaves; the stops after it read the mark through list --plan.
 @test "the stops after a round read the round's mark through list --plan" {
   g="$(section "$S" 'Gating')"
-  for f in '--plan <task dir>/Plan.md --round <n>' 'the stops after Review' \
-           '`<n>` being the number of the `R<n>` row at `⏸️`' 'left=<validation|done|owner|->'; do
+  for f in '--plan <task dir>/Plan.md --round <n>' 'as every stop after Review does' \
+           '`<n>` being its number' 'left=<validation|done|owner|->'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
@@ -479,7 +521,8 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
 @test "a stop whose every finding left goes to the next stage shows no window" {
   g="$(section "$S" 'Gating')"
   for f in 'whose every finding has no checkbox, the window is not shown' \
-           'announce `info_fix_choice_left_next_stage` with `{ids}`, each finding with the stage that closes it, then ask `stage_done_prompt`, whose continue option is the stop'"'"'s go-on outcome' \
+           'announce `info_fix_choice_left_next_stage` with `{ids}`, each finding with the stage that closes it, then ask `stage_done_prompt`, `{stage}` being the stage just finished' \
+           'as the APPROVED rule above names the stage just finished, whose continue option is the stop'"'"'s go-on outcome' \
            'the row `R<n>` stays at `⏸️`' \
            'A line with `id=?`, or exit 2 from `list`, keeps the window here too'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }

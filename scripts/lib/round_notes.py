@@ -1,15 +1,20 @@
 """The mark a review-fix round leaves under each finding it did not fix, read from Plan.md.
 
-The section is the heading whose text is `Review fixes <n>`, at any level, until the next heading at
-that level or above. Under it an item is `- [ ] <id> — <title>` or `- [ ] <id>. <title>` (the
-separators of review_findings), with the id shaped as a finding's; a ticked `- [x]` item is skipped
-with its lines. Under an unticked item, up to the next item line or heading, two marks are read:
+The section is the first heading whose text holds `Review fixes <n>` as a whole token, the number
+not followed by another digit - `Review fixes 1`, `Phase R1 — Review fixes 1`, `R1. Review fixes 1
+(P0)`, but not `Review fixes 10` for round 1 -, at any level, until the next heading at that level
+or above. Under it an item is `- [ ] <id> — <title>` or `- [ ] <id>. <title>` (the separators of
+review_findings), with the id shaped as a finding's, plain, in backticks or bold as a bold finding
+line of review_findings is (`- [ ] **m1. Title**`, `- [ ] **m1** — Title`), after an optional
+second list marker (`- [ ] - **m1 — Title**`); a ticked `- [x]` item is skipped with its lines. Under an unticked item, up to the next item line or heading, two marks are read:
 
 - `**Left:** validation|done|owner`, the first one winning: where the finding is taken up next.
   Without it, or with a value that is none of the three, the finding is left to the owner; the
   unknown value is also a problem.
 - `**Decisions:**` followed by list items, read as the `**Ways:**` of a finding are (the
-  recommended one ending in `(recommended)`): the choices the owner is given. They belong to a
+  recommended one ending in `(recommended)`): the choices the owner is given. A list item that
+  starts with `→` or `⏭️` - the orchestrator's `→ R2`, `→ Validation`, `⏭️ left by owner` - ends
+  them. They belong to a
   finding left to the owner; under another `**Left:**` they are a problem and dropped.
 
 Problems are (line, message), as review_findings.read returns them; a Plan.md without the section
@@ -21,15 +26,17 @@ Read by scripts/fix-choice.sh list --plan --round, for skills/orchestrator/SKILL
 import collections
 import re
 
-from review_findings import LABEL, _HEADING, _SEP, read_choices
+from review_findings import LABEL, _HEADING, _SEP, _bold, read_choices
 
 Note = collections.namedtuple('Note', 'left decisions line')
 
 LEFT_VALUES = ('validation', 'done', 'owner')
 
-_SECTION = re.compile(r'^Review fixes (\d+)$')
+_SECTION = re.compile(r'(?<!\w)Review fixes (\d+)(?!\d)')
 _ITEM = re.compile(r'^\s*[-*+]\s+\[([ xX])\]')
-_OPEN_ITEM = re.compile(r'^\s*[-*+]\s+\[ \]\s+(%s)%s' % (LABEL, _SEP))
+_OPEN_ITEM = re.compile(r'^\s*[-*+]\s+\[ \]\s+(?:[-*+]\s+)?(.*)$')
+_PLAIN_ID = re.compile(r'^(`?)(%s)\1%s' % (LABEL, _SEP))
+_STOPS = ('\u2192', '\u23ed')
 _LEFT = '**Left:**'
 _DECISIONS = '**Decisions:**'
 
@@ -46,12 +53,25 @@ def _section(lines, n):
         if not h:
             continue
         if start is None:
-            m = _SECTION.match(_plain(h.group(2)))
+            m = _SECTION.search(_plain(h.group(2)))
             if m and int(m.group(1)) == n:
                 start, level = i + 1, len(h.group(1))
         elif len(h.group(1)) <= level:
             return start, i
     return (start, len(lines)) if start is not None else None
+
+
+def _item_id(line):
+    """The id of an unticked item line, else None."""
+    m = _OPEN_ITEM.match(line)
+    if not m:
+        return None
+    rest = m.group(1)
+    if rest.startswith('**'):
+        hit = _bold(rest)
+        return hit[0] if hit else None
+    m = _PLAIN_ID.match(rest)
+    return m.group(2) if m else None
 
 
 def read(text, n):
@@ -68,8 +88,8 @@ def read(text, n):
     items = [i for i in range(start, end) if _ITEM.match(lines[i])]
     notes, problems = {}, []
     for k, i in enumerate(items):
-        m = _OPEN_ITEM.match(lines[i])
-        if not m or m.group(1) in notes:
+        fid = _item_id(lines[i])
+        if fid is None or fid in notes:
             continue
         stop = items[k + 1] if k + 1 < len(items) else end
         stop = next((j for j in range(i + 1, stop) if _HEADING.match(lines[j])), stop)
@@ -80,7 +100,7 @@ def read(text, n):
             if stripped.startswith(_LEFT) and left is None:
                 left, left_line = stripped[len(_LEFT):].strip(), j + 1
             elif stripped == _DECISIONS and not decisions_line:
-                decisions, _ = read_choices(body, j + 1)
+                decisions, _ = read_choices(body, j + 1, _STOPS)
                 decisions_line = j + 1
         if left is None:
             left = 'owner'
@@ -90,5 +110,5 @@ def read(text, n):
         if decisions_line and left != 'owner':
             problems.append((decisions_line, '**Decisions:** without **Left:** owner'))
             decisions = []
-        notes[m.group(1)] = Note(left, decisions, i + 1)
+        notes[fid] = Note(left, decisions, i + 1)
     return notes, problems
