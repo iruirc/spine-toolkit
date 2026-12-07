@@ -74,7 +74,7 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
 
   Unless the contract's `report` is `off`, apply the `task-report` skill's `## When`, `## Where` and `## The decision` and write `[REPORT_DECISION]` and `[REPORT_PATH]`.
 
-  Every phase's detail section opens with a `**Verification:**` line and one checkbox per check it names; the rung comes from the `phase-verification` skill, which holds the rungs, the questions that pick one, and when the line says `full`. The regression set belongs to Validation — a phase checks what it can break, and a phase repeating the whole suite at `proportional` is a defect of the plan.
+  Every phase's detail section opens with a `**Verification:**` line and one checkbox per check it names; the rung comes from the `phase-verification` skill, which holds the rungs, the questions that pick one, and when the line says `full`. The regression set belongs to Validation — a phase checks what it can break, and a phase repeating the whole suite at `proportional` is a defect of the plan. When the contract's `test_scopes` is not empty, a phase in a declared module is checked by its parts (`phase-verification` → `## Module parts`), at Plan, at the implementing stage and at Review.
 
   Apply the `ops-risks` skill's `## Plan`: the proof of each risk the task will trigger goes into the phase that gives it, and the risk into the plan's risks.
 

@@ -104,6 +104,12 @@ const LONG_RUN = { stall: 5, max: 30, ...(A.long_run || {}) }
 const ROOTS = Array.isArray(A.roots) ? A.roots.filter((r) => typeof r === 'string' && r.startsWith('/')) : []
 // Where the project keeps its failures outside a task; '' when the contract has no config to read it from.
 const KNOWN_FAILURES = typeof A.known_failures === 'string' ? A.known_failures : ''
+// The modules the project checks by parts (## TestScopes); the rules are the phase-verification skill's ## Module parts.
+// Plan, the implementing stage and Review read it; Validation runs a declared module whole and needs nothing.
+const TEST_SCOPES = Array.isArray(A.test_scopes) ? A.test_scopes : []
+const TEST_SCOPES_NOTE = TEST_SCOPES.length
+  ? ` The project declares module parts (## TestScopes): ${JSON.stringify(TEST_SCOPES)}; apply the phase-verification skill's ## Module parts to every phase in a declared module.`
+  : ''
 
 // The owner's words for this run: conventions/stage-dispatch.md → Owner's directive, whose three
 // blocks these are, word for word. Each stage gets the directives addressed to it or to every stage
@@ -554,7 +560,7 @@ const runPhases = async (stage, roles, phases, guidance) => {
         `Implement phase ${ph.id} — ${ph.title} — from ${DIR}/Plan.md. Only that phase.
 
 Per item: complete it, then tick its checkbox "- [ ]" → "- [x]" in the phase's detail section of Plan.md.
-When every checkbox in the phase except its verification checks is ticked: build, run the checks its **Verification:** line names and tick each one as it passes, flip the phase's row in the top-level table ⚪ → ✅, git add the phase's files including the Plan.md updates, and commit. Commit autonomously — do not ask. A phase with no such line, or whose diff reaches further than its line says, gets the line written or raised by applying the phase-verification skill before the checks run; a rung is never lowered.
+When every checkbox in the phase except its verification checks is ticked: build, run the checks its **Verification:** line names and tick each one as it passes, flip the phase's row in the top-level table ⚪ → ✅, git add the phase's files including the Plan.md updates, and commit. Commit autonomously — do not ask. A phase with no such line, or whose diff reaches further than its line says, gets the line written or raised by applying the phase-verification skill before the checks run; a rung is never lowered.${TEST_SCOPES_NOTE}
 
 A check that ran a whole module's tests green gets a record: after the commit, take its short sha in the module's repository and add one line 'ran: <repository> <module> HEAD <the phase commit's short sha> tests <N> result "<result line>" log phase-evidence/phase-${ph.id}/<module>.log' under that check's checkbox in Plan.md, each result quoting one result line of the run's log exactly, as the platform's test-frameworks defines it (a line of the log that counts no tests is not quoted, and a log with no result line gets no line), N being the sum of their counts, and keep the run's log with ${core('scripts/evidence.sh')} keep <the log> ${DIR}/phase-evidence/phase-${ph.id}/ --name <module>, with --match for each result-line form test-frameworks names (topic testing), so the line's log path names the excerpt evidence.sh keep writes; a run of named test classes gets none, and neither does a red run. The task root is not a change, so the line goes in with the task's next commit. Validation carries the run instead of running the module again.
 

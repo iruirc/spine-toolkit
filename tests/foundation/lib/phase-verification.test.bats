@@ -149,3 +149,20 @@ section() { # $1 = file, $2 = heading text without "## "
 @test "the platform how-to asks for a parts section in test-frameworks" {
   grep -qF '`## Module parts`' "$ROOT/docs/building-a-platform.md" || { echo "a platform author is never told about module parts"; return 1; }
 }
+
+@test "every phased brief hands test_scopes on, and Validation's does not need it" {
+  grep -qF 'const TEST_SCOPES = Array.isArray(A.test_scopes) ? A.test_scopes : []' "$ROOT/workflow-src/prelude.js" || { echo "the prelude does not read test_scopes"; return 1; }
+  for p in feature bug refactor test quick; do
+    n="$(grep -cF '${TEST_SCOPES_NOTE}' "$ROOT/workflows/profile-$p.js")"
+    [ "$n" -ge 3 ] || { echo "profile-$p.js: TEST_SCOPES_NOTE in $n briefs, want Plan, the implementing stage and Review"; return 1; }
+  done
+  grep -qF 'test_scopes: TEST_SCOPES,' "$ROOT/workflows/profile-epic.js" || { echo "profile-epic.js does not forward test_scopes"; return 1; }
+}
+
+@test "Method B names test_scopes where it names the Verification line, and the contract documents it" {
+  for p in feature bug refactor test quick; do
+    grep -qF '`test_scopes`' "$ROOT/skills/workflow-$p/SKILL.md" || { echo "workflow-$p: no test_scopes"; return 1; }
+  done
+  grep -qF '`test_scopes` —' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator: no field description"; return 1; }
+  grep -qE '^test_scopes=' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator: no Method B example line"; return 1; }
+}
