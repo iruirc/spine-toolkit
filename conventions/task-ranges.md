@@ -84,7 +84,17 @@ line, and nothing when every repository is clean. A repository whose uncommitted
 one its `[BASE_DIRTY]` line recorded is left out: that state was there before the task. Any change to
 it after `record` — a new path, a path with other content, one gone — names the repository again; so
 does uncommitted state in a repository with no `[BASE_DIRTY]` line, a `Base.md` written before the
-line existed, or no `Base.md`. `count <repo> <sha>` prints the number of commits
+line existed, or no `Base.md`.
+
+`untouched` says whether anything outside the task root changed since Validation and Review. It prints
+`none`, or one line per cause, by repository: `code <repo>: <n> commits since validated|reviewed`,
+`code <repo>: unknown since validated|reviewed`, `code <repo>: rewritten since validated|reviewed`,
+`code <repo>: uncommitted`. It reads both records the way `ranges --since validated` and
+`--since reviewed` do, and the `dirty` rule for uncommitted work, so a record that is missing or
+rewritten is `code`, never a clean pass. The exit is 0 either way. The fix round returns its output as
+`round_code` (the orchestrator's Gating, **After Review fixes: no code.**).
+
+`count <repo> <sha>` prints the number of commits
 in `<sha>..HEAD` outside the task root, counted the way `ranges` counts; `rewritten` when `<sha>`
 is not a commit of that repository or is not an ancestor of `HEAD`, and exit 2 when `<repo>` is not
 a repository of the task. They are what the validation-scope lint, `scripts/lint-validation-scope.sh`, measures with.

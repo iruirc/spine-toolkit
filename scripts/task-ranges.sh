@@ -6,6 +6,7 @@
 #        scripts/task-ranges.sh ranges <task-dir> --since base|reviewed|done|validated [--fallback base]  # JSON
 #        scripts/task-ranges.sh since  <task-dir> --action run|continue|redo|restart|restart-full|catch-up|fix-review  # base Review reads from
 #        scripts/task-ranges.sh dirty  <task-dir>                                 # uncommitted work the base did not hold
+#        scripts/task-ranges.sh untouched <task-dir>                              # none, or one code line per cause
 #        scripts/task-ranges.sh count  <task-dir> <repo> <sha>                    # commits after sha, or rewritten
 #        scripts/task-ranges.sh unreachable <task-dir> <sha>...                   # shas not the task's
 #        scripts/task-ranges.sh commits <task-dir> <a>..<b>                       # a and what follows
@@ -15,7 +16,7 @@
 # Exit:  0, or 2 on a usage error, a record it cannot read, or a recorded repository gone.
 set -euo pipefail
 
-[ "$#" -ge 2 ] || { echo "usage: $0 record|tips|ranges|since|dirty|count|unreachable|commits|last|names|owners <task-dir> [--kind k | --since s [--fallback base] | --action a | <repo> <sha> | <sha>... | <a>..<b>]" >&2; exit 2; }
+[ "$#" -ge 2 ] || { echo "usage: $0 record|tips|ranges|since|dirty|untouched|count|unreachable|commits|last|names|owners <task-dir> [--kind k | --since s [--fallback base] | --action a | <repo> <sha> | <sha>... | <a>..<b>]" >&2; exit 2; }
 [ -d "$2" ] || { echo "not a directory: $2" >&2; exit 2; }
 resolver="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/resolve-settings.sh"
 paths="$("$resolver" raw "$2" Paths)" || exit 2
@@ -216,6 +217,38 @@ def names():
             for key, _ in found}
 
 
+def measure(since):
+    kind, name = KINDS[since]
+    rec = recorded(kind, name)
+    gone = sorted(set(rec) - set(REPOS))
+    if gone:
+        die('%s names %s, which is not a repository of this task on disk' % (name, ', '.join(gone)))
+    out = {}
+    for rel, top in sorted(REPOS.items()):
+        sha = rec.get(rel)
+        if not sha and since == 'base':
+            sha = fallback_base(top)
+        if not sha:
+            out[rel] = {'range': None, 'commits': None, 'state': 'unknown'}
+        elif git(top, 'merge-base', '--is-ancestor', sha, 'HEAD') is None:
+            out[rel] = {'range': None, 'commits': None, 'state': 'rewritten'}
+        else:
+            out[rel] = {'range': sha + '..HEAD', 'commits': count(top, sha), 'state': 'ok'}
+    return out
+
+
+def dirty_repos():
+    recorded_dirty, out = base_dirty(), []
+    for rel, top in sorted(REPOS.items()):
+        fp = fingerprint(top)
+        # A status git cannot answer is not a clean one: the lint that reads this must not pass it.
+        if fp is False:
+            die('git status failed in %s' % rel)
+        if fp and fp != recorded_dirty.get(rel):
+            out.append(rel)
+    return out
+
+
 if CMD == 'record':
     if OPTS:
         die('usage: task-ranges.sh record <task-dir>')
@@ -248,25 +281,6 @@ elif CMD == 'ranges':
         die('usage: task-ranges.sh ranges <task-dir> --since %s [--fallback base, with reviewed|done]' % '|'.join(SINCES))
     since = OPTS[1]
 
-    def measure(since):
-        kind, name = KINDS[since]
-        rec = recorded(kind, name)
-        gone = sorted(set(rec) - set(REPOS))
-        if gone:
-            die('%s names %s, which is not a repository of this task on disk' % (name, ', '.join(gone)))
-        out = {}
-        for rel, top in sorted(REPOS.items()):
-            sha = rec.get(rel)
-            if not sha and since == 'base':
-                sha = fallback_base(top)
-            if not sha:
-                out[rel] = {'range': None, 'commits': None, 'state': 'unknown'}
-            elif git(top, 'merge-base', '--is-ancestor', sha, 'HEAD') is None:
-                out[rel] = {'range': None, 'commits': None, 'state': 'rewritten'}
-            else:
-                out[rel] = {'range': sha + '..HEAD', 'commits': count(top, sha), 'state': 'ok'}
-        return out
-
     repos = measure(since)
     # Per repository: a record the previous review or Done cannot give is measured from the base;
     # the others keep theirs (conventions/task-ranges.md -> Ranges).
@@ -291,14 +305,24 @@ elif CMD == 'since':
 elif CMD == 'dirty':
     if OPTS:
         die('usage: task-ranges.sh dirty <task-dir>')
-    recorded_dirty = base_dirty()
-    for rel, top in sorted(REPOS.items()):
-        fp = fingerprint(top)
-        # A status git cannot answer is not a clean one: the lint that reads this must not pass it.
-        if fp is False:
-            die('git status failed in %s' % rel)
-        if fp and fp != recorded_dirty.get(rel):
-            print(rel)
+    for rel in dirty_repos():
+        print(rel)
+elif CMD == 'untouched':
+    if OPTS:
+        die('usage: task-ranges.sh untouched <task-dir>')
+    # Whether anything outside the task root changed since Validation and Review: one line per cause,
+    # by repository, or none. A record that is missing or rewritten is code, never a clean pass.
+    found = {rel: [] for rel in REPOS}
+    for since in ('validated', 'reviewed'):
+        for rel, r in measure(since).items():
+            if r['state'] != 'ok':
+                found[rel].append('%s since %s' % (r['state'], since))
+            elif r['commits'] > 0:
+                found[rel].append('%d commits since %s' % (r['commits'], since))
+    for rel in dirty_repos():
+        found[rel].append('uncommitted')
+    lines = ['code %s: %s' % (rel, cause) for rel, causes in sorted(found.items()) for cause in causes]
+    print('\n'.join(lines) or 'none')
 elif CMD == 'count':
     if len(OPTS) != 2:
         die('usage: task-ranges.sh count <task-dir> <repo> <sha>')

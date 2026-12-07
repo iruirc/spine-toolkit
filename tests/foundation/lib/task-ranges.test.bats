@@ -693,3 +693,92 @@ field() { # $1 repo key, $2 field; stdin: ranges JSON → the value, or "absent"
   [ "$(field Packages/Core range <<<"$after")" = "$(field Packages/Core range <<<"$before")" ] || { echo "$before / $after"; return 1; }
   [ "$("$TR" since "$TASK" --action fix-review)" = reviewed ] || return 1
 }
+
+commit_config() { # the project's config file is uncommitted state of its own; settle it before a record
+  git -C "$PROJ" add CLAUDE-spine-toolkit.md
+  git -C "$PROJ" -c user.name=t -c user.email=t@t commit -qm config
+}
+
+@test "untouched prints none when only the tasks folder changed after Validation and Review" {
+  track_tasks
+  commit_config
+  "$TR" tips "$TASK" --kind validated >"$TASK/Validation.md"
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  commit "$PROJ" Tasks/ACTIVE/001-x/ManualChecks.md
+  run "$TR" untouched "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = none ] || { echo "$output"; return 1; }
+}
+
+@test "untouched names a code commit since validated" {
+  commit_config
+  "$TR" tips "$TASK" --kind validated >"$TASK/Validation.md"
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  commit "$PROJ/Packages/Core" c.txt
+  run "$TR" untouched "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF 'code Packages/Core: 1 commits since validated' <<<"$output" || { echo "$output"; return 1; }
+  grep -qxF 'code Packages/Core: 1 commits since reviewed' <<<"$output" || { echo "$output"; return 1; }
+  [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 2 ] || { echo "$output"; return 1; }
+}
+
+@test "untouched names uncommitted work outside the tasks folder" {
+  commit_config
+  "$TR" tips "$TASK" --kind validated >"$TASK/Validation.md"
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  echo x >>"$PROJ/Packages/Core/core.txt"
+  run "$TR" untouched "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'code Packages/Core: uncommitted' ] || { echo "$output"; return 1; }
+}
+
+@test "untouched without a validated record is code" {
+  commit_config
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  run "$TR" untouched "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF 'code .: unknown since validated' <<<"$output" || { echo "$output"; return 1; }
+  grep -qxF 'code Packages/Core: unknown since validated' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "untouched without a reviewed record is code, and a rewritten record says so" {
+  commit_config
+  "$TR" tips "$TASK" --kind validated >"$TASK/Validation.md"
+  run "$TR" untouched "$TASK"
+  [ "$output" = "$(printf 'code .: unknown since reviewed\ncode Packages/Core: unknown since reviewed')" ] || { echo "$output"; return 1; }
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  git -C "$PROJ" -c user.name=t -c user.email=t@t commit -q --amend -m amended
+  run "$TR" untouched "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf 'code .: rewritten since validated\ncode .: rewritten since reviewed')" ] || { echo "$output"; return 1; }
+}
+
+@test "untouched with the tasks folder in its own repository" {
+  commit_config
+  "$TR" tips "$TASK" --kind validated >"$TASK/Validation.md"
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  commit "$PROJ/Tasks" tasks.txt
+  run "$TR" untouched "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = none ] || { echo "$output"; return 1; }
+  commit "$PROJ" a.txt
+  run "$TR" untouched "$TASK"
+  grep -qxF 'code .: 1 commits since validated' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "untouched names a commit Review never saw" {
+  commit_config
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  commit "$PROJ" a.txt
+  "$TR" tips "$TASK" --kind validated >"$TASK/Validation.md"
+  run "$TR" untouched "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'code .: 1 commits since reviewed' ] || { echo "$output"; return 1; }
+}
+
+@test "untouched takes no options" {
+  commit_config
+  run "$TR" untouched "$TASK" --since base
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  grep -qF 'usage: task-ranges.sh untouched <task-dir>' <<<"$output" || { echo "$output"; return 1; }
+}
