@@ -7,11 +7,12 @@ both sides are compared without bold, underline and code marks, list markers, su
 doubled spaces.
 
 A reply line is a candidate for echo when it says what a prompt line of two words or more says, or
-when it sits next to a non-blank reply line and the two, joined by a space and normalized together
-(so a quote or a marker at the wrap point goes), say at least four words that the prompt says
-somewhere, as the halves of a line the terminal wrapped do. A single line that is only a piece of a
-longer prompt line is not a candidate. A prompt line of one word is never compared on its own: a
-bare id is as likely the owner's answer as the prompt's.
+when it and a neighbouring non-blank reply line, each of two words or more, joined by a space and
+normalized together (so a quote or a marker at the wrap point goes), are at least four words of one
+prompt line, as the halves of a line the terminal wrapped are. A single line that is only a piece
+of a longer prompt line is not a candidate. A prompt line of one word is never compared on its own,
+and a reply line of one word is never echo nor half of a wrap: a bare id is as likely the owner's
+answer as the prompt's.
 
 A candidate is dropped when it names a finding of the review, the id as a whole word, as the review
 writes it; or when a neighbouring non-blank reply line, the previous or the next, is a candidate
@@ -55,17 +56,19 @@ def strip_echo(reply, prompt, ids=()):
     findings."""
     lines = [n for n in map(_normal, prompt.split('\n')) if n]
     said = {n for n in lines if len(n.split()) > 1}
-    whole = ' ' + ' '.join(lines) + ' '
+    padded = [' ' + n + ' ' for n in lines]
     raw = reply.split('\n')
     norm = [_normal(line) for line in raw]
 
     def wrapped(i):
-        """Line i and the non-blank line before or after it, joined and normalized, are said by
-        the prompt."""
+        """Line i and the non-blank line before or after it, each of two words or more, joined and
+        normalized, are a piece of one line of the prompt."""
+        if len(norm[i].split()) < 2:
+            return False
         for j in (i - 1, i + 1):
-            if 0 <= j < len(norm) and norm[j]:
+            if 0 <= j < len(norm) and len(norm[j].split()) >= 2:
                 pair = _normal(raw[min(i, j)] + ' ' + raw[max(i, j)])
-                if len(pair.split()) >= _WRAPPED_MIN_WORDS and ' ' + pair + ' ' in whole:
+                if len(pair.split()) >= _WRAPPED_MIN_WORDS and any(' ' + pair + ' ' in line for line in padded):
                     return True
         return False
 

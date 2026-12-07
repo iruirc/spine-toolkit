@@ -646,6 +646,33 @@ MD
   [ "$output" = "$(printf '%s\n' "dropped text=$line" 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
 }
 
+# The review of m2 and m3 with a prompt that prints a way per line, and a line of m3 after the ways.
+two_findings_p1() {
+  cat >"$R" <<'MD'
+## Findings
+
+**m2. Average divides by zero**
+
+**m3. Icon is a pixel off**
+MD
+  prompt "$(printf '%s\n' 'Pick the findings:' 'm2 — Average divides by zero' \
+    '- raise ValueError with a message for the caller' '- return None and log it' 'm3 — Icon is a pixel off')"
+}
+
+@test "a way line and a bare id after it are not the two halves of a wrapped line" {
+  two_findings_p1
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'm2:' '- return None and log it' 'm3')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m2 bare=0' 'named id=m3 bare=1')" ] || { echo "$output"; return 1; }
+}
+
+@test "a bare id after a pasted line is not half of a wrapped line" {
+  two_findings_p1
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<"$(printf '%s\n' 'Pick the findings:' 'm2')"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'dropped text=Pick the findings:' 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
+}
+
 # scripts/lib/prompt_echo.py is read by two scripts and named by no other test, so it is called here.
 @test "strip_echo of scripts/lib/prompt_echo.py keeps a lone candidate only under an id" {
   run python3 -c '
@@ -654,6 +681,10 @@ sys.path.insert(0, sys.argv[1] + "/scripts/lib")
 from prompt_echo import strip_echo
 prompt = "m2 - Average divides by zero\n- raise ValueError with a message for the caller\n"
 way = "raise ValueError with a message for the caller"
+two = "alpha beta gamma delta\nepsilon zeta eta theta\n"
+assert strip_echo("gamma delta\nepsilon zeta", two, ["m2"]) == ("gamma delta\nepsilon zeta", []), "halves of two prompt lines are not a wrap"
+assert strip_echo("gamma delta\neta theta", two, ["m2"]) == ("gamma delta\neta theta", []), "nor are pieces of two lines"
+assert strip_echo("alpha beta gamma\ndelta alpha", "alpha beta gamma delta alpha\n", ["m2"]) == ("", ["alpha beta gamma", "delta alpha"]), "halves of one line are"
 assert strip_echo("m2:\n" + way, prompt, ["m2"]) == ("m2:\n" + way, []), "lone way kept"
 assert strip_echo("m2 - Average divides by zero\n- " + way, prompt, ["m2"]) == ("", ["m2 - Average divides by zero", "- " + way]), "block dropped"
 assert strip_echo(way, prompt, ["m2"]) == ("", [way]), "a lone candidate with no id before it is echo"
