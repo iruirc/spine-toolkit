@@ -504,7 +504,7 @@ Some of the checked findings need your decision — what a round left them for, 
 {line}
 
 ## fix_choice_other_way_hint
-To fix a finding another way than the recommended one, send as a message, instead of answering here, the ids of every finding to fix and the way for that one.
+To fix a finding in a way other than the recommended one, send a message instead of answering here: name every finding to fix, and give the way for the one that departs from its recommended way.
 
 ## fix_choice_own_way
 {id}: the reviewer advised «{reviewer}»; I suggest «{mine}» instead, because {why}.

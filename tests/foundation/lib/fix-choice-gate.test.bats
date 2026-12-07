@@ -91,6 +91,12 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
 @test "a checked finding with ways goes to the round with its recommended way" {
   g="$(section "$S" 'Gating')"
   ! grep -qF -- '`ways=` of 2 or more' <<<"$g" || { echo "Gating still sends a finding with ways to the typed prompt"; return 1; }
+  # The old rule in any wording: a clause that makes a finding with several ways wait for the owner
+  # or for a typed way, unless it denies it. Clauses end at a full stop, semicolon, colon or comma.
+  old="$(tr '\n' ' ' <<<"$g" | sed -E 's/([.;:,]) /\1\n/g' \
+    | grep -iE '((several|multiple|more than one|two or more|[2-9] or more) ways|`ways=` of)|((finding|recommendation) (with|offers|lists|has) [a-z ]*ways.*(wait|typed))|((wait|typed).*finding (with|whose recommendation (offers|lists|has)) [a-z ]*ways)' \
+    | grep -ivE "(not|never|no longer) wait" || true)"
+  [ -z "$old" ] || { echo "Gating still makes a finding with ways wait for a typed way: $old"; return 1; }
   for f in 'its `(recommended)` way' 'fix_choice_other_way_hint' 'fix_choice_ways_prompt' 'fix_choice_ways_missing' \
            'the reply is recorded with `run-file.sh add-decision`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost the ways step: $f"; return 1; }
@@ -101,7 +107,7 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
   r='is fixed the way marked (recommended), unless an owner'"'"'s decision of this round names another'
   grep -qF -- "$r" "$ROOT/workflow-src/prelude.js" || { echo "prelude: no recommended-way rule"; return 1; }
   for f in "$ROOT"/workflows/profile-*.js; do
-    grep -q 'const fixGuidance' "$f" || continue
+    grep -q 'const fixGuidance' "$f" || { echo "$(basename "$f"): no fixGuidance declaration"; return 1; }
     grep -qF -- "$r" "$f" || { echo "$(basename "$f"): no recommended-way rule"; return 1; }
   done
 }
@@ -195,11 +201,12 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
 }
 
 # The line a Method B Done writes under a finding with more than one way lives only in the five
-# Method B skills; the literal it writes when the directive chose the way is what these hold.
-@test "a review-fix round names the literal for a way the owner's directive chose" {
+# Method B skills; the literal it writes when a decision chose the way is what these hold.
+@test "a review-fix round names the literal for a way the owner's decision chose" {
   for p in bug feature refactor quick test; do
     d="$(awk '/^- \*\*Done\*\*/{f=1;print;next} f&&(/^- \*\*/||/^## /){exit} f' "$ROOT/skills/workflow-$p/SKILL.md")"
-    grep -qF "\`by the owner's directive\`" <<<"$d" || { echo "workflow-$p: the Done bullet does not name the way-taken literal"; return 1; }
+    grep -qF "\`by the owner's decision\`" <<<"$d" || { echo "workflow-$p: the Done bullet does not name the way-taken literal"; return 1; }
+    ! grep -qF "owner's directive" <<<"$d" || { echo "workflow-$p: the Done bullet mixes directive and decision"; return 1; }
   done
 }
 
@@ -456,8 +463,10 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
 }
 
 @test "a line the orchestrator offered is never called the owner's wording" {
+  b="$(grep -F -- '- **The line it offered.**' "$S")"
+  [ -n "$b" ] || { echo "SKILL.md: no bullet of the line it offered"; return 1; }
   for f in 'the line it offered and the owner sent' "never as the owner's wording"; do
-    grep -qF -- "$f" "$S" || { echo "SKILL.md lost: $f"; return 1; }
+    grep -qF -- "$f" <<<"$b" || { echo "The line it offered lost: $f"; return 1; }
   done
 }
 
@@ -485,7 +494,7 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
 # message sent instead of a window answer may paste the window. A re-ask keeps the first prompt.
 @test "the prompt file holds everything printed at the stop until the stop ends" {
   g="$(section "$S" 'Gating')"
-  for f in "everything the orchestrator printed at this stop since the owner's last message" \
+  for f in "everything the orchestrator printed at this stop since the owner's last typed message" \
            'the `fix_choice_own_way` and `fix_choice_own_way_none` notices printed before it' \
            '`fix_choice_auq_intro` and the window'"'"'s text' 'so that reply gets `--prompt` too' \
            'neither names it nor enters `decisions`' \
@@ -498,4 +507,29 @@ fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_ch
   for l in en ru; do
     key "$l" info_fix_choice_echo_dropped | grep -qF '{lines}' || { echo "$l: info_fix_choice_echo_dropped"; return 1; }
   done
+}
+
+# What the window says of a finding that needs a way is a decision of the owner, named itself: the
+# history of a round is not one, and a decision carries no word of the orchestrator's.
+@test "the needs-way example names the missing decision, and both fallbacks take the same way" {
+  g="$(section "$S" 'Gating')"
+  ! grep -qF 'for want of one' <<<"$g" || { echo "Gating: the example names the round's history"; return 1; }
+  grep -qF 'name that value or choice itself' <<<"$g" || { echo "Gating: the example does not name the decision"; return 1; }
+  w="the way verbatim from the finding's text in \`Review.md\` — its \`recommended=1\` way, else its recommendation's words, which the orchestrator reads in \`Review.md\` itself"
+  [ "$(grep -cF -- "$w" <<<"$g")" -ge 2 ] || { echo "Gating: step 2 and step 3 word the fallback differently"; return 1; }
+  grep -qF -- "$w; and from its title only when neither names one" <<<"$g" || { echo "Gating: step 2 does not take the title last"; return 1; }
+}
+
+@test "the prompt file of a typed reply keeps the window's text after the window is answered" {
+  g="$(section "$S" 'Gating')"
+  grep -qF "since the owner's last typed message — an answer picked in the window is not one" <<<"$g" \
+    || { echo "Gating: the file loses the window's text once it is answered"; return 1; }
+  [ "$(grep -oF 'with `--prompt` as step 5 says' <<<"$g" | wc -l)" -ge 2 ] || { echo "Gating: step 4's typed replies name no --prompt"; return 1; }
+}
+
+@test "the other-way hint names every finding to fix and the way for the one that departs" {
+  key en fix_choice_other_way_hint | grep -qF 'name every finding to fix, and give the way for the one that departs from its recommended way' \
+    || { echo "en: fix_choice_other_way_hint"; return 1; }
+  key ru fix_choice_other_way_hint | grep -qF "$(unescape '\u0443\u043a\u0430\u0436\u0438 \u0441\u043f\u043e\u0441\u043e\u0431 \u0434\u043b\u044f \u0442\u043e\u0439, \u0447\u0442\u043e \u043e\u0442\u0445\u043e\u0434\u0438\u0442 \u043e\u0442 \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u043e\u0432\u0430\u043d\u043d\u043e\u0433\u043e')" \
+    || { echo "ru: fix_choice_other_way_hint"; return 1; }
 }
