@@ -385,3 +385,13 @@ no_code_block() {
     for k in known_failures_flaky_prompt known_failures_skip; do grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no $k"; return 1; }; done
   done
 }
+
+@test "every Method B skill runs a manual fix round to Review without a stop between stages" {
+  for p in bug feature refactor test quick; do
+    m="$(section "$ROOT/skills/workflow-$p/SKILL.md" '3. Manual mode')"
+    [ -n "$m" ] || { echo "workflow-$p: no 3. Manual mode section"; return 1; }
+    for s in '**A fix round runs as one dispatch.**' '`fix-review`' 'Review'; do
+      grep -qF -- "$s" <<<"$m" || { echo "workflow-$p Manual mode lost: $s"; return 1; }
+    done
+  done
+}

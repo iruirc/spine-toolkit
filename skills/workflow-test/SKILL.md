@@ -192,6 +192,8 @@ the stage's summary, and neither stops the stage. Both are silent and exit 0 in 
 
 After each completed stage the orchestrator asks the user its stage gate, as its Gating → **Manual** defines it (`skills/orchestrator/SKILL.md`): the question and its options are the orchestrator's locale keys, not this skill's.
 
+A `fix-review` round is the exception: its stages, from the code stage up to Review, run as one dispatch with no gate between them — Gating → **A fix round runs as one dispatch.** in `skills/orchestrator/SKILL.md`. Under Method B the main session runs them one after another the same way, and stops only where that item says.
+
 Workflow-test **does NOT ask the user itself** — it returns control to the orchestrator after a stage completes (see section 5, Output Contract) with `next_recommended_action`. The decision to pause, continue, or capture discussions in `Questions.md` is the orchestrator's responsibility.
 
 If the active host has no structured question tool, the orchestrator uses a textual fallback (numbered options + reply parsing). That is the orchestrator's responsibility, not workflow-test's.
