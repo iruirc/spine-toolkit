@@ -71,7 +71,7 @@ config() {
   run --separate-stderr "$WR" check "$P"
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  [[ "$stderr" == *"SPINE.md"* ]]
+  [[ "$stderr" == *"SPINE.md"* ]] || { echo "$stderr"; return 1; }
 }
 
 @test "check: a refused Work line exits 2 with its message on stderr" {
@@ -79,7 +79,7 @@ config() {
   run --separate-stderr "$WR" check "$P"
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  [[ "$stderr" == "## Paths: Work '~/Work' "* ]]
+  [[ "$stderr" == "## Paths: Work '~/Work' "* ]] || { echo "$stderr"; return 1; }
 }
 
 @test "usage: an unknown command or a missing project exits 2" {
@@ -123,8 +123,8 @@ config() {
   touch "$P/Work/keep"
   run "$WR" link "$P"
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: ## Paths: Work '/Work -> ../repo': "* ]]
-  [[ "$output" == *"is a folder, not the declared link"* ]]
+  [[ "$output" == "refused: ## Paths: Work '/Work -> ../repo': "* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"is a folder, not the declared link"* ]] || { echo "$output"; return 1; }
   [ ! -L "$P/Work" ]
   [ -f "$P/Work/keep" ]
 }
@@ -135,7 +135,7 @@ config() {
   ln -s ../other "$P/Work"
   run "$WR" link "$P"
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "*"links to ../other, not ../repo"* ]]
+  [[ "$output" == "refused: "*"links to ../other, not ../repo"* ]] || { echo "$output"; return 1; }
   [ "$(readlink "$P/Work")" = "../other" ]
 }
 
@@ -143,7 +143,7 @@ config() {
   config '- Work: /Work -> ../nowhere'
   run "$WR" link "$P"
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "*"does not exist"* ]]
+  [[ "$output" == "refused: "*"does not exist"* ]] || { echo "$output"; return 1; }
   [ ! -L "$P/Work" ]
 }
 
@@ -264,7 +264,7 @@ config() {
   cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
   run "$WR" init "$P" "$BATS_TEST_TMPDIR/repo" commit
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || { echo "$output"; return 1; }
   cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
   [ ! -L "$P/Work" ]
 }
