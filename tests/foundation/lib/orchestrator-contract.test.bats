@@ -270,7 +270,7 @@ section() {
 
 @test "the artifact language check names its own boundary and the path after a REVIEW move" {
   lang="$(awk '/^\*\*Artifact language\.\*\*/{f=1} f&&/^On exit 1/{exit} f' "$SKILL")"
-  for token in '`stage_done_prompt`' '`auto` Method A range' '`moved-to-done`' '<Tasks>/DONE/<folder>'; do
+  for token in '`stage_done_prompt`' '`auto` Method A range' '`moved-to-done`' '<tasks_root>/DONE/<folder>'; do
     grep -qF -- "$token" <<<"$lang" || { echo "the Artifact language paragraph does not name $token"; return 1; }
   done
   ! grep -qF 'budget' <<<"$lang" || { echo "the language check still leans on the budget"; return 1; }
@@ -681,9 +681,9 @@ section() {
   for token in 'stage-leftovers.sh snap' 'stage-leftovers.sh diff' 'stage-leftovers.sh kill' 'stage-leftovers.sh watch' \
                '`roots`' '`status: interrupted`' '`TaskStop`' 'stage_error_prompt' \
                '`run_in_background`' '`mcp__*`' 'long_run.stall' '`added` file in a root is shown, never removed' \
-               "--task-dir '<Tasks>/*/<task folder>'" "--exclude '<Tasks>/_calibration'" '--project <project root>' '`## EnvironmentWrites`' 'leftovers_option_remove_added' 'whose `root` is the task folder' 'A path in double quotes' 'A path that ends in `/`' \
+               "--task-dir '<tasks_root>/*/<task folder>'" "--exclude '<tasks_root>/_calibration'" '--project <project root>' '`## EnvironmentWrites`' 'leftovers_option_remove_added' 'whose `root` is the task folder' 'A path in double quotes' 'A path that ends in `/`' \
                'Act on nothing before the user answers' 'Method B has no watch' 'stage_watch_failed' \
-               "status directory is replaced by \`*\`" "'<Tasks>/*/<task folder>'" '--since <now>' \
+               "status directory is replaced by \`*\`" "'<tasks_root>/*/<task folder>'" '--since <now>' \
                'stage-leftovers.sh restore' 'stage-leftovers.sh leave' 'stage-leftovers.sh held' 'again=1' \
                'leftover_tree_again' 'leftovers_option_restore_again' 'leftovers_held' \
                'the `root` of its line' 'When `restore` exits non-zero' \
@@ -730,10 +730,10 @@ section() {
   check="$(grep -bo 'stage-leftovers.sh foreign' <<<"$para" | head -1 | cut -d: -f1)"
   add="$(grep -bo 'add -A X' <<<"$para" | head -1 | cut -d: -f1)"
   [ "$check" -lt "$add" ] || { echo "the foreign check comes after add -A"; return 1; }
-  cal="$(grep -bo '<Tasks>/_calibration' <<<"$para" | head -1 | cut -d: -f1)"
+  cal="$(grep -bo '<tasks_root>/_calibration' <<<"$para" | head -1 | cut -d: -f1)"
   [ -n "$cal" ] && [ "$cal" -lt "$add" ] \
     || { echo "the calibration logs Done writes are not added to the task's documents commit"; return 1; }
-  for token in 'rev-parse --show-toplevel' 'check-ignore -q <Tasks>/_calibration'; do
+  for token in 'rev-parse --show-toplevel' 'check-ignore -q <tasks_root>/_calibration'; do
     grep -qF -- "$token" <<<"$para" || { echo "the task's documents paragraph does not name $token"; return 1; }
   done
   gate="$(grep -bo 'rev-parse` fails' <<<"$para" | head -1 | cut -d: -f1)"

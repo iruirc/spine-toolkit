@@ -32,7 +32,7 @@ versioned with it.
 Two other kinds of documentation are **not declarable** here, because the toolkit already gives
 each a home. What was done and in what order is the progress of a direction
 (`conventions/directions.md`), generated from the tasks that name it. The history of decisions —
-what was considered and rejected and why at the time — is the task root, `<Tasks>`. That is why a
+what was considered and rejected and why at the time — is the task root, `<tasks_root>`. That is why a
 component carries no genre: another place for the same statement to live is another place for it
 to diverge. A registry that still declares a genre, or the list of task folders an older
 format fed into a component, is refused by name.
@@ -41,7 +41,7 @@ format fed into a component, is refused by name.
 
 The name is the only way to refer to a component. A path can move and a repository can change;
 the name does not. The same reason a task is referred to by its full slug and not by
-`<Tasks>/ACTIVE/<slug>` — the path breaks on the day the task closes.
+`<tasks_root>/ACTIVE/<slug>` — the path breaks on the day the task closes.
 
 ## One component, one home
 

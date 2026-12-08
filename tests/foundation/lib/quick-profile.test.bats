@@ -108,9 +108,9 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
   grep -F 'Does NOT' "$s" | grep -qF '`[TASK_TYPE]`' || { echo "workflow-quick: the type the profile leaves alone is not named"; return 1; }
 }
 
-@test "every stage brief names the contract's task root, so <Tasks> means something to the agent" {
+@test "every stage brief names the contract's task root, so <tasks_root> means something to the agent" {
   out="$(run_quick "$(contract ', "tasks_root": "/p/Work/tasks"')" "{$EDITED, $PASSED, $APPROVED, $DONE}")"
   for l in edit validation review done; do
-    prompt_of "$l" <<<"$out" | grep -qF 'Task root (<Tasks> in any skill): /p/Work/tasks' || { echo "the $l brief has no task root"; return 1; }
+    prompt_of "$l" <<<"$out" | grep -qF 'Task root (<tasks_root> in any skill): /p/Work/tasks' || { echo "the $l brief has no task root"; return 1; }
   done
 }

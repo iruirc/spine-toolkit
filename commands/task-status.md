@@ -7,4 +7,4 @@ Activate `spine-toolkit:task-status`.
 
 $ARGUMENTS parsing:
 - Non-empty — show progress for a specific task (task_id = $ARGUMENTS)
-- Empty — show a compact table of all tasks in `<Tasks>/ACTIVE/` (`<Tasks>` is the task root)
+- Empty — show a compact table of all tasks in `<tasks_root>/ACTIVE/` (`<tasks_root>` is the task root)

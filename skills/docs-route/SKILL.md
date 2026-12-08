@@ -65,7 +65,7 @@ whether the resolver's contract moved.
 
 Only what a reader must not break: the invariant, the contract, the rule, the mapping, and the
 one line of why it is that way. Rejected alternatives that must outlive the task get **one line
-each, without their argument** — the argument stays in `<Tasks>/`. Never copy an investigation
+each, without their argument** — the argument stays in `<tasks_root>/`. Never copy an investigation
 artifact into a component; that produces a second home for a statement, which is the failure the
 whole mechanism exists to prevent.
 

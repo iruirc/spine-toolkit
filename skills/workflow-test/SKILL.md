@@ -212,7 +212,7 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
 {
   status: ok | error | cancelled | interrupted,
   last_completed_stage: Analyze | Plan | Write | Validation | Review | Done,
-  artifact_path: <path to the final artifact, e.g. <Tasks>/ACTIVE/001-test/Done.md>,
+  artifact_path: <path to the final artifact, e.g. <tasks_root>/ACTIVE/001-test/Done.md>,
   next_recommended_action: continue | stop | ask_user,
   validation_status: PASSED | PASSED_WITH_FLAKES | FAILED | FLAKY | absent,
   outside_failures: [{repository, module, test, outcome: known | flaky | red, entry}] | absent,

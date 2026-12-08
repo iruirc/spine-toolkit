@@ -35,7 +35,7 @@ Exit codes: 0 success or a no-op, 1 a refusal or a finding, 2 usage. A refusal i
 
 ## Process
 
-0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<Tasks>`, the task root (`conventions/task-settings.md`).
+0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<tasks_root>`, the task root (`conventions/task-settings.md`).
 1. **Which direction.**
    - Called by `direction-new` (`from_new: true`): the name is given and its file was just created; skip the rest of this step.
    - `<core root>/scripts/directions.sh dir <project root>` prints nothing: directions are off. Say so with key `error_directions_off` and stop.
@@ -53,7 +53,7 @@ Exit codes: 0 success or a no-op, 1 a refusal or a finding, 2 usage. A refusal i
    - The refused files of `generate`, if any (see Script).
    - The lines of `assign` that name `stage-foreign`: the slug of a moved task is still listed in the `Tasks:` of a stage of its old direction. This skill does not edit stages; the owner removes those slugs by hand. Report them with key `report_stage_leftovers` with placeholder `{findings}`.
    - One line about order, with key `report_depends_hint`: the order of work is set by a `[DEPENDS] = [<slug>, …]` line in the `Task.md` of the waiting task, and `directions.sh generate` follows an edit of it. Never asked for here.
-   - The files changed, with key `report_files_changed` with placeholder `{files}`, grouped by repository: each assigned task's `Task.md`, found as `<Tasks>/<STATUS>/<slug>/Task.md` with the status from the `tasks` output, and each direction file named by a `regenerated` line, the `<repo>` of each being the `git rev-parse --show-toplevel` of its folder, `none` outside a git repository. Called by `direction-new`, do not print this one: hand the list back to it with the rest of the report.
+   - The files changed, with key `report_files_changed` with placeholder `{files}`, grouped by repository: each assigned task's `Task.md`, found as `<tasks_root>/<STATUS>/<slug>/Task.md` with the status from the `tasks` output, and each direction file named by a `regenerated` line, the `<repo>` of each being the `git rev-parse --show-toplevel` of its folder, `none` outside a git repository. Called by `direction-new`, do not print this one: hand the list back to it with the rest of the report.
 
 ## Rules
 

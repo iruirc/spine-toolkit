@@ -211,10 +211,10 @@ answers.
 | `scene_data` | — | `## Paths`, line `- Scene data: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `""`: no line, an empty one, or no config |
 | `test_scopes` | — | `## TestScopes`, a table of `Module`, `Parts below`, `Always` | one row per module; `Parts below` a path from the module's source root, no leading, trailing or doubled `/`, no `.` or `..` segment, no `~`; a line that does not parse stops the run | `[]`: no block, an empty one, or no config |
 
-`<Tasks>` is the task root: the absolute path in the `tasks_root` field (`resolve-settings.sh json`) or
+`<tasks_root>` is the task root: the absolute path in the `tasks_root` field (`resolve-settings.sh json`) or
 printed by `resolve-settings.sh tasks-root`. `- Tasks:` in `## Paths` sets it; with no line it is
 `<project root>/Tasks`. The status folders lie directly in it. Every skill, convention, command and doc
-writes the task root as `<Tasks>`, and a lint (`tests/foundation/lib/tasks-root-text.test.bats`) keeps
+writes the task root as `<tasks_root>`, and a lint (`tests/foundation/lib/tasks-root-text.test.bats`) keeps
 the default root spelled as a path out of them.
 
 `driver` walks this same chain but never rides the Outbound Contract: a workflow script must not

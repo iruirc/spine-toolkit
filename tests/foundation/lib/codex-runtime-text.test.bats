@@ -176,7 +176,7 @@ codex_section() { awk -v h="$1" '$0==h{on=1; next} on && /^## /{exit} on' "$ROOT
 @test "the Codex map says how commits pass the read-only .git" {
   sec="$(codex_section '## Git')"
   [ -n "$sec" ] || { echo "no ## Git"; false; }
-  for s in '.codex/rules/spine.rules' 'without `-C`' '`<Tasks>` with its own `.git`' 'lists it'; do
+  for s in '.codex/rules/spine.rules' 'without `-C`' '`<tasks_root>` with its own `.git`' 'lists it'; do
     grep -qF -- "$s" <<<"$sec" || { echo "missing: $s"; false; }
   done
 }

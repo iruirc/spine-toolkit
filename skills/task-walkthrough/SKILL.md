@@ -20,7 +20,7 @@ Commit messages do not make this artifact redundant. `conventions/commit-message
 
 - After `Done` has made its own commits — the one write at `[WALKTHROUGH_WHEN] = [done]`, the default, over the task's whole range; Done itself never edits this file
 - End of the implementing stage too, only at `[WALKTHROUGH_WHEN] = [stage]`: `Execute` (FEATURE), `Fix` (BUG), `Refactor` (REFACTOR), `Write` (TEST), `Edit` (QUICK); the write after `Done` then refreshes it, since documentation and tracker commits land after it
-- At `Done`, when Review left findings about a file that is already current and Done committed nothing outside `<Tasks>/` — a patch, not a refresh; see **Patching**
+- At `Done`, when Review left findings about a file that is already current and Done committed nothing outside `<tasks_root>/` — a patch, not a refresh; see **Patching**
 - At `Done` only, for EPIC — see **EPIC**
 - Not for RESEARCH or REVIEW — see **Not applicable**
 
@@ -397,7 +397,7 @@ A refresh that finds the file at the other depth rewrites it to the resolved one
 
 ## Patching
 
-At `Done`, Review's findings about `Walkthrough.md` reach the writer as one patch rather than a refresh when three things hold: the file is already current — `[COVERS]` ends at the task's last commit and nothing but `style` lines stood against it — Done committed nothing outside `<Tasks>/`, and at least one finding is about this file. Otherwise the findings ride on a refresh, as above.
+At `Done`, Review's findings about `Walkthrough.md` reach the writer as one patch rather than a refresh when three things hold: the file is already current — `[COVERS]` ends at the task's last commit and nothing but `style` lines stood against it — Done committed nothing outside `<tasks_root>/`, and at least one finding is about this file. Otherwise the findings ride on a refresh, as above.
 
 - **What to touch.** Only the places the findings name. A finding that needs a fact the file lacks takes it from the task's own commits, with `git log` and `git show`.
 - **What not to touch.** `[COVERS]`, `## Commits`, and every section no finding names. No new commit arrived, so there is nothing to append and no range to move.

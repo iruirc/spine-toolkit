@@ -339,17 +339,17 @@ anything — which is what lets F, G and C take the language and the platform fr
 
 6. Optional task folders (orthogonal to state, except F):
    ↓ state F → skip; that state asks nothing (step 4(e)).
-   `<Tasks>` is the task root (`conventions/task-settings.md`): run
+   `<tasks_root>` is the task root (`conventions/task-settings.md`): run
    `<core root>/scripts/resolve-settings.sh tasks-root` from the project root and take what it prints.
    Setup writes no `Tasks:` line and asks for none: the line is the user's to write, and a line already
    in `## Paths` is carried verbatim. Exit 2 (no project config or the line is refused) → print its message and skip this step;
    tasks_status = `tasks_status_skipped`.
-   If <Tasks> does not exist:
+   If <tasks_root> does not exist:
      AUQ using key `auq_create_tasks_structure` with options `auq_create_tasks_structure_options`, unless the input's `tasks` already answers it.
-     ↓ Yes, or `tasks = create` → mkdir -p <Tasks>/{TODO,ACTIVE,DONE,BACKLOG,RESEARCH,CHECK,UNABLE_FIX};
+     ↓ Yes, or `tasks = create` → mkdir -p <tasks_root>/{TODO,ACTIVE,DONE,BACKLOG,RESEARCH,CHECK,UNABLE_FIX};
        .gitkeep in each; tasks_status = `tasks_status_created`.
      ↓ No, or `tasks = skip` → skip; tasks_status = `tasks_status_skipped`.
-   If <Tasks> exists (folder, symlink, or file) → tasks_status = `tasks_status_already_existed`
+   If <tasks_root> exists (folder, symlink, or file) → tasks_status = `tasks_status_already_existed`
    (existing layouts, including manual symlinks, are NEVER overwritten).
 
 6a. Optional directions (orthogonal to state, except F and G):
@@ -773,7 +773,7 @@ In `templates/claude-md-stub/<lang>.md`:
   Cancel on the AUQ in state C runs step 6c and step 6d, then step 6e, and changes nothing else: in Claude Code
   that is no change at all unless step 6d or step 6e is answered yes (each asks before it changes anything). Keep the old name in
   state G is not a cancel: the config and CLAUDE.md stay as they are, and steps 6c, 6d and 6e still run.
-- **<Tasks> already exists** → no overwrite; report `tasks_status_already_existed`.
+- **<tasks_root> already exists** → no overwrite; report `tasks_status_already_existed`.
 - **The registry already exists** → no overwrite; report `docs_map_status_already_existed`.
 
 ## What this skill does NOT do

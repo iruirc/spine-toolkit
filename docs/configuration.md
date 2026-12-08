@@ -46,11 +46,11 @@ feeds every task: the folders `## Paths` names under `External packages` and `Ro
 with the project root, are the only places a stage agent may search for a file. A second one:
 `Known failures` names the project's registry of failures outside a task (`conventions/known-failures.md`),
 written from the project root as `External packages` is, a leading `/` included, or from the home
-folder with `~`, and `<Tasks>/KnownFailures.md` when left out; the resolver prints its absolute path
+folder with `~`, and `<tasks_root>/KnownFailures.md` when left out; the resolver prints its absolute path
 as `known_failures`.
 
 `Tasks` names the task root, the folder that holds the status folders (`TODO`, `ACTIVE`, `DONE` and the
-rest) and `_calibration/`: `- Tasks: /Work/tasks`. Every skill and stage writes it as `<Tasks>`
+rest) and `_calibration/`: `- Tasks: /Work/tasks`. Every skill and stage writes it as `<tasks_root>`
 ([`../conventions/task-settings.md`](../conventions/task-settings.md)); the resolver prints its absolute
 path as `tasks_root`, and `scripts/resolve-settings.sh tasks-root` prints it alone. The value is written
 from the project root with a leading `/`, as `External packages` is, and the name of its last folder is
@@ -496,7 +496,7 @@ The unit of the estimate. A project without this line gets `agent-run`; nothing 
 - `agent-run`: how long the agents' run from Execute to Review takes, as a best and a worst scenario, and how many
   gates it stops at. The `run-forecast` skill writes it as `### Run forecast` under `## Estimation` in `Plan.md`, and
   at Done the retrospective sets the measured run against it and logs a row in
-  `<Tasks>/_calibration/agent-run-log.md`.
+  `<tasks_root>/_calibration/agent-run-log.md`.
 - `days`: the estimate in engineering days, by the `feature-estimation` skill, as before.
 - `both`: both, in the one `## Estimation` section and the one retrospective.
 
@@ -680,7 +680,7 @@ The keys are `execute_per_phase` (default 8–20), `validation_per_module` (5–
 default and leaves the others alone; a malformed row, an unknown key or a placeholder is ignored, and the plan's
 `### Assumptions` says which default stood in. The forecast's confidence is `Low (uncalibrated)` while any
 coefficient it used is a default. `scripts/run-calibration.sh` proposes rows from
-`<Tasks>/_calibration/agent-run-log.md` once it holds three usable rows; the architect shows the proposal to the
+`<tasks_root>/_calibration/agent-run-log.md` once it holds three usable rows; the architect shows the proposal to the
 owner at Plan, and nothing is written to the config without the owner.
 
 ## TestScopes

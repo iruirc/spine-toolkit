@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # changed: sweep skills workflows conventions templates commands docs runtimes
-# The task root is written as the placeholder <Tasks>, defined once in conventions/task-settings.md.
+# The task root is written as the placeholder <tasks_root>, defined once in conventions/task-settings.md.
 # A bare Tasks/ path in a text sends an agent to <project>/Tasks even when the project configures
 # another root, so the texts are held to the placeholder.
 
@@ -33,6 +33,13 @@ sys.exit(1 if hits else 0)
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
-@test "the <Tasks> placeholder is defined in the task-settings convention" {
-  grep -qF '`<Tasks>` is the task root' "$ROOT/conventions/task-settings.md"
+@test "the <tasks_root> placeholder is defined in the task-settings convention" {
+  grep -qF '`<tasks_root>` is the task root' "$ROOT/conventions/task-settings.md"
+}
+
+@test "no <Tasks> placeholder is left" {
+  cd "$ROOT"
+  run grep -rlF '<Tasks>' skills conventions commands docs templates workflows workflow-src runtimes README.md AGENTS.md \
+    --exclude-dir=migrations
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
 }

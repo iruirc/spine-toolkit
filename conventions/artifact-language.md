@@ -74,7 +74,7 @@ own run, or, for the steps an EPIC range ran as nested workflows, by the orchest
 One line per finding, then a total:
 
 ```
-<Tasks>/ACTIVE/042-promo/Validation.md § ## Testing: 0% Cyrillic in 214 letters of prose (lang ru)
+<tasks_root>/ACTIVE/042-promo/Validation.md § ## Testing: 0% Cyrillic in 214 letters of prose (lang ru)
 artifact language failed: 1 finding(s)
 ```
 
