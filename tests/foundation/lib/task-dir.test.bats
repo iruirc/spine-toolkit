@@ -158,6 +158,18 @@ layouts() { printf '%s\n' "$W/down/proj|$W/down/proj-tasks" "$W/up/a/b/proj|$W/u
   [ "$stderr" = "$W/named/proj/Work/tasks is not a folder" ] || { echo "$stderr"; return 1; }
 }
 
+@test "a declared Work link that is missing exits 2 with the resolver's message" {
+  mkdir -p "$W/named/proj/Sources" "$W/named/tasks-repo"
+  printf '## Paths\n\n- Work: /Work -> ../tasks-repo\n' >"$W/named/proj/SPINE.md"
+  for from in "$W/named/proj" "$W/named/proj/Sources"; do
+    run --separate-stderr "$TD" 007 --from "$from"
+    [ "$status" -eq 2 ] || { echo "$from: $status $output $stderr"; return 1; }
+    case "$stderr" in "## Paths: Work "*) ;; *) echo "$from: $stderr"; return 1 ;; esac
+    grep -qF "ln -s ../tasks-repo '$W/named/proj/Work'" <<<"$stderr" || { echo "$from: $stderr"; return 1; }
+  done
+  [ ! -e "$W/named/proj/Work" ]
+}
+
 @test "a refused Tasks line exits 2 with its message" {
   mkdir -p "$W/named/proj/Tasks/ACTIVE/007-alpha"
   for value in '~/tasks' '/' '/../x' '/Directions/t'; do

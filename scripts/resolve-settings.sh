@@ -44,7 +44,11 @@ set -euo pipefail
 #        scripts/resolve-settings.sh tasks-root [<dir>]        # the same tasks_root, from the project config at or
 #                                                  # above <dir> (default: the current folder); builds no
 #                                                  # settings. Exit 2, the message on stderr: no config, or a
-#                                                  # refused Tasks line
+#                                                  # refused Tasks or Work line, or a declared Work link the
+#                                                  # disk does not hold
+#        scripts/resolve-settings.sh tasks-layout [<dir>]      # which step chose that root: tasks-line, work, legacy
+#                                                  # (a Tasks folder and neither line) or default; the Work
+#                                                  # link is not checked. Exit 2 as tasks-root
 # Exit:  0, or 2 on a usage error, or on a task folder (one holding Task.md) with no project config at or
 #        above it — a path that missed its project, never the defaults. One stderr line per entry it could not
 #        take at face value.
@@ -67,30 +71,30 @@ UNSET_MODELS="platform"
 # once held are retired (conventions/task-scale.md, Length is not measured).
 CAPS="words-per-sentence:30"
 
-# The task root alone: one argument is enough, and no settings are built.
-if [ "${1:-}" = tasks-root ]; then
-  [ "$#" -le 2 ] || { echo "usage: $0 tasks-root [<dir>]" >&2; exit 2; }
+# The task root alone, or the layout that chose it: one argument is enough, and no settings are built.
+if [ "${1:-}" = tasks-root ] || [ "${1:-}" = tasks-layout ]; then
+  [ "$#" -le 2 ] || { echo "usage: $0 $1 [<dir>]" >&2; exit 2; }
   dir="${2:-$PWD}"
   [ -d "$dir" ] || { echo "not a directory: $dir" >&2; exit 2; }
-  exec python3 - "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" "$dir" <<'PY'
+  exec python3 - "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" "$dir" "$1" <<'PY'
 import os, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(sys.argv[1], 'scripts', 'lib'))
-from tasks import TasksRootError, find_config, tasks_root
+from tasks import TasksRootError, find_config, tasks_layout, tasks_root
 
 config = find_config(sys.argv[2])
 if not config:
     print('no project config (SPINE.md) at or above %s' % os.path.abspath(sys.argv[2]), file=sys.stderr)
     sys.exit(2)
 try:
-    print(tasks_root(config))
+    print((tasks_layout if sys.argv[3] == 'tasks-layout' else tasks_root)(config))
 except TasksRootError as e:
     print(e, file=sys.stderr)
     sys.exit(2)
 PY
 fi
 
-[ "$#" -ge 2 ] || { echo "usage: $0 json|show|open|write <task-dir> [--all] [--set <field>=<value>]... | raw <dir> <block> | tasks-root [<dir>]" >&2; exit 2; }
+[ "$#" -ge 2 ] || { echo "usage: $0 json|show|open|write <task-dir> [--all] [--set <field>=<value>]... | raw <dir> <block> | tasks-root|tasks-layout [<dir>]" >&2; exit 2; }
 if [ "$1" = open ] && [ "$2" = --contract ]; then
   [ "$#" -ge 3 ] || { echo "usage: $0 open --contract <file|-> --method A|B" >&2; exit 2; }
   # The script below is python's stdin, so a contract on stdin goes to a file first.

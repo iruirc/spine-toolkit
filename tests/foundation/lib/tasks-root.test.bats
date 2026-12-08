@@ -32,17 +32,211 @@ else:
   case "$output" in "## Paths: Tasks '$1' "*) ;; *) echo "$output"; return 1 ;; esac
 }
 
-@test "no Tasks line gives <project>/Tasks" {
+layout_of() { py "print(tasks.tasks_layout('$P/SPINE.md'))"; }
+
+# link_error: the kind and the message of the WorkLinkError tasks_root raises, a line each
+link_error() {
+  py "
+try:
+    tasks.tasks_root('$P/SPINE.md')
+except tasks.WorkLinkError as e:
+    print(e.kind)
+    print(e)
+else:
+    print('no error')"
+}
+
+work_refused() {
+  run py "
+try:
+    tasks.tasks_root('$P/SPINE.md')
+except tasks.WorkRootError as e:
+    print(e)
+else:
+    print('not refused')"
+  [ "$status" -eq 0 ]
+  case "$output" in "## Paths: Work '$1' "*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "no lines, no Tasks folder gives <project>/Work/tasks" {
   paths '- Sources: /Sources'
+  run root_of
+  [ "$status" -eq 0 ]
+  [ "$output" = "$P/Work/tasks" ]
+  run layout_of
+  [ "$output" = "default" ]
+}
+
+@test "empty Tasks line gives <project>/Work/tasks" {
+  paths '- Tasks:   '
+  run root_of
+  [ "$output" = "$P/Work/tasks" ]
+}
+
+@test "no lines, a Tasks folder gives <project>/Tasks and layout legacy" {
+  mkdir -p "$P/Tasks"
+  paths '- Sources: /Sources'
+  run root_of
+  [ "$output" = "$P/Tasks" ]
+  run layout_of
+  [ "$output" = "legacy" ]
+}
+
+@test "no lines, a Tasks link gives <project>/Tasks and layout legacy" {
+  ln -s ../missing-tasks "$P/Tasks"
+  paths '- Sources: /Sources'
+  run root_of
+  [ "$output" = "$P/Tasks" ]
+  run layout_of
+  [ "$output" = "legacy" ]
+}
+
+@test "Work: /Work gives <project>/Work/tasks, layout work, nothing checked when Work is missing" {
+  paths '- Work: /Work'
+  run root_of
+  [ "$status" -eq 0 ]
+  [ "$output" = "$P/Work/tasks" ]
+  run layout_of
+  [ "$output" = "work" ]
+  run py "print(tasks.work_link_state('$P/SPINE.md'))"
+  [ "$output" = "none" ]
+  [ ! -e "$P/Work" ]
+}
+
+@test "Work: without arrow over a link is accepted" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo"
+  ln -s ../tasks-repo "$P/Work"
+  paths '- Work: /Work'
+  run root_of
+  [ "$status" -eq 0 ]
+  [ "$output" = "$P/Work/tasks" ]
+}
+
+@test "explicit Tasks: wins over Work:" {
+  paths '- Work: /Work' '- Tasks: /Tasks'
+  run root_of
+  [ "$output" = "$P/Tasks" ]
+  run layout_of
+  [ "$output" = "tasks-line" ]
+}
+
+@test "Work: arrow, link ok gives the logical root" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo"
+  ln -s ../tasks-repo "$P/Work"
+  paths '- Work: /Work -> ../tasks-repo'
+  run root_of
+  [ "$status" -eq 0 ]
+  [ "$output" = "$P/Work/tasks" ]
+  run py "print(tasks.work_link_state('$P/SPINE.md'))"
+  [ "$output" = "ok" ]
+  run py "print(tasks.work_decl('$P/SPINE.md'))"
+  [ "$output" = "('$P/Work', '../tasks-repo')" ]
+}
+
+@test "Work: arrow, no link, target there: missing-link and the ln command" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo"
+  paths '- Work: /Work -> ../tasks-repo'
+  run link_error
+  [ "${lines[0]}" = "missing-link" ]
+  [ "${lines[1]}" = "## Paths: Work '/Work -> ../tasks-repo': there is no link $P/Work; create it: ln -s ../tasks-repo $P/Work" ]
+  [ ! -e "$P/Work" ]
+}
+
+@test "Work: arrow, no link, no target: missing-target names the absolute target" {
+  paths '- Work: /Work -> ../tasks-repo'
+  run link_error
+  [ "${lines[0]}" = "missing-target" ]
+  [ "${lines[1]}" = "## Paths: Work '/Work -> ../tasks-repo': the task repository ../tasks-repo ($BATS_TEST_TMPDIR/tasks-repo) does not exist" ]
+}
+
+@test "Work: arrow over a folder: not-a-link, nothing changed on disk" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo" "$P/Work/tasks/TODO"
+  paths '- Work: /Work -> ../tasks-repo'
+  run link_error
+  [ "${lines[0]}" = "not-a-link" ]
+  [ "${lines[1]}" = "## Paths: Work '/Work -> ../tasks-repo': $P/Work is a folder, not the declared link to ../tasks-repo; move what it holds into the task repository, remove the folder, then: ln -s ../tasks-repo $P/Work" ]
+  [ -d "$P/Work/tasks/TODO" ] && [ ! -L "$P/Work" ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/tasks-repo")" ]
+}
+
+@test "Work: arrow, link elsewhere: wrong-target and the rm && ln command" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo" "$BATS_TEST_TMPDIR/other"
+  ln -s ../other "$P/Work"
+  paths '- Work: /Work -> ../tasks-repo'
+  run link_error
+  [ "${lines[0]}" = "wrong-target" ]
+  [ "${lines[1]}" = "## Paths: Work '/Work -> ../tasks-repo': $P/Work links to ../other, not ../tasks-repo; replace it: rm $P/Work && ln -s ../tasks-repo $P/Work" ]
+}
+
+@test "a dangling link to the declared target is missing-target, to another one wrong-target" {
+  ln -s ../tasks-repo "$P/Work"
+  paths '- Work: /Work -> ../tasks-repo'
+  run link_error
+  [ "${lines[0]}" = "missing-target" ]
+  rm "$P/Work"
+  ln -s ../nowhere "$P/Work"
+  run link_error
+  [ "${lines[0]}" = "wrong-target" ]
+}
+
+@test "an absolute target and a relative link to the same folder are ok" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo"
+  ln -s ../tasks-repo "$P/Work"
+  paths "- Work: /Work -> $BATS_TEST_TMPDIR/tasks-repo"
+  run py "print(tasks.work_link_state('$P/SPINE.md'))"
+  [ "$output" = "ok" ]
+  run root_of
+  [ "$output" = "$P/Work/tasks" ]
+}
+
+@test "Work: arrow and a Tasks folder: Work/tasks, layout work" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo" "$P/Tasks"
+  ln -s ../tasks-repo "$P/Work"
+  paths '- Work: /Work -> ../tasks-repo'
+  run root_of
+  [ "$output" = "$P/Work/tasks" ]
+  run layout_of
+  [ "$output" = "work" ]
+}
+
+@test "the commands quote paths with spaces" {
+  P="$BATS_TEST_TMPDIR/p q"
+  mkdir -p "$P" "$BATS_TEST_TMPDIR/tasks repo"
+  paths "- Work: /Work -> ../tasks repo"
+  run link_error
+  [ "${lines[0]}" = "missing-link" ]
+  case "${lines[1]}" in *"ln -s '../tasks repo' '$P/Work'") ;; *) echo "${lines[1]}"; return 1 ;; esac
+}
+
+@test "Tasks: /Tasks with Work arrow missing is not checked" {
+  paths '- Work: /Work -> ../tasks-repo' '- Tasks: /Tasks'
   run root_of
   [ "$status" -eq 0 ]
   [ "$output" = "$P/Tasks" ]
 }
 
-@test "empty Tasks line gives <project>/Tasks" {
-  paths '- Tasks:   '
-  run root_of
-  [ "$output" = "$P/Tasks" ]
+@test "check_under_work checks only paths under Work" {
+  paths '- Work: /Work -> ../tasks-repo'
+  run py "tasks.check_under_work('$P/SPINE.md', '$P/Other/d'); print('clear')"
+  [ "$output" = "clear" ]
+  run py "tasks.check_under_work('$P/SPINE.md', '$P/Work/directions')"
+  [ "$status" -ne 0 ]
+  case "$output" in *"WorkLinkError: ## Paths: Work "*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "refuses Work ~/x" {
+  paths '- Work: ~/x'
+  work_refused '~/x'
+}
+
+@test "refuses Work / (the project itself)" {
+  paths '- Work: /'
+  work_refused '/'
+}
+
+@test "refuses Work /../x" {
+  paths '- Work: /../x -> ../t'
+  work_refused '/../x -> ../t'
 }
 
 @test "/Tasks/ and blanks give <project>/Tasks" {
@@ -118,7 +312,7 @@ else:
   [ "$output" = "ACTIVE 001-a-a Work/tasks/ACTIVE/001-a-a" ]
 }
 
-@test "task_folders with no Tasks line is unchanged" {
+@test "task_folders with no lines reads a legacy Tasks folder" {
   mkdir -p "$P/Tasks/ACTIVE/001-a-a"
   paths '- Sources: /Sources'
   run py "print(tasks.task_folders('$P'))"
@@ -129,6 +323,19 @@ else:
   mkdir -p "$P/Tasks/ACTIVE/001-a-a"
   run py "print(tasks.task_folders('$P'))"
   [ "$output" = "['Tasks/ACTIVE/001-a-a']" ]
+}
+
+@test "task_folders with a missing root and no link is empty" {
+  paths '- Work: /Work'
+  run py "print(tasks.task_folders('$P'))"
+  [ "$output" = "[]" ]
+}
+
+@test "task_folders lets a broken declared link through" {
+  paths '- Work: /Work -> ../tasks-repo'
+  run py "tasks.task_folders('$P')"
+  [ "$status" -ne 0 ]
+  case "$output" in *"WorkLinkError: ## Paths: Work "*) ;; *) echo "$output"; return 1 ;; esac
 }
 
 @test "task_folders lets a refused value through" {
@@ -205,4 +412,33 @@ contract_field() { python3 -c 'import json,sys; print("<%s>" % json.load(sys.std
   run RS tasks-root "$P"
   [ "$status" -eq 2 ]
   case "$output" in "## Paths: Tasks '~/x' "*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "tasks-layout prints the layout word" {
+  mkdir -p "$P/Tasks"
+  paths '- Sources: /Sources'
+  run RS tasks-layout "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "legacy" ]
+  paths '- Work: /Work'
+  run RS tasks-layout "$P"
+  [ "$output" = "work" ]
+}
+
+@test "tasks-layout names a refused line and a missing config" {
+  paths '- Work: ~/x'
+  run RS tasks-layout "$P"
+  [ "$status" -eq 2 ]
+  case "$output" in "## Paths: Work '~/x' "*) ;; *) echo "$output"; return 1 ;; esac
+  mkdir -p "$BATS_TEST_TMPDIR/bare"
+  run RS tasks-layout "$BATS_TEST_TMPDIR/bare"
+  [ "$status" -eq 2 ]
+  [ "$output" = "no project config (SPINE.md) at or above $BATS_TEST_TMPDIR/bare" ]
+}
+
+@test "tasks-root names a broken declared link" {
+  paths '- Work: /Work -> ../tasks-repo'
+  run RS tasks-root "$P"
+  [ "$status" -eq 2 ]
+  case "$output" in "## Paths: Work '/Work -> ../tasks-repo': the task repository "*) ;; *) echo "$output"; return 1 ;; esac
 }

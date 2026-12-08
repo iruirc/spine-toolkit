@@ -1,6 +1,7 @@
 """The tasks of a project, read from <tasks root>/<STATUS>/<id>-<slug>/.
 
-The tasks root is Tasks unless the `- Tasks:` line of ## Paths in the project config says otherwise.
+The tasks root comes from ## Paths in the project config: its `- Tasks:` line, else <Work>/tasks
+from its `- Work:` line, else a Tasks folder the project already has, else Work/tasks.
 
 One reader for every script that needs to know which tasks exist, what state each is in and what
 it waits for: docs-route and directions both stand on it. Standard library only.
@@ -10,6 +11,7 @@ optional fields commented out as documentation, and a commented line is never a 
 """
 import os
 import re
+import shlex
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -49,9 +51,28 @@ class Task:
 
 
 class TasksRootError(ValueError):
-    """The `- Tasks:` line of ## Paths names a folder that cannot be the task root. `str(e)` is
-    the one-line reason, starting `## Paths: Tasks '<value>' `. A refused value is never replaced
-    by the default: the project would write its tasks somewhere its owner did not say."""
+    """The task root cannot be used: the `- Tasks:` line of ## Paths names a folder that cannot be
+    the root, or the `- Work:` line is refused (WorkRootError) or declares a link the disk does not
+    hold (WorkLinkError). `str(e)` is the one-line reason, starting `## Paths: Tasks '<value>' ` or
+    `## Paths: Work '<value>' `. A refused value is never replaced by the default: the project
+    would write its tasks somewhere its owner did not say."""
+
+
+class WorkRootError(TasksRootError):
+    """The `- Work:` line of ## Paths names a folder that cannot be the work root. `str(e)` starts
+    `## Paths: Work '<value>' `."""
+
+
+class WorkLinkError(TasksRootError):
+    """The `- Work: <path> -> <target>` line declares a link, and the disk does not hold it. `kind`
+    is 'missing-link', 'missing-target', 'not-a-link' or 'wrong-target'; `work` is the absolute
+    path of Work, `target` the target as the line writes it. `str(e)` says what is wrong and, where
+    a command mends it, the command, its paths quoted for the shell. Nothing is ever changed on
+    disk to mend it: a folder in the link's place may hold tasks."""
+
+    def __init__(self, kind, work, target, message):
+        super().__init__(message)
+        self.kind, self.work, self.target = kind, work, target
 
 
 def find_config(start):
@@ -119,16 +140,99 @@ def _under(path, folder):
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
-def tasks_root(config):
-    """The task root, absolute, as the config's `- Tasks:` line spells it: `/Work/tasks` is the
-    config's folder plus Work/tasks, and a missing or empty line is <config folder>/Tasks. Links
-    are kept (normpath, never realpath): Tasks is often a link to another repository, and every
-    path derived from the root must read the same through it. Refuses what would put the tasks
-    outside the project, on the project itself, or among the directions."""
+def work_decl(config):
+    """The `- Work:` line of ## Paths as (Work, target): Work absolute and normpath'd, the target
+    as written after `->`, or None with no arrow. None when there is no line or it is empty.
+    `<path>` is written from the project folder, as `/Work`; WorkRootError for one that starts
+    with ~, is the project folder itself, or leaves it. The target is what `ln -s` takes: relative
+    to the folder the link sits in, or absolute, anywhere."""
+    value = paths_value(config, 'Work')
+    if not value:
+        return None
+
+    def refuse(why):
+        raise WorkRootError("## Paths: Work '%s' %s" % (value, why))
+
+    path, arrow, target = value.partition('->')
+    path, target = path.strip(), target.strip()
+    if arrow and not target:
+        refuse('has an arrow and no target; write it as /Work -> <target>, or drop the arrow')
+    if path.startswith('~'):
+        refuse('starts with ~; write it from the project folder, as /Work')
+    home = os.path.dirname(os.path.abspath(config))
+    work = os.path.normpath(os.path.join(home, path.lstrip('/')))
+    if work == home:
+        refuse('is the project folder itself')
+    if not _under(work, home):
+        refuse('is outside the project folder')
+    return work, (target if arrow else None)
+
+
+def _work_link_error(config):
+    """The WorkLinkError the declared Work link earns on disk, or None: no line, no arrow, or a
+    link that reaches its target. The target is read from the folder the link sits in."""
+    decl = work_decl(config)
+    if not decl or decl[1] is None:
+        return None
+    work, target = decl
+    value = paths_value(config, 'Work')
+    target_abs = os.path.normpath(os.path.join(os.path.dirname(work), target))
+    q_work, q_target = shlex.quote(work), shlex.quote(target)
+
+    def error(kind, why):
+        return WorkLinkError(kind, work, target, "## Paths: Work '%s': %s" % (value, why))
+
+    missing_target = error('missing-target', 'the task repository %s (%s) does not exist' % (target, target_abs))
+    if not os.path.lexists(work):
+        if not os.path.exists(target_abs):
+            return missing_target
+        return error('missing-link', 'there is no link %s; create it: ln -s %s %s' % (work, q_target, q_work))
+    if not os.path.islink(work):
+        return error('not-a-link', '%s is a folder, not the declared link to %s; move what it holds into the '
+                     'task repository, remove the folder, then: ln -s %s %s' % (work, target, q_target, q_work))
+    if os.path.exists(target_abs) and os.path.realpath(work) == os.path.realpath(target_abs):
+        return None
+    points = os.readlink(work)
+    if not os.path.exists(target_abs) \
+            and os.path.normpath(os.path.join(os.path.dirname(work), points)) == target_abs:
+        return missing_target
+    return error('wrong-target', '%s links to %s, not %s; replace it: rm %s && ln -s %s %s'
+                 % (work, points, target, q_work, q_target, q_work))
+
+
+def work_link_state(config):
+    """'none' with no `- Work:` line or one with no arrow; else 'ok' or the kind of the
+    WorkLinkError the declared link earns. A refused line raises WorkRootError."""
+    decl = work_decl(config)
+    if not decl or decl[1] is None:
+        return 'none'
+    err = _work_link_error(config)
+    return err.kind if err else 'ok'
+
+
+def check_under_work(config, path):
+    """Raises WorkLinkError when `path` lies under a Work the config declares as a link and the
+    link is not what it declares. A path outside Work, or a Work with no arrow, is never checked."""
+    decl = work_decl(config)
+    if not decl or decl[1] is None:
+        return
+    if _under(os.path.normpath(os.path.abspath(path)), decl[0]):
+        err = _work_link_error(config)
+        if err:
+            raise err
+
+
+def _tasks_root_and_layout(config):
+    """(root, layout) by the order tasks_root documents, refusals raised, the Work link unchecked."""
     home = os.path.dirname(os.path.abspath(config))
     value = paths_value(config, 'Tasks')
     if not value:
-        return os.path.join(home, 'Tasks')
+        decl = work_decl(config)
+        if decl:
+            return os.path.join(decl[0], 'tasks'), 'work'
+        if os.path.lexists(os.path.join(home, 'Tasks')):
+            return os.path.join(home, 'Tasks'), 'legacy'
+        return os.path.join(home, 'Work', 'tasks'), 'default'
 
     def refuse(why):
         raise TasksRootError("## Paths: Tasks '%s' %s" % (value, why))
@@ -145,13 +249,38 @@ def tasks_root(config):
         folder = os.path.normpath(os.path.join(home, directions.lstrip('/')))
         if _under(root, folder):
             refuse('is the Directions folder or inside it')
+    return root, 'tasks-line'
+
+
+def tasks_layout(config):
+    """Which step of the tasks_root order chose the root: 'tasks-line', 'work', 'legacy' (a Tasks
+    folder or link in the project folder, and neither a Tasks nor a Work line) or 'default'. Only a
+    report: the resolver says nothing of a legacy layout, the caller decides whether to. Refusals
+    raise as in tasks_root; the Work link is not checked."""
+    return _tasks_root_and_layout(config)[1]
+
+
+def tasks_root(config):
+    """The task root, absolute, from ## Paths of the config, in this order: the `- Tasks:` line
+    (`/Work/tasks` is the config's folder plus Work/tasks); else <Work>/tasks from the `- Work:`
+    line; else <config folder>/Tasks where that exists, a folder or a link, and neither line is
+    there (the legacy layout); else <config folder>/Work/tasks. An empty line is no line. Links
+    are kept (normpath, never realpath): the root is often reached through a link to another
+    repository, and every path derived from it must read the same through it. Refuses what would
+    put the tasks outside the project, on the project itself, or among the directions, and a Work
+    line work_decl refuses. Where the root lies under a Work declared as a link, the link is
+    checked first: WorkLinkError when the disk does not hold what the line declares."""
+    root = _tasks_root_and_layout(config)[0]
+    check_under_work(config, root)
     return root
 
 
 def task_folders(root):
     """Every task folder, as <tasks root>/<status>/<id>-<slug> relative to `root`, in sorted
-    order; the tasks root is Tasks unless the project config's ## Paths says otherwise, and a
-    refused value raises TasksRootError. The tasks folder can be its own repository, so a hidden
+    order; the tasks root is tasks_root's, or Tasks where there is no project config. A refused
+    line or a declared Work link the disk does not hold raises TasksRootError (WorkLinkError
+    included) rather than reading as no tasks; a root that does not exist, with no link declared
+    over it, is an empty list. The tasks folder can be its own repository, so a hidden
     or underscored folder (.git, _calibration) is never a status, and a task is only a folder
     named the way task-new numbers one — a glob of Tasks/*/* matches the rest just as readily."""
     root = os.path.abspath(root)
