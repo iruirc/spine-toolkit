@@ -368,13 +368,18 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_d
 
 @test "the window tells the owner how to ask more of a finding the Done stage closes" {
   g="$(section "$S" 'Gating')"
-  grep -qF 'when any finding the window shows is one the Done stage closes, `{recommendation}` ends with `fix_choice_done_closes_hint`' <<<"$g" \
-    || { echo "Gating: no hint for a finding the Done stage closes"; return 1; }
+  grep -qF 'when any finding the window shows is one the Done stage closes and not one `list` printed with `left=done`, `{recommendation}` ends with `fix_choice_done_closes_hint`, after `fix_choice_other_way_hint` when both apply' <<<"$g" \
+    || { echo "Gating: no hint for a finding the Done stage closes, or a hint for one a round left"; return 1; }
+  grep -qF 'without `fix_choice_other_way_hint` and `fix_choice_done_closes_hint`' <<<"$g" \
+    || { echo "Gating: the typed line carries the window's hint"; return 1; }
+  grep -qF 'one `list` printed with `left=validation` or `left=done` stays out whatever its `bare=`' <<<"$g" \
+    || { echo "Gating: the ways reply sends a finding left=done to a round"; return 1; }
   grep -qF 'that the reply names with words of its own — `bare=0` — goes to the round' <<<"$g" \
     || { echo "Gating: the ways reply cannot send a Done-closed finding with words"; return 1; }
   for l in en ru; do
     grep -qx '## fix_choice_done_closes_hint' "$L/$l.md" || { echo "$l: no fix_choice_done_closes_hint"; return 1; }
     key "$l" fix_choice_done_closes_hint | grep -qF 'Done' || { echo "$l: the hint names no Done"; return 1; }
+    key "$l" fix_choice_done_closes_hint | grep -qF '`<id>:' || { echo "$l: the hint names no id form"; return 1; }
   done
 }
 
