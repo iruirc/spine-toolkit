@@ -240,7 +240,9 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   for p in bug feature refactor test quick; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
     for s in 'task-ranges.sh untouched' '`round_code`' '## After review fixes' '`prior_review_status`' \
-             '`manual_checks_changed`' "changed only the task's own files, so the ranges hold no commit"; do
+             '`manual_checks_changed`' "changed only the task's own files, so the ranges hold no commit" \
+             'its first line, trimmed, is exactly `none`' 'any `Review fixes <n>` section of `Plan.md`' \
+             '`validation_pending`' 'the phase committed'; do
       grep -qF -- "$s" "$f" || { echo "workflow-$p lost: $s"; return 1; }
     done
   done
@@ -313,4 +315,43 @@ no_code_block() {
            'checked before item 1' 'carries a line `→ Validation`'; do
     grep -qF -- "$f" <<<"$i" || { echo "State Detection item 7 lost: $f"; return 1; }
   done
+}
+
+@test "the contract carries round_code into a later run, empty on run anyway" {
+  c="$(section "$S" 'Outbound Contract')"
+  grep -qx 'round_code=""' <<<"$c" || { echo "example block: no round_code"; return 1; }
+  p="$(grep -F '`round_code` — ' <<<"$c")"
+  for f in 'round_no_code_option_next' 'round_no_code_option_full' '`""`' 'verbatim' '"go on"'; do
+    grep -qF -- "$f" <<<"$p" || { echo "round_code paragraph lost: $f"; return 1; }
+  done
+  grep -qF '`""` on every other dispatch, `round_no_code_option_full`' <<<"$p" || { echo "round_code paragraph: run anyway is not \"\""; return 1; }
+  b="$(no_code_block)"
+  grep -qF 'carries `round_code` `""`, `round_no_code_option_full` included' <<<"$b" || { echo "Gating: run anyway is not \"\""; return 1; }
+  grep -qF 'dispatch `{next}` with the round'"'"'s `round_code`' <<<"$b" || { echo "Gating: option next does not carry round_code"; return 1; }
+  grep -qF 'round_code :=' <<<"$(section "$S" 'Resolution Algorithm')" || { echo "Resolution step 5.6 does not set round_code"; return 1; }
+}
+
+@test "the contract carries validation_pending from fix-choice.sh pending" {
+  c="$(section "$S" 'Outbound Contract')"
+  grep -qx 'validation_pending=false' <<<"$c" || { echo "example block: no validation_pending"; return 1; }
+  grep -qF '`validation_pending` — ' <<<"$c" || { echo "no validation_pending paragraph"; return 1; }
+  grep -qF 'validation_pending := bash "<core root>/scripts/fix-choice.sh" pending <task dir>/Plan.md' <<<"$(section "$S" 'Resolution Algorithm')" \
+    || { echo "Resolution step 5.6 does not compute validation_pending"; return 1; }
+}
+
+@test "every place that may skip Validation reads a check left to it in any Review fixes section" {
+  d='no unticked item in any `Review fixes <n>` section of `Plan.md` carries a line `→ Validation`'
+  grep -qF -- "$d" <<<"$(no_code_block)" || { echo "the no-code paragraph"; return 1; }
+  grep -qF -- "$d" <<<"$(section "$S" 'State Detection' | grep -E '^7\. ')" || { echo "State Detection item 7"; return 1; }
+  g="$(section "$S" 'Gating')"
+  grep -F 'At the two stops that show the findings a round left' <<<"$g" | grep -qF -- "$d" || { echo "the stop with no checkbox"; return 1; }
+  grep -E '^  - "go on"' <<<"$g" | grep -qF -- "$d" || { echo "the manual go-on"; return 1; }
+  grep -E '^- `auto`: run `list`' <<<"$g" | grep -qF -- "$d" || { echo "the auto go-on"; return 1; }
+  if grep -qF 'no finding is marked `left=validation`' <<<"$g"; then echo "a go-on still reads only the current round"; return 1; fi
+  true
+}
+
+@test "the go-on paths take skipped from prior_review_status" {
+  grep -qF 'On the go-on paths of **After Review fixes: findings left.** the orchestrator does the skipping' <<<"$(no_code_block)" \
+    || { echo "the no-code paragraph says nothing of {skipped} on the go-on paths"; return 1; }
 }

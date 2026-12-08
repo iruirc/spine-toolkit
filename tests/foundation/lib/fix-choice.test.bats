@@ -1164,3 +1164,69 @@ MD
   [ "$output" = 'finding id=m2 section=For Done ways=0 title=Keep the driver run in the Validation plan' ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
+
+# pending: whether any Review fixes section of Plan.md holds an unticked item that waits for Validation.
+@test "pending reads an unticked item left to Validation in an earlier round" {
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m2 — Label overlaps the price
+  **Left:** validation
+  → Validation
+
+### Review fixes 2
+
+- [x] m1 — Renderer drops the raw path
+MD
+  run --separate-stderr "$FC" pending "$P"
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = true ] || { echo "$output"; return 1; }
+}
+
+@test "pending reads the arrow as a list item too" {
+  round_plan <<'MD'
+## Phase R1 — Review fixes 1
+
+- [ ] **m2** — Label overlaps the price
+  - → Validation
+MD
+  run "$FC" pending "$P"
+  [ "$status" -eq 0 ] && [ "$output" = true ] || { echo "$status $output"; return 1; }
+}
+
+@test "pending is false once Validation ticked the item" {
+  round_plan <<'MD'
+### Review fixes 1
+
+- [x] m2 — Label overlaps the price
+  **Left:** validation
+  → Validation
+  Closed by Validation, section Driver run.
+MD
+  run --separate-stderr "$FC" pending "$P"
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = false ] || { echo "$output"; return 1; }
+}
+
+@test "pending ignores other arrows, a Validation arrow outside a Review fixes section, and a missing plan" {
+  round_plan <<'MD'
+### Phase 2 — Checks
+
+- [ ] 2.1 Run the driver
+  → Validation
+
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** done
+  → Done
+- [ ] m3 — Icon is a pixel off
+  → R2
+MD
+  run "$FC" pending "$P"
+  [ "$status" -eq 0 ] && [ "$output" = false ] || { echo "$status $output"; return 1; }
+  run "$FC" pending "$BATS_TEST_TMPDIR/none/Plan.md"
+  [ "$status" -eq 0 ] && [ "$output" = false ] || { echo "$status $output"; return 1; }
+  run "$FC" pending
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+}

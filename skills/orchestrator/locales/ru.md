@@ -415,7 +415,7 @@ Review прочитал {repos} от базы задачи: их запись п
 Review fixes {n}: остались неисправленные находки: {findings}
 
 ## round_no_code_prompt
-Раунд R{n} не тронул код: {skipped} пропускаются. Дальше?
+Раунд R{n} не тронул код: пропускаю {skipped}. Дальше?
 
 ## round_no_code_option_next
 К {next}
@@ -424,7 +424,7 @@ Review fixes {n}: остались неисправленные находки: 
 Всё равно прогнать Validation и Review
 
 ## info_round_no_code
-Раунд R{n} не тронул код: {skipped} пропущены. Полную проверку можно вернуть через redo Validation.
+Раунд R{n} не тронул код: пропущено — {skipped}. Полную проверку можно вернуть через redo Validation.
 
 ## fix_choice_prompt
 {verdict}

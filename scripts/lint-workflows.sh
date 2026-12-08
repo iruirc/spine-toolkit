@@ -82,6 +82,7 @@ VARIABLE_DISPATCH = {
     ('l.agentType', 'l.role'),
     ('A.agents[ROLE_OF[picked]]', 'ROLE_OF[picked]'),
     ('agentType', 'role'),
+    ('A.agents[readRole]', 'readRole'),
 }
 
 ROLE_STRINGS = (

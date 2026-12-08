@@ -1,5 +1,5 @@
 // Runs a profile script end to end with stubbed agents, replies keyed by dispatch label.
-// Usage: node run-profile.js <script> <contract-json> <replies-json>  → {result, calls: [{label, phase, model, effort, prompt, schema}]}
+// Usage: node run-profile.js <script> <contract-json> <replies-json>  → {result, calls: [{label, phase, agentType, model, effort, prompt, schema}]}
 // A reply keyed <label>#<n> answers only the n-th dispatch of that label; otherwise <label> answers every one.
 // A key present with null answers null, as an agent that returned nothing; {"__throw": "<message>"} throws.
 const fs = require('fs')
@@ -7,7 +7,7 @@ const [script, contract, replies] = process.argv.slice(2)
 const R = JSON.parse(replies)
 const calls = []
 globalThis.agent = async (prompt, opts) => {
-  calls.push({ label: opts.label, phase: opts.phase, model: opts.model, effort: opts.effort, prompt, schema: opts.schema })
+  calls.push({ label: opts.label, phase: opts.phase, agentType: opts.agentType, model: opts.model, effort: opts.effort, prompt, schema: opts.schema })
   const n = calls.filter((c) => c.label === opts.label).length
   const key = [`${opts.label}#${n}`, opts.label].find((k) => Object.prototype.hasOwnProperty.call(R, k))
   const reply = key === undefined ? { ok: true, artifact_path: 'x', summary: 's', changed: false } : R[key]

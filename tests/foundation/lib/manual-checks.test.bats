@@ -562,7 +562,7 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
   for f in "$ROOT"/workflows/profile-*.js; do
     n=$((n + 1))
     for line in '// A reader with none of the task'"'"'s context, then one revision: manual-checks → ## Check.' \
-                "schema: MANUAL_CHECKS_READ, ...tuning(role, 'light')" \
+                "schema: MANUAL_CHECKS_READ, ...tuning(readRole, 'light')" \
                 "kind: { type: 'string', enum: ['ambiguous', 'unverified', 'precondition', 'tacit', 'oracle', 'access', 'twofold', 'chained', 'redundant'] }" \
                 "manual_checks_changed: { type: 'boolean', description: 'false when no case was added, removed or rewritten; moving [COVERS] alone is no change' }"; do
       grep -qF -- "$line" "$f" || { echo "$(basename "$f"): missing '$line'"; return 1; }

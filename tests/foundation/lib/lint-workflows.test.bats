@@ -92,7 +92,7 @@ REVIEW_LINE="{ label: 'review', phase: 'Review', agentType: A.agents.reviewer, s
 }
 
 @test "the ManualChecks.md walk tuned as a stage fails" {
-  mutate profile-review.js "schema: MANUAL_CHECKS_READ, ...tuning(role, 'light') }" "schema: MANUAL_CHECKS_READ, ...tuning(role, 'stage') }"
+  mutate profile-review.js "schema: MANUAL_CHECKS_READ, ...tuning(readRole, 'light') }" "schema: MANUAL_CHECKS_READ, ...tuning(readRole, 'stage') }"
   expect_violation "dispatch 'manual-checks:check' is tuned stage; conventions/stage-dispatch.md → Model and effort makes it light"
 }
 

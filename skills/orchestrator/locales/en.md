@@ -415,7 +415,7 @@ Task `{task_id}` has nothing for fix-review to fix: Review.md is missing, its ve
 Review fixes {n} left findings unfixed: {findings}
 
 ## round_no_code_prompt
-Round R{n} touched no code: {skipped} are skipped. Next?
+Round R{n} touched no code; skipping {skipped}. Next?
 
 ## round_no_code_option_next
 On to {next}
@@ -424,7 +424,7 @@ On to {next}
 Run Validation and Review anyway
 
 ## info_round_no_code
-Round R{n} touched no code: {skipped} skipped. To run the full check, use redo Validation.
+Round R{n} touched no code; skipped {skipped}. To run the full check, use redo Validation.
 
 ## fix_choice_prompt
 {verdict}

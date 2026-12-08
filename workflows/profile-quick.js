@@ -261,7 +261,7 @@ const reviewScope = (fallback) => {
   const command = `"${core('scripts/task-ranges.sh')}" ranges ${DIR} --since ${REVIEW_SINCE}${REVIEW_SINCE === 'base' ? '' : ' --fallback base'}`
   return `Before you read anything else, and before you overwrite Review.md, run ${command} and keep what it prints. Review exactly those ranges, one per repository, and nothing outside them; write what it printed under ### Scope. Return in ranges_fallback every repository it marks with fallback. A repository it prints with no range: review this task's own commits there and say so under ### Scope.${
     again
-      ? ` Your previous review (${PRIOR_REVIEW || `${DIR}/Review.md — read it before you overwrite it`}) already reviewed what came before these ranges; do not read those commits again. Check two things. First, mark each of its Critical and Major findings Resolved, Still open or Regressed. A prior Critical or Major that is Still open or Regressed is a finding of this review too: list it under ### Findings at its severity and in blocking_findings. Second, check whether these commits break what was approved. Open code outside the ranges only as context for that, and raise no new finding on commits outside them.${REVIEW_SINCE === 'base' ? '' : ' If you judge the task needs a full re-read, say so in your summary: the owner runs restart from Review.'} When every repository it printed has 0 commits, do not rescan the tree; restate the open items of the previous verdict.`
+      ? ` Your previous review (${PRIOR_REVIEW || `${DIR}/Review.md — read it before you overwrite it`}) already reviewed what came before these ranges; do not read those commits again. Check two things. First, mark each of its Critical and Major findings Resolved, Still open or Regressed. A prior Critical or Major that is Still open or Regressed is a finding of this review too: list it under ### Findings at its severity and in blocking_findings. Second, check whether these commits break what was approved. Open code outside the ranges only as context for that, and raise no new finding on commits outside them.${REVIEW_SINCE === 'base' ? '' : ' If you judge the task needs a full re-read, say so in your summary: the owner runs restart from Review.'}${roundNoCode() ? '' : ' When every repository it printed has 0 commits, do not rescan the tree; restate the open items of the previous verdict.'}`
       : ''
   }${
     roundNoCode()
@@ -504,17 +504,22 @@ const lens = (role) => {
   return null
 }
 
-// fix-review: what task-ranges.sh untouched printed after the fix phase; none means the round left no code to validate.
-let roundCode = ''
-const roundNoCode = () => FIX_REVIEW && roundCode.split('\n')[0].trim() === 'none'
+// What task-ranges.sh untouched printed after the last fix round; none means the round left no code to validate.
+// The contract carries it into a later run that follows the orchestrator's no-code decision; a fix phase
+// of this run overwrites it.
+let roundCode = typeof A.round_code === 'string' ? A.round_code : ''
+const roundNoCode = () => roundCode.split('\n')[0].trim() === 'none'
+// An unticked item of any Review fixes section of Plan.md waits for Validation: no round without code skips it.
+const VALIDATION_PENDING = A.validation_pending === true
+const ROUND_NAME = FIX_REVIEW ? `round R${FIX_ROUND}` : 'the last fix round'
 // Whether a stage runs after this round: a round that touched no code leaves nothing for Validation to
 // check, and nothing for Review to read when its last verdict was an approval. The skip is a stage entry
 // of its own, so the orchestrator sees it rather than a stage that quietly vanished.
 const runsAfterRound = (stage) => {
   if (!runs(stage)) return false
-  if (!roundNoCode() || !(stage === 'Validation' || (stage === 'Review' && PRIOR_REVIEW_STATUS === 'APPROVED'))) return true
-  result.stages.push({ stage, agent: AGENT_OF[stage] || 'unnamed', ok: true, artifact_path: null, summary: `skipped: round R${FIX_ROUND} touched no code`, status: null, directive_declined: '', skipped: 'round_no_code' })
-  result.notes.push(`${stage} skipped: round R${FIX_ROUND} touched no code (task-ranges.sh untouched printed none).`)
+  if (!roundNoCode() || VALIDATION_PENDING || !(stage === 'Validation' || (stage === 'Review' && PRIOR_REVIEW_STATUS === 'APPROVED'))) return true
+  result.stages.push({ stage, agent: AGENT_OF[stage] || 'unnamed', ok: true, artifact_path: null, summary: `skipped: ${ROUND_NAME} touched no code`, status: null, directive_declined: '', skipped: 'round_no_code' })
+  result.notes.push(`${stage} skipped: ${ROUND_NAME} touched no code (task-ranges.sh untouched printed none).`)
   return false
 }
 const finish = (next, extra) => ({
@@ -626,7 +631,8 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
     if (FIX_REVIEW && done) {
       roundCode = typeof done.round_code === 'string' ? done.round_code : ''
       if (done.committed && done.manual_checks_changed === true && MANUAL_CHECKS_CHECK === 'on') {
-        await checkManualChecks(stage, role, A.agents[role], `${DIR}/ManualChecks.md`)
+        // The reader is a fresh validator, as manual-checks → ## Check says; the revision stays with the round's author.
+        await checkManualChecks(stage, role, A.agents[role], `${DIR}/ManualChecks.md`, 'validator')
       }
     }
     if (FIX_REVIEW && done && done.committed && Array.isArray(done.unfixed) && done.unfixed.length) {
@@ -777,7 +783,8 @@ Return changed true once the file is revised. Change no production code and no t
 }
 
 // A reader with none of the task's context, then one revision: manual-checks → ## Check.
-const checkManualChecks = async (stage, role, agentType, path) => {
+// readRole is the reader's role when it is not the reviser's.
+const checkManualChecks = async (stage, role, agentType, path, readRole = role) => {
   const file = path || `${DIR}/ManualChecks.md`
   // Who the reader plays follows the run's style, as that section says.
   const reader =
@@ -795,7 +802,7 @@ const checkManualChecks = async (stage, role, agentType, path) => {
       stage,
       `Apply the spine-toolkit:manual-checks skill, its ## Check section, as the reader it describes: ${reader}. Of the task and the repository, read ${file}, except its ## Code references section, and nothing else — open no other file of the task and no source file, and run no git command. Return walk, one line per step of every case: the action you would take and what you expect to see; and smells, every place you could not execute as written: its case and step, its kind as that section names them — a step that needs the code or a terminal, an expectation that can be counted two ways, a case that cannot be run alone and text that is redundant included — a quote of at most one line, and what was missing.${tacit} Change nothing on disk.`,
     ),
-    { label: 'manual-checks:check', phase: stage, agentType, schema: MANUAL_CHECKS_READ, ...tuning(role, 'light') },
+    { label: 'manual-checks:check', phase: stage, agentType: A.agents[readRole], schema: MANUAL_CHECKS_READ, ...tuning(readRole, 'light') },
   )
   if (!read) {
     result.notes.push('The ManualChecks.md check returned nothing, so ManualChecks.md went unchecked.')

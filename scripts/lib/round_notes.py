@@ -23,6 +23,11 @@ Problems are (line, message), as review_findings.read returns them; a Plan.md wi
 is the problem `no section Review fixes <n>` at line 0.
 
 Read by scripts/fix-choice.sh list --plan --round, for skills/orchestrator/SKILL.md → The fix choice.
+
+validation_pending reads every `Review fixes <n>` section at once: whether any of them holds an
+unticked item with a line `→ Validation` under it, bare or as a list item - a check the next
+Validation owes, which no round without code may skip. Read by scripts/fix-choice.sh pending, for
+the contract's `validation_pending`.
 """
 
 import collections
@@ -39,6 +44,7 @@ _ITEM = re.compile(r'^\s*[-*+]\s+\[([ xX])\]')
 _OPEN_ITEM = re.compile(r'^\s*[-*+]\s+\[ \]\s+(?:[-*+]\s+)?(.*)$')
 _PLAIN_ID = re.compile(r'^(`?)(%s)\1%s' % (LABEL, _SEP))
 _STOPS = ('\u2192', '\u23ed')
+_TO_VALIDATION = re.compile(r'^\s*(?:[-*+]\s+)?\u2192\s*Validation\s*$')
 _LEFT = '**Left:**'
 _DECISIONS = '**Decisions:**'
 
@@ -114,3 +120,26 @@ def read(text, n):
             decisions = []
         notes[fid] = Note(left, decisions, i + 1)
     return notes, problems
+
+
+def validation_pending(text):
+    """True when an unticked item of any `Review fixes <n>` section carries a line `→ Validation`."""
+    level, open_item = None, False
+    for line in text.splitlines():
+        h = _HEADING.match(line)
+        if h:
+            depth = len(h.group(1))
+            if level is not None and depth <= level:
+                level = None
+            if level is None and _SECTION.search(_plain(h.group(2))):
+                level = depth
+            open_item = False
+            continue
+        if level is None:
+            continue
+        item = _ITEM.match(line)
+        if item:
+            open_item = item.group(1) == ' '
+        elif open_item and _TO_VALIDATION.match(line):
+            return True
+    return False

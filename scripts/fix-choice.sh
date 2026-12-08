@@ -43,6 +43,10 @@
 #          Exit 0 a finding named and nothing unknown; 1 nothing named; 3 something unknown;
 #          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
 #          problems of the file go to stderr as for list.
+#        scripts/fix-choice.sh pending <Plan.md>
+#          "true" when an unticked item of any "Review fixes <n>" section carries a line
+#          "→ Validation" (scripts/lib/round_notes.py), else "false"; a missing Plan.md is "false".
+#          The orchestrator sends it as the contract's validation_pending. Exit 0; 2 usage.
 set -uo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,10 +58,10 @@ sys.path.insert(0, sys.argv[1])
 import re
 from prompt_echo import strip_echo
 from review_findings import read
-from round_notes import read as read_round
+from round_notes import read as read_round, validation_pending
 
 USAGE = ('usage: fix-choice.sh list <Review.md> [--only <id>...] [--plan <Plan.md> --round <n>]'
-         ' | parse <Review.md> [--only <id>...] [--prompt <file>]')
+         ' | parse <Review.md> [--only <id>...] [--prompt <file>] | pending <Plan.md>')
 
 
 def usage():
@@ -66,6 +70,19 @@ def usage():
 
 
 args = sys.argv[2:]
+if args[:1] == ['pending']:
+    if len(args) != 2:
+        usage()
+    try:
+        with open(args[1], encoding='utf-8', errors='replace') as fh:
+            plan_text = fh.read()
+    except FileNotFoundError:
+        plan_text = ''
+    except OSError:
+        print('fix-choice: cannot read the plan: %s' % args[1], file=sys.stderr)
+        usage()
+    print('true' if validation_pending(plan_text) else 'false')
+    sys.exit(0)
 if len(args) < 2 or args[0] not in ('list', 'parse'):
     usage()
 cmd, path, rest = args[0], args[1], args[2:]

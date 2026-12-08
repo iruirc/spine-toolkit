@@ -390,3 +390,62 @@ skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code'
     [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
   done
 }
+
+@test "the ManualChecks reader after a fix phase is the validator, and the revision the round's author" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    for rc in 'code .: 1 commits since validated' none; do
+      out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"prior_review_status\": \"CHANGES_REQUESTED\"")" "$(replies_round "$l" "$rc" true)")"
+      [ "$(pick "o.calls.filter((c) => c.label === 'manual-checks:check').length" <<<"$out")" = 1 ] || { echo "profile-$p [$rc]: no reader after a changed ManualChecks.md"; return 1; }
+      [ "$(pick "o.calls.find((c) => c.label === 'manual-checks:check').agentType" <<<"$out")" = v ] || { echo "profile-$p [$rc]: the reader is not the validator"; return 1; }
+      [ "$(pick "o.calls.find((c) => c.label === 'manual-checks:revise').agentType === o.calls.find((c) => c.label === '$l:R2').agentType" <<<"$out")" = true ] || { echo "profile-$p [$rc]: the revision left the round's author"; return 1; }
+    done
+  done
+}
+
+# A dispatch in a later run, after the orchestrator's no-code decision: start stage $3, round_code $4,
+# $5 more contract members; no fix-review.
+later_out() {
+  run_profile "$1" "$(contract "$3" ", \"round_code\": \"$4\"$5")" "$(replies "$(tr '[:upper:]' '[:lower:]' <<<"$2")" true)"
+}
+
+@test "a Review dispatched alone after a round with no code gets the no-code sentence" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"
+    r="$(later_out "$p" "$s" Review none ', "stage_scope": "single"' | prompt_of review)"
+    [ -n "$r" ] || { echo "profile-$p: Review did not run"; return 1; }
+    grep -qF "changed only the task's own files, so the ranges hold no commit" <<<"$r" || { echo "profile-$p: Review lost the no-code sentence"; return 1; }
+    if grep -qF 'restate the open items of the previous verdict' <<<"$r"; then echo "profile-$p: Review got both sentences"; return 1; fi
+    r="$(later_out "$p" "$s" Review '' ', "stage_scope": "single"' | prompt_of review)"
+    if grep -qF "changed only the task's own files" <<<"$r"; then echo "profile-$p: Review got the no-code sentence without round_code"; return 1; fi
+    grep -qF 'restate the open items of the previous verdict' <<<"$r" || { echo "profile-$p: Review lost the zero-commit sentence"; return 1; }
+  done
+}
+
+@test "a range from Validation runs it with round_code empty and skips it with round_code none" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"
+    out="$(later_out "$p" "$s" Validation '' '')"
+    [ -n "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation did not run with round_code empty"; return 1; }
+    [ -z "$(skipped_of <<<"$out")" ] || { echo "profile-$p: a skip with round_code empty"; return 1; }
+    out="$(later_out "$p" "$s" Validation none '')"
+    [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran with round_code none"; return 1; }
+    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
+    [ "$(pick "o.result.stages.find((s) => s.stage === 'Validation').summary" <<<"$out")" = 'skipped: the last fix round touched no code' ] || { echo "profile-$p: skip summary"; return 1; }
+    grep -qF "changed only the task's own files" <<<"$(prompt_of review <<<"$out")" || { echo "profile-$p: Review lost the no-code sentence"; return 1; }
+    [ "$(pick "'round_code' in o.result" <<<"$out")" = false ] || { echo "profile-$p: a round_code in the result outside fix-review"; return 1; }
+  done
+}
+
+@test "a check left to Validation keeps Validation and Review running after a round with no code" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"
+    out="$(round_out "$p" "$s" none APPROVED ', "validation_pending": true')"
+    [ -n "$(prompt_of validation <<<"$out")" ] && [ -n "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: a stage was skipped with validation_pending"; return 1; }
+    [ -z "$(skipped_of <<<"$out")" ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
+    out="$(later_out "$p" "$s" Validation none ', "validation_pending": true')"
+    [ -n "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: a later Validation was skipped with validation_pending"; return 1; }
+    out="$(round_out "$p" "$s" none APPROVED ', "validation_pending": "true"')"
+    [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: a non-boolean validation_pending counted"; return 1; }
+  done
+}
