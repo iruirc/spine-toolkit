@@ -449,3 +449,53 @@ later_out() {
     [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: a non-boolean validation_pending counted"; return 1; }
   done
 }
+
+# A manual fix round: the orchestrator dispatches it once, from the code stage up to Review. $5 of
+# round_out adds these members; $6 rewrites the replies with a node expression over o and l.
+MANUAL=', "mode": "manual", "end_stage": "Review"'
+manual_out() { # $1 profile, $2 code stage, $3 round_code, $4 prior verdict, $5 node edit of the replies
+  local l; l="$(tr '[:upper:]' '[:lower:]' <<<"$2")"
+  run_profile "$1" "$(contract "$2" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"prior_review_status\": \"$4\"$MANUAL")" \
+    "$(replies_round "$l" "$3" false | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const l = process.argv[1]; eval(process.argv[2]); console.log(JSON.stringify(o))' "$l" "${5:-}")"
+}
+
+@test "a manual round runs code, Validation and Review in one call and stops before Done" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"
+    out="$(manual_out "$p" "$s" 'code .: 1 commits since validated' CHANGES_REQUESTED)"
+    [ -n "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation did not run"; return 1; }
+    [ -n "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: Review did not run"; return 1; }
+    [ -z "$(prompt_of done <<<"$out")" ] || { echo "profile-$p: Done ran past end_stage"; return 1; }
+    [ "$(pick 'o.result.last_completed_stage' <<<"$out")" = Review ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+  done
+}
+
+@test "a manual round with no code after APPROVED ends at its code stage" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"
+    out="$(manual_out "$p" "$s" none APPROVED)"
+    for st in validation review done; do
+      [ -z "$(prompt_of "$st" <<<"$out")" ] || { echo "profile-$p: $st ran"; return 1; }
+    done
+    [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
+  done
+}
+
+@test "a manual round whose Validation failed does not reach Review" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"
+    out="$(manual_out "$p" "$s" 'code .: 1 commits since validated' CHANGES_REQUESTED 'o.validation.validation_status = "FAILED"')"
+    [ -n "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation did not run"; return 1; }
+    [ -z "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: Review ran after a failed Validation"; return 1; }
+    [ "$(pick 'o.result.validation_status' <<<"$out")" = FAILED ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+  done
+}
+
+@test "a manual round that left findings ends before Validation" {
+  for pair in $ROUND_PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"
+    out="$(manual_out "$p" "$s" 'code .: 1 commits since validated' CHANGES_REQUESTED 'o[l + ":R2"].unfixed = ["the retry never stops — needs a decision"]')"
+    [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran after a partial round"; return 1; }
+    [ "$(pick 'o.result.unfixed_findings.length' <<<"$out")" = 1 ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+  done
+}
