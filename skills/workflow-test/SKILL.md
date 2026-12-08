@@ -129,7 +129,9 @@ At `lite`:
   written. `Plan.md` carries an `## Analysis` section as the first section under `## For the implementer`, holding what that stage would have found:
   what is uncovered, which paths are critical, the test level each case belongs at, and whether the
   code under test needs seams before it can be tested at all. That section is `Research.md`
-  folded into `Plan.md`, so the `task-documents` skill's `Research.md` section applies to it.
+  folded into `Plan.md`, so the `task-documents` skill's `Research.md` section applies to it. In
+  `manual` the orchestrator does not dispatch it either: a run starts at Plan (`orchestrator` →
+  Folded stages).
 - **`Walkthrough.md` is not written** unless `[WALKTHROUGH]` in `Task.md` says so.
 - `Validation.md` links to build and test output rather than pasting it. No artifact has a line
   ceiling: length is not measured (`conventions/task-scale.md`).

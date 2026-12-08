@@ -43,6 +43,11 @@ The value moves two different things, and a skill's text has to keep them apart 
 They do not get separate flags. Separate flags would be a matrix of states with nothing to
 calibrate them against.
 
+A folded stage is not a stop either. In `manual`, where every stage is a dispatch and a question of
+its own, the orchestrator passes over the stage `lite` folded and goes to the one that does its work
+(`skills/orchestrator/SKILL.md` → State Detection → Folded stages): a stop after a stage that did
+nothing teaches the owner to answer stops without reading them.
+
 ## The floor
 
 No value of `scale` removes any of these:

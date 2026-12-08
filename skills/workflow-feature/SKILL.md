@@ -145,7 +145,8 @@ At `lite`:
   the Primary and Secondary requirements, the work-item list, and the integration points a phase
   will cross. The investigation still happens — it stops being a separate agent and a separate file
   that every later stage re-reads. That section is `Research.md` folded into `Plan.md`, so the
-  `task-documents` skill's `Research.md` section applies to it.
+  `task-documents` skill's `Research.md` section applies to it. In `manual` the orchestrator does
+  not dispatch it either: a run starts at Plan (`orchestrator` → Folded stages).
 - **The security lens runs before Plan instead**, wherever the `security-lens` skill runs it: its
   findings, or the verdict line that stands in for them, go into the `## Research` section.
 - **`## Estimation` is not produced and the estimation gate does not run** while `estimation = off`, which

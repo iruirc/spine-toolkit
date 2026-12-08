@@ -103,3 +103,43 @@ setup() {
   sed -n "${rule},$((rule + 6))p" "$s" | grep -q 'scale_lite_suggest' \
     || { echo "the skip rule does not say the suggestion is skipped too"; return 1; }
 }
+
+@test "the orchestrator passes over every stage a script folds at lite" {
+  # A folded stage dispatched alone returns a note and costs a stop in manual. The orchestrator's
+  # table is what keeps it from being dispatched; a script that folds one more stage and a table
+  # that does not name it bring the empty stop back.
+  sk="$ROOT/skills/orchestrator/SKILL.md"
+  table="$(sed -n '/^\*\*Folded stages\.\*\*/,/^\*\*Invariant:\*\*/p' "$sk")"
+  [ -n "$table" ] || { echo "the orchestrator has no Folded stages paragraph"; return 1; }
+  n=0
+  for f in "$ROOT"/workflows/profile-*.js; do
+    stage="$(sed -n "s/.*runs('\([A-Za-z]*\)') && lite()) result\.notes\.push('[A-Za-z]* folded into.*/\1/p" "$f")"
+    [ -n "$stage" ] || continue
+    n=$((n + 1))
+    p="${f##*/profile-}"; p="$(printf '%s' "${p%.js}" | tr '[:lower:]' '[:upper:]')"
+    printf '%s\n' "$table" | grep -qE "^\| $p \| \`$stage\` \|" \
+      || { echo "profile-${f##*/profile-} folds $stage, the orchestrator's table does not name it for $p"; return 1; }
+  done
+  [ "$n" -eq 4 ] || { echo "$n script(s) note a folded stage, expected 4"; return 1; }
+  printf '%s\n' "$table" | grep -qF '`Reproduce.md` has a line `## Diagnosis`' \
+    || { echo "the table does not make Diagnose wait for ## Diagnosis"; return 1; }
+}
+
+@test "the orchestrator's own paths pass over a folded stage" {
+  sk="$ROOT/skills/orchestrator/SKILL.md"
+  grep -qF '**A folded stage is never picked.**' "$sk" || { echo "State Detection does not skip a folded stage"; return 1; }
+  grep -qF 'profile_stages less every folded stage other than recommended' "$sk" \
+    || { echo "the picker still offers a folded stage"; return 1; }
+  grep -qF '`stage_done_option_continue` — the next stage, passing over a folded one' "$sk" \
+    || { echo "stage_done_prompt still goes on to a folded stage"; return 1; }
+  grep -qF 'that is now folded (State Detection → **Folded stages**) moves to the stage after it' "$sk" \
+    || { echo "a yes to the lite offer still starts at the folded stage"; return 1; }
+}
+
+@test "every profile that folds a stage says manual does not dispatch it" {
+  for p in bug feature refactor test; do
+    grep -qF 'In `manual` the orchestrator does' "$ROOT/skills/workflow-$p/SKILL.md" \
+      || grep -qF '`manual` the orchestrator does not dispatch it either' "$ROOT/skills/workflow-$p/SKILL.md" \
+      || { echo "workflow-$p does not say manual passes over its folded stage"; return 1; }
+  done
+}

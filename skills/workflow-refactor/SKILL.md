@@ -139,7 +139,8 @@ At `lite`:
   what is wrong now, the target shape, the components affected, and the risk the move carries. The
   behaviour-preservation invariant is stated there, because it is what Validation checks against.
   That section is `Research.md` folded into `Plan.md`, so the `task-documents` skill's `Research.md`
-  section applies to it.
+  section applies to it. In `manual` the orchestrator does not dispatch it either: a run starts
+  at Plan (`orchestrator` → Folded stages).
 - **The security lens runs before Plan instead**, wherever the `security-lens` skill runs it: its
   findings, or the verdict line that stands in for them, go into the `## Analysis` section.
 - **`Walkthrough.md` is not written** unless `[WALKTHROUGH]` in `Task.md` says so.

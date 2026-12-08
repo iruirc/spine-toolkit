@@ -294,6 +294,19 @@ Algorithm:
 6. **A paused fix round.** FEATURE, BUG, REFACTOR, TEST and QUICK, checked before item 1 — a fix round after Done leaves commits after `[DONE_COMMIT]`, and item 1 would offer a catch-up that runs Validation —: when the task has a last `R<n>` row at `⏸️` in its `Plan.md` progress table — a fix round that left findings unfixed — `continue` does not walk the table, whose "first `⚪` phase" would skip to Validation. It shows **The fix choice.** again (Gating → **After Review fixes: findings left.**), the findings being that row's unticked items in its detail section.
 7. **A stop after a round with no code.** FEATURE, BUG, REFACTOR, TEST and QUICK, checked before item 1 as item 6 is — a round that touched no code leaves no commit after `[DONE_COMMIT]`, and item 1 would call a task that has been through Done finished —: when the last `R<n>` row of the `Plan.md` progress table is `✅`; `## After review fixes` in `Validation.md` holds a line `R<n>:` for that `n`; `bash "<core root>/scripts/task-ranges.sh" untouched <task dir>` prints `none`; no unticked item in any `Review fixes <n>` section of `Plan.md` carries a line `→ Validation` — `bash "<core root>/scripts/fix-choice.sh" pending <task dir>/Plan.md` prints `false`, and a finding left to Validation, of this round or an earlier one, never lets it be skipped; line 1 of `Review.md` is `[REVIEW_STATUS] = APPROVED`; and there is no `Done.md`, or its `[REVIEW_FIXES]` is below `n` — `continue` shows `round_no_code_prompt` again (Gating → **After Review fixes: no code.**), `{skipped}` being Validation and Review and `{next}` being `Done`, and the dispatch of `round_no_code_option_next` carrying `round_code` `none`, what `untouched` printed. Any of these false → the items above decide as they would. After `CHANGES_REQUESTED` this item does not fire: the files cannot say whether Review already ran after the round, and `continue` walks the table to Validation, the cautious path.
 
+8. **A folded stage is never picked.** When the stage items 2 to 5 pick is folded (**Folded stages** below), `start_stage` is the stage after it: at `lite` a BUG task whose `Reproduce.md` carries `## Diagnosis` starts at `Plan`, and a FEATURE, REFACTOR or TEST task with none of the files above starts at `Plan`.
+
+**Folded stages.** At `lite` a profile's investigating stage gets no agent of its own: the workflow writes what it would have found into a neighbour's artifact (`conventions/task-scale.md`), and a dispatch of it alone does nothing but return a note. A stage is folded when:
+
+| Profile | Stage | Folded when |
+|---|---|---|
+| BUG | `Diagnose` | `scale` is `lite` and `Reproduce.md` has a line `## Diagnosis` — a Reproduce that raised the scale leaves that section out, and `Diagnose` then runs |
+| FEATURE | `Research` | `scale` is `lite` |
+| REFACTOR | `Analyze` | `scale` is `lite` |
+| TEST | `Analyze` | `scale` is `lite` |
+
+`scale` is the value the step 3 call resolved. A path the orchestrator chooses passes over a folded stage: State Detection (item 8), the next stage of `stage_done_prompt` in `manual` (Gating), the stages the picker offers (`stage_picker_options`) and the start after the `lite` offer is taken (Resolution Algorithm step 6). A folded stage the owner names — `--from`, `redo`, `only` — is dispatched as named, and its run returns the note. In `auto` nothing changes: the folded stage passes inside the one run of the range, with no stop.
+
 **Invariant:** `start_stage` produced by State Detection is always a member of the target profile's stage list. Defense-in-depth validation runs in Resolution Algorithm step 5.5 regardless.
 
 **De-sync:**
@@ -635,7 +648,9 @@ Algorithm:
                       raise writes `full`), repeat the step 3 call with `--set scale=lite` added, and take every
                       field from it: scale-dependent fields move with the value. Nothing step 3 already announced
                       is announced again. `scale=lite` does not go into `run_settings` or Run.json: the owner's
-                      word for this run is in Task.md now, and a rerun reads it from there
+                      word for this run is in Task.md now, and a rerun reads it from there. A start_stage
+                      that is now folded (State Detection → **Folded stages**) moves to the stage after it:
+                      a FEATURE or REFACTOR run starts at Plan
                4. locale key `confirm_dispatch_cancel`  → return {status: cancelled, reason: status_cancelled_user_no}
            # the lite option is the fourth only when it is offered: three options become four, and AUQ allows no more
            # the offer is a suggestion, never a lowering: any other answer writes nothing
@@ -712,6 +727,7 @@ platform plugin updates. Three details the step's precedence list leans on:
 **Helper: `stage_picker_options(recommended, profile_stages)`** — deterministic picker, hard cap 4 total options (structured question option-count limit, observed empirically; exceeding it causes some hosts to silently truncate).
 
 ```
+profile_stages := profile_stages less every folded stage other than recommended   # State Detection → Folded stages
 N := len(profile_stages)
 if N <= 3:
     options := profile_stages + [Cancel]                     # ≤ 4 options total
@@ -1146,7 +1162,7 @@ durations inside an `auto` run do not exist; do not invent them.
 
 ## Gating
 
-**Manual** (default) — pause after each stage with one AUQ: the question `stage_done_prompt` with placeholder `{stage}`, and its options in this order: `stage_done_option_continue` — the next stage; the option **After Validation: failures outside the task.** adds, `known_failures_add_flaky` or `known_failures_add_permanent`, when it adds one; `stage_done_option_stop` — stop the run and return `{status: cancelled, reason: status_cancelled_user_no}`. The gate is always that window; a regular message with numbered options only when the host has no structured question tool (**Agent Tooling**), with the same question and options from the same keys. Discussions that don't fit in a single reply are recorded in the task's `Questions.md`.
+**Manual** (default) — pause after each stage with one AUQ: the question `stage_done_prompt` with placeholder `{stage}`, and its options in this order: `stage_done_option_continue` — the next stage, passing over a folded one (State Detection → **Folded stages**: after a BUG Reproduce at `lite` that wrote `## Diagnosis`, it is Plan); the option **After Validation: failures outside the task.** adds, `known_failures_add_flaky` or `known_failures_add_permanent`, when it adds one; `stage_done_option_stop` — stop the run and return `{status: cancelled, reason: status_cancelled_user_no}`. The gate is always that window; a regular message with numbered options only when the host has no structured question tool (**Agent Tooling**), with the same question and options from the same keys. Discussions that don't fit in a single reply are recorded in the task's `Questions.md`.
 
 - **The question comes last.** Everything printed after a stage goes before the question: the stage report, `estimation_run_forecast`, `known_failures_outside`, what comes next. Nothing follows the window or the numbered options.
 - **One stop, one decision, one way to answer.** A stop asks through a window or through a typed line, never both: no window beside numbered options or a request to type a line, and no typed line beside a window. A stop asked before the gate — `known_failures_cleared`, the open questions, **The fix choice.** — is a stop of its own: the gate comes after its answer, or not at all where Gating says that stop takes its place.

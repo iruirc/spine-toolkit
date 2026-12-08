@@ -141,7 +141,8 @@ At `lite`:
   the root cause, the components a fix touches, how wide it has to be, and the risks. The
   investigation still happens — it stops being a second agent and a second file that every later
   stage re-reads. That section is `Research.md` folded into `Reproduce.md`, so the
-  `task-documents` skill's `Research.md` section applies to it.
+  `task-documents` skill's `Research.md` section applies to it. In `manual` the orchestrator does
+  not dispatch it either: after Reproduce it goes on to Plan (`orchestrator` → Folded stages).
 - **The security lens runs before Plan instead**, after Reproduce, wherever the `security-lens` skill
   runs it: its findings, or the verdict line that stands in for them, go into the plan's risks.
 - **`Walkthrough.md` is not written** unless `[WALKTHROUGH]` in `Task.md` says so.
