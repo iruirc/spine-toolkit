@@ -315,6 +315,8 @@ no_code_block() {
            'checked before item 1' 'carries a line `→ Validation`'; do
     grep -qF -- "$f" <<<"$i" || { echo "State Detection item 7 lost: $f"; return 1; }
   done
+  grep -qF 'announces `info_round_no_code` with `{n}` and `{skipped}`, Validation and Review, then shows `stage_done_prompt` again' <<<"$i" \
+    || { echo "State Detection item 7 does not say the next stage is Done"; return 1; }
 }
 
 @test "the contract carries round_code into a later run, empty on run anyway" {
@@ -381,6 +383,11 @@ no_code_block() {
   for f in 'known_failures_flaky_prompt' 'known_failures_add_flaky' 'known_failures_skip' '**A fix round runs as one dispatch.**'; do
     grep -qF -- "$f" <<<"$k" || { echo "flaky bullet lost: $f"; return 1; }
   done
+  for f in 'before the first stop after the round'"'"'s Validation, whichever it is' '**Error mid-range.**' '`handback`' \
+           'that `stage_done_prompt` does not add the option `known_failures_add_flaky`'; do
+    grep -qF -- "$f" <<<"$k" || { echo "flaky bullet does not place the question: $f"; return 1; }
+  done
+  if grep -qF 'before the stop that follows Review' <<<"$k"; then echo "the question still waits for the stop after Review"; return 1; fi
   for l in en ru; do
     for k in known_failures_flaky_prompt known_failures_skip; do grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no $k"; return 1; }; done
   done
