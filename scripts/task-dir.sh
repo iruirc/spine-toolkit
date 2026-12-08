@@ -5,22 +5,26 @@
 # path, and resolve-settings.sh walks the path as given: handed the physical path, it finds nothing
 # and stops. This script turns every way of naming a task — its id, a path through the link, the
 # physical path — into the one spelling through the task root, so the contract and every stage carry
-# that. It reads no settings of the project config: only where the task root is, the `- Tasks:` line of
-# ## Paths (and the `- Directions:` line it must stay clear of), through scripts/lib/tasks.py.
+# that. It reads no settings of the project config: only where the task root is, the `- Tasks:` and
+# `- Work:` lines of ## Paths (and the `- Directions:` line the root must stay clear of), through
+# scripts/lib/tasks.py.
 #
 # The task root is the one the nearest project config at or above --from (the current directory by
-# default) names: Tasks in the config's folder unless its `- Tasks:` line says otherwise, a folder or
-# a link to one, spelled with the link kept. An argument with a "/" is a path, relative to the
-# current directory; any other is a task id, matched as <id>-* at the top of the root and in a status
-# folder, and as <id>.step or <id>-*.step at any depth below. A folder whose whole name is the id — a
-# root task by its full name, an epic's 2.step — wins over the folders it only begins. A path names a
+# default) names, in tasks_root's order: the `- Tasks:` line, else <Work>/tasks from the `- Work:` line,
+# else a Tasks folder or link in the config's folder (the old layout), else Work/tasks there; a folder
+# or a link to one, spelled with the link kept. A Work declared as a link that is not in place is a
+# stop. An argument with a "/" is a path, relative to the current directory; any other is a task id,
+# matched as <id>-* at the top of the root and in a status folder, and as <id>.step or <id>-*.step at
+# any depth below. A folder whose whole name is the id — a root task by its full name, an epic's
+# 2.step — wins over the folders it only begins. A path names a
 # task only where it holds a Task.md, and a status folder that cannot be read is passed over. A root
 # that is not a folder, a dangling link included, is a stop: no other folder stands in for it.
 #
 # Usage: scripts/task-dir.sh <task_id | path> [--from <dir>]
 # Exit:  0 the task folder on stdout, absolute, through the task root;
-#        2 usage, no project config at or above --from, a refused `- Tasks:` line, a task root that is
-#          not a folder, or a path that is not one or holds no Task.md;
+#        2 usage, no project config at or above --from, a refused `- Tasks:` or `- Work:` line, a
+#          declared Work link that is not in place, a task root that is not a folder, or a path that
+#          is not one or holds no Task.md;
 #        3 no folder for the id;
 #        4 more than one folder for the id — every one on stdout, a line each;
 #        5 a path under neither the task root nor the folder it links to.

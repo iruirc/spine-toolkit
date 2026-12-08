@@ -78,7 +78,7 @@ artifacts and questions are the same.
 
 ## How a task runs
 
-A task lives in `<tasks_root>/<STATUS>/<id>-<slug>/`, where `<tasks_root>` is the task root: `Tasks` in the project root unless the `- Tasks:` line of `## Paths` in `SPINE.md` names another folder (`docs/configuration.md`). Its `Task.md` names a `[TASK_TYPE]`, which selects one
+A task lives in `<tasks_root>/<STATUS>/<id>-<slug>/`, where `<tasks_root>` is the task root: `Work/tasks` in the project, where `Work` is a folder of the project or a link to a task repository of its own, as the `- Work:` line of `## Paths` in `SPINE.md` says; a `- Tasks:` line names another folder, and a project set up earlier keeps its `Tasks` in the project root (`docs/configuration.md`). Its `Task.md` names a `[TASK_TYPE]`, which selects one
 of eight profiles:
 
 | Profile | Stages |

@@ -49,44 +49,63 @@ written from the project root as `External packages` is, a leading `/` included,
 folder with `~`, and `<tasks_root>/KnownFailures.md` when left out; the resolver prints its absolute path
 as `known_failures`.
 
+`Work` names the Work root, the one folder of the project that holds the task root, `tasks/`, and the
+directions, `directions/`. It is written from the project root with a leading `/`, as
+`External packages` is, in one of two forms:
+
+```
+- Work: /Work
+- Work: /Work -> ../x-tasks
+```
+
+The first is a folder of the project, or a link the line says nothing about. The second declares that
+`Work` is a link to `../x-tasks`, a task repository of its own; the target is written as `ln -s` takes
+it, from the folder that holds the link (the project root for `/Work`), and may lie anywhere. The line
+is refused when its path starts with `~`, is the project folder itself, or leaves the project: the
+script that read it stops with exit 2 and a message that starts `## Paths: Work '<value>'`. `/setup`
+writes the line, on the user's answer to where the tasks live, through `scripts/work-root.sh init`; it
+asks only in a project with neither a `Work:` nor a `Tasks:` line and no `Tasks` in its root, and it
+lays out a `Work` folder in the project's git, the same folder ignored by git, or the link to an
+existing task repository, committed with the config or ignored.
+
+A declared link is checked before a task root or a directions folder that lies under `Work` is used,
+and every outcome but a link that reaches its target is a stop, exit 2, with a message that starts
+`## Paths: Work '<value>':`
+
+| On disk | The message |
+|---|---|
+| no `Work`, the target exists | there is no link; create it: `ln -s <target> <Work>` |
+| no `Work`, no target | the task repository `<target>` (`<absolute path>`) does not exist |
+| `Work` is a folder | it is not the declared link: move what it holds into the task repository, remove the folder, then `ln -s <target> <Work>` |
+| `Work` links elsewhere | both targets; replace it: `rm <Work> && ln -s <target> <Work>` |
+
+The targets are compared after links are followed, so a relative and an absolute spelling of one
+folder agree. A line with no arrow is never checked. Nothing creates the link by itself:
+`scripts/work-root.sh check <project-root>` prints the state (`none`, `ok`, `missing-link`,
+`missing-target`, `not-a-link`, `wrong-target`), and `scripts/work-root.sh link <project-root>`
+creates a missing link, which `/setup` runs after a yes; the task skills only print the message.
+
 `Tasks` names the task root, the folder that holds the status folders (`TODO`, `ACTIVE`, `DONE` and the
 rest) and `_calibration/`: `- Tasks: /Work/tasks`. Every skill and stage writes it as `<tasks_root>`
 ([`../conventions/task-settings.md`](../conventions/task-settings.md)); the resolver prints its absolute
-path as `tasks_root`, and `scripts/resolve-settings.sh tasks-root` prints it alone. The value is written
-from the project root with a leading `/`, as `External packages` is, and the name of its last folder is
-free. Without the line, or with an empty one, the root is `Tasks` in the project root, as before. The root
-lies inside the project, through a symlink if need be; the line is refused, never replaced by the default,
-when the value starts with `~`, leaves the project, is the project folder itself, or is the `Directions`
-folder or lies inside it (`/setup` never writes the line and never asks for it: it creates the status
-folders in the root it finds). A refusal stops the script that read the line with exit 2 and a message that
-starts `## Paths: Tasks '<value>'`.
+path as `tasks_root`, and `scripts/resolve-settings.sh tasks-root` prints it alone. The root is the
+first of:
 
-A project whose tasks and directions live in a repository of their own can reach both through one link
-instead of two. From the project root, with the task repository `x-tasks` beside it holding `tasks/` and
-`directions/`, and `Tasks` and `Directions` today links into it (`rm` on a link removes the link, not what it
-points to):
+1. the `Tasks:` line;
+2. `<Work>/tasks`, from the `Work:` line;
+3. `Tasks` in the project root, a folder or a link, when neither line is there: the old layout
+   (Older layouts below);
+4. `/Work/tasks`, the default of a new project.
 
-```
-rm Tasks Directions
-ln -s ../x-tasks Work
-```
-
-then add `- Tasks: /Work/tasks` to `## Paths` and replace the `Directions:` line already there (the first match
-wins, so a second one would leave the old line in force) with the new one:
-
-```
-- Tasks: /Work/tasks
-- Directions: /Work/directions
-```
-
-and check that a task is found through the new link: `scripts/task-dir.sh <id>` prints
-`<project root>/Work/tasks/<STATUS>/<id>-…`. A `mv` is needed only when the folders of the task repository
-are not named `tasks` and `directions`. One link to the root of the task repository itself
-(`Tasks -> ../x-tasks`) does not do: `directions/`, `.git` and its files would stand among the status
-folders.
-
-In the code repository the old links no longer belong there: replace `Tasks` and `Directions` with `Work` in
-`.gitignore`, or, if the old links are tracked, `git rm Tasks Directions` and commit the `Work` link.
+`scripts/resolve-settings.sh tasks-layout` prints which of them chose it: `tasks-line`, `work`, `legacy`
+or `default`. The resolver says nothing of the old layout; `/setup` and `/task-status` do. An empty line
+is no line. The `Tasks:` value is written from the project root with a leading `/`, as
+`External packages` is, and the name of its last folder is free; it overrides a `Work:` line, and the
+link is then checked only when the root lies under `Work`. The root lies inside the project, through a
+symlink if need be; the `Tasks:` line is refused, never replaced by the default, when the value starts
+with `~`, leaves the project, is the project folder itself, or is the `Directions` folder or lies inside
+it. A refusal stops the script that read the line with exit 2 and a message that starts
+`## Paths: Tasks '<value>'`. `/setup` never writes a `Tasks:` line.
 
 `Sibling checkouts` names the other clones of the same project, for documents shared between them: it may
 repeat, and its value is a glob written from the project root with a leading `/`, as `External packages` is,
@@ -95,24 +114,24 @@ documentation component's `places` names is alive when it exists in the project 
 ([`../conventions/docs-components.md`](../conventions/docs-components.md), "Paths in a document").
 
 `Directions` names the folder of the project's direction files (`conventions/directions.md`), written
-from the project root with a leading `/`, as `External packages` is: `- Directions: /Directions`.
+from the project root with a leading `/`, as `External packages` is: `- Directions: /Work/directions`.
 Without the line, directions are off: `task-new` does not ask for a direction and
-`directions.sh dir`, `generate`, `check` and `tasks` do nothing and exit 0, `new` and `assign` refuse (exit 1) and `enable` turns directions on; a folder that does not exist counts as no line. The
-folder may be a symlink into another repository. To turn directions on, answer the question of
-`/setup`, run `/direction-new <name>`, or run `scripts/directions.sh enable <project-root> [<path>]`;
-each creates the folder and writes the line, the default path being `/Directions`. With a `Tasks` line
-that names a root other than `Tasks` in the project root, the default folder is `directions` in the
-folder that holds the root (`/Work/directions` for `- Tasks: /Work/tasks`), with no link. Otherwise,
-beside a symlinked `Tasks`, the default folder is the real `directions` next to the target of `Tasks`,
-linked from the project as `Directions`, unless `Tasks` links to the root of a git repository: then the
-folder is a plain `Directions` inside the project, with no link. A folder inside the task root is
-refused, and `directions.sh check` reports one that is already there. The line is the one key of `## Paths`
-that the toolkit writes itself.
+`directions.sh dir`, `generate`, `check` and `tasks` do nothing and exit 0, `new` and `assign` refuse (exit 1) and `enable` turns directions on; a folder that does not exist counts as no line. A
+`Work:` line does not turn them on: only this line does. The folder may be a symlink into another
+repository. To turn directions on, answer the question of `/setup`, run `/direction-new <name>`, or run
+`scripts/directions.sh enable <project-root> [<path>]`; each creates the folder and writes the line. The
+default folder is `directions` beside the task root, in the folder that holds it, with no link:
+`<Work>/directions` under a `Work:` line and in a new project (`/Work/directions`), and
+`/Work/directions` for `- Tasks: /Work/tasks` too. Where the task root is `Tasks` in the project root (Older layouts below),
+the default is `/Directions`. Under a `Work` declared as a link that is not in place, `enable` refuses
+and creates nothing. A folder inside the task root is refused, and `directions.sh check` reports one
+that is already there. The toolkit writes two keys of `## Paths` itself: this one, and `Work:` through
+`/setup`.
 
-For a task repository of its own the recommended layout is one entry: the link `Work -> ../x-tasks`, the
-lines `- Tasks: /Work/tasks` and `- Directions: /Work/directions`, and `tasks/` beside `directions/` in
-the task repository. That is the layout `enable` writes by default for a configured root. The two-link
-layout, `Tasks` and `Directions` each a link into the task repository, keeps working.
+For a task repository of its own the recommended layout is one entry: the line
+`- Work: /Work -> ../x-tasks`, the link `Work -> ../x-tasks`, and `tasks/` beside `directions/` in the
+task repository, with `- Directions: /Work/directions` once directions are on. That is the layout
+`/setup` lays out for a task repository and `enable` writes by default.
 
 Validation reads that registry and never writes it. Its status line takes four values: `PASSED`,
 `PASSED_WITH_FLAKES`, `FAILED` and `FLAKY`. `PASSED_WITH_FLAKES` means the task's own checks passed
@@ -138,6 +157,47 @@ template. The project's own blocks — `## Agents`, `## EstimationDeltas`, `## D
 `## AILeverage`, `## Paths`, `## Redact`, `## EnvironmentWrites`, `## TestScopes`, and any block the project adds — are filled by hand and
 survive `/setup` verbatim. Only the template's note in parentheses inside one of the five the template writes is renewed
 from the new template; a block the project adds is kept whole.
+
+### Older layouts
+
+A project set up before the `Work` root keeps its tasks in `Tasks` in the project root, a folder or a
+link, with no `Tasks:` or `Work:` line. It keeps working: the root is that `Tasks`, and the default
+directions folder is `/Directions`. Beside a symlinked `Tasks` the default is the real `directions`
+next to the target of `Tasks`, linked from the project as `Directions`, unless `Tasks` links to the
+root of a git repository: then it is a plain `Directions` inside the project, with no link. The
+directions default the same way under `- Tasks: /Tasks`. `/setup` and `/task-status` say that the project is on the old layout;
+nothing moves it.
+
+The two-link layout, `Tasks` and `Directions` each a link into a task repository, keeps working too.
+One link to the root of the task repository itself (`Tasks -> ../x-tasks`) does not do: `directions/`,
+`.git` and its files would stand among the status folders.
+
+To move to the `Work` root from the project root, with the task repository `x-tasks` beside it holding
+`tasks/` and `directions/`, and `Tasks` and `Directions` today links into it (`rm` on a link removes the
+link, not what it points to):
+
+```
+rm Tasks Directions
+ln -s ../x-tasks Work
+```
+
+then add `- Work: /Work -> ../x-tasks` to `## Paths`, remove a `Tasks:` line if there is one, and
+replace the `Directions:` line already there (the first match wins, so a second one would leave the old
+line in force) with the new one:
+
+```
+- Work: /Work -> ../x-tasks
+- Directions: /Work/directions
+```
+
+and check that a task is found through the new link: `scripts/task-dir.sh <id>` prints
+`<project root>/Work/tasks/<STATUS>/<id>-…`. A `mv` is needed only when the folders of the task
+repository are not named `tasks` and `directions`. A plain `Tasks` folder in the project moves to
+`Work/tasks` with `mkdir Work && git mv Tasks Work/tasks`, and `## Paths` gets `- Work: /Work`.
+
+In the code repository the old links no longer belong there: replace `Tasks` and `Directions` with
+`Work` in `.gitignore`, or, if the old links are tracked, `git rm Tasks Directions` and commit the `Work`
+link.
 
 ## Project settings
 

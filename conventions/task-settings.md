@@ -206,14 +206,17 @@ answers.
 | `model_tiers` | — | `[MODEL_TIERS]`, entries `fast@<runtime>: <model>`; the project config only | tier `fast`; a runtime with a `runtimes/<id>.json`; a model of that runtime's `models`, not one it reads as `session`, or `session` itself | none: a `fast` with no line for the runtime reads as `session` |
 | `effort` | `[EFFORT]` | `[EFFORT]`, entries `<key>: <value>` | the runtime's `effort` list (`runtimes/<id>.json`); `session` always | `session` |
 | `long_run` | `[LONG_RUN]` | `[LONG_RUN]`, entries `<key>: <minutes>` | keys `stall` `max`, a whole number of minutes > 0 | `stall: 5, max: 30` |
-| `tasks_root` | — | `## Paths`, line `- Tasks: <path>` | a path from the project root, a leading `/` included, inside the project, not the project root, not the `Directions` folder or inside it; never `~` | `<project root>/Tasks`; `""` with no config |
+| `tasks_root` | — | `## Paths`, line `- Tasks: <path>`, else `<Work>/tasks` from the line `- Work: <path>` or `- Work: <path> -> <target>` | a path from the project root, a leading `/` included, inside the project, not the project root, not the `Directions` folder or inside it; never `~`; a `Work` declared as a link is checked when the root lies under it | `<project root>/Tasks` where that exists and neither line is there (the old layout), else `<project root>/Work/tasks`; `""` with no config |
 | `known_failures` | — | `## Paths`, line `- Known failures: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `KnownFailures.md` in the task root; `""` with no config |
 | `scene_data` | — | `## Paths`, line `- Scene data: <path>` | a path from the project root, a leading `/` included, or from `~`; the file need not exist | `""`: no line, an empty one, or no config |
 | `test_scopes` | — | `## TestScopes`, a table of `Module`, `Parts below`, `Always` | one row per module; `Parts below` a path from the module's source root, no leading, trailing or doubled `/`, no `.` or `..` segment, no `~`; a line that does not parse stops the run | `[]`: no block, an empty one, or no config |
 
 `<tasks_root>` is the task root: the absolute path in the `tasks_root` field (`resolve-settings.sh json`) or
-printed by `resolve-settings.sh tasks-root`. `- Tasks:` in `## Paths` sets it; with no line it is
-`<project root>/Tasks`. The status folders lie directly in it. Every skill, convention, command and doc
+printed by `resolve-settings.sh tasks-root`. It is found in this order: the `- Tasks:` line of `## Paths`;
+else `<Work>/tasks`, from the `- Work:` line; else `<project root>/Tasks` when that folder or link exists and
+neither line is there, the old layout; else `<project root>/Work/tasks`. `resolve-settings.sh tasks-layout`
+says which of the four chose it (`tasks-line`, `work`, `legacy`, `default`), and a `Work` declared as a link
+that is not in place stops the resolver with exit 2 (`docs/configuration.md`). The status folders lie directly in it. Every skill, convention, command and doc
 writes the task root as `<tasks_root>`, and a lint (`tests/foundation/lib/tasks-root-text.test.bats`) keeps
 the default root spelled as a path out of them.
 

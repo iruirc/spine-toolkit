@@ -50,7 +50,7 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 
 ## Process — root task
 
-0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<tasks_root>`, the task root (`conventions/task-settings.md`); every `<tasks_root>` below is that folder.
+0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the task root is refused: a `Tasks:` or `Work:` line, or a declared `Work` link that is not in place. Print its message and stop. Otherwise the printed folder is `<tasks_root>`, the task root (`conventions/task-settings.md`); every `<tasks_root>` below is that folder.
 1. **Identify the task** by number, slug, or current context. Ambiguous → ask.
 2. **Find the task folder** by searching `<tasks_root>/*/NNN-slug/` across every status subfolder (and `<tasks_root>/NNN-slug/` at root). If no match → render the error using key `error_task_not_found` with placeholder `{task_id}`.
 3. **Identify the target status** from the user's message. Missing → ask. Unknown value → render the error using key `error_invalid_status` with placeholder `{status}`.

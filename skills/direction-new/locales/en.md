@@ -1,7 +1,7 @@
 # direction-new — en
 
 ## auq_enable_directions
-Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config. The folder is `/Directions`, or `directions` beside the task root when `- Tasks:` sets one.
+Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config. The folder is `directions` beside the task root (`/Work/directions` in a new project), or `/Directions` where the tasks live in the project's `Tasks`.
 
 ## auq_enable_directions_options
 Yes, in {folder} | No

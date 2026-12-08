@@ -54,3 +54,6 @@ ACTIVE tasks:
 ## table_header_columns
 | ID  | Title          | Stage          | Progress  | Resume                    |
 |-----|----------------|----------------|-----------|---------------------------|
+
+## warn_legacy_tasks_layout
+⚠️ Old layout: the tasks live in `Tasks` in the project root. It keeps working; the move to the `Work` root is under "Older layouts" in spine-toolkit's `docs/configuration.md`.

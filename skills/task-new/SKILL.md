@@ -63,7 +63,7 @@ For reference, the templates contain these placeholders:
 
 ## Process — root task
 
-0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<tasks_root>`, the task root (`conventions/task-settings.md`); every `<tasks_root>` below is that folder.
+0. **The task root.** Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root. Exit 2 means there is no project config or the task root is refused: a `Tasks:` or `Work:` line, or a declared `Work` link that is not in place. Print its message and stop. Otherwise the printed folder is `<tasks_root>`, the task root (`conventions/task-settings.md`); every `<tasks_root>` below is that folder.
 1. **Choose the start status** by keywords (default `ACTIVE/`); the same intent in any language maps to the same status:
    - "plan it" / "in TODO" / "later" → `TODO/`
    - "to backlog" / "future idea" → `BACKLOG/`

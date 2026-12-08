@@ -21,6 +21,27 @@ Create the task folders for managing tasks?
 ## auq_create_tasks_structure_options
 Yes | No
 
+## auq_work_location
+Where do this project's tasks live? Spine keeps them in `Work/tasks` of the project; `Work` is a folder in the project or a link to a task repository of its own.
+
+## auq_work_location_options
+A `Work` folder in the project, in its git | A `Work` folder in the project, ignored by git | A task repository of its own
+
+## auq_work_path
+Path to the task repository: an existing folder, from the project root or absolute. Setup creates no repository.
+
+## auq_work_link
+Commit the `Work` link with the project, or add `Work` to `.gitignore`?
+
+## auq_work_link_options
+Commit the link (recommended: it reaches every clone by itself) | Add `Work` to `.gitignore`
+
+## auq_create_work_link
+`## Paths` of the project config declares the link `Work -> {target}`, and the project has no `Work`. Create the link?
+
+## auq_create_work_link_options
+Yes, create the link | No
+
 ## auq_create_docs_map
 Create `DocsMap.md`, the registry of this project's documentation components?
 
@@ -28,7 +49,7 @@ Create `DocsMap.md`, the registry of this project's documentation components?
 Yes | No
 
 ## auq_enable_directions
-Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config. The folder is `/Directions`, or `directions` beside the task root when `- Tasks:` sets one.
+Directions are off in this project. Turn them on? The folder is created and `- Directions:` goes into `## Paths` of the project config. The folder is `directions` beside the task root (`/Work/directions` in a new project), or `/Directions` where the tasks live in the project's `Tasks`.
 
 ## auq_enable_directions_options
 Yes, in {folder} | No
@@ -151,6 +172,24 @@ already existed
 
 ## tasks_status_skipped
 skipped
+
+## tasks_status_work_refused
+not set up: {reason}
+
+## tasks_status_work_link_missing
+not created: the `Work` link is missing; run `/setup` again to create it
+
+## tasks_status_work_link_broken
+not created: {reason}
+
+## report_work_link_commit
+Commit the `Work` link together with `SPINE.md`: a committed link reaches every clone of the project.
+
+## report_legacy_tasks_layout
+The tasks live in the old layout, `Tasks` in the project root; it keeps working. Moving to the `Work` root is described under "Older layouts" in `docs/configuration.md` of spine-toolkit.
+
+## report_tasks_commit_in_repo
+The task folders were created in `{tasks_root}`, inside the task repository: commit them there.
 
 ## docs_map_status_created
 created from the template — declare your components in it

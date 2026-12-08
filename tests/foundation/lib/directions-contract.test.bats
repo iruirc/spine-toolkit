@@ -253,9 +253,9 @@ setup() {
   grep -qF 'directions-location' "$CONV" || { echo "the convention does not name the directions-location finding"; return 1; }
 }
 
-@test "the default folder is /Directions in every doc" {
+@test "the default folder is /Work/directions in every doc" {
   for f in "$ROOT/templates/spine-md/en.md" "$ROOT/docs/configuration.md"; do
-    grep -qF -- '- Directions: /Directions' "$f" || { echo "$f does not show - Directions: /Directions"; return 1; }
+    grep -qF -- '- Directions: /Work/directions' "$f" || { echo "$f does not show - Directions: /Work/directions"; return 1; }
     ! grep -qF -- '- Directions: /directions' "$f" || { echo "$f shows the lowercase default"; return 1; }
   done
 }

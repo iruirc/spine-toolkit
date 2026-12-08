@@ -215,7 +215,7 @@ Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused f
 | Where | What |
 |---|---|
 | `task-new` | with `Directions:` set, asks for the direction (the folder's files, or none) unless the user named one or the folder holds only `README.md`, and writes `[DIRECTION]`; writes `[DEPENDS]` whenever the user named dependencies, directions on or off, never otherwise; then `directions.sh generate` |
-| `/setup` step 6a | asks whether to turn directions on and, on yes, runs `directions.sh enable`; the `Directions:` line is the one key of `## Paths` that `/setup` writes, on the user's answer |
+| `/setup` step 6a | asks whether to turn directions on and, on yes, runs `directions.sh enable`; skipped when step 6 stopped on a `Work` link that is not in place. The `Directions:` line and, in step 6, the `Work:` line are the keys of `## Paths` that `/setup` writes, each on the user's answer |
 | `/direction-new` | runs `directions.sh enable` when directions are off, then `directions.sh new <name>`; fills the goal and the stages with the user |
 | `/direction-assign` | takes one direction (asks which when none is named), lists the open tasks with `directions.sh tasks`, asks which of them go into it, and on the user's word runs `directions.sh assign` |
 | `task-move` | after a folder move or a step's `[STATUS]` change: `directions.sh generate`; the automatic move to REVIEW goes the same way |
@@ -235,18 +235,24 @@ commands never commit: a skill reports the files it changed by repository.
 
 `directions.sh enable <project-root> [<path>]` turns directions on. `<path>` is written as it goes
 into `## Paths`: from the project root, with a leading `/`, no `..` component, not `/` alone;
-the default is `/Directions`, or `directions` beside a configured task root (below). It needs a project config (`SPINE.md`, or `CLAUDE-spine-toolkit.md`),
-and refuses without one before it creates anything.
+the default is `directions` beside the task root, `<Work>/directions` under a `Work` root (below). It needs a project config (`SPINE.md`, or `CLAUDE-spine-toolkit.md`),
+and refuses without one before it creates anything. Only the `Directions:` line turns directions on: a
+`- Work:` line gives the default path and nothing more.
 
 - A `Directions:` line is already there and its folder exists: `enable` prints the folder and changes
   nothing. The line is there and the folder is not: the folder is created at the line's path, and
   `<path>` is ignored.
-- The `- Tasks:` line names a task root other than `<project root>/Tasks`, and `<path>` is the
-  default: the folder `directions` beside the task root, in the folder that holds it
-  (`- Tasks: /Work/tasks` gives `/Work/directions`), written as that path in `## Paths`, with no link.
-  A `<path>` of the user's own is used as it is.
-- Otherwise the layout follows `Tasks` in the project root. A plain folder, or no `Tasks`: a plain
-  folder at `<path>`. `Tasks` is a symlink and `<path>` is the default: the real folder `directions`
+- The task root is anything but `<project root>/Tasks` (`conventions/task-settings.md` gives the
+  order it is found in), and `<path>` is the default: the folder `directions` beside the task root, in
+  the folder that holds it, written as that path in `## Paths`, with no link. That is
+  `<Work>/directions` under a `- Work:` line, `/Work/directions` in a new project with neither line,
+  and `/Work/directions` for `- Tasks: /Work/tasks`. A `<path>` of the user's own is used as it is.
+- The folder lies under a `Work` the config declares as a link (`- Work: /Work -> <target>`), and the
+  link is not in place: `enable` prints `refused: <reason>`, the reason being the link's message, and
+  creates nothing.
+- Otherwise the task root is `Tasks` in the project root, the old layout, with no line or with
+  `- Tasks: /Tasks`, and the layout follows it. A plain folder: a plain folder at `<path>`, the default
+  being `/Directions`. `Tasks` is a symlink and `<path>` is the default: the real folder `directions`
   beside the target of the link, and a relative symlink `Directions` in the project root pointing at
   it; where `<root>/Directions` already exists, folder or link, it is the folder and nothing is created
   for it. `Tasks` is a symlink and `<path>` is the user's own: a plain folder at `<path>`, no link.
@@ -268,7 +274,7 @@ after:   code/Tasks      -> ../x-tasks/tasks
          x-tasks/directions/
 ```
 
-With a configured root there is no link: `- Tasks: /Work/tasks` and `code/Work -> ../x-tasks` give
+With a `Work` root there is no link: `- Work: /Work -> ../x-tasks` and `code/Work -> ../x-tasks` give
 `x-tasks/directions/`, and `- Directions: /Work/directions` is written.
 
 It prints one line per action; where directions are already on and the folder exists, it prints the
@@ -312,8 +318,8 @@ old file until a person removes it, and that finding is how it is noticed.
 
 Keep `<tasks_root>/` and the directions folder in one repository, apart from the code. The recommended
 layout is one entry into that repository: a symlink `Work -> ../x-tasks` in the code root, `tasks/`
-and `directions/` inside it, and `- Tasks: /Work/tasks` and `- Directions: /Work/directions` in
-`## Paths` (`docs/configuration.md` has the recipe). Two symlinks, `Tasks` and one at the path
-`Directions:` names, still work. The code repository then holds no task state,
+and `directions/` inside it, and `- Work: /Work -> ../x-tasks` and `- Directions: /Work/directions` in
+`## Paths`; `/setup` lays it out, and `docs/configuration.md` has the move from an older layout. Two
+symlinks, `Tasks` and one at the path `Directions:` names, still work. The code repository then holds no task state,
 and a direction file changes in the same commit as the task folder that moved it. Where the folder lies in another repository than the tasks, a person commits the direction
 files after Done.

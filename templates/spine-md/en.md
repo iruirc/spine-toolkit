@@ -113,7 +113,7 @@ manual
 
 ## Paths
 
-(optional: "- Sources: /Sources", "- Tests: /Tests", "- External packages: /Packages/*", "- Roots: ../design-assets", "- Tasks: /Tasks", "- Known failures: /Docs/Testing/KnownFailures.md", "- Scene data: /Docs/Testing/SceneData.md", "- Directions: /Directions", "- Sibling checkouts: /../*/MyApp"
+(optional: "- Sources: /Sources", "- Tests: /Tests", "- External packages: /Packages/*", "- Roots: ../design-assets", "- Work: /Work -> ../x-tasks", "- Known failures: /Docs/Testing/KnownFailures.md", "- Scene data: /Docs/Testing/SceneData.md", "- Directions: /Work/directions", "- Sibling checkouts: /../*/MyApp"
 
 `External packages` may repeat and its value is a glob resolved from the project root. Every
 directory it resolves to is a checkout the project builds against; a checkout carrying its own
@@ -132,9 +132,15 @@ nowhere else. It stays read-only in both runtimes. A task root that is a symlink
 no `Roots` line: the write access above covers it. So does a `Docs` folder that is a symlink, but
 only where a documentation component's `places` lie under it.
 
-`Tasks` names the task root, the folder that holds the status folders (`TODO`, `ACTIVE`, `DONE` and the
-rest), written from the project root with a leading `/`, inside the project. Left out, it is `Tasks` in the
-project root; `/setup` neither asks for it nor writes it.
+`Work` names the folder that holds the task root, `tasks/`, and the directions, `directions/`: a folder of
+the project, `- Work: /Work`, or a link to a task repository of its own, `- Work: /Work -> ../x-tasks`,
+the target written as `ln -s` takes it. A declared link that is not in place stops every task skill
+with a message saying how to make it. `/setup` writes this line on the user's answer. With neither
+`Work` nor `Tasks`, the task root is `Work/tasks`, or a `Tasks` folder already in the project root.
+
+`Tasks` overrides the task root, the folder that holds the status folders (`TODO`, `ACTIVE`, `DONE` and
+the rest), written from the project root with a leading `/`, inside the project; `/setup` neither asks
+for it nor writes it.
 
 `Known failures` names the file where the project keeps the failures that are not any task's
 (`conventions/known-failures.md`), written from the project root as `External packages` is — a

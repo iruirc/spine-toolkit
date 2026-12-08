@@ -1,7 +1,7 @@
 ---
 name: setup
 description: |
-  Configures spine-toolkit in an existing project: picks the platform plugin that serves it, creates SPINE.md from the template, inserts an @./ import line into CLAUDE.md, creates the task folders in the task root, offers the documentation registry and asks once whether to keep directions, and hands the platform half its own blocks. Migrates projects on the legacy single-file CLAUDE.md layout, on the pre-split config name, on the 1.x block format, and renames the pre-multi-runtime CLAUDE-spine-toolkit.md to SPINE.md on request.
+  Configures spine-toolkit in an existing project: picks the platform plugin that serves it, creates SPINE.md from the template, inserts an @./ import line into CLAUDE.md, asks where the tasks live and creates the task folders in the task root, offers the documentation registry and asks once whether to keep directions, and hands the platform half its own blocks. Migrates projects on the legacy single-file CLAUDE.md layout, on the pre-split config name, on the 1.x block format, and renames the pre-multi-runtime CLAUDE-spine-toolkit.md to SPINE.md on request.
   Use when (en): "set up spine-toolkit", "configure spine-toolkit", "install toolkit in project", "add spine-toolkit to project", "init toolkit here", "/setup"
   Use when (ru): "настрой spine-toolkit", "подключи spine-toolkit", "установи toolkit в проект", "добавь spine-toolkit к проекту", "инициализируй toolkit здесь", "/setup"
 ---
@@ -34,7 +34,9 @@ progress = quiet | normal | live      # skips qP
 manual_checks_style = brief | full    # skips qMS
 platform = plugin name                # skips Platform Discovery
 stack    = {axis: value, …} | —       # forwarded to the platform half in step 5; — skips step 5
-tasks    = create | skip              # skips step 6's question
+tasks    = create | skip              # skips step 6's folder question
+work     = folder | folder-ignored | <path>   # skips step 6's location question
+work_link = commit | ignore           # skips step 6's link question, after a <path>
 docs_map = create | skip              # skips step 6b's question
 directions = <path> | skip            # skips step 6a's question
 ```
@@ -207,10 +209,10 @@ anything — which is what lets F, G and C take the language and the platform fr
           the block it followed in the old file, and a block the old file lacks stays the template's.
           Setup asks nothing about them: they hold what the project wrote, `## Paths`
           above all, whose `Known failures` line is the only place the registry's path is read
-          from. One exception: the `Directions:` line of `## Paths` is added by `directions.sh enable`
-          (step 6a), on the user's answer, and every other line of the block is carried verbatim.
-          Step 6a runs after the config is rewritten, so the line is appended to the `## Paths`
-          already carried.
+          from. Two exceptions: the `Work:` line of `## Paths` is added by `work-root.sh init`
+          (step 6) and the `Directions:` line by `directions.sh enable` (step 6a), each on the
+          user's answer, and every other line of the block is carried verbatim. Steps 6 and 6a run
+          after the config is rewritten, so each line is appended to the `## Paths` already carried.
           Of a project block, the template's note — the paragraphs from a line opening with `(` to
           a line closing with `)`, such as `## Paths`' `(optional: …)` — is replaced by the new
           template's, so a note a newer toolkit rewrote reaches a configured project; its other
@@ -339,15 +341,50 @@ anything — which is what lets F, G and C take the language and the platform fr
 
 6. Optional task folders (orthogonal to state, except F):
    ↓ state F → skip; that state asks nothing (step 4(e)).
-   `<tasks_root>` is the task root (`conventions/task-settings.md`): run
-   `<core root>/scripts/resolve-settings.sh tasks-root` from the project root and take what it prints.
-   Setup writes no `Tasks:` line and asks for none: the line is the user's to write, and a line already
-   in `## Paths` is carried verbatim. Exit 2 (no project config or the line is refused) → print its message and skip this step;
-   tasks_status = `tasks_status_skipped`.
+   Setup writes the `Work:` line of `## Paths`, through `work-root.sh init` on the user's answer, and
+   never a `Tasks:` line: that line is the user's to write, and every line already in `## Paths` is
+   carried verbatim. Every script below runs from the project root.
+   Location. Where the tasks live: run `<core root>/scripts/resolve-settings.sh tasks-layout`; it prints which
+      step of the order of the task root (`conventions/task-settings.md`) chose it. Exit 2 → go on
+      with Root, which reports it.
+      ↓ `default` (no `Work:` or `Tasks:` line, no `Tasks` in the project root) → AUQ using key
+        `auq_work_location` with options `auq_work_location_options`, unless the input's `work`
+        already answers it (`work = folder`, `work = folder-ignored`, `work = <path>`). The first answer is `folder`, a `Work` folder in the project's own git;
+        the second `folder-ignored`, the same folder with `Work` in `.gitignore`; the third a task
+        repository of its own, whose path comes from the free-text AUQ `auq_work_path`. After a path,
+        or `work = <path>`, AUQ using key `auq_work_link` with options `auq_work_link_options`, unless
+        the input's `work_link` already answers it (`work_link = commit`, `work_link = ignore`): the first is `commit`, the recommended one, since
+        a committed link reaches every clone by itself; the second is `ignore`.
+        Run `<core root>/scripts/work-root.sh init <project root> folder|folder-ignored|<path> [commit|ignore]`,
+        the fourth word only after a path; each line it prints goes in `{notes}`.
+        ↓ `refused: <reason>` (exit 1), a path where no task repository exists among them — setup
+          runs no `git init` → tasks_status = `tasks_status_work_refused` with `{reason}`; the lines it
+          printed before the refusal, if any, still go in `{notes}`; skip steps 6 and 6a.
+        ↓ `commit` was the answer → `report_work_link_commit` goes in `{notes}`: the link is committed
+          with the config, by the user; setup makes no commit.
+      ↓ `legacy` (a `Tasks` folder or link in the project root, and neither line) → no question;
+        `report_legacy_tasks_layout` goes in `{notes}`. Setup moves nothing.
+      ↓ `work` or `tasks-line` → no question.
+      The input's `work` and `work_link` are read only under `default`; any other answer ignores them.
+   Root. Run `<core root>/scripts/resolve-settings.sh tasks-root` and take what it prints as
+      `<tasks_root>`, the task root. Exit 2 → run `<core root>/scripts/work-root.sh check <project root>`:
+      ↓ `missing-link` (the `Work:` line declares a link, its target exists, the link does not) →
+        AUQ using key `auq_create_work_link` with options `auq_create_work_link_options`, {target} =
+        the target the line declares.
+        ↓ Yes → `<core root>/scripts/work-root.sh link <project root>`; its line goes in `{notes}`;
+          run `tasks-root` again and go on with Folders.
+        ↓ No → tasks_status = `tasks_status_work_link_missing`; nothing is created; skip steps 6 and 6a.
+      ↓ `missing-target`, `not-a-link` or `wrong-target` → tasks_status = `tasks_status_work_link_broken`
+        with `{reason}` = the message of `tasks-root`; nothing on disk is touched; skip steps 6 and 6a.
+      ↓ anything else (no project config, a refused `Tasks:` or `Work:` line) → print the message
+        of `tasks-root`; tasks_status = `tasks_status_skipped`; skip this step.
+   Folders.
    If <tasks_root> does not exist:
      AUQ using key `auq_create_tasks_structure` with options `auq_create_tasks_structure_options`, unless the input's `tasks` already answers it.
      ↓ Yes, or `tasks = create` → mkdir -p <tasks_root>/{TODO,ACTIVE,DONE,BACKLOG,RESEARCH,CHECK,UNABLE_FIX};
-       .gitkeep in each; tasks_status = `tasks_status_created`.
+       .gitkeep in each; tasks_status = `tasks_status_created`. When the root lies in a task repository
+       behind the `Work` link (`work-root.sh check` prints `ok` and <tasks_root> lies under `Work`), `report_tasks_commit_in_repo` with
+       {tasks_root} goes in `{notes}`: the folders are committed there, not in the project.
      ↓ No, or `tasks = skip` → skip; tasks_status = `tasks_status_skipped`.
    If <tasks_root> exists (folder, symlink, or file) → tasks_status = `tasks_status_already_existed`
    (existing layouts, including manual symlinks, are NEVER overwritten).
@@ -355,6 +392,8 @@ anything — which is what lets F, G and C take the language and the platform fr
 6a. Optional directions (orthogonal to state, except F and G):
    ↓ state F → skip; that state asks nothing (step 4(e)).
    ↓ state G → skip; every value is already in the file (step 4 G(e)).
+   ↓ step 6 stopped on the `Work` root (skip steps 6 and 6a) → skip: the directions would lie under
+     the same root, and `enable` refuses there.
    The mechanics are `<core root>/scripts/directions.sh enable <project root> [<path>]` (`conventions/directions.md` →
    Turning directions on); setup writes nothing in `## Paths` itself, and it runs after the config
    exists, in a state C reconfigure after the config was rewritten.
@@ -363,7 +402,7 @@ anything — which is what lets F, G and C take the language and the platform fr
      directions_status = `directions_status_already_on`. The script's output lines go in `{notes}`.
    Otherwise, AUQ using key `auq_enable_directions` with options `auq_enable_directions_options`, unless the input's `directions` already answers it.
    **Options.** The labels of the question are those of `auq_enable_directions_options`, in order:
-   the first is yes, in the default folder, shown by filling `{folder}` of the label with that folder: `/Directions`, or `directions` beside a configured task root (`/Work/directions` for `/Work/tasks`), as `enable` decides; the second is no. A custom path comes through the free-text
+   the first is yes, in the default folder, shown by filling `{folder}` of the label with that folder: `directions` beside the task root, `/Work/directions` in a new project and `<Work>/directions` under a `Work:` line, or `/Directions` where the task root is the project's `Tasks`, as `enable` decides; the second is no. A custom path comes through the free-text
    "Other" answer. Setup's other questions keep their own layouts; these two keys' text is the one
    `direction-new` shows, byte for byte.
      ↓ Yes, or `directions = <path>` → `<core root>/scripts/directions.sh enable <project root> [<path>]`: no `<path>` after the
@@ -774,6 +813,10 @@ In `templates/claude-md-stub/<lang>.md`:
   that is no change at all unless step 6d or step 6e is answered yes (each asks before it changes anything). Keep the old name in
   state G is not a cancel: the config and CLAUDE.md stay as they are, and steps 6c, 6d and 6e still run.
 - **<tasks_root> already exists** → no overwrite; report `tasks_status_already_existed`.
+- **The declared `Work` link is not in place** → only a missing link is mended, after a yes to
+  `auq_create_work_link`; a missing task repository, a folder in the link's place or a link to
+  another target is reported and left as it is (step 6, Root).
+- **An old `Tasks` layout** → reported with `report_legacy_tasks_layout`, never moved.
 - **The registry already exists** → no overwrite; report `docs_map_status_already_existed`.
 
 ## What this skill does NOT do

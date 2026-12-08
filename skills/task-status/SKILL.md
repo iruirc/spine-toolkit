@@ -38,8 +38,12 @@ Bilingual triggers are listed in the frontmatter `description:`. The skill is in
 ```
 0. Run `<core root>/scripts/resolve-settings.sh tasks-root` from the project root (`<core root>` is the toolkit
    root this skill belongs to, resolved the way `task-new` resolves it). Exit 2 → there is no project config or the
-   `- Tasks:` line is refused: print its message and stop. Otherwise the printed folder is `<tasks_root>`, the task
-   root (`conventions/task-settings.md`); every `<tasks_root>` below is that folder.
+   task root is refused: a `Tasks:` or `Work:` line, or a declared `Work` link that is not in place. Print its
+   message and stop. Otherwise the printed folder is `<tasks_root>`, the task root (`conventions/task-settings.md`);
+   every `<tasks_root>` below is that folder.
+   Then run `<core root>/scripts/resolve-settings.sh tasks-layout` from the project root. It prints `legacy` when
+   the root is the old layout, `Tasks` in the project root with neither a `Tasks:` nor a `Work:` line → print one
+   line using key `warn_legacy_tasks_layout` above the output. Any other answer, or an exit 2, adds nothing.
 
 1. If task_id is provided:
    a. Locate <tasks_root>/<STATUS>/<task_id>-*/ (scan every STATUS folder + <tasks_root>/<task_id>-*).

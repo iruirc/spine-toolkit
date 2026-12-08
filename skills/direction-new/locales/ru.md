@@ -1,7 +1,7 @@
 # direction-new — ru
 
 ## auq_enable_directions
-Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта. Папка — `/Directions` или `directions` рядом с корнем задач, если его задаёт `- Tasks:`.
+Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта. Папка — `directions` рядом с корнем задач (`/Work/directions` в новом проекте) или `/Directions`, если задачи лежат в `Tasks` проекта.
 
 ## auq_enable_directions_options
 Да, в {folder} | Нет

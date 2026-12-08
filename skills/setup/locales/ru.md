@@ -21,6 +21,27 @@ Yes | Cancel
 ## auq_create_tasks_structure_options
 Да | Нет
 
+## auq_work_location
+Где живут задачи этого проекта? Spine держит их в `Work/tasks` проекта; `Work` — папка в проекте или ссылка на отдельный репозиторий задач.
+
+## auq_work_location_options
+Папка `Work` в проекте, в его git | Папка `Work` в проекте, в игноре git | Отдельный репозиторий задач
+
+## auq_work_path
+Путь к репозиторию задач: существующая папка, от корня проекта или абсолютный. Репозиторий setup не создаёт.
+
+## auq_work_link
+Коммитить ссылку `Work` вместе с проектом или добавить `Work` в `.gitignore`?
+
+## auq_work_link_options
+Коммитить ссылку (рекомендуется: она сама приезжает в каждый клон) | Добавить `Work` в `.gitignore`
+
+## auq_create_work_link
+`## Paths` конфига проекта объявляет ссылку `Work -> {target}`, а `Work` в проекте нет. Создать ссылку?
+
+## auq_create_work_link_options
+Да, создать ссылку | Нет
+
 ## auq_create_docs_map
 Создать `DocsMap.md` — реестр компонентов документации проекта?
 
@@ -28,7 +49,7 @@ Yes | Cancel
 Да | Нет
 
 ## auq_enable_directions
-Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта. Папка — `/Directions` или `directions` рядом с корнем задач, если его задаёт `- Tasks:`.
+Направления в этом проекте выключены. Включить? Создам папку и допишу `- Directions:` в `## Paths` конфига проекта. Папка — `directions` рядом с корнем задач (`/Work/directions` в новом проекте) или `/Directions`, если задачи лежат в `Tasks` проекта.
 
 ## auq_enable_directions_options
 Да, в {folder} | Нет
@@ -151,6 +172,24 @@ Directions: {directions_status}
 
 ## tasks_status_skipped
 пропущена
+
+## tasks_status_work_refused
+не настроены: {reason}
+
+## tasks_status_work_link_missing
+не созданы: нет ссылки `Work`; чтобы создать её, запусти `/setup` ещё раз
+
+## tasks_status_work_link_broken
+не созданы: {reason}
+
+## report_work_link_commit
+Закоммить ссылку `Work` вместе с `SPINE.md`: закоммиченная ссылка сама приезжает в каждый клон проекта.
+
+## report_legacy_tasks_layout
+Задачи лежат в старой раскладке — `Tasks` в корне проекта; она продолжает работать. Переход на корень `Work` описан в разделе «Older layouts» в `docs/configuration.md` spine-toolkit.
+
+## report_tasks_commit_in_repo
+Папки задач созданы в `{tasks_root}`, внутри репозитория задач: закоммить их там.
 
 ## docs_map_status_created
 создан из шаблона — объяви в нём свои компоненты
