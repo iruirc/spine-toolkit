@@ -836,7 +836,7 @@ PY
   [ "$(field_json "$output" totals.untimedStages)" = "{}" ]
 }
 
-@test "fixRounds counts fix-review runs with an Execute" {
+@test "fixRounds counts fix-review runs with an agent in Execute, the FEATURE code stage" {
   run tm_metrics home-a --session "$T700_B" --task 700 --project-sessions
   [ "$(tm_field "$output" totals.fixRounds)" = "1" ]
 }
@@ -901,7 +901,7 @@ live_fix_round() {
   [ "$(python3 -c 'import json,sys; t=json.loads(sys.argv[1])["totals"]; print(sorted(set(t) & {"runs","stageSpans","fixRounds","fixSpanMs","gateRuns"}))' "$output")" = "[]" ]
 }
 
-@test "gateRuns counts the runs with an agent in Execute, Validation or Review, fix rounds included, not a Plan-only run" {
+@test "gateRuns counts the runs with an agent in a code stage, Validation or Review, fix rounds included, not a Plan-only run" {
   local cfg; cfg="$(mktemp -d)"
   cp -R "$(tm_home home-a)/." "$cfg/"
   cat >"$cfg/projects/-tmp-proj/$T700_B/workflows/wf_t700pln-b03.json" <<'JSON'
@@ -924,6 +924,68 @@ JSON
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(tm_field "$output" totals.runs)" = "5" ]
   [ "$(tm_field "$output" totals.gateRuns)" = "4" ]
+}
+
+# with_run <config dir> <stage> <action>: task 700's sessions plus one more finished run, in session
+# 71717171, of the profile whose code-changing stage is <stage>, with one agent in that stage.
+with_run() {
+  cp -R "$(tm_home home-a)/." "$1/"
+  local profile
+  case "$2" in Fix) profile=bug ;; Refactor) profile=refactor ;; Write) profile=test ;; Edit) profile=quick ;; *) profile=feature ;; esac
+  cat >"$1/projects/-tmp-proj/$T700_B/workflows/wf_t700cod-b05.json" <<JSON
+{
+  "runId": "wf_t700cod-b05", "workflowName": "profile-$profile", "status": "completed",
+  "startTime": 1787380000000, "durationMs": 120000,
+  "args": {"task_id": "700", "profile": "$profile", "action": "$3"},
+  "phases": [{"title": "$2"}],
+  "workflowProgress": [
+    {"type": "workflow_phase", "index": 1, "title": "$2"},
+    {"type": "workflow_agent", "index": 1, "label": "phase-1", "phaseTitle": "$2",
+     "agentId": "f0000000000000098", "agentType": "fixture-platform:fixture-architect", "model": "claude-opus-5",
+     "state": "done", "startedAt": 1787380000000, "tokens": 1000, "toolCalls": 2, "durationMs": 120000}
+  ]
+}
+JSON
+}
+
+# code_stage_totals <stage> <action>: the task totals of task 700 with that run added.
+code_stage_totals() {
+  local cfg; cfg="$(mktemp -d)"; with_run "$cfg" "$1" "$2"
+  run env CLAUDE_CONFIG_DIR="$cfg" CLAUDE_CODE_SESSION_ID="" \
+    "$(tm_repo_root)/scripts/agent-metrics.sh" --session "$T700_B" --task 700 --project-sessions
+  rm -rf "$cfg"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "fixRounds counts a fix-review run with an agent in Fix, the BUG code stage" {
+  code_stage_totals Fix fix-review
+  [ "$(tm_field "$output" totals.fixRounds)" = "2" ]
+  [ "$(tm_field "$output" totals.gateRuns)" = "5" ]
+}
+
+@test "fixRounds counts a fix-review run with an agent in Refactor, the REFACTOR code stage" {
+  code_stage_totals Refactor fix-review
+  [ "$(tm_field "$output" totals.fixRounds)" = "2" ]
+  [ "$(tm_field "$output" totals.gateRuns)" = "5" ]
+}
+
+@test "fixRounds counts a fix-review run with an agent in Write, the TEST code stage" {
+  code_stage_totals Write fix-review
+  [ "$(tm_field "$output" totals.fixRounds)" = "2" ]
+  [ "$(tm_field "$output" totals.gateRuns)" = "5" ]
+}
+
+@test "fixRounds counts a fix-review run with an agent in Edit, the QUICK code stage" {
+  code_stage_totals Edit fix-review
+  [ "$(tm_field "$output" totals.fixRounds)" = "2" ]
+  [ "$(tm_field "$output" totals.gateRuns)" = "5" ]
+}
+
+@test "gateRuns counts a run with an agent only in Fix as a stop" {
+  code_stage_totals Fix run
+  [ "$(tm_field "$output" totals.fixRounds)" = "1" ]
+  [ "$(tm_field "$output" totals.gateRuns)" = "5" ]
+  [ "$(tm_field "$output" totals.stageSpans.Fix)" = "120000" ]
 }
 
 @test "gateRuns of the task-700 fixture as it stands" {

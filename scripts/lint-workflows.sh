@@ -154,6 +154,23 @@ if source_prelude is None:
         f'{PRELUDE_SOURCE}: missing — the source every workflows/profile-*.js prelude is generated from'
     )
 
+# scripts/agent-metrics.sh counts fix rounds and gate stops by the profiles' code-changing stages;
+# its CODE_STAGES tuple is a copy of the prelude's CODE_STAGES list, so the two must not drift.
+METRICS = 'scripts/agent-metrics.sh'
+if source_prelude is not None:
+    js = re.search(r'^const CODE_STAGES = \[([^\]]*)\]', source_prelude, flags=re.M)
+    py = re.search(r'^CODE_STAGES = \(([^)]*)\)', open(METRICS, encoding='utf-8').read(), flags=re.M) \
+        if os.path.isfile(METRICS) else None
+    if not js:
+        violations.append(f'{PRELUDE_SOURCE}: no CODE_STAGES list — {METRICS} counts fix rounds by it')
+    elif not py:
+        violations.append(f"{METRICS}: no CODE_STAGES tuple — it has to match {PRELUDE_SOURCE}'s")
+    else:
+        js_stages = re.findall(r"'([^']*)'", js.group(1))
+        py_stages = re.findall(r'"([^"]*)"', py.group(1))
+        if js_stages != py_stages:
+            violations.append(f"{METRICS}: CODE_STAGES {py_stages} differs from {PRELUDE_SOURCE}'s {js_stages}")
+
 preludes = {}
 files = sorted(f for f in os.listdir('workflows') if f.endswith('.js'))
 if len(files) < 8:

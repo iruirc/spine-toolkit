@@ -9,7 +9,7 @@ setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR/tree"
   mkdir -p "$T/scripts"
-  cp "$ROOT/scripts/lint-workflows.sh" "$T/scripts/"
+  cp "$ROOT/scripts/lint-workflows.sh" "$ROOT/scripts/agent-metrics.sh" "$T/scripts/"
   cp -R "$ROOT/workflows" "$ROOT/workflow-src" "$ROOT/skills" "$T/"
 }
 
@@ -122,6 +122,21 @@ assert n == 1, n
 open(p, 'w', encoding='utf-8').write(s)
 PY
   expect_violation 'workflow-src/prelude.js: prelude lost the'
+}
+
+@test "agent-metrics.sh code stages drifting from the prelude's fail" {
+  mutate_at scripts/agent-metrics.sh "CODE_STAGES = (\"Fix\", \"Execute\", \"Refactor\", \"Write\", \"Edit\")" "CODE_STAGES = (\"Fix\", \"Execute\", \"Refactor\", \"Write\")"
+  expect_violation "scripts/agent-metrics.sh: CODE_STAGES ['Fix', 'Execute', 'Refactor', 'Write'] differs from workflow-src/prelude.js's ['Fix', 'Execute', 'Refactor', 'Write', 'Edit']"
+}
+
+@test "a prelude without CODE_STAGES fails" {
+  mutate_at workflow-src/prelude.js "const CODE_STAGES = ['Fix', 'Execute', 'Refactor', 'Write', 'Edit']" "const CODE_STEPS = ['Fix', 'Execute', 'Refactor', 'Write', 'Edit']"
+  expect_violation "workflow-src/prelude.js: no CODE_STAGES list — scripts/agent-metrics.sh counts fix rounds by it"
+}
+
+@test "an agent-metrics.sh without CODE_STAGES fails" {
+  mutate_at scripts/agent-metrics.sh "CODE_STAGES = (" "CODE_STEPS = ("
+  expect_violation "scripts/agent-metrics.sh: no CODE_STAGES tuple — it has to match workflow-src/prelude.js's"
 }
 
 @test "the artifact read tuned as a stage fails" {

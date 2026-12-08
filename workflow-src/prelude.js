@@ -219,8 +219,11 @@ const REVIEW_SINCE = ['base', 'reviewed', 'done'].includes(A.review_since) ? A.r
 const PRIOR_REVIEW = (Array.isArray(A.archive_paths) ? A.archive_paths : []).find((p) => /(^|\/)_archive\/Review-[^/]*\.md$/.test(p))
 // Where the last green Validation's counts and HEADs are: its archived copy, or Validation.md itself, read before it is overwritten.
 const PRIOR_VALIDATION = (Array.isArray(A.archive_paths) ? A.archive_paths : []).find((p) => /(^|\/)_archive\/Validation-[^/]*\.md$/.test(p))
+// The code-changing stage of each profile. scripts/agent-metrics.sh counts fix rounds and gate
+// stops by the same list, and scripts/lint-workflows.sh fails when the two differ.
+const CODE_STAGES = ['Fix', 'Execute', 'Refactor', 'Write', 'Edit']
 // This run commits code before Validation, so the counts in validation_ranges predate it.
-const CODE_RUNS = ['Fix', 'Execute', 'Refactor', 'Write', 'Edit'].some((s) => ORDER.includes(s) && runs(s))
+const CODE_RUNS = CODE_STAGES.some((s) => ORDER.includes(s) && runs(s))
 // What Validation runs: the task's ranges, and where the last green Validation stood (null: run every module no carried run covers).
 const VR = RANGED && A.validation_ranges && A.validation_ranges.task && A.validation_ranges.task.repos && typeof A.validation_ranges.task.repos === 'object' && Object.keys(A.validation_ranges.task.repos).length ? A.validation_ranges : null
 const VR_RERUN = VR && VR.rerun && VR.rerun.repos && typeof VR.rerun.repos === 'object' && Object.keys(VR.rerun.repos).length ? VR.rerun : null

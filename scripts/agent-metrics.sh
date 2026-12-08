@@ -607,8 +607,12 @@ def merge_by_task(runs):
     return [fold_group(buckets[key]) for key in order]
 
 
+# The code-changing stage of each profile: FEATURE and EPIC Execute, BUG Fix, REFACTOR Refactor,
+# TEST Write, QUICK Edit. It is workflow-src/prelude.js's CODE_STAGES, and
+# scripts/lint-workflows.sh fails when the two differ.
+CODE_STAGES = ("Fix", "Execute", "Refactor", "Write", "Edit")
 # The stages whose runs stop at a gate of the run forecast in manual mode.
-GATE_STAGES = ("Execute", "Validation", "Review")
+GATE_STAGES = CODE_STAGES + ("Validation", "Review")
 
 
 # The format is not a contract (P8): a shape neither this script nor its
@@ -624,12 +628,12 @@ def task_totals(runs):
             if phase.get("untimed") and phase.get("title") is not None:
                 untimed[phase["title"]] = untimed.get(phase["title"], 0) + phase["untimed"]
         timed = [p for p in run["phases"] if p.get("spanMs") is not None]
-        # In manual each run that reaches Execute, Validation or Review stops at a gate;
+        # In manual each run that reaches the code stage, Validation or Review stops at a gate;
         # a Research or Plan run is not one of the forecast's gates.
         if any(p.get("title") in GATE_STAGES and p.get("agents") for p in run["phases"]):
             gate_runs += 1
         if run.get("action") == "fix-review":
-            if any(p.get("title") == "Execute" and p.get("agents") for p in run["phases"]):
+            if any(p.get("title") in CODE_STAGES and p.get("agents") for p in run["phases"]):
                 fix_rounds += 1
             fix_span += sum(p["spanMs"] for p in timed)
             continue
