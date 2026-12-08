@@ -584,6 +584,12 @@ Add the flaky ones to the known failures registry as `flaky`, then continue
 ## known_failures_add_permanent
 Add the red ones to the known failures registry as `permanent`, then run Validation again
 
+## known_failures_flaky_prompt
+Validation of this round passed with the flaky tests outside the task listed above. Add them to the known failures registry?
+
+## known_failures_skip
+Do not add them
+
 ## known_failures_cleared
 {ids} no longer fail. Move them to `## Removed` of the known failures registry?
 

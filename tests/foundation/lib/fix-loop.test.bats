@@ -89,7 +89,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
 
 @test "the fix-review precondition holds on its first dispatch, and every dispatch counts its ranges afresh" {
   r="$(section "$S" 'Resolution Algorithm')"
-  for f in "checked on a fix-review's first dispatch (its code stage) only" 'does not re-check it' \
+  for f in "checked on the round's dispatch, before its code stage" 'does not re-check it' \
            'It runs at every dispatch, so a' 'Review dispatched on its own (manual) gets a review_since picked afresh' 'exit 2 from any call above is a stop'; do
     grep -qF -- "$f" <<<"$r" || { echo "resolution lost: $f"; return 1; }
   done
@@ -354,4 +354,34 @@ no_code_block() {
 @test "the go-on paths take skipped from prior_review_status" {
   grep -qF 'On the go-on paths of **After Review fixes: findings left.** the orchestrator does the skipping' <<<"$(no_code_block)" \
     || { echo "the no-code paragraph says nothing of {skipped} on the go-on paths"; return 1; }
+}
+
+@test "manual runs a fix round as one dispatch up to Review" {
+  d="$(section "$S" 'Dispatch' | grep -F '**Method A — manual mode.**')"
+  for f in '`fix-review`' '`end_stage: Review`' '**A fix round runs as one dispatch.**'; do
+    grep -qF -- "$f" <<<"$d" || { echo "Method A manual mode lost: $f"; return 1; }
+  done
+  i="$(section "$S" 'Gating' | grep -F -- '- **A fix round runs as one dispatch.**')"
+  [ -n "$i" ] || { echo "Gating has no item A fix round runs as one dispatch"; return 1; }
+  for f in '**The fix choice.**' '"fix review N' '"go on"' '`unfixed_findings`' '`FAILED`' '`status: error`' \
+           '`handback`' '`stage_done_prompt`' '`end_stage: Review`'; do
+    grep -qF -- "$f" <<<"$i" || { echo "fix-round item lost: $f"; return 1; }
+  done
+  b="$(section "$S" 'Gating' | awk 'index($0,"**After Review fixes: findings left.**")==1{f=1} f&&index($0,"**After Review fixes: no code.**")==1{exit} f')"
+  grep -E '^  - "go on"' <<<"$b" | grep -qF '`end_stage: Review`' || { echo "the manual go-on does not run to Review"; return 1; }
+  if grep -qF 'a later per-stage dispatch of the same round (manual)' "$S"; then echo "Resolution still dispatches a round stage by stage"; return 1; fi
+  for f in 'each stage of a `manual` Method A run is one — rather' 'each stage of a `manual` Method A run is one, and so is each `fix-review`'; do
+    if grep -qF -- "$f" "$S"; then echo "a stage of a manual round is still its own dispatch: $f"; return 1; fi
+  done
+  true
+}
+
+@test "a manual fix round offers its flakes in a question of its own before the Review stop" {
+  k="$(section "$S" 'Gating' | grep -F -- '- After `PASSED_WITH_FLAKES`')"
+  for f in 'known_failures_flaky_prompt' 'known_failures_add_flaky' 'known_failures_skip' '**A fix round runs as one dispatch.**'; do
+    grep -qF -- "$f" <<<"$k" || { echo "flaky bullet lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    for k in known_failures_flaky_prompt known_failures_skip; do grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l: no $k"; return 1; }; done
+  done
 }

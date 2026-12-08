@@ -584,6 +584,12 @@ Review fixes {n}: остались неисправленные находки: 
 ## known_failures_add_permanent
 Внести красные в реестр известных падений как `permanent` и повторить Validation
 
+## known_failures_flaky_prompt
+Validation этого раунда прошла, но мигнули тесты вне задачи, перечисленные выше. Внести их в реестр известных падений?
+
+## known_failures_skip
+Не вносить
+
 ## known_failures_cleared
 {ids} больше не падают. Перенести их в `## Removed` реестра известных падений?
 
