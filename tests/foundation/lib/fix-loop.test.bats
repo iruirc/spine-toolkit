@@ -395,3 +395,19 @@ no_code_block() {
     done
   done
 }
+
+@test "the go-on at a stop with no checkbox runs to Review in one dispatch" {
+  a="$(section "$S" 'Gating' | grep -F 'At the two stops that show the findings a round left')"
+  grep -qF 'in one dispatch up to Review (`end_stage: Review`, **A fix round runs as one dispatch.**)' <<<"$a" \
+    || { echo "the stop with no checkbox still goes on stage by stage"; return 1; }
+  d="$(section "$S" 'Dispatch' | grep -F '**Method A — manual mode.**')"
+  grep -qF 'a go-on of **After Review fixes: findings left.**' <<<"$d" || { echo "Method A exception leaves out the go-on from Validation"; return 1; }
+}
+
+@test "progress reporting reads a manual fix round as a range" {
+  p="$(section "$S" 'Progress reporting')"
+  for f in 'the one per stage in `manual`, the one per fix round' 'a fix round in `manual` reads `stages[]` as `auto` does' \
+           'a fix round in `manual` is a range, timed as `auto`'"'"'s is'; do
+    grep -qF -- "$f" <<<"$p" || { echo "Progress reporting lost: $f"; return 1; }
+  done
+}
