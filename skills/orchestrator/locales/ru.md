@@ -414,15 +414,6 @@ Review прочитал {repos} от базы задачи: их запись п
 ## info_fix_incomplete
 Review fixes {n}: остались неисправленные находки: {findings}
 
-## round_no_code_prompt
-Раунд R{n} не тронул код: пропускаю {skipped}. Дальше?
-
-## round_no_code_option_next
-К {next}
-
-## round_no_code_option_full
-Всё равно прогнать Validation и Review
-
 ## info_round_no_code
 Раунд R{n} не тронул код: пропущено — {skipped}. Полную проверку можно вернуть через redo Validation.
 
