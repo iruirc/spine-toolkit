@@ -1088,3 +1088,111 @@ assert sorted(legend[:-1]) == sorted(want_legend), (legend[:-1], want_legend)
 PY
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
+
+# a checksum of a tree: every path, link target and file content
+tree_sum() {
+  (cd "$1" && find . | LC_ALL=C sort | while read -r p; do
+    if [ -L "$p" ]; then printf '%s -> %s\n' "$p" "$(readlink "$p")"
+    elif [ -f "$p" ]; then printf '%s %s\n' "$p" "$(cksum <"$p")"
+    else printf '%s\n' "$p"; fi
+  done) | cksum
+}
+
+# a project with no Tasks folder and the `## Paths` lines given, in a folder of its own
+work_project() {
+  PROJ="$BATS_TEST_TMPDIR/wproj"
+  mkdir -p "$PROJ" "$BATS_TEST_TMPDIR/repo"
+  { printf '## Project settings\n\n## Paths\n\n'; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } >"$PROJ/SPINE.md"
+}
+
+@test "enable with a declared Work link missing refuses and creates nothing" {
+  work_project '- Work: /Work -> ../repo'
+  before="$(tree_sum "$BATS_TEST_TMPDIR")"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [[ "$output" == "refused: ## Paths: Work '/Work -> ../repo': there is no link "* ]] || { echo "$output"; return 1; }
+  [ ! -e "$PROJ/Work" ]
+  [ "$(tree_sum "$BATS_TEST_TMPDIR")" = "$before" ]
+  ! grep -q 'Directions:' "$PROJ/SPINE.md"
+}
+
+@test "enable with a declared Work link that is a folder refuses and creates nothing" {
+  work_project '- Work: /Work -> ../repo'
+  mkdir "$PROJ/Work"
+  before="$(tree_sum "$BATS_TEST_TMPDIR")"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [[ "$output" == "refused: "*"is a folder, not the declared link to ../repo"* ]] || { echo "$output"; return 1; }
+  [ "$(tree_sum "$BATS_TEST_TMPDIR")" = "$before" ]
+}
+
+@test "enable of a path under a missing Work link refuses even beside an explicit Tasks line" {
+  work_project '- Tasks: /Tasks' '- Work: /Work -> ../repo'
+  mkdir "$PROJ/Tasks"
+  before="$(tree_sum "$BATS_TEST_TMPDIR")"
+  run "$DS" enable "$PROJ" /Work/directions
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [[ "$output" == "refused: ## Paths: Work '/Work -> ../repo': there is no link "* ]] || { echo "$output"; return 1; }
+  [ "$(tree_sum "$BATS_TEST_TMPDIR")" = "$before" ]
+}
+
+@test "enable in a new project defaults to /Work/directions" {
+  work_project
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$PROJ/Work/directions" ]
+  [ ! -e "$PROJ/Directions" ]
+  grep -qx -- '- Directions: /Work/directions' "$PROJ/SPINE.md"
+  run "$DS" dir "$PROJ"
+  [ "$output" = "$(cd "$PROJ" && pwd -P)/Work/directions" ]
+}
+
+@test "enable with Work: /Work defaults to /Work/directions" {
+  work_project '- Work: /Work'
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$PROJ/Work/directions" ]
+  grep -qx -- '- Directions: /Work/directions' "$PROJ/SPINE.md"
+}
+
+@test "enable with a Work link in place creates the folder in the tasks repository" {
+  work_project '- Work: /Work -> ../repo'
+  ln -s ../repo "$PROJ/Work"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$BATS_TEST_TMPDIR/repo/directions" ]
+  grep -qx -- '- Directions: /Work/directions' "$PROJ/SPINE.md"
+}
+
+@test "enable beside a Tasks folder keeps /Directions in the legacy layout" {
+  work_project
+  mkdir "$PROJ/Tasks"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$PROJ/Directions" ]
+  [ ! -e "$PROJ/Work" ]
+  grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md"
+}
+
+@test "dir with Directions under a missing Work link exits 2 with the link message" {
+  work_project '- Work: /Work -> ../repo' '- Directions: /Work/directions'
+  run "$DS" dir "$PROJ"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  [[ "$output" == "## Paths: Work '/Work -> ../repo': there is no link "* ]] || { echo "$output"; return 1; }
+}
+
+@test "generate, check, tasks, new and assign with Directions under a missing Work link exit 2" {
+  work_project '- Work: /Work -> ../repo' '- Directions: /Work/directions'
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 2 ] || { echo "generate: $status $output"; return 1; }
+  [[ "$output" == "## Paths: Work '/Work -> ../repo': there is no link "* ]] || { echo "generate: $output"; return 1; }
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 2 ] || { echo "check: $status $output"; return 1; }
+  run "$DS" tasks "$PROJ"
+  [ "$status" -eq 2 ] || { echo "tasks: $status $output"; return 1; }
+  run "$DS" new "$PROJ" audio
+  [ "$status" -eq 2 ] || { echo "new: $status $output"; return 1; }
+  run "$DS" assign "$PROJ" audio 001-a-a
+  [ "$status" -eq 2 ] || { echo "assign: $status $output"; return 1; }
+  [[ "$output" == "## Paths: Work '/Work -> ../repo': there is no link "* ]] || { echo "assign: $output"; return 1; }
+}

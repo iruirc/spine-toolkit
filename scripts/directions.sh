@@ -26,9 +26,14 @@ set -euo pipefail
 # empty: then `dir`, `generate`, `check` and `tasks` do nothing and exit 0, `new` and `assign` refuse
 # (exit 1), and `enable` turns them on.
 #
-# `enable` takes <path> as written in `## Paths` (default `/Directions`); beside a symlinked `Tasks` the
-# default folder is the real `directions` next to it, linked from the project. It prints `created`,
-# `linked` and `wrote` lines, or `refused: <reason>` and changes nothing; run again it changes nothing.
+# `enable` takes <path> as written in `## Paths`. The default is the `directions` folder beside the
+# task root, `/Work/directions` in a new project and under a `Work` line (a link declared with `->`
+# included). Only in the older layout, a `Tasks` folder or link in the project and no `Tasks` or `Work`
+# line, it is `/Directions`; beside a symlinked `Tasks` that is the real `directions` next to it, linked
+# from the project. It prints `created`, `linked` and `wrote` lines, or `refused: <reason>` and changes
+# nothing; run again it changes nothing. Under a `Work` declared as a link that is not in place it
+# refuses and creates nothing; `dir`, `generate`, `check`, `tasks`, `new` and `assign` exit 2 with the
+# link's message when the `Directions` line is under such a `Work`.
 #
 # `new` takes a <name> of lowercase letters, digits and hyphens (not `readme` or `none`), creates the file with
 # an empty task table and prints `created <path> (repository <repo>)`. It refuses, changing nothing,

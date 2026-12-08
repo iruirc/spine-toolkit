@@ -13,8 +13,8 @@ from dataclasses import dataclass, field
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
-                   TasksRootError, dependency, find_config, find_step, load_tasks, tasks_root,
-                   walk_steps, with_paths_line)
+                   TasksRootError, WorkLinkError, check_under_work, dependency, find_config,
+                   find_step, load_tasks, tasks_layout, tasks_root, walk_steps, with_paths_line)
 from doc_paths import PathChecker  # noqa: E402
 
 BEGIN = '<!-- spine:direction:begin -->'
@@ -68,11 +68,17 @@ DIRECTIONS_LINE = r'^[ \t]*-[ \t]*Directions:[ \t]*(.*?)[ \t]*$'
 
 def configured_dir(root, resolve):
     """The `- Directions:` path as written, joined to the project root, links not followed; None
-    when the line is absent. A leading `/` is the project root, not the filesystem's."""
+    when the line is absent. A leading `/` is the project root, not the filesystem's. A path under
+    a Work declared as a link that is not in place raises WorkLinkError: directions are not off
+    then, the owner's link is missing."""
     m = re.search(DIRECTIONS_LINE, _resolve_raw(root, resolve), flags=re.M)
     if not m or not m.group(1).strip('/ '):
         return None
-    return os.path.join(root, m.group(1).lstrip('/'))
+    path = os.path.join(root, m.group(1).lstrip('/'))
+    config = find_config(root)
+    if config:
+        check_under_work(config, path)
+    return path
 
 
 def directions_dir(root, resolve):
@@ -630,7 +636,16 @@ def _path_problem(path):
 
 def cmd_enable(root, resolve, path=None):
     """Turn directions on: the folder, its link beside a symlinked Tasks, the `## Paths` line.
-    Nothing is changed unless every check passes first."""
+    Nothing is changed unless every check passes first; a folder under a declared Work link that
+    is not in place is refused, and the link is the owner's to make."""
+    try:
+        return _enable(root, resolve, path)
+    except WorkLinkError as err:
+        print('refused: %s' % err)
+        return 1
+
+
+def _enable(root, resolve, path):
     path = path or DEFAULT_DIR
     problem = _path_problem(path)
     if problem:
@@ -640,9 +655,10 @@ def cmd_enable(root, resolve, path=None):
     if config is None:
         print('refused: no SPINE.md or CLAUDE-spine-toolkit.md in %s' % root)
         return 1
-    # The configured task root; the project's Tasks folder unless `## Paths` says otherwise.
+    # The configured task root; the legacy layout, a Tasks folder or link in the project and no
+    # Tasks or Work line, is the only one whose directions default to <root>/Directions.
     tasks = _task_root(root)
-    custom = os.path.normpath(tasks) != os.path.normpath(os.path.join(root, 'Tasks'))
+    legacy = tasks_layout(find_config(root)) == 'legacy'
     configured = configured_dir(root, resolve)
     if configured is not None:
         real = os.path.realpath(configured)
@@ -653,12 +669,14 @@ def cmd_enable(root, resolve, path=None):
         if _path_problem(path):
             print('refused: the configured Directions path %r cannot be used' % path)
             return 1
-    if custom and configured is None and path == DEFAULT_DIR:
-        # A configured root: the directions go beside it, in the folder that holds it.
+    if not legacy and configured is None and path == DEFAULT_DIR:
+        # Any other layout: the directions go beside the task root, in the folder that holds it
+        # (<Work>/directions by default).
         path = '/' + os.path.relpath(os.path.join(os.path.dirname(tasks), 'directions'), root)
     here = os.path.join(root, path.lstrip('/'))
+    check_under_work(find_config(root), here)
     link = None
-    if (not custom and os.path.islink(tasks) and path == DEFAULT_DIR
+    if (legacy and os.path.islink(tasks) and path == DEFAULT_DIR
             and not _is_repo_root(os.path.realpath(tasks))):
         # Tasks lives in another folder; the directions go beside it and the project links them.
         link = here
