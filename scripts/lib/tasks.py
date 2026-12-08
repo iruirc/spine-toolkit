@@ -140,6 +140,32 @@ def _under(path, folder):
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
+def with_paths_line(text, line, key):
+    """`text` with `line` (a `- <key>: <value>` line) at the end of its `## Paths` block, or in a
+    new block at the end. A `- <key>:` line that names no folder is filled in place, not followed
+    by a second. The file's own line ending is kept."""
+    eol = '\r\n' if '\r\n' in text else '\n'
+    lines = re.split(r'\r\n|\r|\n', text)
+    if lines and lines[-1] == '':
+        lines.pop()
+    start = next((i for i, t in enumerate(lines) if re.match(r'^## Paths\s*$', t)), None)
+    if start is None:
+        lines += ['', '## Paths', '', line]
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')),
+                   len(lines))
+        pattern = re.compile(r'^[ \t]*-[ \t]*' + re.escape(key) + r':[ \t]*(.*?)[ \t]*$')
+        empty = next((i for i in range(start + 1, end)
+                      if pattern.match(lines[i]) and not pattern.match(lines[i]).group(1).strip('/ ')),
+                     None)
+        if empty is not None:
+            lines[empty] = line
+            return eol.join(lines) + eol
+        last = max(i for i in range(start, end) if i == start or lines[i].strip())
+        lines[last + 1:last + 1] = ([] if lines[last].startswith('- ') else ['']) + [line]
+    return eol.join(lines) + eol
+
+
 def work_decl(config):
     """The `- Work:` line of ## Paths as (Work, target): Work absolute and normpath'd, the target
     as written after `->`, or None with no arrow. None when there is no line or it is empty.

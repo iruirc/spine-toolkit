@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
                    TasksRootError, dependency, find_config, find_step, load_tasks, tasks_root,
-                   walk_steps)
+                   walk_steps, with_paths_line)
 from doc_paths import PathChecker  # noqa: E402
 
 BEGIN = '<!-- spine:direction:begin -->'
@@ -628,30 +628,6 @@ def _path_problem(path):
     return None
 
 
-def _with_line(text, line):
-    """`text` with the `- Directions:` line at the end of its `## Paths` block, or a new block."""
-    eol = '\r\n' if '\r\n' in text else '\n'
-    lines = re.split(r'\r\n|\r|\n', text)
-    if lines and lines[-1] == '':
-        lines.pop()
-    start = next((i for i, t in enumerate(lines) if re.match(r'^## Paths\s*$', t)), None)
-    if start is None:
-        lines += ['', '## Paths', '', line]
-    else:
-        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')),
-                   len(lines))
-        # A `- Directions:` line that names no folder is filled in place, not followed by a second.
-        empty = next((i for i in range(start + 1, end)
-                      if re.match(DIRECTIONS_LINE, lines[i]) and
-                      not re.match(DIRECTIONS_LINE, lines[i]).group(1).strip('/ ')), None)
-        if empty is not None:
-            lines[empty] = line
-            return eol.join(lines) + eol
-        last = max(i for i in range(start, end) if i == start or lines[i].strip())
-        lines[last + 1:last + 1] = ([] if lines[last].startswith('- ') else ['']) + [line]
-    return eol.join(lines) + eol
-
-
 def cmd_enable(root, resolve, path=None):
     """Turn directions on: the folder, its link beside a symlinked Tasks, the `## Paths` line.
     Nothing is changed unless every check passes first."""
@@ -715,7 +691,7 @@ def cmd_enable(root, resolve, path=None):
             print('linked %s -> %s (repository %s)' % (os.path.relpath(link, root), target,
                                                        repo_of(real)))
         if configured is None:
-            text = _with_line(_read(config), '- Directions: %s' % path)
+            text = with_paths_line(_read(config), '- Directions: %s' % path, 'Directions')
             with open(config, 'w', encoding='utf-8', newline='') as fh:
                 fh.write(text)
             print('wrote - Directions: %s to %s' % (path, _shown(config, root)))
