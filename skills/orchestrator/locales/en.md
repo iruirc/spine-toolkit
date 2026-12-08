@@ -505,9 +505,12 @@ Stop
 Stop the run here
 
 ## fix_choice_ways_prompt
-Some of the checked findings need your decision — what a round left them for, or a decision the advice named — and an agent takes it only from your own words. A finding the Done stage closes needs naming only if you want more than that. Send the line as it is or write your own:
+Some of the checked findings need your decision — what a round left them for, or a decision the advice named — and an agent takes it only from your own words. Send the line as it is or write your own:
 {findings}
 {line}
+
+## fix_choice_done_closes_hint
+A finding the Done stage closes has no checkbox: Done does what is said above without a round. To have a fix round do more for it, or to give the word its item waits for, send a message instead of answering here: name every finding to fix, and write the id with what to do, as `D1: what to do`.
 
 ## fix_choice_other_way_hint
 To fix a finding in a way other than the recommended one, send a message instead of answering here: name every finding to fix, and give the way for the one that departs from its recommended way.

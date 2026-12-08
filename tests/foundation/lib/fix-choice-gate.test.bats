@@ -26,7 +26,7 @@ fix_choice_auq_intro fix_choice_auq_findings_header fix_choice_auq_recommended f
 fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_action_go_on_incomplete
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
 fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
-info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
+info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -347,32 +347,48 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
   done
 }
 
-@test "a finding the Done stage closes is never advised and waits when checked" {
+@test "a finding the Done stage closes is never advised and gets no checkbox" {
   g="$(section "$S" 'Gating')"
   for f in 'a finding the Done stage closes' '`section=For Done`' \
            'asks a code or report change as well' \
            'named with `fix_choice_reason_done_closes`' \
            'leaves out a finding the Done stage closes' \
-           'is not missing from the reply' \
-           'drops out of the round' \
-           'a round left with no finding dispatches nothing'; do
+           'A finding the Done stage closes waits for nothing: it gets no checkbox' \
+           'A finding the Done stage closes, a finding the next stage closes, and one `list` printed with `left=done`, gets no checkbox' \
+           'as a finding the Done stage closes gets none at every stop'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost the Done-closes rule: $f"; return 1; }
   done
-  grep -F 'drops out of the round' <<<"$g" | grep -qF '⏭️ left by owner' \
-    || { echo "Gating: a dropped finding at the findings-left stop is not marked left by owner"; return 1; }
+  # A checked finding the Done stage closes no longer exists, so nothing may treat one.
+  for f in 'is not missing from the reply' 'When every checked finding is one the Done stage closes' \
+           'but a finding the Done stage closes that the reply does not name' 'or the Done stage closes it —' \
+           'whose way beyond what Done does only the owner can name' 'always comes to this prompt or to `fix_choice_done_only`'; do
+    ! grep -qF -- "$f" <<<"$g" || { echo "Gating still treats a checked Done-closed finding: $f"; return 1; }
+  done
 }
 
-@test "the Done-closes reason and the ways prompt name Done in both locales" {
+@test "the window tells the owner how to ask more of a finding the Done stage closes" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'when any finding the window shows is one the Done stage closes, `{recommendation}` ends with `fix_choice_done_closes_hint`' <<<"$g" \
+    || { echo "Gating: no hint for a finding the Done stage closes"; return 1; }
+  grep -qF 'that the reply names with words of its own — `bare=0` — goes to the round' <<<"$g" \
+    || { echo "Gating: the ways reply cannot send a Done-closed finding with words"; return 1; }
+  for l in en ru; do
+    grep -qx '## fix_choice_done_closes_hint' "$L/$l.md" || { echo "$l: no fix_choice_done_closes_hint"; return 1; }
+    key "$l" fix_choice_done_closes_hint | grep -qF 'Done' || { echo "$l: the hint names no Done"; return 1; }
+  done
+}
+
+@test "the Done-closes reason names Done and the ways prompt does not, in both locales" {
   key en fix_choice_reason_done_closes | grep -qF 'the Done stage closes it' || { echo "en: reason text"; return 1; }
   key ru fix_choice_reason_done_closes | grep -qF "$(unescape '\u0437\u0430\u043a\u0440\u043e\u0435\u0442 \u0441\u0442\u0430\u0434\u0438\u044f Done')" || { echo "ru: reason text"; return 1; }
-  for l in en ru; do key "$l" fix_choice_ways_prompt | grep -qF 'Done' || { echo "$l: ways prompt names no Done"; return 1; }; done
+  for l in en ru; do ! key "$l" fix_choice_ways_prompt | grep -qF 'Done' || { echo "$l: ways prompt still names Done"; return 1; }; done
 }
 
-@test "a checked Done-closed finding alone gets its own prompt, never an empty line" {
+@test "a typed reply naming only Done-closed findings gets its own prompt, never an empty line" {
   g="$(section "$S" 'Gating')"
-  for f in 'When every checked finding is one the Done stage closes' '`fix_choice_done_only`' \
+  for f in '`fix_choice_done_only`' \
+           'The reply to `fix_choice_done_only` goes to `parse` without `--only`' \
            'a round left with no finding dispatches nothing' \
-           'but a finding the Done stage closes that the reply does not name' \
            'recorded with `run-file.sh add-decision` only when a round is dispatched'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
@@ -392,12 +408,12 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes"
   g="$(section "$S" 'Gating')"
   for f in 'a named finding the Done stage closes goes with them only when its line says `bare=0`; with `bare=1` it drops out of the round.' \
            'when some of them drop out and others go, print `info_fix_choice_done_dropped` with `{ids}`, the ones dropped, comma-separated, before the dispatch' \
-           'a reply whose every named finding is one of them prints `fix_choice_done_only` with `{ids}` and waits for a typed reply, as at step 4' \
+           'a reply whose every named finding is one of them prints `fix_choice_done_only` with `{ids}` and waits for a typed reply, read as the paragraph after this list says' \
            'is a `fix-review` with every finding the stop shows except those the Done stage closes; when it leaves some of them out and others go, print `info_fix_choice_done_dropped` with their `{ids}` before the dispatch' \
-           'when those are all it shows, print `fix_choice_done_only` with their `{ids}` and wait for a typed reply, as at step 4' \
+           'when those are all it shows, print `fix_choice_done_only` with their `{ids}` and wait for a typed reply, read as the paragraph after this list says' \
            'the bare id is the owner'"'"'s word — a finding the Done stage closes with `bare=1` aside —' \
            'for "all", those `list` printed less the findings the Done stage closes' \
-           'The reply to `fix_choice_done_only` is read as step 4 reads it, never by this step again'; do
+           'never by the exit rules of this step: a bare id there sends the finding to a round'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   ! grep -qF 'says what to do with it' <<<"$g" || { echo "Gating still reads the reply by eye"; return 1; }
