@@ -205,12 +205,54 @@ config() {
   [ "$(grep -cx 'Work' "$P/.gitignore")" -eq 1 ]
 }
 
-@test "init <path>: the target is the logical path, not the resolved one" {
+@test "init <path>: a relative path is kept as given, an absolute one through a link is resolved" {
   config
   ln -s repo "$BATS_TEST_TMPDIR/alias"
+  run "$WR" init "$P" ../alias commit
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$P/Work")" = "../alias" ] || { readlink "$P/Work"; return 1; }
+  rm "$P/Work"
+  config
   run "$WR" init "$P" "$BATS_TEST_TMPDIR/alias" commit
   [ "$status" -eq 0 ]
-  [ "$(readlink "$P/Work")" = "../alias" ]
+  [ "$(readlink "$P/Work")" = "../repo" ] || { readlink "$P/Work"; return 1; }
+}
+
+# alias_project: the project at <tmp>/alias/p, where alias is a link to <tmp>/deep/real, so a `..`
+# out of the project reads one folder logically and another physically; PHYS is the physical real
+alias_project() {
+  mkdir -p "$BATS_TEST_TMPDIR/deep/real/p" "$BATS_TEST_TMPDIR/deep/real/repo"
+  ln -s "$BATS_TEST_TMPDIR/deep/real" "$BATS_TEST_TMPDIR/alias"
+  P="$BATS_TEST_TMPDIR/alias/p"
+  PHYS="$(cd "$BATS_TEST_TMPDIR/deep/real" && pwd -P)"
+}
+
+@test "init <path>: a relative path is taken from the project, whatever the current folder" {
+  alias_project
+  for cwd in "$BATS_TEST_TMPDIR" "$P"; do
+    rm -f "$P/Work"
+    config
+    cd "$cwd"
+    run "$WR" init "$P" ../repo commit
+    [ "$status" -eq 0 ] || { echo "from $cwd: $output"; return 1; }
+    [ "${lines[0]}" = "linked Work -> ../repo" ] || { echo "from $cwd: $output"; return 1; }
+    grep -qx -- '- Work: /Work -> ../repo' "$P/SPINE.md" || { echo "from $cwd:"; cat "$P/SPINE.md"; return 1; }
+    run "$WR" check "$P"
+    [ "$output" = "ok" ] || { echo "from $cwd: $output"; return 1; }
+  done
+}
+
+@test "init <path>: an absolute path through a linked folder is written relative to the physical project" {
+  alias_project
+  for path in "$BATS_TEST_TMPDIR/alias/repo" "$PHYS/repo"; do
+    rm -f "$P/Work"
+    config
+    run "$WR" init "$P" "$path" commit
+    [ "$status" -eq 0 ] || { echo "$path: $output"; return 1; }
+    [ "$(readlink "$P/Work")" = "../repo" ] || { echo "$path: $(readlink "$P/Work")"; return 1; }
+    run "$WR" check "$P"
+    [ "$output" = "ok" ] || { echo "$path: $output"; return 1; }
+  done
 }
 
 @test "init <path>: no commit or ignore word is a usage error and changes nothing" {

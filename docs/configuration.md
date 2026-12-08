@@ -60,13 +60,16 @@ directions, `directions/`. It is written from the project root with a leading `/
 
 The first is a folder of the project, or a link the line says nothing about. The second declares that
 `Work` is a link to `../x-tasks`, a task repository of its own; the target is written as `ln -s` takes
-it, from the folder that holds the link (the project root for `/Work`), and may lie anywhere. The line
+it, from the physical folder that holds the link (the project root for `/Work`), as the kernel reads a
+link, and may lie anywhere. The line
 is refused when its path starts with `~`, is the project folder itself, or leaves the project: the
 script that read it stops with exit 2 and a message that starts `## Paths: Work '<value>'`. `/setup`
 writes the line, on the user's answer to where the tasks live, through `scripts/work-root.sh init`; it
 asks only in a project with neither a `Work:` nor a `Tasks:` line and no `Tasks` in its root, and it
 lays out a `Work` folder in the project's git, the same folder ignored by git, or the link to an
-existing task repository, committed with the config or ignored.
+existing task repository, committed with the config or ignored. A relative path to that repository is
+taken from the project root, never from the current folder, and written as given; an absolute one is
+written relative to the project root, both resolved through any link above them.
 
 A declared link is checked before a task root or a directions folder that lies under `Work` is used,
 and every outcome but a link that reaches its target is a stop, exit 2, with a message that starts

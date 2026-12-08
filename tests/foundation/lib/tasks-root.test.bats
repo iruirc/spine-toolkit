@@ -142,11 +142,11 @@ else:
   [ ! -e "$P/Work" ]
 }
 
-@test "Work: arrow, no link, no target: missing-target names the absolute target" {
+@test "Work: arrow, no link, no target: missing-target names the absolute target, read physically" {
   paths '- Work: /Work -> ../tasks-repo'
   run link_error
   [ "${lines[0]}" = "missing-target" ]
-  [ "${lines[1]}" = "## Paths: Work '/Work -> ../tasks-repo': the task repository ../tasks-repo ($BATS_TEST_TMPDIR/tasks-repo) does not exist" ]
+  [ "${lines[1]}" = "## Paths: Work '/Work -> ../tasks-repo': the task repository ../tasks-repo ($(cd "$BATS_TEST_TMPDIR" && pwd -P)/tasks-repo) does not exist" ] || { echo "$output"; return 1; }
 }
 
 @test "Work: arrow over a folder: not-a-link, nothing changed on disk" {
@@ -187,6 +187,58 @@ else:
   [ "$output" = "ok" ]
   run root_of
   [ "$output" = "$P/Work/tasks" ]
+}
+
+# alias_project: the project at <tmp>/alias/p, where alias is a link to <tmp>/deep/real, so a `..`
+# out of the project reads one folder logically and another physically; PHYS is the physical real
+alias_project() {
+  mkdir -p "$BATS_TEST_TMPDIR/deep/real/p" "$BATS_TEST_TMPDIR/deep/real/repo"
+  ln -s "$BATS_TEST_TMPDIR/deep/real" "$BATS_TEST_TMPDIR/alias"
+  P="$BATS_TEST_TMPDIR/alias/p"
+  PHYS="$(cd "$BATS_TEST_TMPDIR/deep/real" && pwd -P)"
+}
+
+@test "under a linked folder, a link to ../repo is ok through either spelling of the project" {
+  alias_project
+  paths '- Work: /Work -> ../repo'
+  ln -s ../repo "$P/Work"
+  for c in "$P" "$PHYS/p"; do
+    run py "print(tasks.work_link_state('$c/SPINE.md'))"
+    [ "$output" = "ok" ] || { echo "$c: $output"; return 1; }
+    run py "print(tasks.tasks_root('$c/SPINE.md'))"
+    [ "$output" = "$c/Work/tasks" ] || { echo "$c: $output"; return 1; }
+    run "$ROOT/scripts/work-root.sh" check "$c"
+    [ "$output" = "ok" ] || { echo "$c: $output"; return 1; }
+  done
+}
+
+@test "under a linked folder, a target is read from the physical folder of the link, as the kernel reads it" {
+  alias_project
+  mkdir -p "$BATS_TEST_TMPDIR/deep/sib"
+  paths '- Work: /Work -> ../../sib'
+  ln -s ../../sib "$P/Work"
+  [ -d "$P/Work" ] || { echo "the kernel does not reach ../../sib"; return 1; }
+  for c in "$P" "$PHYS/p"; do
+    run py "print(tasks.work_link_state('$c/SPINE.md'))"
+    [ "$output" = "ok" ] || { echo "$c: $output"; return 1; }
+    run "$ROOT/scripts/work-root.sh" check "$c"
+    [ "$output" = "ok" ] || { echo "$c: $output"; return 1; }
+  done
+}
+
+@test "under a linked folder, missing-target names the physical absolute target" {
+  alias_project
+  rmdir "$PHYS/repo"
+  paths '- Work: /Work -> ../repo'
+  run link_error
+  [ "${lines[0]}" = "missing-target" ] || { echo "$output"; return 1; }
+  [ "${lines[1]}" = "## Paths: Work '/Work -> ../repo': the task repository ../repo ($PHYS/repo) does not exist" ] || { echo "$output"; return 1; }
+  ln -s ../repo "$P/Work"
+  run link_error
+  [ "${lines[0]}" = "missing-target" ] || { echo "$output"; return 1; }
+  run RS tasks-root "$P"
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"($PHYS/repo) does not exist"* ]] || { echo "$output"; return 1; }
 }
 
 @test "Work: arrow and a Tasks folder: Work/tasks, layout work" {

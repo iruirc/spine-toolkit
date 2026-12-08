@@ -20,8 +20,10 @@ set -euo pipefail
 #
 # `init` works only where the task root is not set yet: no `- Tasks:` or `- Work:` line and no
 # `Tasks` folder in the project. `folder` writes `- Work: /Work`; `folder-ignored` also adds `Work`
-# to .gitignore. A <path> to an existing task repository links `Work` to it (the target is written
-# relative to the project folder) and writes `- Work: /Work -> <target>`; the fourth word is then
+# to .gitignore. A <path> to an existing task repository links `Work` to it and writes
+# `- Work: /Work -> <target>`: a relative <path> is taken from the project root, not the current
+# folder, and written as given; an absolute one is written relative to the project root, both
+# resolved through any link above them, as the kernel reads the link. The fourth word is then
 # required: `ignore` adds `Work` to .gitignore, `commit` leaves it. It prints a line per action
 # (`linked`, `wrote`, `ignored`) or `refused: <reason>` and changes nothing.
 #

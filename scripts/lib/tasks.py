@@ -194,15 +194,24 @@ def work_decl(config):
     return work, (target if arrow else None)
 
 
+def link_target_path(work, target):
+    """The absolute path a link at `work` to `target` reaches, as the kernel reads it: an absolute
+    target as is, a relative one from the physical folder that holds the link (os.path.realpath of
+    its folder), since a `..` read from a logical path that crosses a link lands elsewhere."""
+    if os.path.isabs(target):
+        return os.path.normpath(target)
+    return os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(work)), target))
+
+
 def _work_link_error(config):
     """The WorkLinkError the declared Work link earns on disk, or None: no line, no arrow, or a
-    link that reaches its target. The target is read from the folder the link sits in."""
+    link that reaches its target. The target is read as link_target_path reads it."""
     decl = work_decl(config)
     if not decl or decl[1] is None:
         return None
     work, target = decl
     value = paths_value(config, 'Work')
-    target_abs = os.path.normpath(os.path.join(os.path.dirname(work), target))
+    target_abs = link_target_path(work, target)
     q_work, q_target = shlex.quote(work), shlex.quote(target)
 
     def error(kind, why):
@@ -220,7 +229,7 @@ def _work_link_error(config):
         return None
     points = os.readlink(work)
     if not os.path.exists(target_abs) \
-            and os.path.normpath(os.path.join(os.path.dirname(work), points)) == target_abs:
+            and link_target_path(work, points) == target_abs:
         return missing_target
     return error('wrong-target', '%s links to %s, not %s; replace it: rm %s && ln -s %s %s'
                  % (work, points, target, q_work, q_target, q_work))

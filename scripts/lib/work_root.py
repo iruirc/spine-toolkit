@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (TasksRootError, WorkLinkError, check_under_work, find_config,  # noqa: E402
-                   tasks_layout, with_paths_line, work_decl, work_link_state)
+                   link_target_path, tasks_layout, with_paths_line, work_decl, work_link_state)
 
 USAGE = ('usage: work-root.sh check <project-root> | link <project-root> | '
          'init <project-root> folder|folder-ignored|<path> [commit|ignore]')
@@ -87,14 +87,18 @@ def cmd_init(config, how, keep):
     else:
         if keep not in ('commit', 'ignore'):
             return _usage()
-        path = os.path.abspath(how)
-        if not os.path.isdir(path):
+        # A relative path is read from the project, where the link goes, and kept as given; an
+        # absolute one is written relative to the physical project, as the kernel reads a link.
+        if os.path.isabs(how):
+            target = os.path.relpath(os.path.realpath(how), os.path.realpath(home))
+        else:
+            target = os.path.normpath(how)
+        if not os.path.isdir(link_target_path(os.path.join(home, 'Work'), target)):
             print('refused: no task repository at %s' % how)
             return 1
         if os.path.lexists(os.path.join(home, 'Work')):
             print('refused: %s already exists' % os.path.join(home, 'Work'))
             return 1
-        target = os.path.relpath(path, home)
     line = '- Work: /Work' + (' -> %s' % target if target else '')
     with open(config, encoding='utf-8', newline='') as fh:
         text = fh.read()
