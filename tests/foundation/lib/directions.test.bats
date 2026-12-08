@@ -1196,3 +1196,39 @@ work_project() {
   [ "$status" -eq 2 ] || { echo "assign: $status $output"; return 1; }
   [[ "$output" == "## Paths: Work '/Work -> ../repo': there is no link "* ]] || { echo "assign: $output"; return 1; }
 }
+
+@test "enable with Tasks: /Tasks over a folder keeps /Directions" {
+  work_project '- Tasks: /Tasks'
+  mkdir "$PROJ/Tasks"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$PROJ/Directions" ]
+  [ ! -L "$PROJ/Directions" ]
+  [ -z "$(ls "$PROJ" | grep -x directions)" ]  # the volume may fold case
+  grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md"
+}
+
+@test "enable with Tasks: /Tasks over a link to a repository folder puts directions beside the target" {
+  work_project '- Tasks: /Tasks'
+  mkdir -p "$BATS_TEST_TMPDIR/repo/tasks"
+  ln -s ../repo/tasks "$PROJ/Tasks"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$BATS_TEST_TMPDIR/repo/directions" ]
+  [ -L "$PROJ/Directions" ]
+  [ "$(readlink "$PROJ/Directions")" = ../repo/directions ]
+  [ -z "$(ls "$PROJ" | grep -x directions)" ]  # the volume may fold case
+  grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md"
+}
+
+@test "enable with Tasks: /Tasks over a link to a repository root keeps the project's /Directions" {
+  work_project '- Tasks: /Tasks'
+  git -C "$BATS_TEST_TMPDIR/repo" init -q
+  ln -s ../repo "$PROJ/Tasks"
+  run "$DS" enable "$PROJ"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$PROJ/Directions" ]
+  [ ! -L "$PROJ/Directions" ]
+  [ ! -e "$BATS_TEST_TMPDIR/repo/directions" ]
+  grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md"
+}

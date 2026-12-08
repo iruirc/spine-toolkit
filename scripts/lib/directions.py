@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,  # noqa: E402
                    TasksRootError, WorkLinkError, check_under_work, dependency, find_config,
-                   find_step, load_tasks, tasks_layout, tasks_root, walk_steps, with_paths_line)
+                   find_step, load_tasks, tasks_root, walk_steps, with_paths_line)
 from doc_paths import PathChecker  # noqa: E402
 
 BEGIN = '<!-- spine:direction:begin -->'
@@ -655,10 +655,11 @@ def _enable(root, resolve, path):
     if config is None:
         print('refused: no SPINE.md or CLAUDE-spine-toolkit.md in %s' % root)
         return 1
-    # The configured task root; the legacy layout, a Tasks folder or link in the project and no
-    # Tasks or Work line, is the only one whose directions default to <root>/Directions.
+    # The task root is where the old layout keeps it, <root>/Tasks, whatever line named it: the
+    # directions then default to <root>/Directions (beside a linked Tasks, linked from the project).
+    # Any other root, <Work>/tasks included, takes its directions beside it.
     tasks = _task_root(root)
-    legacy = tasks_layout(find_config(root)) == 'legacy'
+    legacy = os.path.normpath(tasks) == os.path.normpath(os.path.join(root, 'Tasks'))
     configured = configured_dir(root, resolve)
     if configured is not None:
         real = os.path.realpath(configured)
@@ -670,7 +671,7 @@ def _enable(root, resolve, path):
             print('refused: the configured Directions path %r cannot be used' % path)
             return 1
     if not legacy and configured is None and path == DEFAULT_DIR:
-        # Any other layout: the directions go beside the task root, in the folder that holds it
+        # Any other root: the directions go beside it, in the folder that holds it
         # (<Work>/directions by default).
         path = '/' + os.path.relpath(os.path.join(os.path.dirname(tasks), 'directions'), root)
     here = os.path.join(root, path.lstrip('/'))
