@@ -43,8 +43,8 @@ directions = <path> | skip            # skips step 6a's question
 
 Every field is optional; an absent one means the question is asked as usual, so an empty input is
 the ordinary `/setup` run. A caller that fills every field is asked nothing about the config — a
-batch run relies on that; the overwrite and migration confirmations of states C, D and E are consent,
-not config, and have no field. `stack` values must be spelled as the platform's `## Axes` catalog spells
+batch run relies on that; the overwrite and migration confirmations of states C, D and E, and step
+6's `auq_create_work_link`, are consent, not config, and have no field. `stack` values must be spelled as the platform's `## Axes` catalog spells
 them — the platform half matches them against that catalog and asks for whatever it cannot place, so
 a value in the caller's own vocabulary costs one re-asked question, never a wrong config.
 
@@ -350,7 +350,7 @@ anything — which is what lets F, G and C take the language and the platform fr
       ↓ `default` (no `Work:` or `Tasks:` line, no `Tasks` in the project root) → AUQ using key
         `auq_work_location` with options `auq_work_location_options`, unless the input's `work`
         already answers it (`work = folder`, `work = folder-ignored`, `work = <path>`). The first answer is `folder`, a `Work` folder in the project's own git;
-        the second `folder-ignored`, the same folder with `Work` in `.gitignore`; the third a task
+        the second `folder-ignored`, the same folder with `/Work` in `.gitignore`; the third a task
         repository of its own, whose path comes from the free-text AUQ `auq_work_path`, relative to the
         project root or absolute, never to the current folder. After a path,
         or `work = <path>`, AUQ using key `auq_work_link` with options `auq_work_link_options`, unless
@@ -372,8 +372,11 @@ anything — which is what lets F, G and C take the language and the platform fr
       ↓ `missing-link` (the `Work:` line declares a link, its target exists, the link does not) →
         AUQ using key `auq_create_work_link` with options `auq_create_work_link_options`, {target} =
         the target the line declares.
-        ↓ Yes → `<core root>/scripts/work-root.sh link <project root>`; its line goes in `{notes}`;
-          run `tasks-root` again and go on with Folders.
+        ↓ Yes → `<core root>/scripts/work-root.sh link <project root>`.
+          ↓ `refused: <reason>` (exit 1) → tasks_status = `tasks_status_work_link_broken` with
+            `{reason}` = what follows `refused: `; nothing else is created; skip steps 6 and 6a.
+          ↓ otherwise its line goes in `{notes}`; run `tasks-root` again: exit 0 → go on with
+            Folders; exit 2 → the "anything else" branch below.
         ↓ No → tasks_status = `tasks_status_work_link_missing`; nothing is created; skip steps 6 and 6a.
       ↓ `missing-target`, `not-a-link` or `wrong-target` → tasks_status = `tasks_status_work_link_broken`
         with `{reason}` = the message of `tasks-root`; nothing on disk is touched; skip steps 6 and 6a.

@@ -31,10 +31,10 @@ A `Work` folder in the project, in its git | A `Work` folder in the project, ign
 Path to the task repository: an existing folder, from the project root or absolute. Setup creates no repository.
 
 ## auq_work_link
-Commit the `Work` link with the project, or add `Work` to `.gitignore`?
+Commit the `Work` link with the project, or add `/Work` to `.gitignore`?
 
 ## auq_work_link_options
-Commit the link (recommended: it reaches every clone by itself) | Add `Work` to `.gitignore`
+Commit the link (recommended: it reaches every clone by itself) | Add `/Work` to `.gitignore`
 
 ## auq_create_work_link
 `## Paths` of the project config declares the link `Work -> {target}`, and the project has no `Work`. Create the link?

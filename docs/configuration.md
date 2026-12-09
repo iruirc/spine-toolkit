@@ -67,20 +67,24 @@ script that read it stops with exit 2 and a message that starts `## Paths: Work 
 writes the line, on the user's answer to where the tasks live, through `scripts/work-root.sh init`; it
 asks only in a project with neither a `Work:` nor a `Tasks:` line and no `Tasks` in its root, and it
 lays out a `Work` folder in the project's git, the same folder ignored by git, or the link to an
-existing task repository, committed with the config or ignored. A relative path to that repository is
+existing task repository, committed with the config or ignored; ignored means the anchored `/Work`
+in the project's `.gitignore`, added unless `Work`, `/Work`, `Work/` or `/Work/` is already there. A
+target that is the project folder or a folder holding it is refused, since the link would loop. A relative path to that repository is
 taken from the project root, never from the current folder, and written as given; an absolute one is
 written relative to the project root, both resolved through any link above them.
 
 A declared link is checked before a task root or a directions folder that lies under `Work` is used,
 and every outcome but a link that reaches its target is a stop, exit 2, with a message that starts
-`## Paths: Work '<value>':`
+`## Paths: Work '<value>':`. The rows are checked in this order and the first that holds is the one
+reported, so a folder that may hold tasks is never advised away, and no link is advised before its
+target exists:
 
 | On disk | The message |
 |---|---|
-| no `Work`, the target exists | there is no link; create it: `ln -s <target> <Work>` |
-| no `Work`, no target | the task repository `<target>` (`<absolute path>`) does not exist |
 | `Work` is a folder | it is not the declared link: move what it holds into the task repository, remove the folder, then `ln -s <target> <Work>` |
-| `Work` links elsewhere | both targets; replace it: `rm <Work> && ln -s <target> <Work>` |
+| no target, whatever link is at `Work` or none | the task repository `<target>` (`<absolute path>`) does not exist |
+| no `Work`, the target exists | there is no link; create it: `ln -s <target> <Work>` |
+| `Work` links elsewhere, the target exists | both targets; replace it: `rm <Work> && ln -s <target> <Work>` |
 
 The targets are compared after links are followed, so a relative and an absolute spelling of one
 folder agree. A line with no arrow is never checked. Nothing creates the link by itself:
@@ -172,8 +176,11 @@ directions default the same way under `- Tasks: /Tasks`. `/setup` and `/task-sta
 nothing moves it.
 
 The two-link layout, `Tasks` and `Directions` each a link into a task repository, keeps working too.
-One link to the root of the task repository itself (`Tasks -> ../x-tasks`) does not do: `directions/`,
-`.git` and its files would stand among the status folders.
+So does one link to the root of the task repository itself (`Tasks -> ../x-tasks`), with the
+directions, if any, in a plain `Directions` folder of the project, as above. What that layout cannot
+do is carry `directions/` in the task repository beside the tasks: there they would stand among the
+status folders, with `.git` and its files. Moving to `Work` is the way to keep both in one task
+repository.
 
 To move to the `Work` root from the project root, with the task repository `x-tasks` beside it holding
 `tasks/` and `directions/`, and `Tasks` and `Directions` today links into it (`rm` on a link removes the
@@ -198,9 +205,9 @@ and check that a task is found through the new link: `scripts/task-dir.sh <id>` 
 repository are not named `tasks` and `directions`. A plain `Tasks` folder in the project moves to
 `Work/tasks` with `mkdir Work && git mv Tasks Work/tasks`, and `## Paths` gets `- Work: /Work`.
 
-In the code repository the old links no longer belong there: replace `Tasks` and `Directions` with
-`Work` in `.gitignore`, or, if the old links are tracked, `git rm Tasks Directions` and commit the `Work`
-link.
+In the code repository the old links no longer belong there. Where `.gitignore` lists `Tasks` or
+`Directions` (with or without a leading or a trailing `/`), replace those entries with one `/Work`;
+if the old links are tracked instead, `git rm Tasks Directions` and commit the `Work` link.
 
 ## Project settings
 
