@@ -49,7 +49,7 @@ key_body() { awk -v k="$1" '$0=="## "k{f=1;next} f&&/^## /{exit} f' "$2"; }
 
 @test "the Input of setup answers the location and the link" {
   input="$(awk '/^## Input$/{f=1;next} f&&/^## /{exit} f' "$SETUP")"
-  grep -qE '^work[[:space:]]+= folder \| folder-ignored \| <path>[[:space:]]' <<<"$input" || { echo "no work field"; return 1; }
+  grep -qE '^work[[:space:]]+= folder \| folder-ignored \| <path> \| skip[[:space:]]' <<<"$input" || { echo "no work field"; return 1; }
   grep -qE '^work_link[[:space:]]+= commit \| ignore[[:space:]]' <<<"$input" || { echo "no work_link field"; return 1; }
 }
 
@@ -57,7 +57,7 @@ key_body() { awk -v k="$1" '$0=="## "k{f=1;next} f&&/^## /{exit} f' "$2"; }
   step="$(algorithm_step 6)"
   [ -n "$step" ] || { echo "no step 6"; return 1; }
   for want in 'resolve-settings.sh tasks-layout' 'resolve-settings.sh tasks-root' 'work-root.sh init' \
-      'work-root.sh check' 'work-root.sh link' '`missing-link`' '`work = ' '`work_link = ' 'skip steps 6 and 6a'; do
+      'work-root.sh check' 'work-root.sh link' '`missing-link`' '`work = ' '`work = skip`' '`work_link = ' 'skip steps 6 and 6a'; do
     grep -qF -- "$want" <<<"$step" || { echo "step 6 lacks $want"; return 1; }
   done
   ! grep -qF 'Setup writes no `Tasks:` line and asks for none' "$SETUP" || { echo "the old sentence is still there"; return 1; }

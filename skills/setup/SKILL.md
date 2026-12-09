@@ -35,7 +35,7 @@ manual_checks_style = brief | full    # skips qMS
 platform = plugin name                # skips Platform Discovery
 stack    = {axis: value, …} | —       # forwarded to the platform half in step 5; — skips step 5
 tasks    = create | skip              # skips step 6's folder question
-work     = folder | folder-ignored | <path>   # skips step 6's location question
+work     = folder | folder-ignored | <path> | skip   # skips step 6's location question; skip writes no Work line
 work_link = commit | ignore           # skips step 6's link question, after a <path>
 links    = ignore | commit | skip     # skips step 6b's declare questions, one answer for every link
 docs_map = create | skip              # skips step 6b's question
@@ -344,6 +344,8 @@ anything — which is what lets F, G and C take the language and the platform fr
    Location. Where the tasks live: run `<core root>/scripts/resolve-settings.sh tasks-layout`; it prints which
       step of the order of the task root (`conventions/task-settings.md`) chose it. Exit 2 → go on
       with Root, which reports it.
+      ↓ `default` (no `Work:` or `Tasks:` line, no `Tasks` in the project root) and the input's
+        `work = skip` → no question and no `work-root.sh init`; no `Work:` line is written; go on with Root.
       ↓ `default` (no `Work:` or `Tasks:` line, no `Tasks` in the project root) → AUQ using key
         `auq_work_location` with options `auq_work_location_options`, unless the input's `work`
         already answers it (`work = folder`, `work = folder-ignored`, `work = <path>`). The first answer is `folder`, a `Work` folder in the project's own git;
