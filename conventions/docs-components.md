@@ -73,6 +73,33 @@ One phase touching code in one checkout and its documentation in another is not 
 it is the case the mechanism exists for, and it is the same shape in every ecosystem, whatever
 the checkouts are called there.
 
+### A place under a declared link
+
+A project that keeps its documents in another repository usually reaches them through a link, and
+declares it in `## Paths` of the project config: `- Link: /Docs -> ../MyApp-Docs`
+(`docs/configuration.md`). The declaration changes four things here.
+
+- **A missing link is a stop.** A place, or the `[DOCS_MAP]` path itself, under a declared link the
+  disk does not hold stops `registry`, `route`, `check` and `audit` with exit 2 and a message that
+  names the link and the command that mends it (`ln -s` for a link that is absent, `rm` and `ln -s`
+  for one that reaches elsewhere), where an undeclared place that does not exist contributes nothing. `state` prints `on`, so the run meets the
+  message instead of skipping a registry nobody could read. The check reads the fixed head of
+  each place, up to its first glob; `covers` are never checked.
+- **Both forms are one place.** A place, and every path of a change set, that lies under the target
+  of a declared link is read through the link: `../MyApp-Docs/notes/` and `Docs/notes/` are one place,
+  and a diff of the documents repository, re-origined as `../MyApp-Docs/notes/x.md`, meets
+  `Docs/notes/x.md`. A component lists one of them. An older registry that lists both still works: the
+  two collapse into one, and for such a component the advisory line of `audit` (the component is
+  declared in one repository and all of its coverage is in another) may appear, since the place that
+  named the other home is gone. `covers` are not rewritten: a cover that lies under
+  the target of a link is written through the link, as the change set is read.
+- **`writable` follows the link.** A place under a declared link counts as writable by the place the
+  link reaches, though that lies outside the project root, so a `blocking` component whose documents
+  live in the other repository is not lowered to `advisory` on that account. A place outside the
+  project with no declared link above it is lowered, as before.
+- **A path in a document under a link that is gone is one finding** (`broken-link`, see "Paths in a
+  document").
+
 ## Declaration order
 
 The registry is assembled project map first, then each package map in path order. A name
@@ -151,6 +178,11 @@ Docs/Overview.md:30: stale-missing-ok: Sources/Ledger/Index
   at its first line.
 - `stale-missing-ok` — a line with the marker whose paths are all alive, or that holds none; the
   first path is printed, or nothing. The marker can go.
+- `broken-link` — a path under a declared link (`- Link:` in `## Paths`) that the disk does not
+  hold, with the link and the message that names the command. One per document and link, at the line
+  of its first path, instead of a `broken-path` for each; a marker on the line clears it like any
+  other. The first segment of a declared link counts as the name of something at the top level of a
+  base, so the path is read though the link is gone; a path with `..` is not read.
 
 ## What the mechanism does not decide
 

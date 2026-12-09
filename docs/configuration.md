@@ -92,6 +92,57 @@ folder agree. A line with no arrow is never checked. Nothing creates the link by
 `missing-target`, `not-a-link`, `wrong-target`), and `scripts/work-root.sh link <project-root>`
 creates a missing link, which `/setup` runs after a yes; the task skills only print the message.
 
+`Link` declares any other link of the project into a folder or a file of another repository, as
+`Work -> ../x-tasks` declares the task repository. The line may repeat, one for each link:
+
+```
+- Link: /Docs -> ../MyApp-Docs
+- Link: /DocsMap.md -> ../MyApp-Docs/DocsMap.md
+```
+
+The path is written from the project root with a leading `/`, as `Work` is, and names a folder or a
+file; the target is written as `ln -s` takes it, from the physical folder that holds the link, or
+absolute. The line only declares that the link is there and reaches that target; which documents lie
+behind it stays with the registry (`DocsMap.md`). `Work` with an arrow is already a declared link and
+stays as it is: nothing moves it to `Link:`. A config with a `Link:` line is refused, never skipped,
+when the line has no arrow or nothing after it, its path starts with `~`, is the project folder or
+leaves it, repeats the path of `Work` or of another `Link:`, or lies under or over another declared
+path, `Work`'s included. The script that read it stops with exit 2 and a message that starts
+`## Paths: Link '<value>'`; a clash names both lines.
+
+A declared link is checked in the four cases of `Work`, in the same order, the first that holds
+reported: a folder or a file where the link should be (`not-a-link`), no target
+(`missing-target`), no link (`missing-link`), a link to another place (`wrong-target`). The message
+starts `## Paths: Link '<value>':`, says `the target` where `Work` says `the task repository`, and
+gives the same commands, their paths quoted for the shell; the targets are compared after links are
+followed. `scripts/links.sh check <project-root>` prints a line `<path> ok` or `<path> <kind>` for each
+`Link:` line (`Work` stays with `work-root.sh`), and `scripts/links.sh link <project-root> [<path>]`
+creates a `missing-link` and refuses any other case with `refused: <reason>`, exit 1, changing nothing.
+`scripts/links.sh scan <project-root>` lists the links the project has not declared that the registry
+reads through, the `[DOCS_MAP]` path and the fixed head of each `places` entry, with `tracked` or
+`untracked` for git; `scripts/links.sh declare <project-root> <path> ignore|commit` writes the line,
+`ignore` also takes the link out of git's index and adds the anchored `/<path>` to `.gitignore` unless
+it is already there. `/setup` runs all four in step 6b: it creates a missing link after a yes, and
+for each link `scan` finds asks whether to declare it and stop tracking it in git (the first
+answer), declare it and keep it in git, or leave it undeclared.
+
+A declaration gives three things:
+
+- **A stop, not a silence.** A documentation path that lies under a declared link the disk does not
+  hold stops the script with the message above and its command: the registry itself when `[DOCS_MAP]` is
+  under the link, and the fixed head of every `places` entry. `docs-route.sh registry`, `route`, `check`
+  and `audit` exit 2; `state` prints `on`, so the run meets the error by name; `spine-permissions.sh`
+  exits 2 too. Without the declaration a place that does not exist contributes nothing, and a registry
+  that does not exist is no registry.
+- **One spelling for a place.** A place and a path of a change set that lie under the target of a
+  declared link are read through the link, `../MyApp-Docs/notes/x.md` as `Docs/notes/x.md`, so a
+  component lists the place once. A backticked path in a document under a link that is gone is one
+  `broken-link` finding for that document and link, not a `broken-path` for each path
+  ([`../conventions/docs-components.md`](../conventions/docs-components.md), "Paths in a document").
+- **Write access.** The target of each declared link is one of the folders Spine writes, as `Work` is
+  (`scripts/spine-permissions.sh`), and a documentation place under the link is writable by the
+  place the link reaches, outside the project or not.
+
 `Tasks` names the task root, the folder that holds the status folders (`TODO`, `ACTIVE`, `DONE` and the
 rest) and `_calibration/`: `- Tasks: /Work/tasks`. Every skill and stage writes it as `<tasks_root>`
 ([`../conventions/task-settings.md`](../conventions/task-settings.md)); the resolver prints its absolute
@@ -132,8 +183,8 @@ default folder is `directions` beside the task root, in the folder that holds it
 `/Work/directions` for `- Tasks: /Work/tasks` too. Where the task root is `Tasks` in the project root (Older layouts below),
 the default is `/Directions`. Under a `Work` declared as a link that is not in place, `enable` refuses
 and creates nothing. A folder inside the task root is refused, and `directions.sh check` reports one
-that is already there. The toolkit writes two keys of `## Paths` itself: this one, and `Work:` through
-`/setup`.
+that is already there. The toolkit writes three keys of `## Paths` itself: this one, `Work:` through
+`/setup`, and `Link:` through `scripts/links.sh declare`, which `/setup` runs.
 
 For a task repository of its own the recommended layout is one entry: the line
 `- Work: /Work -> ../x-tasks`, the link `Work -> ../x-tasks`, and `tasks/` beside `directions/` in the
