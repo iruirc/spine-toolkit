@@ -198,7 +198,7 @@ not created: {reason}
 Commit the `Work` link together with `SPINE.md`: a committed link reaches every clone of the project.
 
 ## report_link_broken
-The declared link `{path}` is not in place ({kind}). Nothing was changed; put it right by hand, then run `/setup` again.
+The declared link `{path}` is not in place ({kind}). Setup changed nothing there; put it right by hand, and `/setup` creates a missing link on a yes.
 
 ## report_link_declared
 The link `{path}` is declared in `## Paths`: `/setup` in any clone creates it. Commit the config with this change.

@@ -82,3 +82,27 @@ key_body() { awk -v k="$1" '$0=="## "k{f=1;next} f&&/^## /{exit} f' "$2"; }
   grep -qF 'The declared links' <<<"$edge" || { echo "no bullet for the declared links"; return 1; }
   grep -qF '`auq_create_link`' <<<"$edge" || { echo "the bullet does not name auq_create_link"; return 1; }
 }
+
+@test "a registry under a declared link still gets a status" {
+  step="$(algorithm_step 6b)"
+  reg="$(awk '/^   Registry[.]/{f=1} f' <<<"$step")"
+  under="$(awk '/lies under a declared link/{f=1} f&&/Otherwise:/{exit} f' <<<"$reg")"
+  grep -qF '`docs_map_status_already_existed`' <<<"$under" || { echo "no status for an existing registry under a link"; return 1; }
+  grep -qF '`docs_map_status_skipped`' <<<"$under" || { echo "no status for a missing registry under a link"; return 1; }
+}
+
+@test "not-a-link and wrong-target run links.sh link for the refusal, missing-target does not" {
+  step="$(algorithm_step 6b)"
+  grep -qE '`not-a-link` or `wrong-target` .*`report_link_broken`' <<<"$step" || { echo "no not-a-link / wrong-target branch"; return 1; }
+  branch="$(awk '/`not-a-link` or `wrong-target`/{f=1} f&&/`ok` -> no question/{exit} f' <<<"$step")"
+  grep -qF 'links.sh link <project root> <path>' <<<"$branch" || { echo "the refusal is not asked of links.sh link"; return 1; }
+  grep -qF 'refused: <reason>' <<<"$branch" || { echo "the refusal text is not put in notes"; return 1; }
+  only="$(awk '/^      ↓ `missing-target` → /{f=1;print;next} f&&/^      ↓/{exit} f' <<<"$step")"
+  [ -n "$only" ] || { echo "no missing-target branch"; return 1; }
+  ! grep -qF 'links.sh link' <<<"$only" || { echo "missing-target runs links.sh link"; return 1; }
+}
+
+@test "a refused declare adds no report_link_declared" {
+  step="$(algorithm_step 6b)"
+  grep -qF '`report_link_declared` is not added' <<<"$step" || { echo "a refusal still reports the declaration"; return 1; }
+}

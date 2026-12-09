@@ -420,16 +420,21 @@ anything — which is what lets F, G and C take the language and the platform fr
    Links. Every script below runs from the project root.
       Declared. Run `<core root>/scripts/links.sh check <project root>`; it prints `<path> <kind|ok>` per
       `- Link:` line of `## Paths`. Exit 2 (no config, or a refused `Link:` line) → its message goes in
-      `{notes}`; skip Declared and Undeclared.
+      `{notes}`; skip Declared and Undeclared; the Registry rule below then sees no declared link, and the
+      registry question is asked as usual.
       ↓ `missing-link` (the line declares a link, its target exists, the link does not) → AUQ using key
         `auq_create_link` with options `auq_create_link_options`, {path} and {target} = those the line
         declares. This is consent, not config, and has no input field.
         ↓ Yes → `<core root>/scripts/links.sh link <project root> <path>`; the line it prints goes in
           `{notes}`.
           ↓ `refused: <reason>` (exit 1) → the refusal goes in `{notes}`; nothing else is created.
-        ↓ No → nothing is created; `report_link_broken` goes in `{notes}`.
-      ↓ `missing-target`, `not-a-link` or `wrong-target` → `report_link_broken` with {path} and {kind}
-        goes in `{notes}`; nothing on disk is touched.
+        ↓ No → nothing is created; `report_link_broken` with {path} and {kind} goes in `{notes}`.
+      ↓ `missing-target` → `report_link_broken` with {path} and {kind} goes in `{notes}`; nothing on disk
+        is touched.
+      ↓ `not-a-link` or `wrong-target` → `report_link_broken` with {path} and {kind} goes in `{notes}`,
+        then run `<core root>/scripts/links.sh link <project root> <path>`: it refuses
+        (`refused: <reason>`, exit 1) and changes nothing, and the refusal, which names what to do, goes
+        in `{notes}` after it.
       ↓ `ok` → no question.
       Undeclared. Run `<core root>/scripts/links.sh scan <project root>`; it prints `<path> -> <readlink>
       tracked|untracked` per link the registry reads through that `## Paths` does not declare. For each
@@ -441,12 +446,17 @@ anything — which is what lets F, G and C take the language and the platform fr
         ↓ the second, or `links = commit` → `<core root>/scripts/links.sh declare <project root> <path> commit`.
         ↓ the third, or `links = skip` → nothing is written.
         ↓ after a declare: each line it prints goes in `{notes}`, then `report_link_declared` with {path};
-          `refused: <reason>` (exit 1) → the reason goes in `{notes}` and nothing changes.
+          `refused: <reason>` (exit 1) → the reason goes in `{notes}`, nothing changes and
+          `report_link_declared` is not added.
       An `untracked` line asks the same question: for it `ignore` only adds the `.gitignore` entry when
       it is missing.
    Registry. If the `[DOCS_MAP]` path lies under a declared link, the `auq_create_docs_map` question is
    never asked, whatever the state of the link: a missing link is mended in Declared, above, and the
-   registry lives in the target. Otherwise:
+   registry lives in the target. The status follows the file, checked after Declared:
+   ↓ the registry exists → docs_map_status = `docs_map_status_already_existed`.
+   ↓ it does not (the link is missing or its target holds no registry) → docs_map_status =
+     `docs_map_status_skipped`; nothing is created.
+   Otherwise:
    If the registry named by [DOCS_MAP] does not exist:
      AUQ using key `auq_create_docs_map` with options `auq_create_docs_map_options`, unless the input's `docs_map` already answers it.
      ↓ Yes, or `docs_map = create` → copy templates/docs-map/DocsMap.md to that path;
