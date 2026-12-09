@@ -63,16 +63,26 @@ class WorkRootError(TasksRootError):
     `## Paths: Work '<value>' `."""
 
 
-class WorkLinkError(TasksRootError):
-    """The `- Work: <path> -> <target>` line declares a link, and the disk does not hold it. `kind`
-    is 'missing-link', 'missing-target', 'not-a-link' or 'wrong-target'; `work` is the absolute
-    path of Work, `target` the target as the line writes it. `str(e)` says what is wrong and, where
-    a command mends it, the command, its paths quoted for the shell. Nothing is ever changed on
-    disk to mend it: a folder in the link's place may hold tasks."""
+class LinkError(ValueError):
+    """A link a config declares in `## Paths` (`- Work: <path> -> <target>` or `- Link: <path> ->
+    <target>`) is not what the disk holds. `kind` is 'missing-link', 'missing-target', 'not-a-link'
+    or 'wrong-target'; `path` is the absolute path of the link, `target` the target as the line
+    writes it. `str(e)` says what is wrong and, where a command mends it, the command, its paths
+    quoted for the shell. Nothing is ever changed on disk to mend it: a folder in the link's place
+    may hold what the target should."""
+
+    def __init__(self, kind, path, target, message):
+        super().__init__(message)
+        self.kind, self.path, self.target = kind, path, target
+
+
+class WorkLinkError(TasksRootError, LinkError):
+    """The `- Work: <path> -> <target>` line declares a link, and the disk does not hold it. A
+    LinkError whose `path` is also `work`; `str(e)` starts `## Paths: Work '<value>': `."""
 
     def __init__(self, kind, work, target, message):
-        super().__init__(message)
-        self.kind, self.work, self.target = kind, work, target
+        LinkError.__init__(self, kind, work, target, message)
+        self.work = work
 
 
 def find_config(start):
@@ -203,39 +213,45 @@ def link_target_path(work, target):
     return os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(work)), target))
 
 
+def link_problem(path, target, what):
+    """What is wrong with the link at `path` declared to reach `target`, as (kind, why), or None
+    when it reaches it. `what` names the target in `why`: 'the task repository' for Work, 'the
+    target' for a Link. The target is read as link_target_path reads it, the two are compared by
+    realpath, and the commands in `why` quote their paths for the shell.
+
+    The checks run in this order, the first that holds wins: anything but a link at `path` (a
+    folder, a file) is 'not-a-link', so what it holds is never advised away; then a declared target
+    that does not exist is 'missing-target', whether `path` is absent or a link to anywhere, since a
+    link made before the target is there would dangle; then no link at `path` is 'missing-link';
+    then a link that reaches another place is 'wrong-target'."""
+    target_abs = link_target_path(path, target)
+    q_path, q_target = shlex.quote(path), shlex.quote(target)
+    if os.path.lexists(path) and not os.path.islink(path):
+        noun = 'folder' if os.path.isdir(path) else 'file'
+        return 'not-a-link', ('%s is a %s, not the declared link to %s; move what it holds into %s, remove '
+                              'the %s, then: ln -s %s %s' % (path, noun, target, what, noun, q_target, q_path))
+    if not os.path.exists(target_abs):
+        return 'missing-target', '%s %s (%s) does not exist' % (what, target, target_abs)
+    if not os.path.lexists(path):
+        return 'missing-link', 'there is no link %s; create it: ln -s %s %s' % (path, q_target, q_path)
+    if os.path.realpath(path) == os.path.realpath(target_abs):
+        return None
+    return 'wrong-target', ('%s links to %s, not %s; replace it: rm %s && ln -s %s %s'
+                            % (path, os.readlink(path), target, q_path, q_target, q_path))
+
+
 def _work_link_error(config):
     """The WorkLinkError the declared Work link earns on disk, or None: no line, no arrow, or a
-    link that reaches its target. The target is read as link_target_path reads it.
-
-    The checks run in this order, the first that holds wins: anything but a link at Work (a
-    folder, a file) is 'not-a-link', so a folder that may hold tasks is never advised away; then a
-    declared target that does not exist is 'missing-target', whether Work is absent or a link to
-    anywhere, since a link made before the target is there would dangle; then no link at Work is
-    'missing-link'; then a link that reaches another folder is 'wrong-target'."""
+    link that reaches its target. The cases and their order are link_problem's."""
     decl = work_decl(config)
     if not decl or decl[1] is None:
         return None
     work, target = decl
-    value = paths_value(config, 'Work')
-    target_abs = link_target_path(work, target)
-    q_work, q_target = shlex.quote(work), shlex.quote(target)
-
-    def error(kind, why):
-        return WorkLinkError(kind, work, target, "## Paths: Work '%s': %s" % (value, why))
-
-    missing_target = error('missing-target', 'the task repository %s (%s) does not exist' % (target, target_abs))
-    if os.path.lexists(work) and not os.path.islink(work):
-        return error('not-a-link', '%s is a folder, not the declared link to %s; move what it holds into the '
-                     'task repository, remove the folder, then: ln -s %s %s' % (work, target, q_target, q_work))
-    if not os.path.exists(target_abs):
-        return missing_target
-    if not os.path.lexists(work):
-        return error('missing-link', 'there is no link %s; create it: ln -s %s %s' % (work, q_target, q_work))
-    if os.path.realpath(work) == os.path.realpath(target_abs):
+    problem = link_problem(work, target, 'the task repository')
+    if problem is None:
         return None
-    points = os.readlink(work)
-    return error('wrong-target', '%s links to %s, not %s; replace it: rm %s && ln -s %s %s'
-                 % (work, points, target, q_work, q_target, q_work))
+    kind, why = problem
+    return WorkLinkError(kind, work, target, "## Paths: Work '%s': %s" % (paths_value(config, 'Work'), why))
 
 
 def work_link_state(config):
