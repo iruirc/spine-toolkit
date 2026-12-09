@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# PostToolUse hook: after a `git commit` whose HEAD changes a finished task's records — Done.md,
+# ManualChecks.md, Questions.md — tells the session that the task's Walkthrough.md is older than
+# them, and which section of task-walkthrough refreshes it. The work after Done (the owner's pass of
+# the manual checks, a recording, a decision) runs in an ordinary session, where no stage is there
+# to refresh the file. scripts/lint-walkthrough.sh --stale decides; the hook only finds the folders.
+#
+# Fires after every Bash call of a session. It never blocks: a call that is no commit, a commit of
+# anything else, input it cannot read, and any failure of the hook itself exit 0 in silence.
+
+input="$(cat 2>/dev/null)"
+# Most calls never commit: answer them without starting python3.
+case "$input" in *git*commit*) ;; *) exit 0 ;; esac
+
+LINT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../scripts" 2>/dev/null && pwd)/lint-walkthrough.sh"
+SPINE_HOOK_INPUT="$input" python3 - "$LINT" 2>/dev/null <<'PY'
+import json, os, re, subprocess, sys
+
+LINT = sys.argv[1]
+RECORDS = ('Done.md', 'ManualChecks.md', 'Questions.md')
+try:
+    hook = json.loads(os.environ.get('SPINE_HOOK_INPUT') or 'null')
+    if not isinstance(hook, dict) or hook.get('tool_name') != 'Bash':
+        sys.exit(0)
+    given = hook.get('tool_input')
+    command = given.get('command') if isinstance(given, dict) else None
+    cwd = hook.get('cwd') if isinstance(hook.get('cwd'), str) else os.getcwd()
+    if not isinstance(command, str):
+        sys.exit(0)
+
+    # `git … commit` in command position, as long-sleep-guard reads `sleep`: a `git commit` inside an
+    # argument — an echo, a grep pattern, a commit message — follows a quote or a word and is left alone.
+    starts = r'(?:^|[;&|(`\n]|\$\(|\bdo|\bthen|\belse)'
+    option = r'''(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+))'''
+    found = None
+    for m in re.finditer(starts + r'\s*git(' + option + r'*)\s+commit\b', command):
+        found = m
+    if not found:
+        sys.exit(0)
+    where = cwd
+    for flag, value in re.findall(r'''\s+-([Cc])\s+("[^"]*"|'[^']*'|\S+)''', found.group(1)):
+        if flag == 'C':
+            where = os.path.join(where, value.strip('"\''))
+
+    def git(*args):
+        return subprocess.run(['git', '-C', where] + list(args), capture_output=True, text=True)
+
+    up = git('rev-parse', '--show-cdup')
+    if up.returncode != 0:
+        sys.exit(0)
+    # The top as the session names it, never resolved, so the folder reads as the session wrote it.
+    top = os.path.normpath(os.path.join(where, up.stdout.strip()))
+    folders = []
+    for path in git('show', '--name-only', '--format=', 'HEAD').stdout.splitlines():
+        folder = os.path.join(top, os.path.dirname(path))
+        if os.path.basename(path) in RECORDS and folder not in folders \
+                and os.path.isfile(os.path.join(folder, 'Walkthrough.md')):
+            folders.append(folder)
+
+    said = []
+    for folder in folders:
+        r = subprocess.run(['bash', LINT, '--stale', folder], capture_output=True, text=True)
+        if r.returncode != 1:
+            continue
+        changed = set()
+        for line in r.stdout.splitlines():
+            m = re.match(r'Walkthrough\.md: stale: \S+ changed (.+) after \S+ \(', line)
+            if m:
+                changed.update(m.group(1).split(', '))
+        files = ', '.join(f for f in RECORDS if f in changed)
+        said.append("Walkthrough.md of %s is older than the task's records (%s). "
+                    "Apply spine-toolkit:task-walkthrough → ## After Done to refresh it." % (folder, files))
+    if said:
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PostToolUse',
+                                                 'additionalContext': ' '.join(said)}}, ensure_ascii=False))
+except SystemExit:
+    raise
+except Exception:
+    pass
+PY
+exit 0

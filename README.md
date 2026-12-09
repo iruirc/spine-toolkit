@@ -49,6 +49,9 @@ The plugin's hooks run in every session where it is enabled, inside a task or no
 `long-sleep-guard`, refuses a foreground `sleep` over 60 s: it would wait its whole length after the
 job it waits for has finished, and in Claude Code it holds back that job's completion notification
 until it ends. Set `SPINE_SLEEP_LIMIT` (seconds) in the environment to raise the limit.
+Another, `walkthrough-stale`, speaks after a `git commit` that changes a finished task's `Done.md`,
+`ManualChecks.md` or `Questions.md`: when that task's `Walkthrough.md` is older than them, it tells
+the session to refresh the file (`task-walkthrough` → `## After Done`). It never blocks.
 
 ### Codex CLI
 

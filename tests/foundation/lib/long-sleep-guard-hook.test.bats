@@ -95,7 +95,7 @@ bash_call() { hook Bash "$(python3 -c 'import json,sys; print(json.dumps({"comma
   done
 }
 
-@test "every hook command in hooks.json is an executable in hooks/, and Bash goes to long-sleep-guard" {
+@test "every hook command in hooks.json is an executable in hooks/, and PreToolUse Bash goes to long-sleep-guard" {
   run python3 - "$ROOT" <<'PY'
 import json, os, sys
 root = sys.argv[1]
