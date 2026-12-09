@@ -21,6 +21,7 @@ Commit messages do not make this artifact redundant. `conventions/commit-message
 - After `Done` has made its own commits — the one write at `[WALKTHROUGH_WHEN] = [done]`, the default, over the task's whole range; Done itself never edits this file
 - End of the implementing stage too, only at `[WALKTHROUGH_WHEN] = [stage]`: `Execute` (FEATURE), `Fix` (BUG), `Refactor` (REFACTOR), `Write` (TEST), `Edit` (QUICK); the write after `Done` then refreshes it, since documentation and tracker commits land after it
 - At `Done`, when Review left findings about a file that is already current and Done committed nothing outside `<tasks_root>/` — a patch, not a refresh; see **Patching**
+- After Done, when a commit changed the task's `Done.md`, `ManualChecks.md` or `Questions.md` — the owner's pass of the manual checks, a recording, a decision — and the file is older than them; the session that made the change refreshes it, see **After Done**
 - At `Done` only, for EPIC — see **EPIC**
 - Not for RESEARCH or REVIEW — see **Not applicable**
 
@@ -75,6 +76,8 @@ Second line of the file, byte-for-byte:
 `[COVERS]` stays line 2. The run's `**Run:**` line and the `**Device:**` line go to the closing block at the end of the file (`conventions/stage-dispatch.md` → Closing block), never into the header.
 
 Short shas of the task's own commits. This is what makes a refresh decidable without reading the whole file: the range already ends at the task's last commit → change nothing and say so; it is behind → refresh. The line is parsed by `scripts/docs-route.sh`, so its shape is fixed at both depths — a range spanning several repositories is described in the header's perimeter table, never by bending this line.
+
+After Done, `[COVERS]` stays at Done's range: a branch takes foreign commits after it, so a later commit of the task is named on its own in `## Commits` and never widens the range — see **After Done**.
 
 ## Structure
 
@@ -393,6 +396,8 @@ The file is living, not append-once. On a stage that runs it when the file alrea
    - `## What changed`, `## Glossary`, `## Summary`, `## Commit order`, `## How it works`, `## Out of scope`, `## Follow-ups` — **rewritten** to the current state. The reader needs what is true now, not archaeology.
 3. Update `[COVERS]`, then run `scripts/lint-walkthrough.sh` again. It exits 2 when it cannot read the task's records: stop and say so. A line the rule above does not resolve is returned, not forced. Each run of the lint here takes `--words-per-sentence` from the contract's `words_per_sentence`, so the `style` class measures the run's own number.
 
+A task past Done whose records changed is refreshed by `## After Done`, not by this section: no stage runs then, and its range must not move.
+
 A refresh that finds the file at the other depth rewrites it to the resolved one rather than mixing the two. Raising `brief` to `deep` means going back to `git show` for the commits already logged — the existing bullets are not enough to expand from, and expanding them from memory invents content.
 
 ## Patching
@@ -404,6 +409,23 @@ At `Done`, Review's findings about `Walkthrough.md` reach the writer as one patc
 - **Then.** Run `scripts/lint-walkthrough.sh` once, with `--words-per-sentence` from the contract's `words_per_sentence`, and return what it printed. Return the findings the patch closed, worded as given; a finding left out stays open, and the run asks about it as it does for one Done left open.
 
 No fresh reader follows a patch, at any `[WALKTHROUGH_CHECK]`. A patch is not a new version of the file: it changes the places a reviewer already named. A reader of the whole file would reopen sections already checked, at the cost of a full round, to judge a few lines.
+
+## After Done
+
+Under a per-step manual-checks pass the work on a task goes on after Done: the owner walks `ManualChecks.md`, records on a device, decides what happens next — a new step, part of the work moved to another task. It lands in `Done.md`, `ManualChecks.md` and `Questions.md`, in an ordinary session where no stage runs. The file still says what was true at Done, and the reader who opens it last never learns the result.
+
+**Who.** The session that changed the records — the one the `walkthrough-stale` hook spoke to after its commit, or one the owner asked to refresh the walkthrough. It writes the file itself; nothing is dispatched and no contract exists. `scripts/lint-walkthrough.sh --stale <task dir>` says whether there is anything to do: exit 1 names each records commit the file is older than.
+
+**Inputs.** The records commits `--stale` named, read with `git show`; `Done.md` as it stands now; and the commits after Done the session knows to be the task's — the ones it made, or ones the owner named. Git cannot tell them: commits after `[DONE_COMMIT]` on the branch are mostly someone else's work. Settings come from `scripts/resolve-settings.sh json <task dir>`: `walkthrough` for the depth, and `words_per_sentence` for the lint. At `walkthrough` = `off` there is nothing to refresh.
+
+- **Rewritten, where the facts changed.** `## What changed`, `## Summary`, `## Follow-ups`. The result of the manual acceptance, a measurement taken after Done, the owner's decision and where the work went belong there. A follow-up that is done or moved leaves `## Follow-ups`.
+- **Accumulated.** `## Plan vs. outcome` gains one row with the trigger `after Done`.
+- **Appended.** Each commit of the task after Done joins `## Commits` on its own: a `### Bookkeeping` line, or at `deep` a section of its own when it carries an engineering decision. Each is named by itself, never as a range.
+- **Untouched.** `[COVERS]`, the header's perimeter table, and every other section. A range from Done's last commit to a later one would take in every foreign commit between them, and the lint's `missing` class would ask for each.
+
+**Then.** Write `[RECORDS_CHECKED] = <sha>` into the closing block, replacing an earlier one, `<sha>` being the newest commit `--stale` named. Write it even when nothing else changed: the commit of the file is what makes `--stale` and the toolkit's own check stop naming the task. Run `scripts/lint-walkthrough.sh --words-per-sentence <n> <task dir>` once and repair what it names by `## Refreshing`. Commit `Walkthrough.md` with the task's documents, then `--stale` must exit 0.
+
+No fresh reader follows this refresh, at any `[WALKTHROUGH_CHECK]`. As with a patch, it changes a few named places of a file a reader already went through whole at Done.
 
 ## Check
 
