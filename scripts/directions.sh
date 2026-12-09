@@ -45,7 +45,15 @@ set -euo pipefail
 # file or directions off, then prints `assigned <slug>: <old|—> → <name>` per task, regenerates the
 # tables and prints the `stage-foreign` findings of the tasks it moved. A repeated slug is written once.
 #
-# Exit: 0 clean or a no-op, 1 a refusal, a refused file or a finding, 2 usage.
+# `generate` and `check` refuse with exit 2 (`refused: no task found under <tasks root>; N direction
+# tables list tasks`) when no task is found while a table lists tasks. In Claude Code (CLAUDECODE=1)
+# a core older than the installed spine-toolkit refuses `generate`, `enable`, `new` and `assign`
+# (`refused: this core is <own>, the installed one is <installed> (<path>); run <path>/scripts/directions.sh`,
+# exit 2) and warns with the same text on stderr for `check`, `dir` and `tasks`
+# (conventions/directions.md).
+#
+# Exit: 0 clean or a no-op, 1 a refusal, a refused file or a finding, 2 usage, an empty task list
+# under a filled table, or a stale core.
 
 [ "$#" -ge 2 ] || { echo "usage: $0 dir|generate|check|enable|new|tasks|assign <project-root> [--task <task-dir>] [<path>] [<name>] [<name|none> <slug>...]" >&2; exit 2; }
 

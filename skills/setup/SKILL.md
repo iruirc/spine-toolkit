@@ -146,14 +146,10 @@ anything — which is what lets F, G and C take the language and the platform fr
    a. `templates/spine-md/en.md` — toolkit file template (English-only; the
       file body is always EN regardless of `<lang>`).
    b. `templates/claude-md-stub/<lang>.md` — minimal CLAUDE.md stub (localized).
-   Lookup paths (try in order):
-     - `<core root>/templates/...` — both templates are core's (see
-       `conventions/agent-tooling.md` → Plugin Roots And Templates)
-     - host-installed plugin/cache template paths
-     - Claude Code compatibility paths:
-       `~/.claude/plugins/cache/spine-toolkit/spine-toolkit/<latest-version>/templates/...`
-       or the marketplace checkout under `~/.claude/plugins/marketplaces/spine-toolkit/`
-   ↓ if neither path is available → render `error_template_not_found`. Stop.
+   Lookup path: `<core root>/templates/...` — both templates are core's, and the core root is
+   found as `conventions/agent-tooling.md` → Plugin Roots And Templates says, never as a version
+   folder of the plugin cache found by listing.
+   ↓ if the template is not there → render `error_template_not_found`. Stop.
 
 4. Branch by state:
 

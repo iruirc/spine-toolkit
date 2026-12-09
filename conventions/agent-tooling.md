@@ -52,14 +52,24 @@ own. Each root is identified by what only it carries:
 - `platform root` — the directory that contains a `manifest` skill. (Not "and an `agents`
   folder": a platform that declares all nine roles absent legally ships none.)
 
-A template belongs to exactly one plugin. Resolve it against that plugin's root, in this order:
+Finding the core root, in this order:
 
-1. `<root>/templates/...`, where `<root>` is the core root for a core template and the platform
-   root for a platform one.
-2. Installed plugin/cache paths exposed by the active host.
-3. Claude Code compatibility paths such as `~/.claude/plugins/...`.
+1. The base directory of a loaded skill of the plugin, or `${CLAUDE_PLUGIN_ROOT}` where the host
+   expands it.
+2. In Claude Code without either: the `installPath` of the `spine-toolkit@…` entry in
+   `installed_plugins.json` under `$CLAUDE_CONFIG_DIR/plugins/`, `~/.claude/plugins/` when the
+   variable is unset. Of the entries under that key, take the one whose `projectPath` is nearest at
+   or above the project root, else the one with `scope: user` and no `projectPath`.
+3. Never a version folder under `plugins/cache/` found by listing, and never the checkout under
+   `plugins/marketplaces/`: Claude Code keeps every version it has installed, and the first match is
+   usually an old one. A core older than the installed one reads a newer project config wrong
+   (`scripts/directions.sh` refuses to write from one). None of the above found: stop and report
+   it.
 
-Host-specific paths are fallbacks, not the canonical source.
+A platform root is found the same way under the platform's own key.
+
+A template belongs to exactly one plugin. Resolve it as `<root>/templates/...`, where `<root>` is
+the core root for a core template and the platform root for a platform one, both found as above.
 
 ## Finding files
 

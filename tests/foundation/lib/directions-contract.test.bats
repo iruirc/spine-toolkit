@@ -379,3 +379,26 @@ setup() {
     grep -qx '## report_refused_after_write' "$ROOT/skills/direction-assign/locales/$l.md" || { echo "no key in $l"; return 1; }
   done
 }
+
+# ── finding the core root, and exit 2 of directions.sh for every caller ──────────────────────
+
+@test "agent-tooling finds the core root through the registry and never by listing the cache" {
+  sect="$(awk '/^## Plugin Roots And Templates/{f=1;next} f&&/^## /{exit} f' "$ROOT/conventions/agent-tooling.md")"
+  for s in installed_plugins.json installPath projectPath 'scope: user' 'plugins/cache/' 'plugins/marketplaces/' Never; do
+    grep -qF -- "$s" <<<"$sect" || { echo "missing: $s"; return 1; }
+  done
+}
+
+@test "no skill looks for a template under a cached version" {
+  ! grep -rnE 'plugins/cache/.*templates/' "$ROOT/skills" || return 1
+  ! grep -rn 'plugins/marketplaces/' "$ROOT/skills" || return 1
+}
+
+@test "every caller of generate says what exit 2 means" {
+  for f in "$ROOT/skills/task-new/SKILL.md" "$ROOT/skills/task-move/SKILL.md" "$ROOT"/skills/workflow-*/SKILL.md; do
+    grep -qF 'directions.sh generate' "$f" || continue
+    # the paragraph (blank-line separated) that first names directions.sh generate
+    para="$(awk 'BEGIN{RS=""} /directions\.sh generate/{print; exit}' "$f")"
+    grep -qi 'exit 2' <<<"$para" || { echo "no exit 2 in $f"; return 1; }
+  done
+}

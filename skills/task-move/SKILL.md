@@ -59,7 +59,7 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 5. **If the root task is an epic**, its nested `.step` folders move with it (they are inside the epic folder — no extra action needed).
 6. **If the target is DONE and Plan.md still has unchecked phases**, warn the user but still move if the original request confirmed it.
 7. **Report** the move using key `report_moved_root` with placeholders `{task_id}`, `{from}`, `{to}`.
-8. **Regenerate the directions**, after the report, so the move is reported first. Run `<core root>/scripts/directions.sh generate <project root>` — the move changes which table a task stands in. It is silent when directions are off, prints `regenerated <path>` or `refused <path>: <reason>` per direction file, and exits 1 only when a file is refused. Report the regenerated files using key `report_directions_regenerated` with placeholder `{files}`, and the refused ones using key `report_directions_refused` with placeholder `{files}`. A refused file does not undo the move. In a batch, run it once, after the last move and its report.
+8. **Regenerate the directions**, after the report, so the move is reported first. Run `<core root>/scripts/directions.sh generate <project root>` — the move changes which table a task stands in. It is silent when directions are off, prints `regenerated <path>` or `refused <path>: <reason>` per direction file, and exits 1 only when a file is refused. Exit 2 is one `refused: <reason>` line and nothing rewritten: no task found while a table lists tasks, or a core older than the installed one. Report the regenerated files using key `report_directions_regenerated` with placeholder `{files}`, the refused ones using key `report_directions_refused` with placeholder `{files}`, and the reason of an exit 2 — the text after `refused: ` — using key `report_directions_run_refused` with placeholder `{reason}`. A refusal does not undo the move. In a batch, run it once, after the last move and its report.
 
 ## Process — step
 
@@ -70,7 +70,7 @@ Step status changes (field update) cover variants like: "step 2 of epic 052 to D
 3. **Update the `[STATUS]` line** to the new value. Preserve the rest of the file.
 4. **Update the parent epic's Plan.md** — find the progress table row for this step, update the status cell and icon (see icon map).
 5. **Report** the change using key `report_moved_step` with placeholders `{step_id}`, `{parent_id}`, `{from}`, `{to}`.
-6. **Regenerate the directions** exactly as step 8 of the root process does, after the report: `<core root>/scripts/directions.sh generate <project root>`, reported with `report_directions_regenerated` and `report_directions_refused`; a refused file does not undo the status change.
+6. **Regenerate the directions** exactly as step 8 of the root process does, after the report: `<core root>/scripts/directions.sh generate <project root>`, reported with `report_directions_regenerated`, `report_directions_refused` and `report_directions_run_refused`; a refusal does not undo the status change.
 
 ### Icon Map for Plan.md progress table
 

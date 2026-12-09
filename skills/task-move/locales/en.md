@@ -17,3 +17,6 @@ Directions regenerated: {files}.
 
 ## report_directions_refused
 Directions not regenerated, a file was refused: {files}. The move is done; fix the file and run `directions.sh generate` again.
+
+## report_directions_run_refused
+Directions not regenerated: {reason}. The move is done; no direction file changed.

@@ -23,3 +23,6 @@ Directions regenerated: {files}.
 
 ## report_directions_refused
 Directions not regenerated, a file was refused: {files}. The task is created; fix the file and run `directions.sh generate` again.
+
+## report_directions_run_refused
+Directions not regenerated: {reason}. The task is created; no direction file changed.

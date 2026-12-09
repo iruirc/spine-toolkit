@@ -163,7 +163,10 @@ Legend: ✅ DONE · ⏭️ SKIPPED · 🔵 ACTIVE/IN_PROGRESS · ⚪ TODO/PENDIN
 - The labels are English whatever the project's language.
 
 `generate` prints `regenerated <path>` for each file it changed and `refused <path>: <reason>` for a
-file without a valid marker pair, and exits 1 on a refusal. It never creates a direction file: one
+file without a valid marker pair, and exits 1 on a refusal. When it finds no task at all while a
+table lists tasks — a task root that is missing or not read — it prints `refused: no task found
+under <tasks root>; N direction tables list tasks`, rewrites nothing and exits 2; `check` refuses
+the same way. It never creates a direction file: one
 named by `[DIRECTION]` and missing is a finding of `check`; `directions.sh new` creates a new file from the template. A
 block that did not change leaves the file untouched. Text outside the markers stays byte for byte.
 The folder, and the task root, may be symlinks into another repository; paths are resolved after the
@@ -208,7 +211,16 @@ Not checked: the format of the journal, the findings of
 `## Not filed` that have since become tasks, and open tasks outside every stage, which the table
 shows as `—` rows.
 
-Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused file; 2 usage.
+Exit codes of the script: 0 clean, or directions off; 1 a finding or a refused file; 2 usage, no
+task found while a table lists tasks, or a stale core.
+
+A stale core: in Claude Code (`CLAUDECODE=1`), a `spine-toolkit` older than the one
+`installed_plugins.json` installs for the project — one an agent took from the plugin cache.
+`generate`, `enable`, `new` and `assign` print `refused: this core is <own>, the installed one is
+<installed> (<installPath>); run <installPath>/scripts/directions.sh`, write nothing and exit 2;
+`check`, `dir` and `tasks` print the same text after `warning: ` on stderr and run as usual. A
+registry it cannot read, and every other host, mean no check (`scripts/lib/core_compat.py`
+`stale_core`).
 
 ## When it runs
 
@@ -230,7 +242,8 @@ does, and at Done the task is still in `ACTIVE/`.
 
 Four subcommands of `scripts/directions.sh` do what a person would otherwise do by hand. None asks a
 question; the skills and `/setup` ask, then call them. Each checks everything first and then writes,
-so a refusal leaves the disk as it was. Exit codes: 0 success or a no-op, 1 a refusal, 2 usage. The
+so a refusal leaves the disk as it was. Exit codes: 0 success or a no-op, 1 a refusal, 2 usage or a
+stale core. The
 commands never commit: a skill reports the files it changed by repository.
 
 `directions.sh enable <project-root> [<path>]` turns directions on. `<path>` is written as it goes

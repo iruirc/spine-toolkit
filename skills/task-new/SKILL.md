@@ -92,12 +92,8 @@ For reference, the templates contain these placeholders:
    - `TASK_TYPE` is `TEST` → `NEED_TEST = false` (the tests ARE the artifact); `NEED_REVIEW = true` by default — `workflow-test` Review judges the quality of the written tests.
    - `TASK_TYPE` is `RESEARCH` → `NEED_TEST = false` (no code → no tests); `NEED_REVIEW = true` by default (research output benefits from review).
    - The user explicitly asked for the work without tests or without review.
-6. **Locate the template** (read the first existing path):
-   a. `<core-root>/templates/task-md/task-root.md`
-   b. host-installed plugin/cache template path
-   c. Claude Code compatibility paths:
-      `~/.claude/plugins/cache/spine-toolkit/spine-toolkit/<version>/templates/task-md/task-root.md`
-      or the marketplace checkout under `~/.claude/plugins/marketplaces/spine-toolkit/`
+6. **Locate the template**:
+   `<core root>/templates/task-md/task-root.md`, the core root found as `conventions/agent-tooling.md` → Plugin Roots And Templates says — never a version folder of the plugin cache found by listing.
 7. **Read the template, substitute placeholders, write the result** as a single mechanical pass:
    - Read the template via the file-read mechanism. Do NOT retype it. Do NOT paraphrase it. Do NOT translate any character of it.
    - Substitute `{{DATE}}`, `{{NNN_SLUG}}`, `{{TASK_TYPE}}`, `{{NEED_TEST}}`, `{{NEED_REVIEW}}` with the values determined above. Touch ONLY the `{{...}}` tokens; every other character is preserved exactly.
@@ -181,7 +177,7 @@ For reference, the templates contain these placeholders:
     - Re-verify after each Edit. Only proceed once all anchors are present in the canonical form.
 
     This is a defensive net for cases where the byte-for-byte copy step did not survive the model's attempt to "help" by localizing labels. The toolkit cannot run on a `Task.md` whose anchors have been translated, so this verification step is mandatory.
-11. **Regenerate the directions.** Run `<core root>/scripts/directions.sh generate <project root>` (once the anchors are verified, the new `Task.md` being on disk). It is silent when directions are off. It prints `regenerated <path>` or `refused <path>: <reason>` per direction file, and exits 1 only when a file is refused. Report the regenerated files using key `report_directions_regenerated` with placeholder `{files}`, and the refused ones using key `report_directions_refused` with placeholder `{files}`. A refused file does not undo the creation of the task.
+11. **Regenerate the directions.** Run `<core root>/scripts/directions.sh generate <project root>` (once the anchors are verified, the new `Task.md` being on disk). It is silent when directions are off. It prints `regenerated <path>` or `refused <path>: <reason>` per direction file, and exits 1 only when a file is refused. Exit 2 is one `refused: <reason>` line and nothing rewritten: no task found while a table lists tasks, or a core older than the installed one. Report the regenerated files using key `report_directions_regenerated` with placeholder `{files}`, the refused ones using key `report_directions_refused` with placeholder `{files}`, and the reason of an exit 2 — the text after `refused: ` — using key `report_directions_run_refused` with placeholder `{reason}`. A refusal does not undo the creation of the task.
 12. **Report** the created folder path to the user. Do not start the workflow.
 
 ## Process — step task (sub-task of an epic)
@@ -194,17 +190,13 @@ For reference, the templates contain these placeholders:
    - Named: the user said "step address-form" → `address-form.step`.
 4. **Decide `{{TASK_TYPE}}`, `{{NEED_TEST}}`, `{{NEED_REVIEW}}`** — same rules as the root-task process steps 4–5, QUICK included: only the user's own word types a step QUICK, never an epic's architect.
 5. **Decide `{{STATUS}}`** — default `PENDING`. Any other starting status requires an explicit user statement.
-6. **Locate the template** (read the first existing path):
-   a. `<core-root>/templates/task-md/task-step.md`
-   b. host-installed plugin/cache template path
-   c. Claude Code compatibility paths:
-      `~/.claude/plugins/cache/spine-toolkit/spine-toolkit/<version>/templates/task-md/task-step.md`
-      or the marketplace checkout under `~/.claude/plugins/marketplaces/spine-toolkit/`
+6. **Locate the template**:
+   `<core root>/templates/task-md/task-step.md`, the core root found as `conventions/agent-tooling.md` → Plugin Roots And Templates says — never a version folder of the plugin cache found by listing.
 7. **Read the template, substitute placeholders, write the result** to `parent/<name>.step/Task.md` — exactly the same Read+substitute+Write pass as for root tasks, plus the `{{STATUS}}` placeholder. Touch ONLY `{{...}}` tokens.
 8. **Fill section bodies** via the file-edit mechanism, like for root tasks. Step tasks do NOT have their own STATUS-subfolder — they inherit their parent's folder. Apply the `task-documents` skill, its section on a step's `Task.md`: what the step delivers goes directly under `## 3. [Task]`, above the anchors; the expected behaviour, the questions for Research and the acceptance go under their three anchors, and an anchor that does not apply carries `— <reason>`. Fill the template's own headings in place — never append a second copy of a heading. A step whose stack differs from the epic's gets `## 4. [Stack]` at the end of the file with only the axes that differ; a step that inherits the epic's has no such section.
 9. **Dependencies.** The direction is **not asked for a step**: a step belongs to its epic's direction and has no `[DIRECTION]` line. Write `[DEPENDS] = [<slug>, <slug>/<step>[/<step>…]]` via Edit immediately after the `[STATUS]` line only from the user's words, in the way step 8a of the root-task process does; with no such words the line is not written.
 10. **Verify structural anchors** exactly as step 10 of the root-task process does, including its line for step tasks.
-11. **Regenerate the directions** exactly as step 11 of the root-task process does (`<core root>/scripts/directions.sh generate <project root>`, reported with `report_directions_regenerated` and `report_directions_refused`; a refused file does not undo the step's creation), then **report** the created path.
+11. **Regenerate the directions** exactly as step 11 of the root-task process does (`<core root>/scripts/directions.sh generate <project root>`, reported with `report_directions_regenerated`, `report_directions_refused` and `report_directions_run_refused`; a refusal does not undo the step's creation), then **report** the created path.
 
 ## Rules
 
