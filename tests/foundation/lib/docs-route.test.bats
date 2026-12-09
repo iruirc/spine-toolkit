@@ -942,3 +942,173 @@ EOF2
   [ "$status" -eq 0 ]
   case "$output" in *broken-path*) echo "$output"; return 1 ;; esac
 }
+
+# ---- declared links: the registry reads through `- Link: /<path> -> <target>` of ## Paths
+
+linked() {
+  # $1 = the Link line; the target folder sits beside the project, as a docs checkout does.
+  mkdir -p "$BATS_TEST_TMPDIR/x-docs/notes"
+  printf '\n## Paths\n\n%s\n' "$1" >>"$PROJ/CLAUDE-spine-toolkit.md"
+}
+
+notes_component() {
+  map <<'EOF2'
+## Notes
+
+strictness: blocking
+places:
+  - Docs/notes/
+covers:
+  - Sources/Notes/**
+EOF2
+}
+
+@test "registry: a place under a missing declared link stops with the command" {
+  linked '- Link: /Docs -> ../x-docs'
+  notes_component
+  run "$DR" registry "$PROJ"
+  [ "$status" -eq 2 ]
+  case "$output" in *'ln -s'*) ;; *) echo "$output"; return 1 ;; esac
+  case "$output" in *Docs*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "registry: with the link in place the component is listed" {
+  linked '- Link: /Docs -> ../x-docs'
+  ln -s ../x-docs "$PROJ/Docs"
+  notes_component
+  run "$DR" registry "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Notes\tblocking\tDocsMap.md')" ] || { echo "$output"; return 1; }
+}
+
+@test "registry: an undeclared place that does not exist is listed, not refused" {
+  linked '- Link: /Docs -> ../x-docs'
+  ln -s ../x-docs "$PROJ/Docs"
+  map <<'EOF2'
+## Guide
+
+places:
+  - Guides/Missing/
+covers:
+  - Sources/**
+EOF2
+  run "$DR" registry "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'Guide\tadvisory\tDocsMap.md')" ] || { echo "$output"; return 1; }
+}
+
+@test "every command but state exits 2 with the link message for a missing declared link" {
+  linked '- Link: /Docs -> ../x-docs'
+  notes_component
+  task
+  for c in registry audit; do
+    run bash -c "'$DR' $c '$PROJ' </dev/null"
+    [ "$status" -eq 2 ] || { echo "$c: $status $output"; return 1; }
+    case "$output" in *'ln -s'*) ;; *) echo "$c: $output"; return 1 ;; esac
+  done
+  for c in route check; do
+    run bash -c "printf 'M\tSources/Notes/a.txt\n' | '$DR' $c '$PROJ' --task-dir '$TASK' --phase 1"
+    [ "$status" -eq 2 ] || { echo "$c: $status $output"; return 1; }
+    case "$output" in *'ln -s'*) ;; *) echo "$c: $output"; return 1 ;; esac
+  done
+}
+
+@test "state: a DocsMap.md declared as a link and missing answers on, and registry names the link" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-docs"
+  : >"$BATS_TEST_TMPDIR/x-docs/DocsMap.md"
+  linked '- Link: /DocsMap.md -> ../x-docs/DocsMap.md'
+  run "$DR" state "$PROJ"
+  [ "$status" -eq 0 ]
+  [ "$output" = "on" ] || { echo "$output"; return 1; }
+  run "$DR" registry "$PROJ"
+  [ "$status" -eq 2 ]
+  case "$output" in *'ln -s'*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "check: a change written by the real path counts for a place written through the link" {
+  linked '- Link: /Docs -> ../x-docs'
+  ln -s ../x-docs "$PROJ/Docs"
+  notes_component
+  task
+  printf 'M\tSources/Notes/a.txt\n' | "$DR" route "$PROJ" --task-dir "$TASK" --phase 1 >/dev/null
+  python3 - "$TASK/Docs.md" <<'EOF2'
+import re, sys
+p = sys.argv[1]
+t = open(p, encoding='utf-8').read()
+t = re.sub(r'^\| 1 \| Notes \| (\S+) \|  \|  \|$', r'| 1 | Notes | \1 | Applicable | edited |', t, flags=re.M)
+open(p, 'w', encoding='utf-8').write(t)
+EOF2
+  run bash -c "printf 'M\t../x-docs/notes/a.md\n' | '$DR' check '$PROJ' --task-dir '$TASK' --phase 1"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  case "$output" in *Applicable*) echo "$output"; return 1 ;; esac
+}
+
+@test "registry --paths: the real path and the path through the link are one place" {
+  linked '- Link: /Docs -> ../x-docs'
+  ln -s ../x-docs "$PROJ/Docs"
+  map <<'EOF2'
+## Notes
+
+places:
+  - Docs/notes/
+  - ../x-docs/notes/
+covers:
+  - Sources/Notes/**
+EOF2
+  run "$DR" registry "$PROJ" --paths
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -c 'places')" -eq 1 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qF "$(printf 'places\tDocs/notes/')" || { echo "$output"; return 1; }
+}
+
+@test "check: a blocking place through a declared link to a writable folder outside the project is not degraded" {
+  linked '- Link: /Docs -> ../x-docs'
+  ln -s ../x-docs "$PROJ/Docs"
+  map <<'EOF2'
+## Notes
+
+strictness: blocking
+places:
+  - ../x-docs/notes/
+covers:
+  - Sources/Notes/**
+EOF2
+  task
+  printf 'M\tSources/Notes/a.txt\n' | "$DR" route "$PROJ" --task-dir "$TASK" --phase 1 >/dev/null
+  run bash -c "printf 'M\tSources/Notes/a.txt\n' | '$DR' check '$PROJ' --task-dir '$TASK' --phase 1"
+  case "$output" in *degrad*) echo "$output"; return 1 ;; esac
+  case "$output" in *'(blocking)'*) ;; *) echo "$output"; return 1 ;; esac
+  [ "$status" -eq 1 ]
+}
+
+@test "check: the same place with no Link line is degraded as before" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-docs/notes"
+  map <<'EOF2'
+## Notes
+
+strictness: blocking
+places:
+  - ../x-docs/notes/
+covers:
+  - Sources/Notes/**
+EOF2
+  task
+  printf 'M\tSources/Notes/a.txt\n' | "$DR" route "$PROJ" --task-dir "$TASK" --phase 1 >/dev/null
+  run bash -c "printf 'M\tSources/Notes/a.txt\n' | '$DR' check '$PROJ' --task-dir '$TASK' --phase 1"
+  [ "$status" -eq 0 ]
+  case "$output" in *degrad*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "check: a link to a read-only folder degrades the blocking component" {
+  linked '- Link: /Docs -> ../x-docs'
+  ln -s ../x-docs "$PROJ/Docs"
+  notes_component
+  task
+  printf 'M\tSources/Notes/a.txt\n' | "$DR" route "$PROJ" --task-dir "$TASK" --phase 1 >/dev/null
+  chmod a-w "$BATS_TEST_TMPDIR/x-docs" "$BATS_TEST_TMPDIR/x-docs/notes"
+  run bash -c "printf 'M\tSources/Notes/a.txt\n' | '$DR' check '$PROJ' --task-dir '$TASK' --phase 1"
+  chmod u+w "$BATS_TEST_TMPDIR/x-docs" "$BATS_TEST_TMPDIR/x-docs/notes"
+  if [ "$(id -u)" -ne 0 ]; then
+    case "$output" in *degrad*) ;; *) echo "$output"; return 1 ;; esac
+  fi
+}

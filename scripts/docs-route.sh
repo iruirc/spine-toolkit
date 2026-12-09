@@ -47,8 +47,9 @@ RESOLVE = sys.argv[1]
 # would otherwise leave scripts/lib/__pycache__ in the plugin.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(RESOLVE), 'lib'))
-from tasks import task_field
+from tasks import TasksRootError, find_config, task_field
 from doc_paths import PathChecker
+from links import LinkDeclError, LinkError, check_under_links, declared_links, to_link_form
 ARGV = sys.argv[2:]
 CMD = ARGV[0]
 ROOT = os.path.abspath(ARGV[1])
@@ -165,11 +166,63 @@ def package_roots():
     return roots
 
 
+LINK_ERRORS = (LinkError, LinkDeclError, TasksRootError)
+
+
+def link_form(rel):
+    """`rel` in the form through a declared link, so a path written by its real place and one
+    written through the link are one place. A trailing slash survives. With no config, or a
+    declaration the registry load has already refused, `rel` as it came."""
+    config = find_config(ROOT)
+    if config is None:
+        return rel
+    try:
+        out = to_link_form(config, rel)
+    except LINK_ERRORS:
+        return rel
+    if rel.endswith('/') and not out.endswith('/'):
+        out += '/'
+    return out
+
+
+def declared_link_paths():
+    """The absolute paths of the declared links; [] with no config or a declaration that is
+    refused, which load_registry reports."""
+    config = find_config(ROOT)
+    if config is None:
+        return []
+    try:
+        return [path for path, _target, _label in declared_links(config)]
+    except LINK_ERRORS:
+        return []
+
+
+def link_errors(paths):
+    """What each project-relative path in `paths` earns by lying under a declared link the disk
+    does not hold, as messages, once each. A refused declaration is one message and ends the
+    check: every later one would repeat it."""
+    config = find_config(ROOT)
+    out = []
+    if config is None:
+        return out
+    for rel in paths:
+        try:
+            check_under_links(config, os.path.join(ROOT, rel))
+        except LINK_ERRORS as err:
+            if str(err) not in out:
+                out.append(str(err))
+            if not isinstance(err, LinkError):
+                break
+    return out
+
+
 def load_registry():
     """Every declared component, project map first, packages after in path order."""
     comps, errors = [], []
     s = settings(ROOT)
-    top = os.path.join(ROOT, s.get('docs_map', 'DocsMap.md'))
+    docs_map = s.get('docs_map', 'DocsMap.md')
+    errors += link_errors([docs_map])
+    top = os.path.join(ROOT, docs_map)
     if os.path.isfile(top):
         comps += parse_map(top, '', errors)
     for pkg in package_roots():
@@ -180,6 +233,11 @@ def load_registry():
     default_level = s.get('docs_strictness', 'advisory')
     seen = {}
     for c in comps:
+        c['places'] = list(dict.fromkeys(link_form(pl) for pl in c['places']))
+        heads = [h for h in (literal_prefix(pl) for pl in c['places']) if h is not None]
+        for message in link_errors(heads):
+            if message not in errors:
+                errors.append(message)
         where = '%s: component "%s"' % (c['source'], c['name'])
         if 'genre' in c['declared']:
             errors.append('%s declares genre — delete the line; a component describes current state, '
@@ -248,7 +306,7 @@ def read_change_set():
         parts = line.rstrip('\n').split('\t')
         if not parts or not parts[-1].strip():
             continue
-        path = parts[-1].strip().lstrip('/')
+        path = link_form(parts[-1].strip().lstrip('/'))
         status = parts[0].strip() if len(parts) > 1 else 'M'
         changed.append(path)
         if status.startswith('A'):
@@ -337,10 +395,14 @@ def writable(places):
     """A place the run cannot write to — another repository, a checkout that is not here — is a
     requirement that cannot be met where the work is happening. Stopping on one is a trap, not
     discipline: the strictness degrades and says so. A place resolving outside the project root
-    is not reachable from this run by definition, which is what the multirepo case looks like."""
+    is not reachable from this run by definition, which is what the multirepo case looks like.
+    A place at or under a declared link is the exception: it is judged where the link leads."""
+    links = declared_link_paths()
     for place in places:
         p = os.path.normpath(os.path.join(ROOT, place))
-        if not (p == ROOT or p.startswith(ROOT + os.sep)):
+        if any(p == lp or p.startswith(lp + os.sep) for lp in links):
+            p = os.path.realpath(p)
+        elif not (p == ROOT or p.startswith(ROOT + os.sep)):
             continue
         while True:
             if os.path.isdir(p):
