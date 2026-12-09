@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# changed: sweep skills conventions templates workflows commands
 # A link a project declares in ## Paths as `- Link: /<path> -> <target>` is checked like Work: four
 # cases, in one order, the first that holds wins. links.sh is the one place that reports them and
 # mends the missing link; a refusal changes nothing on disk, because a folder in the link's place may
