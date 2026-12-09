@@ -175,7 +175,7 @@ print(links.to_link_form(tasks.find_config(sys.argv[3]), sys.argv[2]))' "$ROOT/s
   run --separate-stderr "$LS" check "$BATS_TEST_TMPDIR/repo"
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  [[ "$stderr" == *"no SPINE.md"* ]]
+  [[ "$stderr" == *"no SPINE.md"* ]] || false
 }
 
 # ---- refusals
@@ -190,7 +190,7 @@ refused() {
 @test "refused: no arrow" {
   config '- Link: /Docs'
   refused
-  [[ "$stderr" == *"/Docs"* ]]
+  [[ "$stderr" == *"/Docs"* ]] || false
 }
 
 @test "refused: an arrow and no target" {
@@ -237,7 +237,7 @@ refused() {
   config '- Link: /Docs'
   run --separate-stderr "$LS" link "$P"
   [ "$status" -eq 2 ]
-  [[ "$stderr" == "## Paths: Link '"* ]]
+  [[ "$stderr" == "## Paths: Link '"* ]] || false
 }
 
 @test "a Link under a Work with no arrow is not refused" {
@@ -273,7 +273,7 @@ refused() {
   : >"$P/Docs/keep.md"
   run "$LS" link "$P"
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
   [ -d "$P/Docs" ] && [ ! -L "$P/Docs" ]
   [ -f "$P/Docs/keep.md" ]
 }
@@ -282,7 +282,7 @@ refused() {
   config '- Link: /Docs -> ../nowhere'
   run "$LS" link "$P"
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
   [ ! -e "$P/Docs" ] && [ ! -L "$P/Docs" ]
 }
 
@@ -292,7 +292,7 @@ refused() {
   ln -s ../other "$P/Docs"
   run "$LS" link "$P"
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
   [ "$(readlink "$P/Docs")" = "../other" ]
 }
 
@@ -308,7 +308,7 @@ refused() {
   config '- Link: /Docs -> ../repo'
   run "$LS" link "$P" Other
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
 }
 
 @test "link: the Work link is not its business" {
@@ -326,7 +326,7 @@ refused() {
   [ "$status" -eq 2 ]
   run --separate-stderr "$LS" check
   [ "$status" -eq 2 ]
-  [[ "$stderr" == "usage: "* ]]
+  [[ "$stderr" == "usage: "* ]] || false
 }
 
 # ---- the library
@@ -386,7 +386,7 @@ except tasks.LinkError as e:
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "outside ok" ]
   [ "${lines[1]}" = "missing-link True ../repo" ]
-  [[ "${lines[2]}" == "## Paths: Link '/Docs -> ../repo': there is no link "*"; create it: ln -s ../repo "* ]]
+  [[ "${lines[2]}" == "## Paths: Link '/Docs -> ../repo': there is no link "*"; create it: ln -s ../repo "* ]] || false
 }
 
 @test "link_error: Work keeps WorkLinkError and its text" {
@@ -402,7 +402,7 @@ print(label, type(e).__name__, isinstance(e, tasks.LinkError), e.path == e.work)
 print(e)' "$ROOT/scripts/lib" "$P"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Work WorkLinkError True True" ]
-  [[ "${lines[1]}" == "## Paths: Work '/Work -> ../repo': there is no link "* ]]
+  [[ "${lines[1]}" == "## Paths: Work '/Work -> ../repo': there is no link "* ]] || false
 }
 
 @test "declared_links: no config is an empty list" {
@@ -588,8 +588,8 @@ gitproj() {
   cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
   run "$LS" declare "$P" Docs ignore
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
-  [[ "$output" == *"../elsewhere"* ]]
+  [[ "$output" == "refused: "* ]] || false
+  [[ "$output" == *"../elsewhere"* ]] || false
   cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
   [ ! -e "$P/.gitignore" ]
 }
@@ -599,11 +599,11 @@ gitproj() {
   ln -s ../repo "$P/Work"
   run "$LS" declare "$P" Work commit
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
   config '- Work: /Work'
   run "$LS" declare "$P" /Work commit
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
   [ "$(grep -c '^- Link:' "$P/SPINE.md")" -eq 0 ]
 }
 
@@ -614,7 +614,7 @@ gitproj() {
   cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
   run "$LS" declare "$P" Docs/sub commit
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
   cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
 }
 
@@ -625,7 +625,7 @@ gitproj() {
   for p in Dir File Nothing; do
     run "$LS" declare "$P" "$p" ignore
     [ "$status" -eq 1 ]
-    [[ "$output" == "refused: "* ]]
+    [[ "$output" == "refused: "* ]] || false
   done
   [ "$(grep -c '^- Link:' "$P/SPINE.md")" -eq 0 ]
   [ ! -e "$P/.gitignore" ]
@@ -636,7 +636,7 @@ gitproj() {
   ln -s ../repo "$BATS_TEST_TMPDIR/out"
   run "$LS" declare "$P" ../out commit
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
 }
 
 @test "declare: usage" {
@@ -655,7 +655,7 @@ gitproj() {
   cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
   run "$LS" declare "$P" Dir commit
   [ "$status" -eq 1 ]
-  [[ "$output" == "refused: "* ]]
+  [[ "$output" == "refused: "* ]] || false
   [ "${#lines[@]}" -eq 1 ]
   cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
 }
