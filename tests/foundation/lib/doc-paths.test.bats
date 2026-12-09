@@ -331,3 +331,16 @@ EOF2
   out="$(found)"
   [ "$out" = 'directions/d.md:7: broken-path: api/users/list' ] || { echo "$out"; return 1; }
 }
+
+@test "a Not paths pattern over a missing declared link leaves the broken-link finding" {
+  mkdir -p "$WS/main/x-docs/notes"
+  paths '- Link: /Docs -> ../x-docs' '- Not paths: Docs/*/*'
+  doc <<'EOF2'
+See `Docs/notes/a.md`.
+EOF2
+  out="$(linked_found)"
+  case "$out" in
+    'directions/d.md:7: broken-link: Docs: '*) ;;
+    *) echo "$out"; return 1 ;;
+  esac
+}

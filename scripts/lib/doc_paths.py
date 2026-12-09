@@ -132,7 +132,7 @@ class PathChecker:
             head = token.split('/', 1)[0]
             if head in ('', '.', '..') or head not in tops:
                 continue
-            if self._not_a_path(token, bases):
+            if not self._link_of(token) and self._not_a_path(token, bases):
                 continue
             out.append(token)
         return out

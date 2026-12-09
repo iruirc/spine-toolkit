@@ -162,7 +162,8 @@ token matches when it has as many segments and every written one is equal. Under
 `api/users/list` is not a path while `api/users` exists in no base, and `api/src/Nope.txt` is one
 when `api/src` exists, so it is still reported. A pattern without a `*` takes its one name. A pattern
 that starts with `*`, holds `**` or an empty segment silences nothing. The cost: a renamed folder in
-the place of a `*` inside a declared namespace is not caught.
+the place of a `*` inside a declared namespace is not caught. A path under a declared link that is gone
+is still a `broken-link`, whatever pattern takes it.
 
 Lines inside a fenced block are examples and are not read. A fence is three or more backticks or
 tildes; it closes on a line of the same character, at least as long, and a backtick fence that holds
