@@ -147,6 +147,10 @@ def stale():
     if r.returncode != 0:
         sys.stderr.write(r.stderr or 'not in a git repository: %s\n' % TASK)
         sys.exit(2)
+    # A file git does not track — a task root the project ignores, a file never committed — has no
+    # history to measure; asking `log` would walk every commit of the project first.
+    if git('ls-files', '--error-unmatch', '--', 'Walkthrough.md').returncode != 0:
+        sys.exit(0)
     last = git('log', '-1', '--format=%H', '--', 'Walkthrough.md').stdout.strip()
     if not last:
         sys.exit(0)

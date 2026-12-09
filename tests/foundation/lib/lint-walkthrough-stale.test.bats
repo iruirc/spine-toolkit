@@ -152,3 +152,19 @@ $(stale_line "$first" 'Done.md, Questions.md' "$DOCS")" ] || { echo "$output"; r
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
   [ "$output" = "$(stale_line "$(short HEAD)" ManualChecks.md "$DOCS")" ] || { echo "$output"; return 1; }
 }
+
+@test "an untracked or ignored task folder is answered without walking the history" {
+  local proj="$BATS_TEST_TMPDIR/proj" bin="$BATS_TEST_TMPDIR/bin" real
+  mkdir -p "$proj/Tasks/ACTIVE/001-x" "$bin"
+  git -C "$proj" init -q -b main
+  printf 'Tasks/\n' >"$proj/.gitignore"
+  git -C "$proj" add .gitignore
+  git -C "$proj" -c user.name=t -c user.email=t@t commit -qm ignore
+  cp "$TASK"/*.md "$proj/Tasks/ACTIVE/001-x/"
+  real="$(command -v git)"
+  printf '#!/bin/sh\necho "$*" >>"%s/calls"\nexec "%s" "$@"\n' "$BATS_TEST_TMPDIR" "$real" >"$bin/git"
+  chmod +x "$bin/git"
+  PATH="$bin:$PATH" run "$LINT" --stale "$proj/Tasks/ACTIVE/001-x"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  ! grep -q ' log ' "$BATS_TEST_TMPDIR/calls" || { cat "$BATS_TEST_TMPDIR/calls"; return 1; }
+}

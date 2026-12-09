@@ -114,3 +114,37 @@ PY
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -x "$HOOK" ] || { echo "not executable"; return 1; }
 }
+
+@test "cd <dir> before git commit is read from <dir>" {
+  ci tasks/ACTIVE/001-a/ManualChecks.md
+  post "cd '$REPO' && git commit -m x" "$BATS_TEST_TMPDIR"
+  [ "$(context)" = "$(sentence "$A" ManualChecks.md)" ] || { echo "$status $output"; return 1; }
+  post "cd tasks/ACTIVE && git add -A; git commit -m x" "$REPO"
+  [ "$(context)" = "$(sentence "$REPO/tasks/ACTIVE/001-a" ManualChecks.md)" ] || { echo "relative: $status $output"; return 1; }
+}
+
+@test "a task root linked to a subfolder of a repository is read through the link" {
+  local notes="$BATS_TEST_TMPDIR/notes" proj="$BATS_TEST_TMPDIR/proj"
+  mkdir -p "$notes/tasks/ACTIVE" "$proj"
+  mv "$A" "$notes/tasks/ACTIVE/"
+  git -C "$notes" init -q -b main
+  git -C "$notes" add -A
+  git -C "$notes" -c user.name=t -c user.email=t@t commit -qm documents
+  ln -s ../notes/tasks "$proj/Work"
+  echo x >>"$notes/tasks/ACTIVE/001-a/Done.md"
+  git -C "$notes" -c user.name=t -c user.email=t@t commit -qam done
+  post 'git -C Work commit -m x' "$proj"
+  [ "$(context)" = "$(sentence "$proj/Work/ACTIVE/001-a" Done.md)" ] || { echo "$status $output"; return 1; }
+}
+
+@test "a task folder with a non-ASCII name is found" {
+  local u="$REPO/tasks/ACTIVE/003-заметки"
+  mkdir -p "$u"
+  printf '[TASK_TYPE] = FEATURE\n' >"$u/Task.md"
+  for f in Walkthrough.md Done.md ManualChecks.md Questions.md; do echo "$f" >"$u/$f"; done
+  git -C "$REPO" add -A
+  git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm documents
+  ci "tasks/ACTIVE/003-заметки/ManualChecks.md"
+  post 'git commit -m x' "$REPO"
+  [ "$(context)" = "$(sentence "$u" ManualChecks.md)" ] || { echo "$status $output"; return 1; }
+}
