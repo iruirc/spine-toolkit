@@ -37,7 +37,7 @@ Everything below is editing them.
   "description": "…",
   "version": "1.0.0",
   "dependencies": [
-    { "name": "spine-toolkit", "version": ">=2.66.0 <3" }
+    { "name": "spine-toolkit", "version": ">=2.67.0 <3" }
   ]
 }
 ```
