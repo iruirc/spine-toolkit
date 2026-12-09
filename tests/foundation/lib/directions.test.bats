@@ -1243,3 +1243,70 @@ work_project() {
   [ ! -e "$BATS_TEST_TMPDIR/repo/directions" ]
   grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md"
 }
+
+# ── an empty task list never empties a table ─────────────────────────────────────────────────
+
+# filled <name>: a direction whose table lists two tasks, then the task root taken away. With no
+# Tasks folder and no Tasks line the task root is the default Work/tasks, so the refusal names it.
+filled() {
+  task TODO 001-a-a "[DIRECTION] = [$1]"
+  task TODO 002-b-b "[DIRECTION] = [$1]"
+  direction "$1" </dev/null
+  gen
+  rm -rf "$PROJ/Tasks"
+}
+
+@test "generate refuses to empty the tables when no task is found" {
+  filled audio
+  cp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/saved.md"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  [ "$output" = "refused: no task found under Work/tasks; 1 direction tables list tasks" ] || { echo "$output"; return 1; }
+  cmp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/saved.md"
+}
+
+@test "check refuses the same way" {
+  filled audio
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  [ "$output" = "refused: no task found under Work/tasks; 1 direction tables list tasks" ] || { echo "$output"; return 1; }
+}
+
+@test "check --task refuses before it looks for the task" {
+  filled audio
+  run "$DS" check "$PROJ" --task "$PROJ/Tasks/TODO/003-c-c"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  [ "$output" = "refused: no task found under Work/tasks; 1 direction tables list tasks" ] || { echo "$output"; return 1; }
+}
+
+@test "an empty task root and empty tables are a no-op" {
+  direction audio </dev/null
+  gen
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "generate $status: $output"; return 1; }
+  run "$DS" check "$PROJ"
+  [ "$status" -eq 0 ] || { echo "check $status: $output"; return 1; }
+}
+
+@test "a table of an epic and its steps still counts as listing tasks" {
+  task TODO 001-e-e '[DIRECTION] = [audio]'
+  step 001-e-e 01 TODO
+  step 001-e-e 02 TODO
+  direction audio </dev/null
+  gen
+  rm -rf "$PROJ/Tasks"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+}
+
+@test "a table with broken markers is skipped by the guard" {
+  filled audio
+  printf '> Status: LIVE\n\n# video\n\n## Goal\n\nA goal.\n\n## Tasks\n\n| 1 | 001-a-a |\n' >"$PROJ/directions/video.md"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  [ "$output" = "refused: no task found under Work/tasks; 1 direction tables list tasks" ] || { echo "$output"; return 1; }
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 1 ] || { echo "status $status: $output"; return 1; }
+  grep -qF 'refused directions/video.md: ' <<<"$output" || { echo "$output"; return 1; }
+}

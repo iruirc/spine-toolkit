@@ -305,6 +305,26 @@ def marker_problem(path):
     return 'no marker pair: add %s and %s under ## Tasks' % (BEGIN, END)
 
 
+def _empty_guard(real, tasks, root):
+    """No task found while a table lists tasks: the task root is missing or unread, not empty.
+    Prints the refusal and returns 2 so that nothing is rewritten or judged; None otherwise."""
+    if tasks:
+        return None
+    filled = 0
+    for name in direction_files(real):
+        d = parse_direction(os.path.join(real, name))
+        if not d.markers_ok:
+            continue
+        first, last = d.block
+        if any(t.lstrip().startswith('|') and SLUG.search(t) for t in d.lines[first:last - 1]):
+            filled += 1
+    if not filled:
+        return None
+    print('refused: no task found under %s; %d direction tables list tasks'
+          % (_shown(_task_root(root), root), filled))
+    return 2
+
+
 def cmd_generate(root, resolve):
     configured = configured_dir(root, resolve)
     if configured is None:
@@ -314,6 +334,9 @@ def cmd_generate(root, resolve):
         return 0
     shown = os.path.relpath(configured, root)
     tasks = load_tasks(root)
+    rc = _empty_guard(real, tasks, root)
+    if rc:
+        return rc
     refused = False
     for name in direction_files(real):
         path = os.path.join(real, name)
@@ -530,6 +553,9 @@ def cmd_check(root, resolve, task_arg=None):
         return 0
     shown = os.path.relpath(configured, root)
     tasks = load_tasks(root)
+    rc = _empty_guard(real, tasks, root)
+    if rc:
+        return rc
     only = None
     if task_arg is not None:
         only = task_slug(task_arg)
