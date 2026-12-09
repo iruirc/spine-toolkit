@@ -138,13 +138,14 @@ PY
 }
 
 @test "a task folder with a non-ASCII name is found" {
-  local u="$REPO/tasks/ACTIVE/003-заметки"
+  # A Cyrillic folder name, spelled in UTF-8 bytes: the source tree holds no Cyrillic outside locales.
+  local u="$REPO/tasks/ACTIVE/003-$(printf '\320\267\320\260\320\274\320\265\321\202\320\272\320\270')"
   mkdir -p "$u"
   printf '[TASK_TYPE] = FEATURE\n' >"$u/Task.md"
   for f in Walkthrough.md Done.md ManualChecks.md Questions.md; do echo "$f" >"$u/$f"; done
   git -C "$REPO" add -A
   git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm documents
-  ci "tasks/ACTIVE/003-заметки/ManualChecks.md"
+  ci "${u#"$REPO/"}/ManualChecks.md"
   post 'git commit -m x' "$REPO"
   [ "$(context)" = "$(sentence "$u" ManualChecks.md)" ] || { echo "$status $output"; return 1; }
 }
