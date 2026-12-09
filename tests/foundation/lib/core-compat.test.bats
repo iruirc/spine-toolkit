@@ -3,6 +3,8 @@
 # platform's spine-toolkit range, resolve-settings.sh puts the verdict into json and open, and the
 # orchestrator stops on it at step 5.7.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
 }
@@ -280,4 +282,56 @@ contract() {
   [ -n "$line" ] && grep -qxF "$line" <<<"$output" || { echo "no incompatible line: $output"; return 1; }
   ! grep -qF '?' <<<"$output" || { echo "$output"; return 1; }
   [ -n "$(body_of ru open_core_incompatible)" ]
+}
+
+# ── stale_core: a core older than the installed one ──────────────────────────────────────────
+
+# stale <core version|-> : writes the core's plugin.json (- writes none) and prints stale_core
+# for it against $REG.
+stale() {
+  local core="$BATS_TEST_TMPDIR/core"
+  mkdir -p "$core/.claude-plugin" "$BATS_TEST_TMPDIR/proj"
+  rm -f "$core/.claude-plugin/plugin.json"
+  [ "$1" = - ] || printf '{"name": "spine-toolkit", "version": "%s"}\n' "$1" >"$core/.claude-plugin/plugin.json"
+  py "
+from core_compat import stale_core
+print(stale_core('$core', '$BATS_TEST_TMPDIR/proj', '$REG'))"
+}
+
+@test "stale_core names an older core with the installed version and path" {
+  registry "{\"spine-toolkit@m\": $(user_entry /inst 2.64.0)}"
+  run stale 2.55.0
+  [ "$output" = "('2.55.0', '2.64.0', '/inst')" ] || { echo "$output"; return 1; }
+}
+
+@test "stale_core is None for an equal or a newer core" {
+  registry "{\"spine-toolkit@m\": $(user_entry /inst 2.64.0)}"
+  run stale 2.64.0
+  [ "$output" = None ] || { echo "equal: $output"; return 1; }
+  run stale 2.65.0
+  [ "$output" = None ] || { echo "newer: $output"; return 1; }
+}
+
+@test "stale_core is None for what it cannot read" {
+  REG="$BATS_TEST_TMPDIR/none.json"
+  run --separate-stderr stale 2.55.0
+  [ "$output" = None ] && [ -z "$stderr" ] || { echo "no registry: $output $stderr"; return 1; }
+  registry x; printf '{not json' >"$REG"
+  run --separate-stderr stale 2.55.0
+  [ "$output" = None ] && [ -z "$stderr" ] || { echo "bad json: $output $stderr"; return 1; }
+  registry "{\"other@m\": $(user_entry /inst 2.64.0)}"
+  run --separate-stderr stale 2.55.0
+  [ "$output" = None ] && [ -z "$stderr" ] || { echo "no entry: $output $stderr"; return 1; }
+  registry "{\"spine-toolkit@m\": $(user_entry /inst 2.64.0)}"
+  run --separate-stderr stale -
+  [ "$output" = None ] && [ -z "$stderr" ] || { echo "no plugin.json: $output $stderr"; return 1; }
+  registry "{\"spine-toolkit@m\": $(user_entry /inst 2.64.1)}"
+  run --separate-stderr stale 2.64.0-dev
+  [ "$output" = None ] && [ -z "$stderr" ] || { echo "unparsable: $output $stderr"; return 1; }
+}
+
+@test "stale_core takes the project entry over the user one" {
+  registry "{\"spine-toolkit@m\": [{\"scope\": \"user\", \"installPath\": \"/old\", \"version\": \"2.50.0\"}, {\"scope\": \"local\", \"projectPath\": \"$BATS_TEST_TMPDIR/proj\", \"installPath\": \"/inst\", \"version\": \"2.64.0\"}]}"
+  run stale 2.55.0
+  [ "$output" = "('2.55.0', '2.64.0', '/inst')" ] || { echo "$output"; return 1; }
 }

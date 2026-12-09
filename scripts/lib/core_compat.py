@@ -111,3 +111,26 @@ def core_compat(core_root, platform, project_root, runtime, registry):
     else:
         out['status'] = 'ok'
     return out
+
+
+def stale_core(core_root, project_root, registry):
+    """(own, installed, installPath) when the core at `core_root` is older than the spine-toolkit
+    the registry installs for this project; None otherwise, and None for anything it cannot read:
+    a version check must never be what stops a run it cannot read."""
+    try:
+        own = _read_json(os.path.join(core_root, '.claude-plugin', 'plugin.json'))
+        reg = _read_json(registry)
+        plugins = reg.get('plugins') if isinstance(reg, dict) else None
+        if not isinstance(own, dict) or not isinstance(plugins, dict):
+            return None
+        entry = _installed(plugins, 'spine-toolkit', project_root)
+        if not entry:
+            return None
+        mine, theirs = str(own.get('version') or ''), str(entry.get('version') or '')
+        a, b = parse_version(mine), parse_version(theirs)
+        if a is None or b is None or not a < b:
+            return None
+        path = entry.get('installPath')
+        return (mine, theirs, path if isinstance(path, str) else '')
+    except Exception:
+        return None
