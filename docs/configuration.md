@@ -188,9 +188,13 @@ that is already there. The toolkit writes three keys of `## Paths` itself: this 
 `/setup`, and `Link:` through `scripts/links.sh declare`, which `/setup` runs.
 
 For a task repository of its own the recommended layout is one entry: the line
-`- Work: /Work -> ../x-tasks`, the link `Work -> ../x-tasks`, and `tasks/` beside `directions/` in the
-task repository, with `- Directions: /Work/directions` once directions are on. That is the layout
-`/setup` lays out for a task repository and `enable` writes by default.
+`- Work: /Work -> ../x-tasks`, the link `Work -> ../x-tasks` with `/Work` in `.gitignore`, and `tasks/`
+beside `directions/` in the task repository, with `- Directions: /Work/directions` once directions are
+on. That is the layout `/setup` lays out for a task repository and `enable` writes by default. The line
+travels with the config, so the link itself stays out of git: in a new clone `/setup` creates it, and a
+missing one stops the toolkit with the `ln -s` command that puts it back. Committing the link is
+allowed, and `/setup` offers it second, but it records the layout of one disk in the history: in
+another person's clone or in CI the link may point nowhere.
 
 Validation reads that registry and never writes it. Its status line takes four values: `PASSED`,
 `PASSED_WITH_FLAKES`, `FAILED` and `FLAKY`. `PASSED_WITH_FLAKES` means the task's own checks passed
@@ -259,7 +263,7 @@ repository are not named `tasks` and `directions`. A plain `Tasks` folder in the
 
 In the code repository the old links no longer belong there. Where `.gitignore` lists `Tasks` or
 `Directions` (with or without a leading or a trailing `/`), replace those entries with one `/Work`;
-if the old links are tracked instead, `git rm Tasks Directions` and commit the `Work` link.
+if the old links are tracked instead, `git rm Tasks Directions` and add `/Work` to `.gitignore`.
 
 ## Project settings
 

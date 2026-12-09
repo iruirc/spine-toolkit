@@ -20,7 +20,7 @@ key_body() { awk -v k="$1" '$0=="## "k{f=1;next} f&&/^## /{exit} f' "$2"; }
 @test "every new setup key is in both locales and named in setup" {
   for key in auq_work_location auq_work_location_options auq_work_path auq_work_link auq_work_link_options \
       auq_create_work_link auq_create_work_link_options tasks_status_work_refused \
-      tasks_status_work_link_missing tasks_status_work_link_broken report_work_link_commit \
+      tasks_status_work_link_missing tasks_status_work_link_broken report_work_link_commit report_work_link_ignore \
       report_legacy_tasks_layout report_tasks_commit_in_repo; do
     for l in en ru; do
       grep -qxF "## $key" "$ROOT/skills/setup/locales/$l.md" || { echo "$l.md has no $key"; return 1; }
@@ -36,6 +36,8 @@ key_body() { awk -v k="$1" '$0=="## "k{f=1;next} f&&/^## /{exit} f' "$2"; }
       || { echo "$l: auq_work_location_options is not three answers"; return 1; }
     [ "$(key_body auq_work_link_options "$f" | grep -v '^$' | awk -F' \\| ' '{print NF}')" = 2 ] \
       || { echo "$l: auq_work_link_options is not two answers"; return 1; }
+    key_body auq_work_link_options "$f" | grep -v '^$' | awk -F' \\| ' '{print $1}' | grep -qF '`.gitignore`' \
+      || { echo "$l: the first link answer is not the ignored one"; return 1; }
     key_body auq_create_work_link "$f" | grep -qF '{target}' || { echo "$l: auq_create_work_link takes no {target}"; return 1; }
     for key in tasks_status_work_refused tasks_status_work_link_broken; do
       key_body "$key" "$f" | grep -qF '{reason}' || { echo "$l: $key takes no {reason}"; return 1; }

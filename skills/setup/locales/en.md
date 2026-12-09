@@ -34,7 +34,7 @@ Path to the task repository: an existing folder, from the project root or absolu
 Commit the `Work` link with the project, or add `/Work` to `.gitignore`?
 
 ## auq_work_link_options
-Commit the link (recommended: it reaches every clone by itself) | Add `/Work` to `.gitignore`
+Add `/Work` to `.gitignore` (recommended: `SPINE.md` declares the link, and `/setup` creates it in any clone) | Commit the link
 
 ## auq_create_work_link
 `## Paths` of the project config declares the link `Work -> {target}`, and the project has no `Work`. Create the link?
@@ -195,7 +195,10 @@ not created: the `Work` link is missing; run `/setup` again to create it
 not created: {reason}
 
 ## report_work_link_commit
-Commit the `Work` link together with `SPINE.md`: a committed link reaches every clone of the project.
+Commit the `Work` link together with `SPINE.md`. The link records where the task repository lies on this disk; in another clone or in CI it may point nowhere.
+
+## report_work_link_ignore
+`/Work` is in `.gitignore`, and `SPINE.md` declares the link. In a new clone, `/setup` creates it, or the `ln -s` command the toolkit prints when the link is missing.
 
 ## report_link_broken
 The declared link `{path}` is not in place ({kind}). Setup changed nothing there; put it right by hand, and `/setup` creates a missing link on a yes.

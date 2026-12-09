@@ -351,8 +351,9 @@ anything — which is what lets F, G and C take the language and the platform fr
         repository of its own, whose path comes from the free-text AUQ `auq_work_path`, relative to the
         project root or absolute, never to the current folder. After a path,
         or `work = <path>`, AUQ using key `auq_work_link` with options `auq_work_link_options`, unless
-        the input's `work_link` already answers it (`work_link = commit`, `work_link = ignore`): the first is `commit`, the recommended one, since
-        a committed link reaches every clone by itself; the second is `ignore`.
+        the input's `work_link` already answers it (`work_link = commit`, `work_link = ignore`): the first is `ignore`, the recommended one, since
+        `SPINE.md` declares the link and `/setup` creates it in any clone, while a committed link records
+        this disk's layout and dangles elsewhere; the second is `commit`.
         Run `<core root>/scripts/work-root.sh init <project root> folder|folder-ignored|<path> [commit|ignore]`,
         the fourth word only after a path; each line it prints goes in `{notes}`.
         ↓ `refused: <reason>` (exit 1), a path where no task repository exists among them — setup
@@ -360,6 +361,8 @@ anything — which is what lets F, G and C take the language and the platform fr
           printed before the refusal, if any, still go in `{notes}`; skip steps 6 and 6a.
         ↓ `commit` was the answer → `report_work_link_commit` goes in `{notes}`: the link is committed
           with the config, by the user; setup makes no commit.
+        ↓ `ignore` was the answer → `report_work_link_ignore` goes in `{notes}`: a new clone gets the
+          link from `/setup` or from the command the toolkit prints.
       ↓ `legacy` (a `Tasks` folder or link in the project root, and neither line) → no question;
         `report_legacy_tasks_layout` goes in `{notes}`. Setup moves nothing.
       ↓ `work` or `tasks-line` → no question.
