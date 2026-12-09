@@ -22,7 +22,6 @@ setup() {
     k="$(awk '$0 == "## warn_walkthrough_stale" {f=1; next} f && /^## /{exit} f' "$ROOT/skills/task-status/locales/$l.md")"
     grep -qF '{path}' <<<"$k" && grep -qF '{files}' <<<"$k" && grep -qF 'After Done' <<<"$k" || { echo "$l: $k"; return 1; }
   done
-  for s in task-status orchestrator; do
-    diff <(grep '^## ' "$ROOT/skills/$s/locales/en.md" | sort) <(grep '^## ' "$ROOT/skills/$s/locales/ru.md" | sort) || { echo "$s: parity"; return 1; }
-  done
+  diff <(grep '^## ' "$ROOT/skills/task-status/locales/en.md" | sort) <(grep '^## ' "$ROOT/skills/task-status/locales/ru.md" | sort) || { echo "task-status: parity"; return 1; }
+  diff <(grep '^## ' "$ROOT/skills/orchestrator/locales/en.md" | sort) <(grep '^## ' "$ROOT/skills/orchestrator/locales/ru.md" | sort) || { echo "orchestrator: parity"; return 1; }
 }
