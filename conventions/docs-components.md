@@ -145,7 +145,24 @@ wrong. Both commands only report.
 - it does not start with `/` or `~` — an absolute path belongs to one machine;
 - after a leading `./` and a trailing `:12` or `:12-40` are cut, its first segment is the name of
   something at the top level of a base. `Scripts/build.sh` is a path when the project has
-  `Scripts/`; `and/or` is not, because nothing is called `and`.
+  `Scripts/`; `and/or` is not, because nothing is called `and`;
+- it matches no `- Not paths:` pattern of `## Paths`, or it matches one and the segment the
+  pattern's first `*` stands for, with every segment before it, exists in a base of the document.
+
+**Not paths.** A name in a namespace — an API route, a protocol method, a queue topic — may start with
+the name of a top-level folder and still be no file. The project declares such names in `## Paths`,
+one pattern a line, written as the name appears in a document, without a leading `/`:
+
+```
+- Not paths: api/*/*
+```
+
+A `*` stands for one whole, non-empty segment; the other segments are compared as written, and a
+token matches when it has as many segments and every written one is equal. Under this line
+`api/users/list` is not a path while `api/users` exists in no base, and `api/src/Nope.txt` is one
+when `api/src` exists, so it is still reported. A pattern without a `*` takes its one name. A pattern
+that starts with `*`, holds `**` or an empty segment silences nothing. The cost: a renamed folder in
+the place of a `*` inside a declared namespace is not caught.
 
 Lines inside a fenced block are examples and are not read. A fence is three or more backticks or
 tildes; it closes on a line of the same character, at least as long, and a backtick fence that holds
@@ -162,7 +179,9 @@ written yet — carries a marker on the same line as the path:
 ```
 
 A token whose first segment is not a top-level name is not a path and needs no marker; a marker on
-such a line is reported as stale.
+such a line is reported as stale. A name that is not a path though its first segment is a top-level
+name is declared with `Not paths`, not marked; a marker on a line that holds only such names is stale
+too.
 
 `<!-- missing-ok` anywhere on the line clears every path of that line; the reason after it is free
 text. The marker lives with the reference and goes when the line goes.

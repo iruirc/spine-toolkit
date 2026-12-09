@@ -172,6 +172,12 @@ repeat, and its value is a glob written from the project root with a leading `/`
 documentation component's `places` names is alive when it exists in the project or in any of these clones
 ([`../conventions/docs-components.md`](../conventions/docs-components.md), "Paths in a document").
 
+`Not paths` names backticked names that are not paths though their first segment is a top-level folder —
+an API route, a protocol method. It may repeat; its value is a pattern written as the name appears in a
+document, without a leading `/`, and `*` stands for one whole segment: `- Not paths: api/*/*`. Only the
+check of backticked paths reads it; which names it takes is in
+[`../conventions/docs-components.md`](../conventions/docs-components.md), "Paths in a document".
+
 `Directions` names the folder of the project's direction files (`conventions/directions.md`), written
 from the project root with a leading `/`, as `External packages` is: `- Directions: /Work/directions`.
 Without the line, directions are off: `task-new` does not ask for a direction and
