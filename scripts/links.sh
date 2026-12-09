@@ -12,6 +12,15 @@ set -euo pipefail
 #       # a line per declared Link: `<path> ok|missing-link|missing-target|not-a-link|wrong-target`
 #   scripts/links.sh link  <project-root> [<path>]
 #       # create the missing links, every one or the one <path>, and print `linked <path> -> <target>`
+#   scripts/links.sh scan  <project-root>
+#       # a line `<path> -> <readlink> tracked|untracked` per undeclared symlink the docs registry
+#       # reads through: the [DOCS_MAP] path and the literal prefix of every `places` entry
+#   scripts/links.sh declare <project-root> <path> ignore|commit
+#       # write `- Link: /<path> -> <readlink>` after the last Link line; with `ignore` also
+#       # `git rm --cached` it and add `/<path>` to .gitignore. Prints `wrote ...`, `untracked <path>`,
+#       # `ignored /<path> in .gitignore`; `ok` and no change when the same line is declared. A refusal
+#       # (another target, Work, a path under a declared one, not a symlink) prints `refused: <reason>`
+#       # and exits 1
 #
 # The cases are checked in this order, the first that holds wins: not-a-link (a folder or a file
 # where the link should be), missing-target, missing-link, wrong-target; a link is compared with its

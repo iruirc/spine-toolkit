@@ -412,3 +412,238 @@ import links
 print(links.declared_links(None))' "$ROOT/scripts/lib"
   [ "$output" = "[]" ]
 }
+
+# ---- scan and declare
+
+# gitproj: P as a git repository with SPINE.md and a DocsMap.md naming `places: Docs/notes/`, and
+# Docs -> ../repo committed
+gitproj() {
+  config
+  printf '## Notes\n\nplaces:\n  - Docs/notes/\ncovers:\n  - src/**\n' >"$P/DocsMap.md"
+  git -C "$P" init -q
+  ln -s ../repo "$P/Docs"
+  git -C "$P" add -A
+  git -C "$P" -c user.name=t -c user.email=t@example.com commit -q -m init
+}
+
+@test "scan: a committed link the registry reads through" {
+  gitproj
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Docs -> ../repo tracked" ]
+}
+
+@test "scan: an untracked link says untracked" {
+  gitproj
+  git -C "$P" rm --cached -q Docs
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Docs -> ../repo untracked" ]
+}
+
+@test "scan: nothing once the link is declared" {
+  gitproj
+  config '- Link: /Docs -> ../repo'
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "scan: a link the registry does not read through is not printed" {
+  gitproj
+  ln -s ../repo "$P/Other"
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Docs -> ../repo tracked" ]
+}
+
+@test "scan: a link under a place's literal prefix, once, whatever the glob after it" {
+  config
+  printf '## A\n\nplaces:\n  - Docs/*.md\n  - Docs/sub/\ncovers:\n  - src/**\n' >"$P/DocsMap.md"
+  ln -s ../repo "$P/Docs"
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Docs -> ../repo untracked" ]
+}
+
+@test "scan: the first link walking down from the root" {
+  config
+  printf '## A\n\nplaces:\n  - Docs/deep/more/\ncovers:\n  - src/**\n' >"$P/DocsMap.md"
+  mkdir "$P/Docs"
+  ln -s ../../repo "$P/Docs/deep"
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Docs/deep -> ../../repo untracked" ]
+}
+
+@test "scan: DocsMap.md itself a link" {
+  config
+  mkdir "$BATS_TEST_TMPDIR/notes"
+  printf '## A\n\nplaces:\n  - Plain/\ncovers:\n  - src/**\n' >"$BATS_TEST_TMPDIR/notes/DocsMap.md"
+  ln -s ../notes/DocsMap.md "$P/DocsMap.md"
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "DocsMap.md -> ../notes/DocsMap.md untracked" ]
+}
+
+@test "scan: the [DOCS_MAP] setting names the map" {
+  { printf '## Project settings\n\n[DOCS_MAP] = [Maps/Docs.md]\n\n## Paths\n\n'; } >"$P/SPINE.md"
+  mkdir "$P/Maps"
+  ln -s ../../repo "$P/Maps/Docs.md"
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "Maps/Docs.md -> ../../repo untracked" ]
+}
+
+@test "scan: a malformed registry is no places, and the map path is still checked" {
+  docs_route="$ROOT/scripts/docs-route.sh"
+  config
+  mkdir "$BATS_TEST_TMPDIR/notes"
+  printf '## A\n\nplaces:\n  - Docs/\n' >"$BATS_TEST_TMPDIR/notes/DocsMap.md"
+  ln -s ../notes/DocsMap.md "$P/DocsMap.md"
+  ln -s ../repo "$P/Docs"
+  run "$docs_route" registry "$P" --paths
+  [ "$status" -eq 2 ]
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = "DocsMap.md -> ../notes/DocsMap.md untracked" ]
+}
+
+@test "scan: no registry, no output" {
+  config
+  run "$LS" scan "$P"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "declare ignore: a tracked link is declared, untracked and ignored, once" {
+  gitproj
+  run "$LS" declare "$P" Docs ignore
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "wrote - Link: /Docs -> ../repo" ]
+  [ "${lines[1]}" = "untracked Docs" ]
+  [ "${lines[2]}" = "ignored /Docs in .gitignore" ]
+  [ "${#lines[@]}" -eq 3 ]
+  grep -qx -- '- Link: /Docs -> ../repo' "$P/SPINE.md"
+  [ -z "$(git -C "$P" ls-files Docs)" ]
+  [ -L "$P/Docs" ]
+  [ "$(grep -cx '/Docs' "$P/.gitignore")" -eq 1 ]
+  run "$LS" declare "$P" /Docs ignore
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok" ]
+  [ "$(grep -cx '/Docs' "$P/.gitignore")" -eq 1 ]
+  [ "$(grep -c '^- Link:' "$P/SPINE.md")" -eq 1 ]
+  run "$LS" check "$P"
+  [ "$output" = "Docs ok" ]
+}
+
+@test "declare ignore: an untracked link is not untracked again, and an entry already there is kept" {
+  config
+  ln -s ../repo "$P/Docs"
+  printf 'build/\nDocs/\n' >"$P/.gitignore"
+  run "$LS" declare "$P" Docs ignore
+  [ "$status" -eq 0 ]
+  [ "$output" = "wrote - Link: /Docs -> ../repo" ]
+  [ "$(cat "$P/.gitignore")" = "$(printf 'build/\nDocs/')" ]
+}
+
+@test "declare commit: writes the line and leaves the index and .gitignore" {
+  gitproj
+  printf 'build/\n' >"$P/.gitignore"
+  git -C "$P" add .gitignore
+  run "$LS" declare "$P" Docs commit
+  [ "$status" -eq 0 ]
+  [ "$output" = "wrote - Link: /Docs -> ../repo" ]
+  [ -n "$(git -C "$P" ls-files Docs)" ]
+  [ "$(cat "$P/.gitignore")" = "build/" ]
+  grep -qx -- '- Link: /Docs -> ../repo' "$P/SPINE.md"
+}
+
+@test "declare: the line goes after the last Link line" {
+  config '- Link: /A -> ../repo' '- Link: /B -> ../repo' '- Tasks: /Tasks'
+  ln -s ../repo "$P/C"
+  run "$LS" declare "$P" C commit
+  [ "$status" -eq 0 ]
+  run grep -n -- '^- ' "$P/SPINE.md"
+  [ "${lines[0]}" = "5:- Link: /A -> ../repo" ]
+  [ "${lines[1]}" = "6:- Link: /B -> ../repo" ]
+  [ "${lines[2]}" = "7:- Link: /C -> ../repo" ]
+  [ "${lines[3]}" = "8:- Tasks: /Tasks" ]
+}
+
+@test "declare: a path in a folder, with no Link line yet" {
+  config '- Tasks: /Tasks'
+  mkdir "$P/Docs"
+  ln -s ../../repo "$P/Docs/notes"
+  run "$LS" declare "$P" Docs/notes ignore
+  [ "$status" -eq 0 ]
+  grep -qx -- '- Link: /Docs/notes -> ../../repo' "$P/SPINE.md"
+  grep -qx '/Docs/notes' "$P/.gitignore"
+}
+
+@test "declare: the same path with another target is refused and nothing changes" {
+  config '- Link: /Docs -> ../elsewhere'
+  ln -s ../repo "$P/Docs"
+  cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
+  run "$LS" declare "$P" Docs ignore
+  [ "$status" -eq 1 ]
+  [[ "$output" == "refused: "* ]]
+  [[ "$output" == *"../elsewhere"* ]]
+  cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
+  [ ! -e "$P/.gitignore" ]
+}
+
+@test "declare: Work is refused, with and without an arrow" {
+  config '- Work: /Work -> ../repo'
+  ln -s ../repo "$P/Work"
+  run "$LS" declare "$P" Work commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == "refused: "* ]]
+  config '- Work: /Work'
+  run "$LS" declare "$P" /Work commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == "refused: "* ]]
+  [ "$(grep -c '^- Link:' "$P/SPINE.md")" -eq 0 ]
+}
+
+@test "declare: a path under another declared path is refused" {
+  config '- Link: /Docs -> ../repo'
+  mkdir "$BATS_TEST_TMPDIR/repo/sub"
+  ln -s ../repo "$P/Docs"
+  cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
+  run "$LS" declare "$P" Docs/sub commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == "refused: "* ]]
+  cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
+}
+
+@test "declare: a path that is not a symlink is refused, a folder, a file and nothing" {
+  config
+  mkdir "$P/Dir"
+  : >"$P/File"
+  for p in Dir File Nothing; do
+    run "$LS" declare "$P" "$p" ignore
+    [ "$status" -eq 1 ]
+    [[ "$output" == "refused: "* ]]
+  done
+  [ "$(grep -c '^- Link:' "$P/SPINE.md")" -eq 0 ]
+  [ ! -e "$P/.gitignore" ]
+}
+
+@test "declare: a path outside the project is refused" {
+  config
+  ln -s ../repo "$BATS_TEST_TMPDIR/out"
+  run "$LS" declare "$P" ../out commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == "refused: "* ]]
+}
+
+@test "declare: usage" {
+  config
+  run "$LS" declare "$P" Docs
+  [ "$status" -eq 2 ]
+  run "$LS" declare "$P" Docs sometimes
+  [ "$status" -eq 2 ]
+  run "$LS" scan "$P" extra
+  [ "$status" -eq 2 ]
+}

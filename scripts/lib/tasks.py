@@ -150,10 +150,12 @@ def _under(path, folder):
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
-def with_paths_line(text, line, key):
+def with_paths_line(text, line, key, repeat=False):
     """`text` with `line` (a `- <key>: <value>` line) at the end of its `## Paths` block, or in a
     new block at the end. A `- <key>:` line that names no folder is filled in place, not followed
-    by a second. The file's own line ending is kept."""
+    by a second. With `repeat`, for a key that may stand on several lines, the line goes right
+    after the last `- <key>:` line of the block when there is one. The file's own line ending is
+    kept."""
     eol = '\r\n' if '\r\n' in text else '\n'
     lines = re.split(r'\r\n|\r|\n', text)
     if lines and lines[-1] == '':
@@ -171,6 +173,11 @@ def with_paths_line(text, line, key):
         if empty is not None:
             lines[empty] = line
             return eol.join(lines) + eol
+        if repeat:
+            same = [i for i in range(start + 1, end) if pattern.match(lines[i])]
+            if same:
+                lines.insert(same[-1] + 1, line)
+                return eol.join(lines) + eol
         last = max(i for i in range(start, end) if i == start or lines[i].strip())
         lines[last + 1:last + 1] = ([] if lines[last].startswith('- ') else ['']) + [line]
     return eol.join(lines) + eol

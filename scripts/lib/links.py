@@ -2,15 +2,22 @@
 `- Work: /Work -> <target>`. One check for all of them, the four cases of tasks.link_problem; the
 command line is scripts/links.sh. The reading of the config is tasks.py's. Standard library only.
 """
+import json
 import os
+import re
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tasks import (LinkError, TasksRootError, _under, _work_link_error, find_config,  # noqa: E402
-                   link_problem, link_target_path, paths_value, paths_values, work_decl)
+                   link_problem, link_target_path, paths_value, paths_values, with_paths_line,
+                   work_decl)
+from work_root import ignore_path  # noqa: E402
 
-USAGE = 'usage: links.sh check <project-root> | link <project-root> [<path>]'
+USAGE = ('usage: links.sh check <project-root> | link <project-root> [<path>] | scan <project-root> | '
+         'declare <project-root> <path> ignore|commit')
+SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class LinkDeclError(ValueError):
@@ -174,11 +181,139 @@ def cmd_link(config, only):
     return status
 
 
+def _tracked(home, rel):
+    """True when git of the project folder tracks `rel`."""
+    out = subprocess.run(['git', '-C', home, 'ls-files', '--error-unmatch', '--', rel],
+                         capture_output=True, text=True)
+    return out.returncode == 0
+
+
+def _docs_map(home):
+    """The `[DOCS_MAP]` path of the project, as docs-route.sh reads it: resolve-settings.sh's
+    `docs_map`, `DocsMap.md` when it says none."""
+    out = subprocess.run([os.path.join(SCRIPTS, 'resolve-settings.sh'), 'json', home],
+                         capture_output=True, text=True)
+    if out.returncode == 0:
+        try:
+            return json.loads(out.stdout).get('docs_map') or 'DocsMap.md'
+        except ValueError:
+            pass
+    return 'DocsMap.md'
+
+
+def _places(home):
+    """The `places` entries of the registry, as written. A registry docs-route.sh refuses (exit 2)
+    is no places: scan is not the one to fail on it."""
+    out = subprocess.run([os.path.join(SCRIPTS, 'docs-route.sh'), 'registry', home, '--paths'],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        return []
+    rows = (line.split('\t') for line in out.stdout.splitlines())
+    return [row[2] for row in rows if len(row) == 3 and not row[0] and row[1] == 'places']
+
+
+def _first_link(home, candidate):
+    """The first folder or file walking down from the project folder along the literal prefix of
+    `candidate` (up to its first glob) that is a symlink, as a path from the project folder; None
+    when there is none or the candidate leaves the project."""
+    walked = home
+    for part in os.path.normpath(candidate.strip().lstrip('/')).split(os.sep):
+        if re.search(r'[*?\[{]', part):
+            break
+        walked = os.path.normpath(os.path.join(walked, part))
+        if not _under(walked, home) or walked == home:
+            return None
+        if os.path.islink(walked):
+            return os.path.relpath(walked, home)
+    return None
+
+
+def cmd_scan(config):
+    """Every undeclared symlink the registry reads through, once: `<path> -> <readlink>
+    tracked|untracked`. Candidates are the `[DOCS_MAP]` path and the literal prefix of every
+    `places` entry."""
+    home = os.path.dirname(os.path.abspath(config))
+    declared = {path for path, _, _ in declared_links(config)}
+    seen = set()
+    for candidate in [_docs_map(home)] + _places(home):
+        rel = _first_link(home, candidate)
+        if rel is None or rel in seen or os.path.join(home, rel) in declared:
+            continue
+        seen.add(rel)
+        print('%s -> %s %s' % (rel, os.readlink(os.path.join(home, rel)),
+                               'tracked' if _tracked(home, rel) else 'untracked'))
+    return 0
+
+
+def _same_target(path, a, b):
+    return a == b or os.path.realpath(link_target_path(path, a)) == \
+        os.path.realpath(link_target_path(path, b))
+
+
+def cmd_declare(config, raw, keep):
+    """Declare the symlink at `raw` as a Link: write the line, and with `ignore` take it out of the
+    index and into .gitignore. A refusal prints `refused: <reason>` and changes nothing."""
+    home = os.path.dirname(os.path.abspath(config))
+
+    def refuse(why):
+        print('refused: %s' % why)
+        return 1
+
+    if raw.startswith('~') or '->' in raw:
+        return refuse("%s is not a path from the project folder; write it as /Docs" % raw)
+    path = os.path.normpath(os.path.join(home, raw.lstrip('/')))
+    if path == home or not _under(path, home):
+        return refuse('%s is outside the project folder' % raw)
+    rel = os.path.relpath(path, home)
+    work = work_decl(config)
+    if work and path == work[0]:
+        return refuse('/%s is the path of Work; work-root.sh keeps it' % rel)
+    for other, target, _, value in _decls(config):
+        named = "Link '%s'" % value
+        if path == other:
+            if _same_target(path, target, os.readlink(path) if os.path.islink(path) else target):
+                print('ok')
+                return 0
+            return refuse('## Paths declares %s for /%s, with another target than the link' %
+                          (named, rel))
+        if _under(path, other):
+            return refuse('/%s lies under %s' % (rel, named))
+        if _under(other, path):
+            return refuse('/%s would hold %s' % (rel, named))
+    if not os.path.islink(path):
+        return refuse('/%s is not a symlink' % rel)
+    line = '- Link: /%s -> %s' % (rel, os.readlink(path))
+    out = []
+    try:
+        with open(config, encoding='utf-8', newline='') as fh:
+            text = fh.read()
+        with open(config, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(with_paths_line(text, line, 'Link', repeat=True))
+        out.append('wrote %s' % line)
+        if keep == 'ignore':
+            if _tracked(home, rel):
+                run = subprocess.run(['git', '-C', home, 'rm', '--cached', '-q', '--', rel],
+                                     capture_output=True, text=True)
+                if run.returncode != 0:
+                    raise OSError(run.stderr.strip() or 'git rm --cached failed for %s' % rel)
+                out.append('untracked %s' % rel)
+            if ignore_path(home, rel):
+                out.append('ignored /%s in .gitignore' % rel)
+    except OSError as err:
+        print('\n'.join(out))
+        return refuse(err)
+    print('\n'.join(out))
+    return 0
+
+
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ('check', 'link'):
+    if len(argv) < 2 or argv[0] not in ('check', 'link', 'scan', 'declare'):
         return _usage()
     command, root, rest = argv[0], argv[1], argv[2:]
-    if len(rest) > (1 if command == 'link' else 0):
+    if command == 'declare':
+        if len(rest) != 2 or rest[1] not in ('ignore', 'commit'):
+            return _usage()
+    elif len(rest) > (1 if command == 'link' else 0):
         return _usage()
     config = _config(root)
     if config is None:
@@ -186,6 +321,10 @@ def main(argv):
     try:
         if command == 'check':
             return cmd_check(config)
+        if command == 'scan':
+            return cmd_scan(config)
+        if command == 'declare':
+            return cmd_declare(config, rest[0], rest[1])
         return cmd_link(config, rest[0] if rest else None)
     except (TasksRootError, LinkDeclError) as err:
         print(err, file=sys.stderr)

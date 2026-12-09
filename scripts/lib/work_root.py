@@ -13,7 +13,6 @@ from tasks import (TasksRootError, WorkLinkError, _under, check_under_work, find
 
 USAGE = ('usage: work-root.sh check <project-root> | link <project-root> | '
          'init <project-root> folder|folder-ignored|<path> [commit|ignore]')
-IGNORED = ('Work', '/Work', 'Work/', '/Work/')
 
 
 def _usage():
@@ -59,20 +58,22 @@ def cmd_link(config):
     return 0
 
 
-def _ignore_work(home):
-    """Add `/Work` to the project's .gitignore unless an entry for it is there (`Work`, `/Work`,
-    `Work/` or `/Work/`); True when added. The entry is anchored, so a `Work` folder deeper in the
-    project is not ignored with it."""
+def ignore_path(home, rel):
+    """Add `/<rel>` to the project's .gitignore unless an entry for it is there (`<rel>`,
+    `/<rel>`, `<rel>/` or `/<rel>/`); True when added. The entry is anchored, so a folder of the
+    same name deeper in the project is not ignored with it."""
+    rel = rel.strip('/')
+    names = (rel, '/' + rel, rel + '/', '/' + rel + '/')
     path = os.path.join(home, '.gitignore')
     text = ''
     if os.path.exists(path):
         with open(path, encoding='utf-8', newline='') as fh:
             text = fh.read()
-    if any(line.strip() in IGNORED for line in text.splitlines()):
+    if any(line.strip() in names for line in text.splitlines()):
         return False
     eol = '\r\n' if '\r\n' in text else '\n'
     with open(path, 'w', encoding='utf-8', newline='') as fh:
-        fh.write(text + ('' if not text or text.endswith(('\n', '\r')) else eol) + '/Work' + eol)
+        fh.write(text + ('' if not text or text.endswith(('\n', '\r')) else eol) + '/' + rel + eol)
     return True
 
 
@@ -118,7 +119,7 @@ def cmd_init(config, how, keep):
             fh.write(with_paths_line(text, line, 'Work'))
         out.append('wrote %s' % line)
         if how == 'folder-ignored' or keep == 'ignore':
-            if _ignore_work(home):
+            if ignore_path(home, 'Work'):
                 out.append('ignored /Work in .gitignore')
     except OSError as err:
         print('\n'.join(out))
