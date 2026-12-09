@@ -468,6 +468,14 @@ Walkthrough.md: style: 3 identifiers in one sentence (#### How it is closed)" ] 
 Walkthrough.md: style: 3 identifiers in one sentence (#### Why A and not B)" ] || { echo "$output"; return 1; }
 }
 
+@test "style: How verified after In the code is checked as before" {
+  styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### How it is closed\n\nText.\n\n#### In the code\n\n%s\n\n**How verified:** `CH4` proves `startPinch` reaches `finishScale` and `resetZoom`.' "$IDS")"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: sentence starts with an identifier (#### In the code)
+Walkthrough.md: style: 4 identifiers in one sentence (#### In the code)" ] || { echo "$output"; return 1; }
+}
+
 @test "style: a brief file needs no commit labels" {
   styled x x "$(printf -- '- `MyApp@a1b2c3d` `feat: a` — first.\n- `MyApp@e4f5a6b` `feat: b` — second.')"
   run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"

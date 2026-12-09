@@ -122,7 +122,7 @@ The kind comes first because it is the only thing the other two share. Without i
 
 - **The kind (`LineKind`)** is a new type with three values: `goods`, `delivery` and `fee`.
 - **The line (`CartLine`)** gains a `kind` field. `Cart.add` fills it from the product: the delivery product gives `delivery`, a product on the fee list gives `fee`, anything else gives `goods`.
-- **The upgrade (`SavedCartUpgrade`)** is the entry point for an old cart. `Cart.load` calls it when any line of the stored cart has no kind, and it runs once per cart.
+- **The upgrade (`SavedCartUpgrade`)**, in `cart/SavedCartUpgrade.src`, is the entry point for an old cart. `Cart.load` calls it when any line of the stored cart has no kind, and it runs once per cart.
 - `SavedCartUpgrade.run` decides each line by the same rule as `Cart.add`, then writes the cart back, so the next open skips it.
 - `CartTotals` refuses a line without a kind instead of counting it as goods. A guessed kind would put delivery into the discount base without a sound.
 
@@ -166,7 +166,7 @@ The cases the tests hold, for the hardest of the three rules:
 
 #### In the code
 
-The entry point is `Cart.total(promo:)`, which every checkout screen calls. Before and after this commit the chain is:
+The entry point is `Cart.total(promo:)`, in `cart/Cart.src`, which every checkout screen calls. Before and after this commit the chain is:
 
 ```
 before:  Cart.total ──► PromoRule.apply(sum of all lines) ──► round each line ──► total
@@ -217,7 +217,7 @@ The obvious patch was to keep the old discount and return 10% of the delivery af
 
 #### In the code
 
-`Cart.total` now returns its parts, not one number: goods, discount, delivery, fees and the total. `CheckoutSummary.rows` turns those parts into the lines on screen, in a fixed order.
+`Cart.total` now returns its parts, not one number: goods, discount, delivery, fees and the total. `CheckoutSummary.rows`, in `checkout/CheckoutSummary.src`, turns those parts into the lines on screen, in a fixed order.
 
 ```
 Cart.total ──► Totals(goods 1000, discount 100, delivery 300) ──► CheckoutSummary.rows ──► 4 lines

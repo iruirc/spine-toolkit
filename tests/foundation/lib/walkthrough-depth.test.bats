@@ -262,7 +262,7 @@ NAMES
   ck="$(awk '/^## Check$/{f=1;next} /^## /{f=0} f' "$SKILL")"
   for token in 'a sentence it had to read twice' 'a term used without a definition' \
                'an identifier as the subject of a sentence' 'a commit without its reason or its verification' \
-               'outside `#### In the code`' 'names the file and the entry point' 'no schema in its `#### In the code`' \
+               'outside `#### In the code`' 'name the file and the entry point' 'no schema in its `#### In the code`' \
                'the first read listed three places or fewer' 'is not checked again' \
                'the first read listed more than three places' 'never a third'; do
     grep -qF "$token" <<<"$ck" || { echo "## Check does not say $token"; return 1; }
@@ -331,10 +331,31 @@ NAMES
   done
 }
 
+@test "the skill's own model of a deep section shows In the code, and no text counts three menu items" {
+  dc="$(sub_of '### `## Commits` — `deep`')"
+  model="$(awk '/^```markdown$/ { f = 1; next } /^```$/ { f = 0 } f' <<<"$dc")"
+  grep -qx '#### In the code' <<<"$model" || { echo "the in-skill model of a section has no In the code"; return 1; }
+  ! grep -qF 'three menu' "$SKILL" || { echo "the skill still counts three menu sub-headings"; return 1; }
+  row="$(grep -F '| `deep` |' "$SKILL" | head -1)"
+  grep -qF 'how the code does it' <<<"$row" || { echo "the depth table does not name In the code"; return 1; }
+  ck="$(awk '/^## Check$/{f=1;next} /^## /{f=0} f' "$SKILL")"
+  grep -qF 'a `#### In the code` that does not name the file and the entry point' <<<"$ck" \
+    || { echo "## Check does not plainly ask for the file and the entry point"; return 1; }
+}
+
+@test "every In the code of the examples names a file" {
+  for lang in en ru; do
+    ex="$ROOT/skills/task-walkthrough/examples/deep.$lang.md"
+    n="$(awk '/^#### In the code$/ { f = 1; c++; next } /^#{2,4} |^\*\*How verified:\*\*/ { f = 0 } f && /`[^`]*\/[^`]*`/ { s[c] = 1 } END { k = 0; for (i in s) k++; print c - k }' "$ex")"
+    [ "$n" -eq 0 ] || { echo "deep.$lang.md: $n In the code without a file path"; return 1; }
+  done
+}
+
 @test "In the code has its own style rule and its own repair" {
   st="$(awk '/^## Style$/{f=1;next} /^## /{f=0} f' "$SKILL")"
   grep -qF 'Inside `#### In the code`' <<<"$st" || { echo "## Style has no rule for In the code"; return 1; }
   grep -qF 'missing #### In the code' <<<"$st" || { echo "## Style does not name the lint line"; return 1; }
+  grep -qF '`**How verified:**` after it is not part of it' <<<"$st" || { echo "## Style does not end In the code at How verified"; return 1; }
   refresh="$(awk '/^## Refreshing$/{f=1;next} /^## /{f=0} f' "$SKILL")"
   grep -qF 'gains `#### In the code`' <<<"$refresh" || { echo "## Refreshing does not repair a missing In the code"; return 1; }
 }

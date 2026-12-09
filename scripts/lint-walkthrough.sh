@@ -304,6 +304,9 @@ def style(text, deep, limit):
             code = title == '#### In the code'
         for unit in units(body):
             joined = ' '.join(unit)
+            # **How verified:** is a label of the frame, not part of the code: it ends the exemption.
+            if joined.lstrip().startswith('**How verified:**'):
+                code = False
             joined = LEAD.sub('', joined.strip(), 1)
             log_line = bool(LOG_LINE.match(joined))
             lines = []

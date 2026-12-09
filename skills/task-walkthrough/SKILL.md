@@ -43,7 +43,7 @@ Before writing, read the example for the project's language: `examples/deep.en.m
 
 | Value | Meaning |
 |---|---|
-| `deep` | A how-to-read note, then what changed, item by item, each with its before and after. A glossary, a summary in three leads (why, what was done, the main decisions) and a commit order. Then a section per commit, opened by `**In short:**`: the failure it is written against, how that is closed, `**How verified:**`, which alternative was rejected. The default. |
+| `deep` | A how-to-read note, then what changed, item by item, each with its before and after. A glossary, a summary in three leads (why, what was done, the main decisions) and a commit order. Then a section per commit, opened by `**In short:**`: the failure it is written against, how that is closed, how the code does it, `**How verified:**`, which alternative was rejected. The default. |
 | `brief` | What changed, one line per item; then a summary, divergences and a commit log of one bullet each. The account for that reader when the area is already familiar. |
 | `off` | Not written. |
 
@@ -304,6 +304,18 @@ One `###` section per commit — never one per phase: a heading names exactly on
 - The cart is read through one check, and nothing else reads it (`CartSanitizer`).
 - A malformed price is dropped with its line, and the rest of the cart opens.
 
+#### In the code
+
+The entry point is `CartStore.load`, in `cart/CartStore.src`. It now hands the stored bytes to `CartSanitizer.clean` before anything else reads them:
+
+```
+before:  CartStore.load ──► decode ──► Cart
+after:   CartStore.load ──► CartSanitizer.clean ──► decode ──► Cart
+                             └ drops a line whose price does not parse
+```
+
+`CartSanitizer.clean` is new, in `cart/CartSanitizer.src`. It keeps every line whose price parses and drops the rest, so one bad line never costs the whole cart.
+
 **How verified:** a test loads a cart with a malformed price and expects it to open without that line. With the check removed on purpose, this test and two others went red.
 
 #### Why the store is not the gate
@@ -401,7 +413,7 @@ The table says how much. This says how, and it is the half that decides whether 
 - **An identifier is a reference, never the subject.** A test case, a review finding, a decision, a question, a phase or a neighbouring step is never what a sentence is about. Say the thing in words, then cite the identifier in parentheses: "a separate test proves the cart keeps its reservation through a second payment (`CH4`)", not "`CH4` proves the reservation is kept". A neighbouring step is named by what it did — "the delivery price formula (step `04`)". `## Glossary` gets no entry for an identifier: what needs defining is the thing it points at.
 - **After any sentence that needs the repository open to parse, write a plainer one.** "Put simply: …". This is not padding; it is the difference between a document that transfers understanding and one that proves the author had it. At `brief` this one does not apply — a commit bullet of one to three sentences has no room for a second pass at the same sentence.
 - **A failure is a causal chain, then its consequence.** See `## Commits` — `deep`.
-- **Inside `#### In the code` the code is the subject.** Two rules above do not apply there: "an identifier is a reference, never the subject", and "after any sentence that needs the repository open, write a plainer one". Define-before-use holds as "every name gets its role where it first appears". One fact per sentence and the sentence length hold. Everywhere else, `## What changed` and `#### How it is closed` included, nothing changes.
+- **Inside `#### In the code` the code is the subject.** The sub-heading ends at the next heading of its level or above; `**How verified:**` after it is not part of it. Two rules above do not apply there: "an identifier is a reference, never the subject", and "after any sentence that needs the repository open, write a plainer one". Define-before-use holds as "every name gets its role where it first appears". One fact per sentence and the sentence length hold. Everywhere else, `## What changed` and `#### How it is closed` included, nothing changes.
 - **The lint measures part of this.** `scripts/lint-walkthrough.sh` reports as class `style` a sentence over 30 words, a code span in `## What changed`, a sentence that opens on an identifier or holds more than two — except inside `#### In the code` — and a `deep` commit section without its labels, `missing #### In the code` among them. Tables, code blocks, quotes and headings are not measured. Known limit: a full stop after an abbreviation such as `e.g.` or `etc.` never ends a sentence, so a sentence that ends on one is counted together with the next; when the count looks one sentence too long, that is why. Passing the lint is the floor, not the goal: `## Check` reads for what it cannot count.
 - **Code excerpts are allowed and are not diff-restating.** A signature, a doc comment, or the one line that carries the invariant — ≤ 12 lines, and only when the shape *is* the point. A hunk-by-hunk retelling is a different thing and is banned below.
 
@@ -473,8 +485,8 @@ other file of the task, no source file, no git — and returns two lists:
     or, at `**Changes:** —`, nothing on why it exists;
   - a `## What changed` item no commit builds, or a commit whose section does not say which item it
     serves;
-  - a `#### In the code` that does not say which file and entry point the commit starts from — it
-    names the file and the entry point — or from which it cannot say who calls whom;
+  - a `#### In the code` that does not name the file and the entry point, or from which it cannot
+    say who calls whom;
   - a commit whose `#### How it is closed` shows it changes the flow of calls, a state or an
     algorithm, with no schema in its `#### In the code`.
 
@@ -526,7 +538,7 @@ The reader and style rules every task artifact follows are in the `artifact-read
 
 - **Telegraphic compression.** Packing three claims into one sentence to stay inside a limit. A limit bounds how much a section may cover, never how hard it may be to read; go a line over rather than a comprehension short, and when a section runs far over line after line, follow the ranked rule under the `## Structure` table — the answer there is fewer claims, never shorter sentences. This is the failure that makes an accurate file useless.
 - **Restating the diff.** A hunk-by-hunk retelling. The diff is readable and does not rot; prose about it does. Quoting a signature or a doc comment is not this — see `## Style`. The test: does the excerpt carry the *why*, or is it there because it was in the change?
-- **Deep by reflex.** A five-part section for a commit that renamed a constant. Such a commit gets `**In short:**` alone, and the three menu sub-headings are earned one by one; an empty one filled to look complete is noise the reader has to wade through.
+- **Deep by reflex.** A five-part section for a commit that renamed a constant. Such a commit gets `**In short:**` alone, and the two menu sub-headings are earned one by one; an empty one filled to look complete is noise the reader has to wade through.
 - **A glossary of unused terms.** Entries earn their place by appearing later in the document.
 - **Feeding it to the Review stage.** The `reviewer` agent exists to read the diff independently; the author's narrative anchors it. Review's input is the diff and the task's evidence, such as `Validation.md`; this file is not. The reader of this file is a person.
 - **Copying the validation verdict in.** It lives in `Validation.md` and `Done.md`. Link, do not duplicate.
