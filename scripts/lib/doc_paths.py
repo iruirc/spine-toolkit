@@ -5,7 +5,8 @@ directions.sh check runs this over direction files, docs-route.sh audit over the
 documentation components. A path is looked for in every base — the project root, the checkouts
 `- Sibling checkouts:` names, and the folders holding `External packages` and `Roots` as seen from
 each of those checkouts — because a document shared by several clones names files that may live in
-any one of them.
+any one of them. A token under a `- Not paths:` pattern of `## Paths` is not a path while the segment
+the pattern's first `*` stands for names nothing in those bases.
 """
 
 import glob
@@ -70,6 +71,13 @@ class PathChecker:
         self.tops = set()
         for b in self.bases:
             self.tops.update(os.listdir(b))
+        # `- Not paths:` patterns, each a list of segments; `*` stands for one whole segment. One
+        # that starts with `*`, holds `**` or an empty segment silences nothing and is dropped.
+        self.not_paths = []
+        for value in values('Not paths'):
+            pat = value.split('/')
+            if len(pat) > 1 and all(pat) and pat[0] != '*' and '**' not in pat:
+                self.not_paths.append(pat)
         # The `- Link:` paths of ## Paths: from the project folder, with the message of each one the
         # disk does not hold. A path in a document under such a link is a finding of its own, not
         # a missing file. The first segment is a top even where the link is gone, so that the
@@ -97,7 +105,23 @@ class PathChecker:
                 return rel, message
         return None
 
-    def _paths(self, line, tops):
+    def _not_a_path(self, token, bases):
+        """Whether `token` matches a `Not paths` pattern and the segment of its first `*`, with all
+        before it, exists in none of `bases`. A pattern without `*` takes its one token."""
+        parts = token.split('/')
+        for pat in self.not_paths:
+            if len(pat) != len(parts):
+                continue
+            if any(p != t if p != '*' else not t for p, t in zip(pat, parts)):
+                continue
+            if '*' not in pat:
+                return True
+            prefix = os.path.join(*parts[:pat.index('*') + 1])
+            if not any(os.path.exists(os.path.join(b, prefix)) for b in bases):
+                return True
+        return False
+
+    def _paths(self, line, tops, bases):
         out = []
         for raw in TOKEN.findall(line):
             if '/' not in raw or raw.startswith(('/', '~')) or any(s in raw for s in NOT_A_PATH):
@@ -107,6 +131,8 @@ class PathChecker:
                 token = token[2:]
             head = token.split('/', 1)[0]
             if head in ('', '.', '..') or head not in tops:
+                continue
+            if self._not_a_path(token, bases):
                 continue
             out.append(token)
         return out
@@ -131,7 +157,7 @@ class PathChecker:
                             and not line.strip().lstrip(fence[0]):
                         fence = None
                     continue
-                tokens = self._paths(line, tops)
+                tokens = self._paths(line, tops, bases)
                 broken = [t for t in tokens
                           if self._link_of(t)
                           or not any(os.path.exists(os.path.join(b, t)) for b in bases)]

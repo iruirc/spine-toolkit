@@ -943,6 +943,25 @@ EOF2
   case "$output" in *broken-path*) echo "$output"; return 1 ;; esac
 }
 
+@test "audit looks for a Not paths prefix in the package root too" {
+  paths_block
+  printf -- '- Not paths: lib/*/*\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  mkdir -p "$PROJ/Packages/Core/Docs" "$PROJ/Packages/Core/lib/src"
+  printf '`lib/src/Nope.kt` and `lib/users/list`\n' >"$PROJ/Packages/Core/Docs/a.md"
+  pkg Core <<'EOF2'
+## Core
+
+places:
+  - Docs/
+covers:
+  - lib/**
+EOF2
+  run bash -c "'$DR' audit '$PROJ' </dev/null"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'Packages/Core/Docs/a.md:1: broken-path: lib/src/Nope.kt' || { echo "$output"; return 1; }
+  case "$output" in *lib/users/list*) echo "$output"; return 1 ;; esac
+}
+
 # ---- declared links: the registry reads through `- Link: /<path> -> <target>` of ## Paths
 
 linked() {

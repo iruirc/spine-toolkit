@@ -244,3 +244,90 @@ EOF2
   [ -z "$(linked_found)" ]
   [ "$(found)" = 'directions/d.md:7: broken-path: Sources/Gone.swift' ]
 }
+
+# ---- Not paths: a namespace name under a top-level folder
+
+# api/ at the top with a real api/src/Real.kt; the extra ## Paths lines are the arguments
+api_tree() { mkdir -p "$PROJ/api/src"; : >"$PROJ/api/src/Real.kt"; paths "$@"; }
+
+@test "a name under a Not paths pattern whose star segment is not on disk is not a path" {
+  api_tree '- Not paths: api/*/*'
+  doc <<'EOF2'
+`api/users/list` `api/users/list:12` `./api/users/list`
+EOF2
+  out="$(found)"
+  [ -z "$out" ] || { echo "$out"; return 1; }
+}
+
+@test "a broken path under the same folder whose star segment exists is still reported" {
+  api_tree '- Not paths: api/*/*'
+  doc <<'EOF2'
+`api/src/Nope.kt`
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: api/src/Nope.kt' ] || { echo "$out"; return 1; }
+}
+
+@test "a token with another segment count than the pattern is checked as before" {
+  api_tree '- Not paths: api/*/*'
+  doc <<'EOF2'
+`api/src/main/Nope.kt`
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: api/src/main/Nope.kt' ] || { echo "$out"; return 1; }
+}
+
+@test "a pattern without a star silences that one token only" {
+  api_tree '- Not paths: api/users/list'
+  doc <<'EOF2'
+`api/users/list` `api/users/show`
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: api/users/show' ] || { echo "$out"; return 1; }
+}
+
+@test "a pattern that starts with a star, holds ** or has an empty segment silences nothing" {
+  api_tree '- Not paths: */users/*' '- Not paths: api/**' '- Not paths: api//list' '- Not paths: api/users/'
+  doc <<'EOF2'
+`api/users/list`
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: api/users/list' ] || { echo "$out"; return 1; }
+}
+
+@test "without a Not paths line the findings are the same as before" {
+  api_tree
+  doc <<'EOF2'
+`api/users/list` `api/src/Real.kt` `Sources/Gone.swift`
+EOF2
+  out="$(found)"
+  [ "$out" = "$(printf '%s\n' 'directions/d.md:7: broken-path: api/users/list' 'directions/d.md:7: broken-path: Sources/Gone.swift')" ] || { echo "$out"; return 1; }
+}
+
+@test "a missing-ok marker on a line that holds only a not-path is stale" {
+  api_tree '- Not paths: api/*/*'
+  doc <<'EOF2'
+`api/users/list` <!-- missing-ok: a method -->
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: stale-missing-ok: ' ] || { echo "$out"; return 1; }
+}
+
+@test "a star does not match an empty last segment" {
+  api_tree '- Not paths: api/*/*'
+  doc <<'EOF2'
+`api/users/`
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: api/users/' ] || { echo "$out"; return 1; }
+}
+
+@test "a star segment that exists as a file keeps the token a path" {
+  api_tree '- Not paths: api/*/*'
+  : >"$PROJ/api/users"
+  doc <<'EOF2'
+`api/users/list`
+EOF2
+  out="$(found)"
+  [ "$out" = 'directions/d.md:7: broken-path: api/users/list' ] || { echo "$out"; return 1; }
+}
