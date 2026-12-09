@@ -6,7 +6,7 @@ set -euo pipefail
 # depth, a deep section that holds more than one commit, and a commit of a declared range that the
 # body never names — what a patch that cut the file short leaves behind — and a commit reference
 # whose repository does not hold it. Its classes: unreachable, section, heading, missing, count,
-# range, behind, repository, style.
+# range, behind, repository, style, stale.
 #
 # The style class reads the prose, not the history: a sentence over words-per-sentence words (the
 # budget key of the task's directory, 30 unless a Task.md, an epic or the project sets it), an identifier
@@ -26,21 +26,32 @@ set -euo pipefail
 #
 # With --style it runs only the style pass, on one file: no task dir, no git.
 #
+# With --stale it asks one other question, for a task past Done: has a record of the task —
+# Done.md, ManualChecks.md, Questions.md — been committed after the walkthrough last was? The
+# reference is the later of the file's last commit and the [RECORDS_CHECKED] = <sha> line a refresh
+# after Done writes (task-walkthrough, ## After Done); a sha the history does not hold is ignored.
+# One line per commit, newest first: "Walkthrough.md: stale: <sha> changed <files> after <ref>
+# (<task-dir>)". No Walkthrough.md, no Done.md, an EPIC or a file never committed: nothing to
+# measure, exit 0. Every git call reads the task folder's own repository (-C).
+#
 # With --words-per-sentence <n>, a positive integer, in either mode, n replaces the threshold the
 # directory resolves to: the run's own budget, which a directory cannot know. Every usage text names
 # it in each form; with --current, which leaves the style class out, it is accepted and changes nothing.
 #
 # Usage: scripts/lint-walkthrough.sh [--words-per-sentence <n>] [--current | --history-only] <task-dir>
 #        scripts/lint-walkthrough.sh --style [--words-per-sentence <n>] <path-to-Walkthrough.md>
+#        scripts/lint-walkthrough.sh --stale <task-dir>
 # Exit:  0 nothing found, or nothing to measure (no Walkthrough.md, no Base.md, an EPIC);
 #        1 one line per finding, "Walkthrough.md: <class>: <what> (<where>)";
-#        2 usage (--history-only with --current or --style included), a --style argument that is not a file, or task-ranges.sh could not answer.
+#        2 usage (--history-only with --current or --style, --stale with any other mode included), a --style argument that is not a file,
+#          task-ranges.sh could not answer, or --stale found the task folder outside git.
 
 HERE="$(dirname -- "${BASH_SOURCE[0]}")"
 # Every usage error prints both forms; n is named in each mode it works in.
 usage() {
   echo "usage: $0 [--words-per-sentence <n>] [--current | --history-only] <task-dir>" >&2
   echo "       $0 --style [--words-per-sentence <n>] <path-to-Walkthrough.md>" >&2
+  echo "       $0 --stale <task-dir>" >&2
   echo "       (n: a positive integer)" >&2
   exit 2
 }
@@ -65,7 +76,13 @@ while [ "$#" -gt 0 ]; do
   fi
 done
 set -- ${args[@]+"${args[@]}"}
-if [ "${1:-}" = --style ]; then
+if [ "${1:-}" = --stale ]; then
+  [ "$history" -eq 0 ] || usage
+  mode=stale
+  shift
+  [ "$#" -eq 1 ] || usage
+  [ -d "$1" ] || { echo "not a directory: $1" >&2; exit 2; }
+elif [ "${1:-}" = --style ]; then
   [ "$history" -eq 0 ] || usage
   mode=style
   shift
@@ -112,6 +129,48 @@ def task_type():
             return m.group(1).upper() if m else None
     except OSError:
         return None
+
+
+RECORDS = ('Done.md', 'ManualChecks.md', 'Questions.md')
+
+
+def stale():
+    # --stale: the task folder's own repository, never task-ranges.sh — the records live in the task
+    # root, which the task's ranges leave out by design.
+    if not all(os.path.isfile(os.path.join(TASK, f)) for f in ('Walkthrough.md', 'Done.md')) or task_type() == 'EPIC':
+        sys.exit(0)
+
+    def git(*args):
+        return subprocess.run(['git', '-C', TASK] + list(args), capture_output=True, text=True)
+
+    r = git('rev-parse', '--git-dir')
+    if r.returncode != 0:
+        sys.stderr.write(r.stderr or 'not in a git repository: %s\n' % TASK)
+        sys.exit(2)
+    last = git('log', '-1', '--format=%H', '--', 'Walkthrough.md').stdout.strip()
+    if not last:
+        sys.exit(0)
+    ref = last
+    with open(os.path.join(TASK, 'Walkthrough.md'), encoding='utf-8') as fh:
+        m = re.search(r'^\[RECORDS_CHECKED\]\s*=\s*([0-9a-f]{7,40})\b', fh.read(), re.M)
+    if m:
+        mark = git('rev-parse', '--verify', '-q', m.group(1) + '^{commit}').stdout.strip()
+        if mark and git('merge-base', '--is-ancestor', mark, 'HEAD').returncode == 0 \
+                and git('merge-base', '--is-ancestor', last, mark).returncode == 0:
+            ref = mark
+    lines = []
+    for sha in git('log', '--format=%H', '%s..HEAD' % ref, '--', *RECORDS).stdout.split():
+        changed = set(git('diff-tree', '--root', '--no-commit-id', '--name-only', '-r', '--relative', sha, '--', *RECORDS).stdout.split())
+        files = [f for f in RECORDS if f in changed]
+        lines.append('Walkthrough.md: stale: %s changed %s after %s (%s)' % (sha[:7], ', '.join(files), ref[:7], TASK))
+    if lines:
+        print('\n'.join(lines))
+        sys.exit(1)
+    sys.exit(0)
+
+
+if MODE == 'stale':
+    stale()
 
 
 def ranges(*args):
