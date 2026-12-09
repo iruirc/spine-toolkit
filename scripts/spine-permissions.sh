@@ -12,9 +12,11 @@
 #   claude-code: root <path> missing; apply writes settings.local.json of the project; --platform-root is ignored
 # --config-home defaults to ${CODEX_HOME:-~/.codex} for codex-cli, ~/.claude for claude-code.
 #
-# The folders Spine writes, for every runtime: the project's task root (`- Tasks:` of ## Paths), each External packages root
-# of the project config, each `places` folder of the DocsMap components — by realpath, those inside the
-# project left out, a folder under another one named by the outer one only.
+# The folders Spine writes, for every runtime: the project's task root (tasks.py's tasks_root: the
+# `- Tasks:` line of ## Paths, else <Work>/tasks), the whole `- Work:` folder when the line is there (it
+# holds tasks/ and directions/), the `- Directions:` folder, each External packages root of the project
+# config, each `places` folder of the DocsMap components — by realpath, those inside the project left
+# out, a folder under another one named by the outer one only.
 #
 # Each Codex item is a fact about Spine's settings, not about what Codex will do: rules missing — the file
 # is not there; menu off — the flag is not set; mcp prompts — the server has no approval mode. A root is
@@ -33,7 +35,7 @@ import argparse, collections, glob, json, os, re, subprocess, sys, tempfile
 HERE = sys.argv[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "lib"))
-from tasks import TasksRootError, find_config, tasks_root  # noqa: E402
+from tasks import TasksRootError, find_config, paths_value, tasks_root, work_decl  # noqa: E402
 CORE_RULES = os.path.join(HERE, "..", "templates", "codex-rules", "spine.rules")
 
 
@@ -322,8 +324,9 @@ def places(project):
 
 
 def task_root(project):
-    # The task root of the project config's `- Tasks:` line, <project>/Tasks without one; a line Spine
-    # refuses ends the run with its reason.
+    # The task root as tasks.py resolves it from ## Paths (the `- Tasks:` line, else <Work>/tasks, else a
+    # Tasks folder already there, else <project>/Work/tasks); <project>/Tasks with no config. A line
+    # Spine refuses ends the run with its reason.
     config = find_config(project)
     try:
         return tasks_root(config) if config else os.path.join(project, "Tasks")
@@ -331,11 +334,34 @@ def task_root(project):
         usage(str(e))
 
 
+def work_and_directions(project):
+    # The `- Work:` folder, link or not, since it holds directions/ beside tasks/, and the folder of the
+    # `- Directions:` line, which may sit behind a link of its own. Either may lie outside the project
+    # once links are followed; real() and write_roots() decide.
+    config = find_config(project)
+    if not config:
+        return []
+    home = os.path.dirname(os.path.abspath(config))
+    out = []
+    try:
+        decl = work_decl(config)
+    except TasksRootError as e:
+        usage(str(e))
+    if decl:
+        out.append(decl[0])
+    directions = paths_value(config, "Directions")
+    if directions and directions.strip("/ "):
+        out.append(os.path.normpath(os.path.join(home, directions.lstrip("/"))))
+    return out
+
+
 def write_roots(project):
-    # Where Spine writes, as realpaths: the tasks folder, the external packages, the documentation places.
+    # Where Spine writes, as realpaths: the tasks folder, the Work folder and the directions, the
+    # external packages, the documentation places.
     inside = real(project)
     out = []
-    for r in map(real, [task_root(project)] + external_roots(project) + places(project)):
+    for r in map(real, [task_root(project)] + work_and_directions(project) + external_roots(project)
+                 + places(project)):
         if r == inside or r.startswith(inside.rstrip(os.sep) + os.sep) or r in out:
             continue
         out.append(r)

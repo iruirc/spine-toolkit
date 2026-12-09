@@ -119,23 +119,23 @@ manual
 directory it resolves to is a checkout the project builds against; a checkout carrying its own
 `DocsMap.md` contributes its components to this project's registry, declared once at the
 package and read by every project that holds it. Paths inside a package's registry are written
-relative to that package's root. Spine writes to three kinds of folder: the task root, each
-external package and each documentation component's `places`; an external package's root is the
-folder before its glob. Those that lie outside the project after symlinks are followed need write
+relative to that package's root. Spine writes to these folders: the task root, the `Work` folder
+with its directions, the `Directions` folder, each external package and each documentation
+component's `places`; an external package's root is the folder before its glob. Those that lie outside the project after symlinks are followed need write
 access from the runtime, and `/setup` adds them with the user's consent: to `writable_roots` of the project's `.codex/config.toml` in Codex CLI, to
 `permissions.additionalDirectories` of `.claude/settings.local.json` in Claude Code.
 
 `Roots` may repeat too and names a folder outside the build that the project may read — an assets
 repository, shared fixtures. It is absolute, or relative to the project root. Together with the
 project root and every external package it is where a stage agent may search for a file, and
-nowhere else. It stays read-only in both runtimes. A task root that is a symlink needs
-no `Roots` line: the write access above covers it. So does a `Docs` folder that is a symlink, but
+nowhere else. It stays read-only in both runtimes. A task root or a `Work` that is a
+symlink needs no `Roots` line: the write access above covers it. So does a `Docs` folder that is a symlink, but
 only where a documentation component's `places` lie under it.
 
 `Work` names the folder that holds the task root, `tasks/`, and the directions, `directions/`: a folder of
 the project, `- Work: /Work`, or a link to a task repository of its own, `- Work: /Work -> ../x-tasks`,
 the target written as `ln -s` takes it. A declared link that is not in place stops every task skill
-with a message saying how to make it. `/setup` writes this line on the user's answer. With neither
+with a message saying what is wrong and how to fix it. `/setup` writes this line on the user's answer. With neither
 `Work` nor `Tasks`, the task root is `Work/tasks`, or a `Tasks` folder already in the project root.
 
 `Tasks` overrides the task root, the folder that holds the status folders (`TODO`, `ACTIVE`, `DONE` and

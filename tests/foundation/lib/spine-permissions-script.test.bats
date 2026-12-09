@@ -574,6 +574,55 @@ tasks_outside() {
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
 
+@test "claude-code: a Work link names the whole task repository, directions included" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-tasks/tasks"
+  ln -s ../x-tasks "$PROJ/Work"
+  spine_md $'- Work: /Work -> ../x-tasks\n- Directions: /Work/directions'
+  real="$(cd "$BATS_TEST_TMPDIR/x-tasks" && pwd -P)"
+  cchk
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "root $real missing" ] || { echo "$output"; return 1; }
+  capp "root $real missing"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  cchk
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "claude-code: a Work line with no arrow over a link names the folder it reaches" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-tasks"
+  ln -s ../x-tasks "$PROJ/Work"
+  spine_md '- Work: /Work'
+  cchk
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "root $(cd "$BATS_TEST_TMPDIR/x-tasks" && pwd -P) missing" ] || { echo "$output"; return 1; }
+}
+
+@test "claude-code: a Directions link outside the project is missing beside a Work folder inside" {
+  mkdir -p "$PROJ/Work/tasks" "$BATS_TEST_TMPDIR/dir-repo"
+  ln -s "$BATS_TEST_TMPDIR/dir-repo" "$PROJ/Directions"
+  spine_md $'- Work: /Work\n- Directions: /Directions'
+  cchk
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "root $(cd "$BATS_TEST_TMPDIR/dir-repo" && pwd -P) missing" ] || { echo "$output"; return 1; }
+}
+
+@test "claude-code: a Work folder and Directions inside the project say nothing" {
+  mkdir -p "$PROJ/Work/tasks" "$PROJ/Work/directions"
+  spine_md $'- Work: /Work\n- Directions: /Work/directions'
+  cchk
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "codex-cli: a Work link names the whole task repository" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-tasks/tasks"
+  ln -s ../x-tasks "$PROJ/Work"
+  spine_md $'- Work: /Work -> ../x-tasks\n- Directions: /Work/directions'
+  chk_rest
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "root $(cd "$BATS_TEST_TMPDIR/x-tasks" && pwd -P) unlisted" ] || { echo "$output"; return 1; }
+}
+
 @test "claude-code: a places link outside the project is missing" {
   mkdir -p "$BATS_TEST_TMPDIR/docs-repo"
   ln -s "$BATS_TEST_TMPDIR/docs-repo" "$PROJ/Docs"
