@@ -6,6 +6,9 @@
 # script over it rather than by reading.
 
 setup() {
+  # Claude Code sets it for its commands; directions.sh would then compare this core with the
+  # owner's installed one (scripts/lib/core_compat.py stale_core).
+  unset CLAUDECODE
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   DS="$ROOT/scripts/directions.sh"
   CONV="$ROOT/conventions/directions.md"

@@ -3,6 +3,9 @@
 # one that fills every field is asked nothing about the config.
 
 setup() {
+  # Claude Code sets it for its commands; directions.sh would then compare this core with the
+  # owner's installed one (scripts/lib/core_compat.py stale_core).
+  unset CLAUDECODE
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   SKILL="$ROOT/skills/setup/SKILL.md"
 }

@@ -5,6 +5,9 @@
 # that reports the path findings of direction files.
 
 setup() {
+  # Claude Code sets it for its commands; directions.sh would then compare this core with the
+  # owner's installed one (scripts/lib/core_compat.py stale_core).
+  unset CLAUDECODE
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   DS="$ROOT/scripts/directions.sh"
   WS="$BATS_TEST_TMPDIR/ws"

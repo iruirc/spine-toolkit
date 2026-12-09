@@ -4,6 +4,9 @@
 # `## Paths` that switches directions on, and it changes nothing it was not asked to.
 
 setup() {
+  # Claude Code sets it for its commands; directions.sh would then compare this core with the
+  # owner's installed one (scripts/lib/core_compat.py stale_core).
+  unset CLAUDECODE
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   DS="$ROOT/scripts/directions.sh"
   BASE="$(cd -- "$BATS_TEST_TMPDIR" && pwd -P)"

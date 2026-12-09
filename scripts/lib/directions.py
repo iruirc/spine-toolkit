@@ -16,6 +16,7 @@ from tasks import (ROOT_CLOSED, ROOT_STATUSES, SLUG, STEP_CLOSED, STEP_STATUSES,
                    TasksRootError, WorkLinkError, check_under_work, dependency, find_config,
                    find_step, load_tasks, tasks_root, walk_steps, with_paths_line)
 from doc_paths import PathChecker  # noqa: E402
+from core_compat import stale_core  # noqa: E402
 
 BEGIN = '<!-- spine:direction:begin -->'
 END = '<!-- spine:direction:end -->'
@@ -884,6 +885,32 @@ USAGE = ('usage: directions.sh dir|generate|check|enable|new|tasks|assign <proje
          '[--task <task-dir>] [<path>] [<name>] [<name|none> <slug>...]')
 
 
+WRITES = ('generate', 'enable', 'new', 'assign')
+
+
+def _core_guard(cmd, root):
+    """In Claude Code, a core older than the installed spine-toolkit refuses every command that
+    writes (exit 2) and warns on stderr for the rest: an agent that took a stale version from the
+    plugin cache would otherwise rewrite the tables with rules the project has outgrown."""
+    if os.environ.get('CLAUDECODE') != '1':
+        return None
+    config_dir = os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude')
+    registry = (os.environ.get('SPINE_PLUGIN_REGISTRY')
+                or os.path.join(config_dir, 'plugins', 'installed_plugins.json'))
+    core = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    stale = stale_core(core, root, registry)
+    if stale is None:
+        return None
+    own, installed, path = stale
+    line = 'this core is %s, the installed one is %s (%s); run %s' % (
+        own, installed, path, os.path.join(path, 'scripts', 'directions.sh'))
+    if cmd in WRITES:
+        print('refused: %s' % line)
+        return 2
+    print('warning: %s' % line, file=sys.stderr)
+    return None
+
+
 def main(argv):
     cmd, rest = (argv[2], argv[4:]) if len(argv) >= 4 else (None, [])
     # Arity of each subcommand's arguments after <project-root>.
@@ -895,6 +922,9 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     resolve, root = argv[1], os.path.abspath(argv[3])
+    rc = _core_guard(cmd, root)
+    if rc:
+        return rc
     # Every command that reads the tasks stands on load_tasks; a refused `- Tasks:` line is the
     # owner's to fix, so it ends the run with its reason and no traceback.
     try:

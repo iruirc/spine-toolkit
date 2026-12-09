@@ -3,7 +3,12 @@
 # and nowhere else. These tests hold what the generator derives from the tasks and what it leaves
 # alone in the handwritten half of the file.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
+  # Claude Code sets it for its commands; directions.sh would then compare this core with the
+  # owner's installed one (scripts/lib/core_compat.py stale_core).
+  unset CLAUDECODE
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   DS="$ROOT/scripts/directions.sh"
   PROJ="$BATS_TEST_TMPDIR/proj"
@@ -1309,4 +1314,76 @@ filled() {
   run "$DS" generate "$PROJ"
   [ "$status" -eq 1 ] || { echo "status $status: $output"; return 1; }
   grep -qF 'refused directions/video.md: ' <<<"$output" || { echo "$output"; return 1; }
+}
+
+# ── a core older than the installed one does not write ───────────────────────────────────────
+
+own_v() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/.claude-plugin/plugin.json"; }
+newer_v() { python3 -c 'import sys; v=sys.argv[1].split("."); print("%d.%s" % (int(v[0]) + 1, ".".join(v[1:])))' "$(own_v)"; }
+
+# stale_registry <version>: a registry whose spine-toolkit is that version, installed at /inst
+stale_registry() {
+  export SPINE_PLUGIN_REGISTRY="$BATS_TEST_TMPDIR/reg.json"
+  printf '{"version": 2, "plugins": {"spine-toolkit@m": [{"scope": "user", "installPath": "/inst", "version": "%s"}]}}\n' "$1" >"$SPINE_PLUGIN_REGISTRY"
+}
+
+stale_line() { printf 'this core is %s, the installed one is %s (/inst); run /inst/scripts/directions.sh' "$(own_v)" "$(newer_v)"; }
+
+@test "a stale core refuses to generate in Claude Code" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  gen
+  cp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/saved.md"
+  task TODO 002-b-b '[DIRECTION] = [audio]'
+  stale_registry "$(newer_v)"
+  CLAUDECODE=1 run "$DS" generate "$PROJ"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  [ "$output" = "refused: $(stale_line)" ] || { echo "$output"; return 1; }
+  cmp "$PROJ/directions/audio.md" "$BATS_TEST_TMPDIR/saved.md"
+}
+
+@test "a stale core refuses enable, new and assign" {
+  task TODO 001-a-a
+  direction audio </dev/null
+  stale_registry "$(newer_v)"
+  cp "$PROJ/SPINE.md" "$BATS_TEST_TMPDIR/spine.md"
+  CLAUDECODE=1 run "$DS" enable "$PROJ" /elsewhere
+  [ "$status" -eq 2 ] && [ "$output" = "refused: $(stale_line)" ] || { echo "enable $status: $output"; return 1; }
+  [ ! -e "$PROJ/elsewhere" ] && cmp "$PROJ/SPINE.md" "$BATS_TEST_TMPDIR/spine.md"
+  CLAUDECODE=1 run "$DS" new "$PROJ" video
+  [ "$status" -eq 2 ] && [ "$output" = "refused: $(stale_line)" ] || { echo "new $status: $output"; return 1; }
+  [ ! -e "$PROJ/directions/video.md" ]
+  CLAUDECODE=1 run "$DS" assign "$PROJ" audio 001-a-a
+  [ "$status" -eq 2 ] && [ "$output" = "refused: $(stale_line)" ] || { echo "assign $status: $output"; return 1; }
+  ! grep -q DIRECTION "$PROJ/Tasks/TODO/001-a-a/Task.md"
+}
+
+@test "a stale core only warns on dir, check and tasks" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  gen
+  stale_registry "$(newer_v)"
+  CLAUDECODE=1 run --separate-stderr "$DS" dir "$PROJ"
+  [ "$status" -eq 0 ] || { echo "dir $status: $output $stderr"; return 1; }
+  [ "$output" = "$(cd "$PROJ/directions" && pwd -P)" ] || [ "$output" = "$PROJ/directions" ] || { echo "dir stdout: $output"; return 1; }
+  [ "$stderr" = "warning: $(stale_line)" ] || { echo "dir stderr: $stderr"; return 1; }
+  CLAUDECODE=1 run --separate-stderr "$DS" check "$PROJ"
+  [ "$status" -eq 0 ] && [ "$stderr" = "warning: $(stale_line)" ] || { echo "check $status: $output $stderr"; return 1; }
+  CLAUDECODE=1 run --separate-stderr "$DS" tasks "$PROJ"
+  [ "$status" -eq 0 ] && [ "$stderr" = "warning: $(stale_line)" ] || { echo "tasks $status: $output $stderr"; return 1; }
+  grep -qF '001-a-a' <<<"$output" || { echo "tasks stdout: $output"; return 1; }
+}
+
+@test "the core guard is off outside Claude Code, for an equal core and an unread registry" {
+  task TODO 001-a-a '[DIRECTION] = [audio]'
+  direction audio </dev/null
+  stale_registry "$(newer_v)"
+  run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ] || { echo "no CLAUDECODE: $status $output"; return 1; }
+  stale_registry "$(own_v)"
+  CLAUDECODE=1 run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ] || { echo "equal: $status $output"; return 1; }
+  export SPINE_PLUGIN_REGISTRY="$BATS_TEST_TMPDIR/none.json"
+  CLAUDECODE=1 run "$DS" generate "$PROJ"
+  [ "$status" -eq 0 ] || { echo "no registry: $status $output"; return 1; }
 }
