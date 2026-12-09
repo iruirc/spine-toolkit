@@ -19,12 +19,13 @@ set -euo pipefail
 # (a folder in its place may hold tasks), it prints `refused: <reason>`, changes nothing and exits 1.
 #
 # `init` works only where the task root is not set yet: no `- Tasks:` or `- Work:` line and no
-# `Tasks` folder in the project. `folder` writes `- Work: /Work`; `folder-ignored` also adds `Work`
-# to .gitignore. A <path> to an existing task repository links `Work` to it and writes
+# `Tasks` folder in the project. `folder` writes `- Work: /Work`; `folder-ignored` also adds `/Work`
+# to .gitignore (unless `Work`, `/Work`, `Work/` or `/Work/` is there). A <path> to an existing task repository links `Work` to it and writes
 # `- Work: /Work -> <target>`: a relative <path> is taken from the project root, not the current
 # folder, and written as given; an absolute one is written relative to the project root, both
 # resolved through any link above them, as the kernel reads the link. The fourth word is then
-# required: `ignore` adds `Work` to .gitignore, `commit` leaves it. It prints a line per action
+# required: `ignore` adds `/Work` to .gitignore, `commit` leaves it. A <path> that is the project
+# folder or a folder holding it is refused: the link would loop. It prints a line per action
 # (`linked`, `wrote`, `ignored`) or `refused: <reason>` and changes nothing.
 #
 # Exit: 0 done or a no-op, 1 a refusal, 2 usage or an unusable config.

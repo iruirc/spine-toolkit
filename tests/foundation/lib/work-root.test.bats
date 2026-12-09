@@ -157,13 +157,24 @@ config() {
   [ ! -e "$P/Work" ]
 }
 
-@test "init folder-ignored: adds Work to .gitignore once" {
+@test "init folder-ignored: adds the anchored /Work to .gitignore once" {
   config
   run "$WR" init "$P" folder-ignored
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "wrote - Work: /Work" ]
-  [ "${lines[1]}" = "ignored Work in .gitignore" ]
-  [ "$(grep -cx 'Work' "$P/.gitignore")" -eq 1 ]
+  [ "${lines[0]}" = "wrote - Work: /Work" ] || { echo "$output"; return 1; }
+  [ "${lines[1]}" = "ignored /Work in .gitignore" ] || { echo "$output"; return 1; }
+  [ "$(cat "$P/.gitignore")" = "/Work" ] || { cat "$P/.gitignore"; return 1; }
+}
+
+@test "init folder-ignored: each spelling of an entry already there is recognized" {
+  for entry in Work /Work Work/ /Work/; do
+    config
+    printf 'build/\n%s\n' "$entry" >"$P/.gitignore"
+    run "$WR" init "$P" folder-ignored
+    [ "$status" -eq 0 ] || { echo "$entry: $output"; return 1; }
+    [ "$output" = "wrote - Work: /Work" ] || { echo "$entry: $output"; return 1; }
+    [ "$(cat "$P/.gitignore")" = "$(printf 'build/\n%s' "$entry")" ] || { echo "$entry:"; cat "$P/.gitignore"; return 1; }
+  done
 }
 
 @test "init folder-ignored: an entry that is already there is not repeated" {
@@ -180,7 +191,7 @@ config() {
   printf 'build/' >"$P/.gitignore"
   run "$WR" init "$P" folder-ignored
   [ "$status" -eq 0 ]
-  [ "$(cat "$P/.gitignore")" = "$(printf 'build/\nWork')" ]
+  [ "$(cat "$P/.gitignore")" = "$(printf 'build/\n/Work')" ] || { cat "$P/.gitignore"; return 1; }
 }
 
 @test "init <path> commit: a relative link, the arrow line, .gitignore untouched, then check is ok" {
@@ -201,8 +212,8 @@ config() {
   config
   run "$WR" init "$P" "$BATS_TEST_TMPDIR/repo" ignore
   [ "$status" -eq 0 ]
-  [ "${lines[2]}" = "ignored Work in .gitignore" ]
-  [ "$(grep -cx 'Work' "$P/.gitignore")" -eq 1 ]
+  [ "${lines[2]}" = "ignored /Work in .gitignore" ] || { echo "$output"; return 1; }
+  [ "$(grep -cx '/Work' "$P/.gitignore")" -eq 1 ] || { cat "$P/.gitignore"; return 1; }
 }
 
 @test "init <path>: a relative path is kept as given, an absolute one through a link is resolved" {
@@ -275,6 +286,20 @@ alias_project() {
   cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
   [ ! -e "$P/Work" ]
   [ ! -e "$P/.gitignore" ]
+}
+
+@test "init: the project itself or a folder that holds it is refused and nothing changes" {
+  config
+  cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
+  for path in . "$P" .. "$BATS_TEST_TMPDIR" /; do
+    run "$WR" init "$P" "$path" commit
+    [ "$status" -eq 1 ] || { echo "$path: $status $output"; return 1; }
+    [[ "$output" == "refused: $path is the project folder or a folder that holds it"* ]] || { echo "$path: $output"; return 1; }
+    cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before" || { echo "$path: config changed"; return 1; }
+    [ ! -e "$P/Work" ] && [ ! -L "$P/Work" ] || { echo "$path: Work made"; return 1; }
+  done
+  (cd "$P" && "$WR" init . . ignore) && { echo "init . . accepted"; return 1; }
+  [ ! -L "$P/Work" ] && [ ! -e "$P/.gitignore" ] || { echo "init . . changed the disk"; return 1; }
 }
 
 @test "init: a Work line already there is refused" {

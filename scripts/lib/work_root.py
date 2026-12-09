@@ -8,7 +8,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tasks import (TasksRootError, WorkLinkError, check_under_work, find_config,  # noqa: E402
+from tasks import (TasksRootError, WorkLinkError, _under, check_under_work, find_config,  # noqa: E402
                    link_target_path, tasks_layout, with_paths_line, work_decl, work_link_state)
 
 USAGE = ('usage: work-root.sh check <project-root> | link <project-root> | '
@@ -60,7 +60,9 @@ def cmd_link(config):
 
 
 def _ignore_work(home):
-    """Add `Work` to the project's .gitignore unless an entry for it is there; True when added."""
+    """Add `/Work` to the project's .gitignore unless an entry for it is there (`Work`, `/Work`,
+    `Work/` or `/Work/`); True when added. The entry is anchored, so a `Work` folder deeper in the
+    project is not ignored with it."""
     path = os.path.join(home, '.gitignore')
     text = ''
     if os.path.exists(path):
@@ -70,7 +72,7 @@ def _ignore_work(home):
         return False
     eol = '\r\n' if '\r\n' in text else '\n'
     with open(path, 'w', encoding='utf-8', newline='') as fh:
-        fh.write(text + ('' if not text or text.endswith(('\n', '\r')) else eol) + 'Work' + eol)
+        fh.write(text + ('' if not text or text.endswith(('\n', '\r')) else eol) + '/Work' + eol)
     return True
 
 
@@ -93,8 +95,13 @@ def cmd_init(config, how, keep):
             target = os.path.relpath(os.path.realpath(how), os.path.realpath(home))
         else:
             target = os.path.normpath(how)
-        if not os.path.isdir(link_target_path(os.path.join(home, 'Work'), target)):
+        reached = link_target_path(os.path.join(home, 'Work'), target)
+        if not os.path.isdir(reached):
             print('refused: no task repository at %s' % how)
+            return 1
+        if _under(os.path.realpath(home), os.path.realpath(reached)):
+            print('refused: %s is the project folder or a folder that holds it; '
+                  'the link would loop' % how)
             return 1
         if os.path.lexists(os.path.join(home, 'Work')):
             print('refused: %s already exists' % os.path.join(home, 'Work'))
@@ -112,7 +119,7 @@ def cmd_init(config, how, keep):
         out.append('wrote %s' % line)
         if how == 'folder-ignored' or keep == 'ignore':
             if _ignore_work(home):
-                out.append('ignored Work in .gitignore')
+                out.append('ignored /Work in .gitignore')
     except OSError as err:
         print('\n'.join(out))
         print('refused: %s' % err)

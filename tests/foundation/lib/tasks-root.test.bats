@@ -168,15 +168,36 @@ else:
   [ "${lines[1]}" = "## Paths: Work '/Work -> ../tasks-repo': $P/Work links to ../other, not ../tasks-repo; replace it: rm $P/Work && ln -s ../tasks-repo $P/Work" ]
 }
 
-@test "a dangling link to the declared target is missing-target, to another one wrong-target" {
+@test "a missing declared target is missing-target whatever link is at Work" {
   ln -s ../tasks-repo "$P/Work"
   paths '- Work: /Work -> ../tasks-repo'
   run link_error
-  [ "${lines[0]}" = "missing-target" ]
+  [ "${lines[0]}" = "missing-target" ] || { echo "$output"; return 1; }
   rm "$P/Work"
   ln -s ../nowhere "$P/Work"
   run link_error
-  [ "${lines[0]}" = "wrong-target" ]
+  [ "${lines[0]}" = "missing-target" ] || { echo "$output"; return 1; }
+  rm "$P/Work"
+  mkdir -p "$BATS_TEST_TMPDIR/other"
+  ln -s ../other "$P/Work"
+  run link_error
+  [ "${lines[0]}" = "missing-target" ] || { echo "$output"; return 1; }
+}
+
+@test "a dangling link to another folder is wrong-target when the declared target exists" {
+  mkdir -p "$BATS_TEST_TMPDIR/tasks-repo"
+  ln -s ../nowhere "$P/Work"
+  paths '- Work: /Work -> ../tasks-repo'
+  run link_error
+  [ "${lines[0]}" = "wrong-target" ] || { echo "$output"; return 1; }
+}
+
+@test "a folder at Work stays not-a-link when the declared target is missing too" {
+  mkdir -p "$P/Work/tasks/TODO"
+  paths '- Work: /Work -> ../tasks-repo'
+  run link_error
+  [ "${lines[0]}" = "not-a-link" ] || { echo "$output"; return 1; }
+  [ -d "$P/Work/tasks/TODO" ] && [ ! -L "$P/Work" ] || { echo "Work changed"; return 1; }
 }
 
 @test "an absolute target and a relative link to the same folder are ok" {

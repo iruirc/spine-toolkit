@@ -205,7 +205,13 @@ def link_target_path(work, target):
 
 def _work_link_error(config):
     """The WorkLinkError the declared Work link earns on disk, or None: no line, no arrow, or a
-    link that reaches its target. The target is read as link_target_path reads it."""
+    link that reaches its target. The target is read as link_target_path reads it.
+
+    The checks run in this order, the first that holds wins: anything but a link at Work (a
+    folder, a file) is 'not-a-link', so a folder that may hold tasks is never advised away; then a
+    declared target that does not exist is 'missing-target', whether Work is absent or a link to
+    anywhere, since a link made before the target is there would dangle; then no link at Work is
+    'missing-link'; then a link that reaches another folder is 'wrong-target'."""
     decl = work_decl(config)
     if not decl or decl[1] is None:
         return None
@@ -218,19 +224,16 @@ def _work_link_error(config):
         return WorkLinkError(kind, work, target, "## Paths: Work '%s': %s" % (value, why))
 
     missing_target = error('missing-target', 'the task repository %s (%s) does not exist' % (target, target_abs))
-    if not os.path.lexists(work):
-        if not os.path.exists(target_abs):
-            return missing_target
-        return error('missing-link', 'there is no link %s; create it: ln -s %s %s' % (work, q_target, q_work))
-    if not os.path.islink(work):
+    if os.path.lexists(work) and not os.path.islink(work):
         return error('not-a-link', '%s is a folder, not the declared link to %s; move what it holds into the '
                      'task repository, remove the folder, then: ln -s %s %s' % (work, target, q_target, q_work))
-    if os.path.exists(target_abs) and os.path.realpath(work) == os.path.realpath(target_abs):
+    if not os.path.exists(target_abs):
+        return missing_target
+    if not os.path.lexists(work):
+        return error('missing-link', 'there is no link %s; create it: ln -s %s %s' % (work, q_target, q_work))
+    if os.path.realpath(work) == os.path.realpath(target_abs):
         return None
     points = os.readlink(work)
-    if not os.path.exists(target_abs) \
-            and link_target_path(work, points) == target_abs:
-        return missing_target
     return error('wrong-target', '%s links to %s, not %s; replace it: rm %s && ln -s %s %s'
                  % (work, points, target, q_work, q_target, q_work))
 
