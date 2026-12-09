@@ -647,3 +647,14 @@ gitproj() {
   run "$LS" scan "$P" extra
   [ "$status" -eq 2 ]
 }
+
+@test "declare: a declared path that is no symlink is refused, not ok" {
+  config '- Link: /Dir -> ../repo'
+  mkdir "$P/Dir"
+  cp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
+  run "$LS" declare "$P" Dir commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == "refused: "* ]]
+  [ "${#lines[@]}" -eq 1 ]
+  cmp "$P/SPINE.md" "$BATS_TEST_TMPDIR/before"
+}

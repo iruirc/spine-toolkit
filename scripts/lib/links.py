@@ -271,7 +271,9 @@ def cmd_declare(config, raw, keep):
     for other, target, _, value in _decls(config):
         named = "Link '%s'" % value
         if path == other:
-            if _same_target(path, target, os.readlink(path) if os.path.islink(path) else target):
+            if not os.path.islink(path):
+                return refuse('/%s is not a symlink' % rel)
+            if _same_target(path, target, os.readlink(path)):
                 print('ok')
                 return 0
             return refuse('## Paths declares %s for /%s, with another target than the link' %
@@ -300,7 +302,8 @@ def cmd_declare(config, raw, keep):
             if ignore_path(home, rel):
                 out.append('ignored /%s in .gitignore' % rel)
     except OSError as err:
-        print('\n'.join(out))
+        if out:
+            print('\n'.join(out))
         return refuse(err)
     print('\n'.join(out))
     return 0
