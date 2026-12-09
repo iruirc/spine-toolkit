@@ -108,8 +108,9 @@ Review surfaces a row of `Docs.md` left `Pending` for an explicit accept or defe
 
 At Done, run `<core root>/scripts/directions.sh generate <project root>`, then
 `<core root>/scripts/directions.sh check <project root> --task <task folder>`; `conventions/directions.md`
-says what they do. Exit 1 from `generate` names a refused file, exit 1 from `check` lists findings; exit 2 from
-either is one `refused:` line saying why nothing was rewritten or checked. Put them in the stage's summary;
+says what they do. Exit 1 from `generate` names a refused file, exit 1 from `check` lists findings; exit 2 is a
+`refused:` line on stdout saying why nothing was rewritten or checked, or a usage or task-root message
+on stderr. Put them in the stage's summary;
 none of them stops the stage. Both are silent and exit 0 in a project whose config has no
 `Directions:` path, so they are run without asking whether directions are on.
 

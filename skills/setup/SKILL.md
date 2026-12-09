@@ -410,7 +410,7 @@ anything — which is what lets F, G and C take the language and the platform fr
        directions_status = `directions_status_created`; each line the script prints goes in `{notes}`.
      ↓ No, or `directions = skip` → skip; directions_status = `directions_status_skipped`, which
        names `/direction-new` as the way to turn directions on later.
-   ↓ `enable` refuses (`refused: <reason>`, exit 1) → the reason goes in `{notes}`,
+   ↓ `enable` refuses (`refused: <reason>`, exit 1, or exit 2 from a core older than the installed one) → the reason goes in `{notes}`,
      directions_status = `directions_status_refused` with `{reason}`; a refusal changes nothing on
      disk, and setup continues with the next step.
 

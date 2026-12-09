@@ -1387,3 +1387,11 @@ stale_line() { printf 'this core is %s, the installed one is %s (/inst); run /in
   CLAUDECODE=1 run "$DS" generate "$PROJ"
   [ "$status" -eq 0 ] || { echo "no registry: $status $output"; return 1; }
 }
+
+@test "new refuses before it writes when no task is found under a filled table" {
+  filled audio
+  run "$DS" new "$PROJ" video
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  [ "$output" = "refused: no task found under Work/tasks; 1 direction tables list tasks" ] || { echo "$output"; return 1; }
+  [ ! -e "$PROJ/directions/video.md" ] || { echo "video.md was written"; return 1; }
+}

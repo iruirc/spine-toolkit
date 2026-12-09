@@ -770,6 +770,10 @@ def cmd_new(root, resolve, name):
     if os.path.lexists(path):
         print('refused: %s already exists' % _shown(path, root))
         return 1
+    # The table generate fills next would refuse after the file is written; refuse first.
+    rc = _empty_guard(real, load_tasks(root), root)
+    if rc:
+        return rc
     try:
         text = _read(TEMPLATE)
     except OSError as err:

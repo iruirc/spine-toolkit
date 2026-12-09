@@ -402,3 +402,16 @@ setup() {
     grep -qi 'exit 2' <<<"$para" || { echo "no exit 2 in $f"; return 1; }
   done
 }
+
+@test "setup reads exit 2 of enable as a refusal too" {
+  line="$(grep -F '`enable` refuses (`refused: <reason>`' "$ROOT/skills/setup/SKILL.md")"
+  grep -qF 'exit 2' <<<"$line" || { echo "$line"; return 1; }
+}
+
+@test "the Done paragraph says exit 2 of check can be a message on stderr" {
+  for f in "$ROOT"/skills/workflow-*/SKILL.md; do
+    para="$(awk 'BEGIN{RS=""} /directions\.sh generate/{print; exit}' "$f")"
+    [ -z "$para" ] && continue
+    grep -qF 'on stderr' <<<"$para" || { echo "no stderr case in $f"; return 1; }
+  done
+}

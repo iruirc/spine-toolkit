@@ -242,8 +242,8 @@ does, and at Done the task is still in `ACTIVE/`.
 
 Four subcommands of `scripts/directions.sh` do what a person would otherwise do by hand. None asks a
 question; the skills and `/setup` ask, then call them. Each checks everything first and then writes,
-so a refusal leaves the disk as it was. Exit codes: 0 success or a no-op, 1 a refusal, 2 usage or a
-stale core. The
+so a refusal leaves the disk as it was. Exit codes: 0 success or a no-op, 1 a refusal, 2 usage, a
+stale core, or — for `new` — no task found while a table lists tasks. The
 commands never commit: a skill reports the files it changed by repository.
 
 `directions.sh enable <project-root> [<path>]` turns directions on. `<path>` is written as it goes
