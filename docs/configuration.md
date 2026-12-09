@@ -131,11 +131,12 @@ A declaration gives three things:
 - **A stop, not a silence.** A documentation path that lies under a declared link the disk does not
   hold stops the script with the message above and its command: the registry itself when `[DOCS_MAP]` is
   under the link, and the fixed head of every `places` entry. `docs-route.sh registry`, `route`, `check`
-  and `audit` exit 2; `state` prints `on`, so the run meets the error by name; `spine-permissions.sh`
-  exits 2 too. Without the declaration a place that does not exist contributes nothing, and a registry
+  and `audit` exit 2; `state` prints `on`, so the run meets the error by name. `spine-permissions.sh` exits 2 for
+  any declared `Link:` the disk does not hold, under a documentation path or not, because each one is
+  a folder Spine writes. Without the declaration a place that does not exist contributes nothing, and a registry
   that does not exist is no registry.
-- **One spelling for a place.** A place and a path of a change set that lie under the target of a
-  declared link are read through the link, `../MyApp-Docs/notes/x.md` as `Docs/notes/x.md`, so a
+- **One spelling for a place.** A place, a cover and a path of a change set that lie under the target
+  of a declared link are read through the link, `../MyApp-Docs/notes/x.md` as `Docs/notes/x.md`, so a
   component lists the place once. A backticked path in a document under a link that is gone is one
   `broken-link` finding for that document and link, not a `broken-path` for each path
   ([`../conventions/docs-components.md`](../conventions/docs-components.md), "Paths in a document").

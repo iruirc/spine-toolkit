@@ -106,3 +106,13 @@ key_body() { awk -v k="$1" '$0=="## "k{f=1;next} f&&/^## /{exit} f' "$2"; }
   step="$(algorithm_step 6b)"
   grep -qF '`report_link_declared` is not added' <<<"$step" || { echo "a refusal still reports the declaration"; return 1; }
 }
+
+@test "a refused Link line (links.sh check exit 2) skips the registry question and sets the skipped status" {
+  step="$(algorithm_step 6b)"
+  head="$(awk '/links[.]sh check <project root>/{f=1} f&&/^      ↓ `missing-link`/{exit} f' <<<"$step")"
+  grep -qF 'Exit 2' <<<"$head" || { echo "no exit 2 rule"; return 1; }
+  grep -qF 'skip the Registry rule' <<<"$head" || { echo "exit 2 does not skip the registry rule"; return 1; }
+  grep -qF '`docs_map_status_skipped`' <<<"$head" || { echo "exit 2 sets no skipped status"; return 1; }
+  ! grep -qF 'registry question is asked as usual' <<<"$head" || { echo "exit 2 still asks the registry question"; return 1; }
+  grep -qF '`auq_create_docs_map`' <<<"$step" || { echo "the registry question is gone"; return 1; }
+}

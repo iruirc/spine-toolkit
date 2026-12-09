@@ -91,8 +91,8 @@ declares it in `## Paths` of the project config: `- Link: /Docs -> ../MyApp-Docs
   `Docs/notes/x.md`. A component lists one of them. An older registry that lists both still works: the
   two collapse into one, and for such a component the advisory line of `audit` (the component is
   declared in one repository and all of its coverage is in another) may appear, since the place that
-  named the other home is gone. `covers` are not rewritten: a cover that lies under
-  the target of a link is written through the link, as the change set is read.
+  named the other home is gone. `covers` are read the same way: a cover written by the real path
+  of the target and one written through the link are one cover, whichever the change set uses.
 - **`writable` follows the link.** A place under a declared link counts as writable by the place the
   link reaches, though that lies outside the project root, so a `blocking` component whose documents
   live in the other repository is not lowered to `advisory` on that account. A place outside the

@@ -363,6 +363,13 @@ refused() {
   [ "$(form ../repo/notes/a.md)" = "../repo/notes/a.md" ]
 }
 
+@test "to_link_form: a leading slash reads from the project folder, as literal_prefix does" {
+  mkdir -p "$P/real/notes"
+  config '- Link: /Docs -> real'
+  [ "$(form /real/notes/a.md)" = "Docs/notes/a.md" ]
+  [ "$(form real/notes/a.md)" = "Docs/notes/a.md" ]
+}
+
 @test "to_link_form: the project reached through a symlinked parent" {
   config '- Link: /Docs -> ../repo'
   ln -s "$BATS_TEST_TMPDIR" "$BATS_TEST_TMPDIR/alias"
@@ -546,6 +553,20 @@ gitproj() {
   [ "$status" -eq 0 ]
   [ "$output" = "wrote - Link: /Docs -> ../repo" ]
   [ "$(cat "$P/.gitignore")" = "$(printf 'build/\nDocs/')" ]
+}
+
+@test "declare ignore: a git rm --cached that fails refuses and leaves the config as it was" {
+  gitproj
+  before="$(cat "$P/SPINE.md")"
+  : >"$P/.git/index.lock"
+  run "$LS" declare "$P" Docs ignore
+  rm -f "$P/.git/index.lock"
+  [ "$status" -eq 1 ]
+  [ "${lines[0]%%:*}" = "refused" ] || { echo "$output"; return 1; }
+  case "$output" in *wrote*) echo "$output"; return 1 ;; esac
+  [ "$(cat "$P/SPINE.md")" = "$before" ]
+  [ -n "$(git -C "$P" ls-files Docs)" ]
+  [ ! -e "$P/.gitignore" ] || ! grep -qx '/Docs' "$P/.gitignore"
 }
 
 @test "declare commit: writes the line and leaves the index and .gitignore" {

@@ -113,7 +113,7 @@ def to_link_form(config, rel):
     path plus the rest, from the project folder; else `rel` as it came. Declared paths never nest,
     so at most one link fits."""
     home = os.path.dirname(os.path.abspath(config)) if config else None
-    real = os.path.realpath(os.path.join(home, rel)) if home else None
+    real = os.path.realpath(os.path.join(home, rel.lstrip('/'))) if home else None
     for path, target, _ in declared_links(config):
         reached = os.path.realpath(link_target_path(path, target))
         if _under(real, reached):
@@ -285,13 +285,14 @@ def cmd_declare(config, raw, keep):
     if not os.path.islink(path):
         return refuse('/%s is not a symlink' % rel)
     line = '- Link: /%s -> %s' % (rel, os.readlink(path))
-    out = []
+    out = ['wrote %s' % line]
     try:
+        if not os.access(config, os.W_OK):
+            raise OSError('%s is not writable' % config)
         with open(config, encoding='utf-8', newline='') as fh:
             text = fh.read()
-        with open(config, 'w', encoding='utf-8', newline='') as fh:
-            fh.write(with_paths_line(text, line, 'Link', repeat=True))
-        out.append('wrote %s' % line)
+        new_text = with_paths_line(text, line, 'Link', repeat=True)
+        # Everything that can refuse comes before the config is written: a refusal changes nothing.
         if keep == 'ignore':
             if _tracked(home, rel):
                 run = subprocess.run(['git', '-C', home, 'rm', '--cached', '-q', '--', rel],
@@ -301,9 +302,9 @@ def cmd_declare(config, raw, keep):
                 out.append('untracked %s' % rel)
             if ignore_path(home, rel):
                 out.append('ignored /%s in .gitignore' % rel)
+        with open(config, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(new_text)
     except OSError as err:
-        if out:
-            print('\n'.join(out))
         return refuse(err)
     print('\n'.join(out))
     return 0

@@ -1061,6 +1061,26 @@ EOF2
   printf '%s\n' "$output" | grep -qF "$(printf 'places\tDocs/notes/')" || { echo "$output"; return 1; }
 }
 
+@test "route: a cover written by the real target path matches a change set in either spelling" {
+  linked '- Link: /Docs -> ../x-docs'
+  ln -s ../x-docs "$PROJ/Docs"
+  map <<'EOF2'
+## Api
+
+places:
+  - Docs/api/
+covers:
+  - ../x-docs/api/**
+EOF2
+  task
+  run bash -c "printf 'M\tDocs/api/a.md\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 1"
+  [ "$status" -eq 0 ]
+  case "$output" in *Api*) ;; *) echo "$output"; return 1 ;; esac
+  run bash -c "printf 'M\t../x-docs/api/a.md\n' | '$DR' route '$PROJ' --task-dir '$TASK' --phase 2"
+  [ "$status" -eq 0 ]
+  case "$output" in *Api*) ;; *) echo "$output"; return 1 ;; esac
+}
+
 @test "check: a blocking place through a declared link to a writable folder outside the project is not degraded" {
   linked '- Link: /Docs -> ../x-docs'
   ln -s ../x-docs "$PROJ/Docs"

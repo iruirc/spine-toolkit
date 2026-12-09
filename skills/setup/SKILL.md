@@ -420,8 +420,9 @@ anything — which is what lets F, G and C take the language and the platform fr
    Links. Every script below runs from the project root.
       Declared. Run `<core root>/scripts/links.sh check <project root>`; it prints `<path> <kind|ok>` per
       `- Link:` line of `## Paths`. Exit 2 (no config, or a refused `Link:` line) → its message goes in
-      `{notes}`; skip Declared and Undeclared; the Registry rule below then sees no declared link, and the
-      registry question is asked as usual.
+      `{notes}`; skip Declared and Undeclared, and skip the Registry rule below: its question is not asked,
+      nothing is created and docs_map_status = `docs_map_status_skipped`. A mistyped link line never leads
+      setup to create a template file where a link belongs.
       ↓ `missing-link` (the line declares a link, its target exists, the link does not) → AUQ using key
         `auq_create_link` with options `auq_create_link_options`, {path} and {target} = those the line
         declares. This is consent, not config, and has no input field.

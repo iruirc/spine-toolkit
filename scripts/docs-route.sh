@@ -234,6 +234,7 @@ def load_registry():
     seen = {}
     for c in comps:
         c['places'] = list(dict.fromkeys(link_form(pl) for pl in c['places']))
+        c['covers'] = list(dict.fromkeys(link_form(cv) for cv in c['covers']))
         heads = [h for h in (literal_prefix(pl) for pl in c['places']) if h is not None]
         for message in link_errors(heads):
             if message not in errors:
