@@ -14,9 +14,10 @@
 #
 # The folders Spine writes, for every runtime: the project's task root (tasks.py's tasks_root: the
 # `- Tasks:` line of ## Paths, else <Work>/tasks), the whole `- Work:` folder when the line is there (it
-# holds tasks/ and directions/), the `- Directions:` folder, each External packages root of the project
-# config, each `places` folder of the DocsMap components — by realpath, those inside the project left
-# out, a folder under another one named by the outer one only.
+# holds tasks/ and directions/), the `- Directions:` folder, the target of each `- Link:` line, each
+# External packages root of the project config, each `places` folder of the DocsMap components — by
+# realpath, those inside the project left out, a folder under another one named by the outer one only.
+# A `- Link:` line that is refused, or whose link the disk does not hold, ends the run with exit 2.
 #
 # Each Codex item is a fact about Spine's settings, not about what Codex will do: rules missing — the file
 # is not there; menu off — the flag is not set; mcp prompts — the server has no approval mode. A root is
@@ -36,6 +37,7 @@ HERE = sys.argv[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "lib"))
 from tasks import TasksRootError, find_config, paths_value, tasks_root, work_decl  # noqa: E402
+from links import LinkDeclError, declared_links, link_error  # noqa: E402
 CORE_RULES = os.path.join(HERE, "..", "templates", "codex-rules", "spine.rules")
 
 
@@ -335,9 +337,11 @@ def task_root(project):
 
 
 def work_and_directions(project):
-    # The `- Work:` folder, link or not, since it holds directions/ beside tasks/, and the folder of the
-    # `- Directions:` line, which may sit behind a link of its own. Either may lie outside the project
-    # once links are followed; real() and write_roots() decide.
+    # The `- Work:` folder, link or not, since it holds directions/ beside tasks/, the folder of the
+    # `- Directions:` line, which may sit behind a link of its own, and the path of each `- Link:` line,
+    # whose target is where its documents are written. Any may lie outside the project once links are
+    # followed; real() and write_roots() decide. A refused `Link:` line, or a declared link the disk does
+    # not hold, ends the run with its message, and here, before places() reads the DocsMap through it.
     config = find_config(project)
     if not config:
         return []
@@ -349,6 +353,16 @@ def work_and_directions(project):
         usage(str(e))
     if decl:
         out.append(decl[0])
+    try:
+        for path, target, label in declared_links(config):
+            if label != "Link":
+                continue
+            err = link_error(config, path, target)
+            if err:
+                usage(str(err))
+            out.append(path)
+    except LinkDeclError as e:
+        usage(str(e))
     directions = paths_value(config, "Directions")
     if directions and directions.strip("/ "):
         out.append(os.path.normpath(os.path.join(home, directions.lstrip("/"))))

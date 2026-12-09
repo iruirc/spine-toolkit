@@ -185,3 +185,62 @@ EOF2
   out="$(found)"
   [ "$out" = 'directions/d.md:8: broken-path: Sources/Gone.swift' ] || { echo "$out"; return 1; }
 }
+
+# ---- a path under a declared link: `- Link: /<path> -> <target>` of ## Paths
+
+# linked_found: the broken-link findings of a check, nothing else
+linked_found() {
+  run "$DS" check "$PROJ"
+  printf '%s\n' "$output" | grep -E ': broken-link: ' || true
+}
+
+@test "a path under a missing declared link is one broken-link finding with the command" {
+  mkdir -p "$WS/main/x-docs/notes"
+  paths '- Link: /Docs -> ../x-docs'
+  doc <<'EOF2'
+See `Docs/notes/a.md` and `Docs/notes/b.md`.
+EOF2
+  out="$(linked_found)"
+  [ "$(printf '%s\n' "$out" | wc -l)" -eq 1 ] || { echo "$out"; return 1; }
+  case "$out" in
+    'directions/d.md:7: broken-link: Docs: '*'ln -s'*) ;;
+    *) echo "$out"; return 1 ;;
+  esac
+  case "$(found)" in *broken-path*) echo "$(found)"; return 1 ;; esac
+}
+
+@test "a broken declared link is reported once per document and link" {
+  mkdir -p "$WS/main/x-docs/notes"
+  paths '- Link: /Docs -> ../x-docs'
+  doc <<'EOF2'
+`Docs/notes/a.md`
+
+`Docs/notes/b.md`
+EOF2
+  out="$(linked_found)"
+  [ "$(printf '%s\n' "$out" | wc -l)" -eq 1 ] || { echo "$out"; return 1; }
+  case "$out" in 'directions/d.md:7: broken-link: Docs: '*) ;; *) echo "$out"; return 1 ;; esac
+}
+
+@test "the same paths under a declared link that is in place are quiet" {
+  mkdir -p "$WS/main/x-docs/notes"
+  : >"$WS/main/x-docs/notes/a.md"
+  : >"$WS/main/x-docs/notes/b.md"
+  ln -s ../x-docs "$PROJ/Docs"
+  paths '- Link: /Docs -> ../x-docs'
+  doc <<'EOF2'
+See `Docs/notes/a.md` and `Docs/notes/b.md`.
+EOF2
+  run "$DS" check "$PROJ"
+  case "$output" in *broken-*) echo "$output"; return 1 ;; esac
+}
+
+@test "a path outside every declared link is not a broken-link finding" {
+  mkdir -p "$WS/main/x-docs"
+  paths '- Link: /Docs -> ../x-docs'
+  doc <<'EOF2'
+`Sources/Gone.swift`
+EOF2
+  [ -z "$(linked_found)" ]
+  [ "$(found)" = 'directions/d.md:7: broken-path: Sources/Gone.swift' ]
+}

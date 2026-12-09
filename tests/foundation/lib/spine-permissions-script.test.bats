@@ -740,3 +740,46 @@ tasks_outside() {
   [ "$status" -eq 1 ]
   [ "$output" = "root $TROOT missing" ] || { echo "$output"; false; }
 }
+
+@test "claude-code: the target of a declared Link outside the project is missing" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-docs"
+  ln -s ../x-docs "$PROJ/Docs"
+  spine_md '- Link: /Docs -> ../x-docs'
+  cchk
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "root $(cd "$BATS_TEST_TMPDIR/x-docs" && pwd -P) missing" ] || { echo "$output"; return 1; }
+}
+
+@test "claude-code: a declared Link whose link is missing ends the run with the message" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-docs"
+  spine_md '- Link: /Docs -> ../x-docs'
+  cchk
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  case "$output" in *"## Paths: Link '/Docs -> ../x-docs'"*'ln -s'*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "claude-code: a refused Link line ends the run with its reason" {
+  spine_md '- Link: /Docs'
+  cchk
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  case "$output" in *"## Paths: Link '/Docs' has no arrow"*) ;; *) echo "$output"; return 1 ;; esac
+}
+
+@test "claude-code: a declared Link inside the project says nothing" {
+  mkdir -p "$PROJ/real-docs"
+  ln -s real-docs "$PROJ/Docs"
+  spine_md '- Link: /Docs -> real-docs'
+  cchk
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+}
+
+@test "claude-code: Work with an arrow is named once beside a declared Link" {
+  mkdir -p "$BATS_TEST_TMPDIR/x-tasks/tasks" "$BATS_TEST_TMPDIR/x-docs"
+  ln -s ../x-tasks "$PROJ/Work"
+  ln -s ../x-docs "$PROJ/Docs"
+  spine_md $'- Work: /Work -> ../x-tasks\n- Link: /Docs -> ../x-docs'
+  cchk
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "root $(cd "$BATS_TEST_TMPDIR/x-tasks" && pwd -P) missing
+root $(cd "$BATS_TEST_TMPDIR/x-docs" && pwd -P) missing" ] || { echo "$output"; return 1; }
+}

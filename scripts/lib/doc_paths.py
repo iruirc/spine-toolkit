@@ -15,7 +15,8 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tasks import find_config, paths_values  # noqa: E402
+from tasks import TasksRootError, find_config, paths_values  # noqa: E402
+from links import LinkDeclError, declared_links, link_error  # noqa: E402
 
 MARKER = '<!-- missing-ok'
 TOKEN = re.compile(r'`([^`\n]+)`')
@@ -69,6 +70,32 @@ class PathChecker:
         self.tops = set()
         for b in self.bases:
             self.tops.update(os.listdir(b))
+        # The `- Link:` paths of ## Paths: from the project folder, with the message of each one the
+        # disk does not hold. A path in a document under such a link is a finding of its own, not
+        # a missing file. The first segment is a top even where the link is gone, so that the
+        # path is looked at at all. A refused line is the business of the commands that read it.
+        self.links = []
+        try:
+            decls = declared_links(config) if config else []
+        except (LinkDeclError, TasksRootError):
+            decls = []
+        home = os.path.dirname(os.path.abspath(config)) if config else root
+        for path, target, label in decls:
+            if label != 'Link':
+                continue
+            rel = os.path.relpath(path, home)
+            err = link_error(config, path, target)
+            self.tops.add(rel.split(os.sep, 1)[0])
+            if err:
+                self.links.append((rel, str(err)))
+
+    def _link_of(self, token):
+        """(link path, message) of the broken declared link that `token` equals or lies under."""
+        norm = os.path.normpath(token)
+        for rel, message in self.links:
+            if norm == rel or norm.startswith(rel + os.sep):
+                return rel, message
+        return None
 
     def _paths(self, line, tops):
         out = []
@@ -92,7 +119,7 @@ class PathChecker:
         if base and os.path.isdir(base):
             bases = bases + [os.path.realpath(base)]
             tops = tops | set(os.listdir(base))
-        out, seen, fence = [], set(), None
+        out, seen, linked, fence = [], set(), set(), None
         with open(path, encoding='utf-8', errors='replace') as fh:
             for n, line in enumerate(fh, 1):
                 m = FENCE.match(line.rstrip('\r\n'))
@@ -106,13 +133,19 @@ class PathChecker:
                     continue
                 tokens = self._paths(line, tops)
                 broken = [t for t in tokens
-                          if not any(os.path.exists(os.path.join(b, t)) for b in bases)]
+                          if self._link_of(t)
+                          or not any(os.path.exists(os.path.join(b, t)) for b in bases)]
                 if MARKER in line:
                     if not broken:
                         out.append((n, 'stale-missing-ok', tokens[0] if tokens else ''))
                     continue
                 for t in broken:
-                    if t not in seen:
+                    link = self._link_of(t)
+                    if link:
+                        if link[0] not in linked:
+                            linked.add(link[0])
+                            out.append((n, 'broken-link', '%s: %s' % link))
+                    elif t not in seen:
                         seen.add(t)
                         out.append((n, 'broken-path', t))
         return out
