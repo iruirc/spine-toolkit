@@ -12,7 +12,8 @@ set -euo pipefail
 # budget key of the task's directory, 30 unless a Task.md, an epic or the project sets it), an identifier
 # in ## What changed, a sentence that starts with an identifier or holds more than two, and, at
 # deep, a commit section without **In short:** (or, with sub-headings, without **How verified:** or
-# without #### In the code). Under #### In the code the two identifier checks are skipped: the code is
+# without #### In the code), and one that still carries #### What appeared, the sub-heading #### In the
+# code replaced. Under #### In the code the two identifier checks are skipped: the code is
 # the subject there. The sentence length is still measured.
 # A commit reference without its repository — `name@sha` everywhere but the [COVERS] line and the
 # perimeter's Range cell — is a style line too.
@@ -368,6 +369,8 @@ def style(text, deep, limit):
                 out.append('style: missing **How verified:** (%s)' % where)
             if subs and not any(line.strip() == '#### In the code' for line in body):
                 out.append('style: missing #### In the code (%s)' % where)
+            if any(line.strip() == '#### What appeared' for line in body):
+                out.append('style: #### What appeared is retired (%s)' % where)
     out += ['style: commit reference without repository (%s)' % where
             for name, _, _, where in references(text) if name is None]
     return out

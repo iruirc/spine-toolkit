@@ -319,7 +319,13 @@ NAMES
   [ "$rows" = '`####Howitisclosed`
 `####Inthecode`
 `**Howverified:**`' ] || { echo "frame rows out of order: $rows"; return 1; }
-  ! grep -qF 'What appeared' "$SKILL" || { echo "the skill still names What appeared"; return 1; }
+  ! grep -qF 'What appeared' <<<"$dc" || { echo "the deep frame still names What appeared"; return 1; }
+  # Only ## Refreshing names it: the repair that folds an old file's sub-heading into In the code.
+  outside="$(awk '/^```/ { fence = !fence } !fence && /^## / { r = ($0 == "## Refreshing") } !r && /What appeared/' "$SKILL")"
+  [ -z "$outside" ] || { echo "the skill names What appeared outside ## Refreshing: $outside"; return 1; }
+  refresh="$(awk '/^## Refreshing$/ { f = 1; next } /^## / { f = 0 } f' "$SKILL")"
+  grep -qF 'a retired `#### What appeared`' <<<"$refresh" \
+    || { echo "## Refreshing does not say how a retired What appeared is repaired"; return 1; }
 }
 
 @test "the skill says what In the code holds, that it has no line limit, and when it needs a schema" {

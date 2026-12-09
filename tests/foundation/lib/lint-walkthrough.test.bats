@@ -429,6 +429,22 @@ styled() {
   [ "$output" = "Walkthrough.md: style: missing #### In the code (### 1)" ] || { echo "$output"; return 1; }
 }
 
+# The sub-heading In the code replaced; an older file still carries it.
+@test "style: a commit section with What appeared is a finding, beside In the code or without it" {
+  styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### How it is closed\n\nText.\n\n#### What appeared\n\nA new type.\n\n#### In the code\n\nText.\n\n**How verified:** a test.\n\n### 2. `MyApp@e4f5a6b` — second\n\n**In short:** two.\n\n#### How it is closed\n\nText.\n\n#### What appeared\n\nA new type.\n\n**How verified:** a test.\n\n### 3. `MyApp@0a1b2c3` — third\n\n**In short:** three.\n\n#### How it is closed\n\nText.\n\n#### In the code\n\nText.\n\n**How verified:** a test.')"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: #### What appeared is retired (### 1)
+Walkthrough.md: style: missing #### In the code (### 2)
+Walkthrough.md: style: #### What appeared is retired (### 2)" ] || { echo "$output"; return 1; }
+}
+
+@test "style: a brief file is not asked about What appeared" {
+  styled x x "$(printf -- '- `MyApp@a1b2c3d` `feat: a` — first.\n\n#### What appeared\n\nA new type.')"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+}
+
 # $1 the body under #### In the code, $2 what follows it inside the same commit section.
 in_code() {
   styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### How it is closed\n\nText.\n\n#### In the code\n\n%s\n\n**How verified:** a test.\n\n%s' "$1" "$2")"
