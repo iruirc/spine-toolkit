@@ -118,3 +118,16 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   ! grep -qE 'directly under `\[REVIEW_STATUS\]`|its first lines' "$t" || { echo "an old position is left"; return 1; }
   grep -qF '`[COVERS]` stays line 2' "$ROOT/skills/task-walkthrough/SKILL.md" || { echo "walkthrough sentence"; return 1; }
 }
+
+@test "State Detection item 1 reports a walkthrough older than the finished task's records" {
+  d="$(section "$S" 'State Detection')"
+  item="$(awk '/^1\. Task folder is in/{f=1} f&&/^2\. /{exit} f' <<<"$d")"
+  [ -n "$item" ] || { echo "no item 1"; return 1; }
+  for f in 'lint-walkthrough.sh" --stale <task dir>' 'warn_walkthrough_stale' '{path}' '{files}' 'exit 2'; do
+    grep -qF -- "$f" <<<"$item" || { echo "item 1 lacks: $f"; return 1; }
+  done
+  for l in en ru; do
+    k="$(awk '$0 == "## warn_walkthrough_stale" {f=1; next} f && /^## /{exit} f' "$ROOT/skills/orchestrator/locales/$l.md")"
+    grep -qF '{path}' <<<"$k" && grep -qF '{files}' <<<"$k" && grep -qF 'After Done' <<<"$k" || { echo "$l: warn_walkthrough_stale: $k"; return 1; }
+  done
+}

@@ -714,3 +714,6 @@ Validation этого раунда прошла, но мигнули тесты 
 
 ## estimation_run_forecast
 Прогноз прогона: {best}–{worst}, ворот {gates}, уверенность {confidence}.
+
+## warn_walkthrough_stale
+`Walkthrough.md` задачи {path} старше её записей ({files}). Обнови его по task-walkthrough → After Done или попроси обновить walkthrough.

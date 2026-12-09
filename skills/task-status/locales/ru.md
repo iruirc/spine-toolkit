@@ -57,3 +57,6 @@ ACTIVE задачи:
 
 ## warn_legacy_tasks_layout
 ⚠️ Старая раскладка: задачи лежат в `Tasks` в корне проекта. Она работает; переход на корень `Work` описан в разделе «Older layouts» в `docs/configuration.md` spine-toolkit.
+
+## warn_walkthrough_stale
+`Walkthrough.md` задачи {path} старше её записей ({files}). Обнови его по task-walkthrough → After Done или попроси обновить walkthrough.

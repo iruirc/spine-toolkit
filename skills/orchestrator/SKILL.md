@@ -281,7 +281,7 @@ State Detection is **profile-aware** and **purely file-existence driven** — th
 
 Algorithm:
 
-1. Task folder is in `<tasks_root>/DONE/` OR `Done.md` exists → the task has been finished once. For FEATURE, BUG, REFACTOR, TEST and QUICK, first run `bash "<core root>/scripts/task-ranges.sh" ranges <task dir> --since done`:
+1. Task folder is in `<tasks_root>/DONE/` OR `Done.md` exists → the task has been finished once. For every profile, first run `bash "<core root>/scripts/lint-walkthrough.sh" --stale <task dir>`: exit 1 means a record of the task was committed after its `Walkthrough.md` — the owner's pass of the manual checks, a decision, outside any run — so announce `warn_walkthrough_stale` with `{path}` the task folder and `{files}` the records its lines name, comma-separated, and go on; exit 0 and exit 2 add nothing. For FEATURE, BUG, REFACTOR, TEST and QUICK, first run `bash "<core root>/scripts/task-ranges.sh" ranges <task dir> --since done`:
    - every repository at 0 commits → finished: AUQ to confirm a full restart (=`action=restart-full`), reopen (move back into `ACTIVE/`), or exit;
    - any repository with commits after its `[DONE_COMMIT]` (a marker is read wherever it stands in `Done.md`, the first match per repository) → AUQ using key `auq_catch_up_question` with `{counts}` (repository: commits, one per line), `catch-up` first (key `auq_catch_up_option`, =`action=catch-up`), then the three options above;
    - otherwise, a repository `unknown` because `Done.md` predates the record → the same AUQ with the three options above first and `catch-up` last, the option carrying `warn_catch_up_whole_task`.

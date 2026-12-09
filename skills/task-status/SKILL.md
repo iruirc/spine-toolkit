@@ -50,6 +50,9 @@ Bilingual triggers are listed in the frontmatter `description:`. The skill is in
       ↓ if the folder is not found → render the error using key `error_task_not_found` with placeholder {task_id}.
    b. Read Task.md → [TASK_TYPE], [WORKFLOW_MODE] (if present), [NEED_TEST], [NEED_REVIEW], [STATUS] (for steps).
    c. If Done.md exists → the task is complete; render the card using key `card_done_template` with placeholders {task_id}, {profile}, {mode}, {date}, {artifacts}.
+      Then run `bash "<core root>/scripts/lint-walkthrough.sh" --stale <task dir>`. Exit 1 → a record of the task was committed after its
+      Walkthrough.md: render one line under the card using key `warn_walkthrough_stale` with {path}, the task folder, and {files}, the
+      records its lines name, comma-separated. Exit 0 or 2 → nothing.
    d. If Plan.md exists → parse:
       - The phase progress table (status icons: `conventions/status-icons.md`).
       - Count: completed ✅ / in progress 🔵 / pending ⚪ / other.

@@ -57,3 +57,6 @@ ACTIVE tasks:
 
 ## warn_legacy_tasks_layout
 ⚠️ Old layout: the tasks live in `Tasks` in the project root. It keeps working; the move to the `Work` root is under "Older layouts" in spine-toolkit's `docs/configuration.md`.
+
+## warn_walkthrough_stale
+`Walkthrough.md` of {path} is older than the task's records ({files}). Refresh it with task-walkthrough → After Done, or ask to refresh the walkthrough.

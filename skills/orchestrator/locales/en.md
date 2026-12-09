@@ -714,3 +714,6 @@ To write them, run `/setup`; for this session only, `/add-dir <path>`.
 
 ## estimation_run_forecast
 Run forecast: {best}–{worst}, gates {gates}, confidence {confidence}.
+
+## warn_walkthrough_stale
+`Walkthrough.md` of {path} is older than the task's records ({files}). Refresh it with task-walkthrough → After Done, or ask to refresh the walkthrough.
