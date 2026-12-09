@@ -29,7 +29,7 @@ Commit messages do not make this artifact redundant. `conventions/commit-message
 
 The reader and style rules every task artifact follows are in the `artifact-reader` skill; this section adds what is specific to `Walkthrough.md`.
 
-**An engineer who did not write this code and was not on this task.** Not a reviewer, who has the diff; not the author, who has the context. Someone who arrives months later with a question about this area and finds this file.
+**An engineer who did not write this code and was not on this task.** Not a reviewer, who has the diff; not the author, who has the context. Someone who arrives months later with a question about this area and finds this file. After reading it, this reader opens the code, and the file has to take them there: where control enters, who calls whom, what the algorithm computes. The rest of the file says why; `#### In the code` says how the code is built to do it.
 
 Every rule below is derived from that one sentence, and it settles the arguments the limits cannot. A term this reader does not know gets defined. An alternative this reader would ask about gets named. A sentence this reader cannot parse without opening the repository gets a second, plainer sentence after it — at `deep`; see `## Style`. Writing for the author's own future self is the failure mode: it produces a file that is accurate, short, and useless to everyone else.
 
@@ -318,26 +318,47 @@ Then the frame. Always present, in every commit that carries logic, in this orde
 | `**In short:**` | One sentence: what the commit did and why |
 | `#### What failure this is written against` | What would break without it, down to what the user sees |
 | `#### How it is closed` | The mechanism, one bullet per mechanism |
+| `#### In the code` | The same mechanism in the code: the entry point, the call chains, new and changed types and methods each with its role, conditions each with its reason, the algorithm |
 | `**How verified:**` | Which test proves it, what was broken on purpose to watch the test fail, and how many tests went red |
 
-The one exception: a commit with no logic gets only `**In short:**` — a rename, a move, a constant changed. `scripts/lint-walkthrough.sh` names a `deep` commit section without `**In short:**`, and one with sub-headings but without `**How verified:**`.
+The one exception: a commit with no logic gets only `**In short:**` — a rename, a move, a constant changed. `scripts/lint-walkthrough.sh` names a `deep` commit section without `**In short:**`, and one with sub-headings but without `**How verified:**` or without `#### In the code`.
 
-The other three sub-headings are a **menu, not a checklist**:
+**What `#### In the code` holds.** `#### How it is closed` says the mechanism in the words of the domain. `#### In the code` says the same mechanism in the code, for the reader who opens it next. It is a list of things to take, not a template; the writer takes what the commit rests on:
+
+- the entry point: the file, the type, the method, and where control comes from;
+- call chains, written `a() → b() → c()`, including a place where a chain goes silent on purpose and why;
+- new and changed types and methods, each with its role;
+- the conditions a method checks — a guard, a branch — each with its reason;
+- the algorithm: what it computes, on what data, with which constants and where they come from.
+
+**The border is meaning, not length.** The sub-heading describes how the code is built, never the diff. "`discountBase` skips a line of kind `delivery`, because …" is the structure; "a guard was added at line 312" is the diff, and a hunk-by-hunk retelling stays banned. There is no line limit for the sub-heading: the mechanism of the commit sets its length. Half a page for a preparation commit and several pages for the commit that carries the algorithm are both right. The code excerpt limit of 12 lines stays; a schema is not an excerpt.
+
+**Schemas.** A commit that changes the flow of calls, a state or an algorithm has at least one schema in its `#### In the code`. ASCII is the default, because the sub-heading is read beside the code, in an editor or a terminal, where mermaid stays source. Mermaid is allowed where it is clearly better, such as a `sequenceDiagram` of a long chain. These schemas do not count against the two diagrams of `## How it works`. The kinds that work:
+
+| Kind | When |
+|---|---|
+| Before / after as one call chain | The commit moves where something happens |
+| A state machine with each transition and who makes it | The commit adds or changes a state |
+| The order of steps | The order is what makes it correct |
+| Data flowing through a pass | A value is split, filtered or routed |
+| A worked example on concrete data | The reader needs to see which input takes which path |
+| An illustration of the algorithm | The commit computes something |
+
+The other two sub-headings are a **menu, not a checklist**:
 
 | Sub-heading | Earned when |
 |---|---|
-| `#### What appeared` | The commit introduces a type, a method or a field the reader has not met. It goes right after `**In short:**` |
 | `#### Why <X> and not <Y>` | A reader would ask why the obvious alternative was rejected. One heading per alternative, after `**How verified:**` |
 | `#### What is deliberately absent` | Something a reader would expect to be here is missing on purpose. Last |
 
-A commit that renames a symbol gets its `**In short:**` and nothing more; a commit that introduces a subsystem earns the frame and all three of the menu. The depth of a section is a property of the commit, not of the document.
+A commit that renames a symbol gets its `**In short:**` and nothing more; a commit that introduces a subsystem earns the frame and both of the menu. The depth of a section is a property of the commit, not of the document.
 
 Two parts carry the weight, and both are usually missing when this artifact disappoints:
 
 - **The failure** is written as a numbered chain the reader can follow to its consequence, not as a category, and the last step is what the user sees. In the example above, the part that matters is the last step: the cart crashes *every time*, so it is unopenable forever. "Guards against invalid input" says none of that. When a commit closes several failures, a table with the columns `What could break` and `What it would look like` replaces the chain.
 - **The rejected alternative** is what the reader actually came for. `Why the store is not the gate` beats any amount of description of the gate.
 
-For the hardest commit of the task, a small ASCII sequence or a table of cases — the case, what it should do, what it did before — is worth adding under `#### How it is closed`.
+For the hardest commit of the task, a table of cases — the case, what it should do, what it did before — is worth adding under `#### How it is closed`.
 
 ### Bookkeeping commits
 
@@ -363,7 +384,7 @@ A diagram only where prose is genuinely worse than a picture. One file changed d
 | A state machine, a lifecycle | `stateDiagram-v2` |
 | Schema or migration shape | `erDiagram` |
 
-When the change has one user action that crosses several components, a `sequenceDiagram` of that one action is encouraged: it is usually the picture the reader was missing. Tables and ASCII sketches do not count against the two diagrams, here or anywhere in the file.
+When the change has one user action that crosses several components, a `sequenceDiagram` of that one action is encouraged: it is usually the picture the reader was missing. Tables and ASCII sketches do not count against the two diagrams, here or anywhere in the file, and neither do the schemas of `#### In the code`.
 
 ### `## Out of scope` (`deep`)
 
@@ -380,7 +401,8 @@ The table says how much. This says how, and it is the half that decides whether 
 - **An identifier is a reference, never the subject.** A test case, a review finding, a decision, a question, a phase or a neighbouring step is never what a sentence is about. Say the thing in words, then cite the identifier in parentheses: "a separate test proves the cart keeps its reservation through a second payment (`CH4`)", not "`CH4` proves the reservation is kept". A neighbouring step is named by what it did — "the delivery price formula (step `04`)". `## Glossary` gets no entry for an identifier: what needs defining is the thing it points at.
 - **After any sentence that needs the repository open to parse, write a plainer one.** "Put simply: …". This is not padding; it is the difference between a document that transfers understanding and one that proves the author had it. At `brief` this one does not apply — a commit bullet of one to three sentences has no room for a second pass at the same sentence.
 - **A failure is a causal chain, then its consequence.** See `## Commits` — `deep`.
-- **The lint measures part of this.** `scripts/lint-walkthrough.sh` reports as class `style` a sentence over 30 words, a code span in `## What changed`, a sentence that opens on an identifier or holds more than two, and a `deep` commit section without its labels. Tables, code blocks, quotes and headings are not measured. Known limit: a full stop after an abbreviation such as `e.g.` or `etc.` never ends a sentence, so a sentence that ends on one is counted together with the next; when the count looks one sentence too long, that is why. Passing the lint is the floor, not the goal: `## Check` reads for what it cannot count.
+- **Inside `#### In the code` the code is the subject.** Two rules above do not apply there: "an identifier is a reference, never the subject", and "after any sentence that needs the repository open, write a plainer one". Define-before-use holds as "every name gets its role where it first appears". One fact per sentence and the sentence length hold. Everywhere else, `## What changed` and `#### How it is closed` included, nothing changes.
+- **The lint measures part of this.** `scripts/lint-walkthrough.sh` reports as class `style` a sentence over 30 words, a code span in `## What changed`, a sentence that opens on an identifier or holds more than two — except inside `#### In the code` — and a `deep` commit section without its labels, `missing #### In the code` among them. Tables, code blocks, quotes and headings are not measured. Known limit: a full stop after an abbreviation such as `e.g.` or `etc.` never ends a sentence, so a sentence that ends on one is counted together with the next; when the count looks one sentence too long, that is why. Passing the lint is the floor, not the goal: `## Check` reads for what it cannot count.
 - **Code excerpts are allowed and are not diff-restating.** A signature, a doc comment, or the one line that carries the invariant — ≤ 12 lines, and only when the shape *is* the point. A hunk-by-hunk retelling is a different thing and is banned below.
 
 ## Refreshing
@@ -390,7 +412,7 @@ The file is living, not append-once. On a stage that runs it when the file alrea
 1. Read `[COVERS]`. Its end already at the task's last commit, and `scripts/lint-walkthrough.sh` exits 0 → change nothing, report that. `[COVERS]` can match `HEAD` over a body that names commits long gone.
 2. Otherwise refresh, and treat the sections differently:
    - A line of class `unreachable` — a commit the task's history no longer holds, because a reset or a squash dropped it — first: its section or bullet in `## Commits` is removed, and a `### Bookkeeping` line or a perimeter row whose range starts or ends on it is rewritten to the commits that exist or removed. Append-only protects rework; it does not keep an account of what `git log` no longer shows. `## Plan vs. outcome` gains one row per repository with the trigger `history`: how many commits are gone, never why — the writer was not told.
-   - A line of any other class, next: `section` — the section is written back from git and `Plan.md`; `missing` and `heading` — a section, or a `brief` bullet, or a `### Bookkeeping` line for a commit that carries no engineering decision, for each commit named, split out of a section that held several; `count` — the header's number follows the history; `range` — the range is rewritten to the commits that exist, in the repository that holds them; `style` — the place named is rewritten by `## Style`: a long sentence is split, an identifier leaves `## What changed` or the subject position, a `deep` commit section gains the `**In short:**` or `**How verified:**` it lacks, and a commit reference without its repository gains the `<name>@` its repository's name gives; `repository` — the name is corrected from `scripts/task-ranges.sh names`, or the reference moves to the repository that holds the commit. Append-only is not broken: a missing commit is appended, and a `style` repair edits a commit section in place without dropping what it says.
+   - A line of any other class, next: `section` — the section is written back from git and `Plan.md`; `missing` and `heading` — a section, or a `brief` bullet, or a `### Bookkeeping` line for a commit that carries no engineering decision, for each commit named, split out of a section that held several; `count` — the header's number follows the history; `range` — the range is rewritten to the commits that exist, in the repository that holds them; `style` — the place named is rewritten by `## Style`: a long sentence is split, an identifier leaves `## What changed` or the subject position, a `deep` commit section gains the `**In short:**` or `**How verified:**` it lacks, a `deep` commit section with sub-headings gains `#### In the code`, written from that commit's `git show`, and a commit reference without its repository gains the `<name>@` its repository's name gives; `repository` — the name is corrected from `scripts/task-ranges.sh names`, or the reference moves to the repository that holds the commit. Append-only is not broken: a missing commit is appended, and a `style` repair edits a commit section in place without dropping what it says.
    - `## Commits` — **append only**, at both depths, except when the resolved depth changed — see below. It is a log; a rework commit arrives with its own reason (`addresses Review finding 2`) and does not overwrite its predecessors. New bookkeeping commits join `### Bookkeeping`.
    - `## Plan vs. outcome` — **accumulates**, each new row carrying its trigger. A round of fixes after Review is precisely the divergence worth keeping.
    - `## What changed`, `## Glossary`, `## Summary`, `## Commit order`, `## How it works`, `## Out of scope`, `## Follow-ups` — **rewritten** to the current state. The reader needs what is true now, not archaeology.
@@ -420,7 +442,7 @@ Under a per-step manual-checks pass the work on a task goes on after Done: the o
 
 - **Rewritten, where the facts changed.** `## What changed`, `## Summary`, `## Follow-ups`. The result of the manual acceptance, a measurement taken after Done, the owner's decision and where the work went belong there. A follow-up that is done or moved leaves `## Follow-ups`.
 - **Accumulated.** `## Plan vs. outcome` gains one row with the trigger `after Done`.
-- **Appended.** Each commit of the task after Done joins `## Commits` on its own: a `### Bookkeeping` line, or at `deep` a section of its own when it carries an engineering decision. Each is named by itself, never as a range.
+- **Appended.** Each commit of the task after Done joins `## Commits` on its own: a `### Bookkeeping` line, or at `deep` a section of its own when it carries an engineering decision. Each is named by itself, never as a range. Its section follows the same frame, `#### In the code` included. The sub-headings of earlier commits are not rewritten when a later commit renames something: they describe the code within `[COVERS]`.
 - **Untouched.** `[COVERS]`, the header's perimeter table, and every other section. A range from Done's last commit to a later one would take in every foreign commit between them, and the lint's `missing` class would ask for each.
 
 **Then.** Write `[RECORDS_CHECKED] = <sha>` into the closing block, replacing an earlier one, `<sha>` being the newest commit `--stale` named. Write it even when nothing else changed: the commit of the file is what makes `--stale` and the toolkit's own check stop naming the task. Run `scripts/lint-walkthrough.sh --words-per-sentence <n> <task dir>` once and repair what it names by `## Refreshing`. Commit `Walkthrough.md` with the task's documents, then `--stale` must exit 0.
@@ -446,11 +468,15 @@ other file of the task, no source file, no git — and returns two lists:
   missing. A place is unclear when it holds one of these:
   - a sentence it had to read twice;
   - a term used without a definition, or an identifier nobody explained;
-  - an identifier as the subject of a sentence, where the thing it names should be;
+  - an identifier as the subject of a sentence, where the thing it names should be, outside `#### In the code`;
   - a commit without its reason or its verification — no `**In short:**`, no `**How verified:**`,
     or, at `**Changes:** —`, nothing on why it exists;
   - a `## What changed` item no commit builds, or a commit whose section does not say which item it
-    serves.
+    serves;
+  - a `#### In the code` that does not say which file and entry point the commit starts from — it
+    names the file and the entry point — or from which it cannot say who calls whom;
+  - a commit whose `#### How it is closed` shows it changes the flow of calls, a state or an
+    algorithm, with no schema in its `#### In the code`.
 
 The role is the writer's because the reader this file is for is an engineer of the same stack who
 was not on the task. The `reviewer` is not the reader: its job is the diff, and the author's story is
@@ -504,7 +530,7 @@ The reader and style rules every task artifact follows are in the `artifact-read
 - **A glossary of unused terms.** Entries earn their place by appearing later in the document.
 - **Feeding it to the Review stage.** The `reviewer` agent exists to read the diff independently; the author's narrative anchors it. Review's input is the diff and the task's evidence, such as `Validation.md`; this file is not. The reader of this file is a person.
 - **Copying the validation verdict in.** It lives in `Validation.md` and `Done.md`. Link, do not duplicate.
-- **A diagram per commit.** Two diagrams is the ceiling in `## How it works`, plus the one in `## Commit order`, and most tasks want fewer. Tables and ASCII sketches are not diagrams in this count.
+- **A diagram per commit in `## How it works`.** Two diagrams is the ceiling there, plus the one in `## Commit order`, and most tasks want fewer. Tables and ASCII sketches are not diagrams in this count. A schema in a commit's `#### In the code` is expected, not a diagram over the budget.
 - **Rewriting `## Commits` on refresh.** That erases the rework, which is the part worth having. The exceptions are a refresh at a depth the file was not written at, and when a commit is gone from history — see `## Refreshing`.
 - **Bookkeeping in the header.** Which finding which commit closed, what is not committed yet, why the file was refreshed. The header is the perimeter; the run's history belongs to `Done.md`, and a finding a commit closed is already a row of `## Plan vs. outcome`.
 - **An identifier as the subject.** "`CH4` proves …", "closes Minor 3". The reader was not there when the label was handed out. Say what it is, then cite it.

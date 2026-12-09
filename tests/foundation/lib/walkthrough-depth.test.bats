@@ -119,7 +119,7 @@ sub_of() {
   while IFS= read -r h; do
     grep -qF "$h" "$SKILL" || { echo "sub-heading missing or renamed: $h"; return 1; }
   done <<'NAMES'
-#### What appeared
+#### In the code
 #### What failure this is written against
 #### How it is closed
 #### Why <X> and not <Y>
@@ -262,6 +262,7 @@ NAMES
   ck="$(awk '/^## Check$/{f=1;next} /^## /{f=0} f' "$SKILL")"
   for token in 'a sentence it had to read twice' 'a term used without a definition' \
                'an identifier as the subject of a sentence' 'a commit without its reason or its verification' \
+               'outside `#### In the code`' 'names the file and the entry point' 'no schema in its `#### In the code`' \
                'the first read listed three places or fewer' 'is not checked again' \
                'the first read listed more than three places' 'never a third'; do
     grep -qF "$token" <<<"$ck" || { echo "## Check does not say $token"; return 1; }
@@ -310,6 +311,32 @@ NAMES
   for token in '**In short:**' '**How verified:**' 'Always present' 'a commit with no logic gets only `**In short:**`'; do
     grep -qF -- "$token" <<<"$dc" || { echo "the deep commit frame does not say $token"; return 1; }
   done
+}
+
+@test "the frame puts In the code between How it is closed and How verified, and What appeared is gone" {
+  dc="$(sub_of '### `## Commits` — `deep`')"
+  rows="$(grep -E '^\| (`#### How it is closed`|`#### In the code`|`\*\*How verified:\*\*`) \|' <<<"$dc" | cut -d'|' -f2 | tr -d ' ')"
+  [ "$rows" = '`####Howitisclosed`
+`####Inthecode`
+`**Howverified:**`' ] || { echo "frame rows out of order: $rows"; return 1; }
+  ! grep -qF 'What appeared' "$SKILL" || { echo "the skill still names What appeared"; return 1; }
+}
+
+@test "the skill says what In the code holds, that it has no line limit, and when it needs a schema" {
+  dc="$(sub_of '### `## Commits` — `deep`')"
+  for token in 'the entry point' 'call chains' 'each with its role' 'each with its reason' 'the algorithm' \
+               'no line limit' 'at least one schema' 'Before / after' 'A state machine' 'The order of steps' \
+               'Data flowing' 'A worked example' 'An illustration'; do
+    grep -qF -- "$token" <<<"$dc" || { echo "In the code does not say $token"; return 1; }
+  done
+}
+
+@test "In the code has its own style rule and its own repair" {
+  st="$(awk '/^## Style$/{f=1;next} /^## /{f=0} f' "$SKILL")"
+  grep -qF 'Inside `#### In the code`' <<<"$st" || { echo "## Style has no rule for In the code"; return 1; }
+  grep -qF 'missing #### In the code' <<<"$st" || { echo "## Style does not name the lint line"; return 1; }
+  refresh="$(awk '/^## Refreshing$/{f=1;next} /^## /{f=0} f' "$SKILL")"
+  grep -qF 'gains `#### In the code`' <<<"$refresh" || { echo "## Refreshing does not repair a missing In the code"; return 1; }
 }
 
 @test "tables and sketches are outside the diagram limit, and a sequence diagram is encouraged" {

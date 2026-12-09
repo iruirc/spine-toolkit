@@ -137,7 +137,7 @@ order() { pick "o.calls.map((c) => c.label).filter((l) => l.startsWith('walkthro
   out="$(run_profile quick "{$BASE, \"walkthrough:check\": $(read_with 0)}")"
   c="$(pick "o.calls.find((c) => c.label === 'walkthrough:check').prompt" <<<"$out")"
   for token in 'a sentence you had to read twice' 'a term used without a definition' \
-               'an identifier as the subject of a sentence' 'a commit without its reason or its verification'; do
+               'an identifier as the subject of a sentence outside #### In the code' 'a commit without its reason or its verification'; do
     grep -qF "$token" <<<"$c" || { echo "the check prompt does not name: $token"; return 1; }
   done
 }
