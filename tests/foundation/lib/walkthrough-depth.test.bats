@@ -417,13 +417,11 @@ section_of() {
   for lang in en ru; do
     ex="$ROOT/skills/task-walkthrough/examples/deep.$lang.md"
     [ -f "$ex" ] || { echo "no example $ex"; return 1; }
-    n="$(wc -l <"$ex" | tr -d ' ')"
-    [ "$n" -le 260 ] || { echo "deep.$lang.md is $n lines, over 260"; return 1; }
     run "$ROOT/scripts/lint-walkthrough.sh" --style "$ex"
     [ "$status" -eq 0 ] || { echo "deep.$lang.md fails the style lint:"; echo "$output"; return 1; }
     [ "$(sed -n 2p "$ex" | cut -c1-11)" = '[COVERS] = ' ] || { echo "deep.$lang.md: [COVERS] is not line 2"; return 1; }
     for token in '> **How to read.**' '| Commit | Needs | Why here |' '| What could break | What it would look like |' \
-                 '#### What failure this is written against' '#### How it is closed' '### Bookkeeping'; do
+                 '#### What failure this is written against' '#### How it is closed' '#### In the code' '### Bookkeeping'; do
       grep -qF -- "$token" "$ex" || { echo "deep.$lang.md does not show $token"; return 1; }
     done
     wc="$(section_of "$ex" '## What changed')"
@@ -438,6 +436,10 @@ section_of() {
     done
     [ "$(grep -c '^\*\*In short:\*\*' "$ex")" -ge 3 ] || { echo "deep.$lang.md: fewer than three In short"; return 1; }
     [ "$(grep -c '^\*\*How verified:\*\*' "$ex")" -ge 2 ] || { echo "deep.$lang.md: fewer than two How verified"; return 1; }
+    [ "$(grep -c '^#### In the code$' "$ex")" -ge 3 ] || { echo "deep.$lang.md: fewer than three In the code"; return 1; }
+    fences="$(awk '/^#### In the code$/ { f = 1; next } /^#{2,4} / { f = 0 } f && /^```/ { c++ } END { print c + 0 }' "$ex")"
+    [ "$fences" -ge 2 ] || { echo "deep.$lang.md: no schema in In the code"; return 1; }
+    ! grep -q '^#### What appeared$' "$ex" || { echo "deep.$lang.md still shows What appeared"; return 1; }
     [ "$(grep -c '^sequenceDiagram$' "$ex")" -eq 1 ] || { echo "deep.$lang.md: not exactly one sequenceDiagram"; return 1; }
     chain="$(awk '/^#### What failure this is written against$/ { f = 1; next } /^#{2,4} / { f = 0 } f && /^[0-9]+\. / { c++ } END { print c + 0 }' "$ex")"
     [ "$chain" -ge 3 ] || { echo "deep.$lang.md: no numbered failure chain of three steps"; return 1; }

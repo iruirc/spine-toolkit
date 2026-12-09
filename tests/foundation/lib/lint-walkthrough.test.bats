@@ -416,10 +416,56 @@ styled() {
 }
 
 @test "style: a commit section with sub-headings also needs How verified" {
-  styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### What appeared\n\nText.\n\n### 2. `MyApp@e4f5a6b` — second\n\n**In short:** two.\n\n#### What appeared\n\nText.\n\n**How verified:** a test.\n\n### 3. `MyApp@0a1b2c3` — third\n\n**In short:** three.')"
+  styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### In the code\n\nText.\n\n### 2. `MyApp@e4f5a6b` — second\n\n**In short:** two.\n\n#### In the code\n\nText.\n\n**How verified:** a test.\n\n### 3. `MyApp@0a1b2c3` — third\n\n**In short:** three.')"
   run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
   [ "$output" = "Walkthrough.md: style: missing **How verified:** (### 1)" ] || { echo "$output"; return 1; }
+}
+
+@test "style: a commit section with sub-headings also needs In the code" {
+  styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### How it is closed\n\nText.\n\n**How verified:** a test.\n\n### 2. `MyApp@e4f5a6b` — second\n\n**In short:** two.\n\n#### How it is closed\n\nText.\n\n#### In the code\n\nText.\n\n**How verified:** a test.\n\n### 3. `MyApp@0a1b2c3` — third\n\n**In short:** three.')"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: missing #### In the code (### 1)" ] || { echo "$output"; return 1; }
+}
+
+# $1 the body under #### In the code, $2 what follows it inside the same commit section.
+in_code() {
+  styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### How it is closed\n\nText.\n\n#### In the code\n\n%s\n\n**How verified:** a test.\n\n%s' "$1" "$2")"
+}
+
+IDS='`startPinch` calls `finishScale` and `resetZoom` in turn.'
+
+@test "style: identifiers inside In the code are not findings, the same sentence elsewhere is" {
+  in_code "$IDS" ''
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  styled x x "$(printf '### 1. `MyApp@a1b2c3d` — first\n\n**In short:** one.\n\n#### How it is closed\n\n%s\n\n#### In the code\n\nText.\n\n**How verified:** a test.' "$IDS")"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: sentence starts with an identifier (#### How it is closed)
+Walkthrough.md: style: 3 identifiers in one sentence (#### How it is closed)" ] || { echo "$output"; return 1; }
+}
+
+@test "style: a long sentence inside In the code is still a finding" {
+  in_code "$(printf 'w%.0s ' $(seq 1 30))end." ''
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: sentence of 31 words (#### In the code)" ] || { echo "$output"; return 1; }
+}
+
+@test "style: prose after a fence inside In the code keeps the exemption" {
+  in_code "$(printf '```\nstartPinch -> finishScale\n```\n\n%s' "$IDS")" ''
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+}
+
+@test "style: a fifth-level heading under In the code keeps the exemption" {
+  in_code "$(printf '##### Before\n\n%s' "$IDS")" "$(printf '#### Why A and not B\n\n%s' "$IDS")"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: sentence starts with an identifier (#### Why A and not B)
+Walkthrough.md: style: 3 identifiers in one sentence (#### Why A and not B)" ] || { echo "$output"; return 1; }
 }
 
 @test "style: a brief file needs no commit labels" {

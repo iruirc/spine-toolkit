@@ -11,7 +11,9 @@ set -euo pipefail
 # The style class reads the prose, not the history: a sentence over words-per-sentence words (the
 # budget key of the task's directory, 30 unless a Task.md, an epic or the project sets it), an identifier
 # in ## What changed, a sentence that starts with an identifier or holds more than two, and, at
-# deep, a commit section without **In short:** (or, with sub-headings, without **How verified:**).
+# deep, a commit section without **In short:** (or, with sub-headings, without **How verified:** or
+# without #### In the code). Under #### In the code the two identifier checks are skipped: the code is
+# the subject there. The sentence length is still measured.
 # A commit reference without its repository — `name@sha` everywhere but the [COVERS] line and the
 # perimeter's Range cell — is a style line too.
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh measures.
@@ -292,9 +294,14 @@ def references(text):
 
 
 def style(text, deep, limit):
-    out = []
+    out, code = [], False
     for title, body in chunks(text):
         where = place(title)
+        # Under #### In the code the code is the subject: names may open a sentence and crowd it.
+        # The exemption holds down to the next heading of level four or above.
+        level = len(title) - len(title.lstrip('#')) if title.startswith('#') else 0
+        if 0 < level <= 4:
+            code = title == '#### In the code'
         for unit in units(body):
             joined = ' '.join(unit)
             joined = LEAD.sub('', joined.strip(), 1)
@@ -321,9 +328,11 @@ def style(text, deep, limit):
                 # A sentence that is only a reference (a path closing a log line) has no subject to be.
                 if BARE.match(sentence):
                     pass
+                elif code:
+                    pass
                 elif sentence.startswith('`X`') or (sentence.startswith('`S`') and not (i == 0 and log_line)):
                     out.append('style: sentence starts with an identifier (%s)' % where)
-                if n > 2:
+                if n > 2 and not code:
                     out.append('style: %d identifiers in one sentence (%s)' % (n, where))
     entries = outline(text)
     for k, (level, title, lines) in enumerate(entries):
@@ -354,6 +363,8 @@ def style(text, deep, limit):
                 out.append('style: missing **In short:** (%s)' % where)
             if subs and not any('**How verified:**' in line for line in body):
                 out.append('style: missing **How verified:** (%s)' % where)
+            if subs and not any(line.strip() == '#### In the code' for line in body):
+                out.append('style: missing #### In the code (%s)' % where)
     out += ['style: commit reference without repository (%s)' % where
             for name, _, _, where in references(text) if name is None]
     return out

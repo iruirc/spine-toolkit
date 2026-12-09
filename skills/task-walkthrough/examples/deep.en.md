@@ -106,11 +106,6 @@ The kind comes first because it is the only thing the other two share. Without i
 
 **In short:** every cart line now carries its kind, so later code can tell delivery from goods without guessing.
 
-#### What appeared
-
-- **A kind on each line:** goods, delivery or fee, set when the line is added to the cart.
-- **An upgrade for old carts:** a cart saved before this commit gets its kinds once, the first time it is opened (`SavedCartUpgrade`).
-
 #### What failure this is written against
 
 1. A customer fills a cart today and comes back tomorrow, after the release.
@@ -122,6 +117,14 @@ The kind comes first because it is the only thing the other two share. Without i
 
 - A line without a kind is never totalled; the upgrade gives it one first.
 - The upgrade marks the line of the delivery product as delivery, a known fee as fee, and everything else as goods.
+
+#### In the code
+
+- **The kind (`LineKind`)** is a new type with three values: `goods`, `delivery` and `fee`.
+- **The line (`CartLine`)** gains a `kind` field. `Cart.add` fills it from the product: the delivery product gives `delivery`, a product on the fee list gives `fee`, anything else gives `goods`.
+- **The upgrade (`SavedCartUpgrade`)** is the entry point for an old cart. `Cart.load` calls it when any line of the stored cart has no kind, and it runs once per cart.
+- `SavedCartUpgrade.run` decides each line by the same rule as `Cart.add`, then writes the cart back, so the next open skips it.
+- `CartTotals` refuses a line without a kind instead of counting it as goods. A guessed kind would put delivery into the discount base without a sound.
 
 **How verified:** a test opens a cart saved in the old format and expects one delivery line and two goods lines. With the upgrade switched off on purpose, that test and two others went red.
 
@@ -161,6 +164,30 @@ The cases the tests hold, for the hardest of the three rules:
 | goods 400, delivery 300 | 500 off | 300 | 200 |
 | goods 3 × 335, delivery 300 | 10% | 1205 | 1175 |
 
+#### In the code
+
+The entry point is `Cart.total(promo:)`, which every checkout screen calls. Before and after this commit the chain is:
+
+```
+before:  Cart.total ──► PromoRule.apply(sum of all lines) ──► round each line ──► total
+after:   Cart.total ──► DiscountBase.goods(lines) ──► PromoRule.apply(base) ──► + delivery + fees ──► total
+                         └ kind == goods only          └ cap at base, round down once
+```
+
+- `DiscountBase.goods` is new. It sums the lines whose kind is `goods` and ignores the rest.
+- `PromoRule.apply` now takes the base instead of the cart. It reads nothing but that number, so delivery cannot reach it by any path.
+- `PromoRule.apply` caps a fixed code at the base. Without the cap, a code larger than the goods would eat into delivery.
+- `PromoRule.apply` rounds down once, at the end. Rounding each line lost up to half a unit per line.
+
+The 1000 and 300 cart with a 10% code, line by line:
+
+| Line | Kind | In the base | Taken off |
+|---|---|---|---|
+| Shoes | goods | 600 | 60 |
+| Socks | goods | 400 | 40 |
+| Delivery | delivery | — | 0 |
+| **Total** | | **1000** | **100**, paid 1200 |
+
 **How verified:** each row of the table above is a test. With delivery put back into the base on purpose, four tests went red.
 
 #### Why the base is built and not the delivery added back
@@ -187,6 +214,16 @@ The obvious patch was to keep the old discount and return 10% of the delivery af
 
 - The summary shows the goods line first, then the discount, then delivery, then the total.
 - A cart with no promo code shows no discount line, and nothing else moves.
+
+#### In the code
+
+`Cart.total` now returns its parts, not one number: goods, discount, delivery, fees and the total. `CheckoutSummary.rows` turns those parts into the lines on screen, in a fixed order.
+
+```
+Cart.total ──► Totals(goods 1000, discount 100, delivery 300) ──► CheckoutSummary.rows ──► 4 lines
+```
+
+`CheckoutSummary.rows` leaves out the discount line only when no code was entered. A code that takes off nothing still shows its line at zero, so the customer sees the code was accepted.
 
 **How verified:** a test builds the summary of the 1000 and 300 cart and expects four lines in that order. With delivery merged back into the first line on purpose, two tests went red.
 

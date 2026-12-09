@@ -53,10 +53,6 @@
 
 **Changes:** 1, 2.
 
-#### What appeared
-
-Сумма товаров стала новым свойством только для чтения.
-
 #### What failure this is written against
 
 Промокод на сто процентов при бесплатной доставке давал отрицательный итог.
@@ -64,6 +60,10 @@
 ```swift
 let total = goods - discount(goods) + delivery
 ```
+
+#### In the code
+
+`CartTotals.goods` — новое свойство только для чтения, сумма цен товаров. `CartTotals.total` читает его вместо `subtotal`, и `discount` берёт его базой.
 
 **How verified:** новый тест падает на старом коде и проходит на новом.
 

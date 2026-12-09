@@ -53,10 +53,6 @@
 
 **Changes:** 1, 2.
 
-#### What appeared
-
-The goods total is a new read-only property that sums item prices.
-
 #### What failure this is written against
 
 A promo code of 100% on a free-delivery order returned a negative total.
@@ -64,6 +60,10 @@ A promo code of 100% on a free-delivery order returned a negative total.
 ```swift
 let total = goods - discount(goods) + delivery
 ```
+
+#### In the code
+
+`CartTotals.goods` is a new read-only property that sums item prices. `CartTotals.total` reads it in place of `subtotal`, and `discount` takes it as its base.
 
 **How verified:** the new test fails on the old code and passes now.
 
