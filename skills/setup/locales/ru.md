@@ -42,6 +42,18 @@ Yes | Cancel
 ## auq_create_work_link_options
 Да, создать ссылку | Нет
 
+## auq_create_link
+`## Paths` конфига проекта объявляет ссылку `{path} -> {target}`, а `{path}` в проекте нет. Создать ссылку?
+
+## auq_create_link_options
+Да, создать ссылку | Нет
+
+## auq_declare_link
+`{path}` — ссылка на `{target}`, и реестр документации читает через неё, но `## Paths` её не объявляет, поэтому в свежем клоне такой ссылки нет. Объявить её?
+
+## auq_declare_link_options
+Объявить и убрать из git (рекомендуется) | Объявить и оставить в git | Не объявлять
+
 ## auq_create_docs_map
 Создать `DocsMap.md` — реестр компонентов документации проекта?
 
@@ -184,6 +196,12 @@ Directions: {directions_status}
 
 ## report_work_link_commit
 Закоммить ссылку `Work` вместе с `SPINE.md`: закоммиченная ссылка сама приезжает в каждый клон проекта.
+
+## report_link_broken
+Объявленная ссылка `{path}` не на месте ({kind}). Ничего не изменено; поправь вручную и запусти `/setup` снова.
+
+## report_link_declared
+Ссылка `{path}` объявлена в `## Paths`: `/setup` в любом клоне создаст её. Закоммить конфиг вместе с этим изменением.
 
 ## report_legacy_tasks_layout
 Задачи лежат в старой раскладке — `Tasks` в корне проекта; она продолжает работать. Переход на корень `Work` описан в разделе «Older layouts» в `docs/configuration.md` spine-toolkit.

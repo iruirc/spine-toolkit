@@ -37,6 +37,7 @@ stack    = {axis: value, …} | —       # forwarded to the platform half in st
 tasks    = create | skip              # skips step 6's folder question
 work     = folder | folder-ignored | <path>   # skips step 6's location question
 work_link = commit | ignore           # skips step 6's link question, after a <path>
+links    = ignore | commit | skip     # skips step 6b's declare questions, one answer for every link
 docs_map = create | skip              # skips step 6b's question
 directions = <path> | skip            # skips step 6a's question
 ```
@@ -414,8 +415,38 @@ anything — which is what lets F, G and C take the language and the platform fr
      directions_status = `directions_status_refused` with `{reason}`; a refusal changes nothing on
      disk, and setup continues with the next step.
 
-6b. Optional documentation registry (orthogonal to state, except F):
+6b. Links and the optional documentation registry (orthogonal to state, except F):
    ↓ state F → skip; that state asks nothing (step 4(e)).
+   Links. Every script below runs from the project root.
+      Declared. Run `<core root>/scripts/links.sh check <project root>`; it prints `<path> <kind|ok>` per
+      `- Link:` line of `## Paths`. Exit 2 (no config, or a refused `Link:` line) → its message goes in
+      `{notes}`; skip Declared and Undeclared.
+      ↓ `missing-link` (the line declares a link, its target exists, the link does not) → AUQ using key
+        `auq_create_link` with options `auq_create_link_options`, {path} and {target} = those the line
+        declares. This is consent, not config, and has no input field.
+        ↓ Yes → `<core root>/scripts/links.sh link <project root> <path>`; the line it prints goes in
+          `{notes}`.
+          ↓ `refused: <reason>` (exit 1) → the refusal goes in `{notes}`; nothing else is created.
+        ↓ No → nothing is created; `report_link_broken` goes in `{notes}`.
+      ↓ `missing-target`, `not-a-link` or `wrong-target` → `report_link_broken` with {path} and {kind}
+        goes in `{notes}`; nothing on disk is touched.
+      ↓ `ok` → no question.
+      Undeclared. Run `<core root>/scripts/links.sh scan <project root>`; it prints `<path> -> <readlink>
+      tracked|untracked` per link the registry reads through that `## Paths` does not declare. For each
+      line, AUQ using key `auq_declare_link` with options `auq_declare_link_options`, {path} and
+      {target} = the path and the readlink of the line, unless the input's `links` already answers it
+      (`links = ignore`, `links = commit`, `links = skip`), one answer for every line. The options, in order:
+      declare and stop tracking it in git (the recommended one), declare and keep it in git, do not declare.
+        ↓ the first, or `links = ignore` → `<core root>/scripts/links.sh declare <project root> <path> ignore`.
+        ↓ the second, or `links = commit` → `<core root>/scripts/links.sh declare <project root> <path> commit`.
+        ↓ the third, or `links = skip` → nothing is written.
+        ↓ after a declare: each line it prints goes in `{notes}`, then `report_link_declared` with {path};
+          `refused: <reason>` (exit 1) → the reason goes in `{notes}` and nothing changes.
+      An `untracked` line asks the same question: for it `ignore` only adds the `.gitignore` entry when
+      it is missing.
+   Registry. If the `[DOCS_MAP]` path lies under a declared link, the `auq_create_docs_map` question is
+   never asked, whatever the state of the link: a missing link is mended in Declared, above, and the
+   registry lives in the target. Otherwise:
    If the registry named by [DOCS_MAP] does not exist:
      AUQ using key `auq_create_docs_map` with options `auq_create_docs_map_options`, unless the input's `docs_map` already answers it.
      ↓ Yes, or `docs_map = create` → copy templates/docs-map/DocsMap.md to that path;
@@ -816,6 +847,10 @@ In `templates/claude-md-stub/<lang>.md`:
 - **The declared `Work` link is not in place** → only a missing link is mended, after a yes to
   `auq_create_work_link`; a missing task repository, a folder in the link's place or a link to
   another target is reported and left as it is (step 6, Root).
+- **The declared links** (`- Link:` lines) → a link that is not in place is mended only after a yes to
+  `auq_create_link`; a missing target, a folder or file in the link's place or a link to another target
+  is reported with `report_link_broken` and left as it is. A link the registry reads through is
+  declared only after an answer to `auq_declare_link` or the input's `links` (step 6b, Links).
 - **An old `Tasks` layout** → reported with `report_legacy_tasks_layout`, never moved.
 - **The registry already exists** → no overwrite; report `docs_map_status_already_existed`.
 

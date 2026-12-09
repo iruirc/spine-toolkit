@@ -42,6 +42,18 @@ Commit the link (recommended: it reaches every clone by itself) | Add `/Work` to
 ## auq_create_work_link_options
 Yes, create the link | No
 
+## auq_create_link
+`## Paths` of the project config declares the link `{path} -> {target}`, and the project has no `{path}`. Create the link?
+
+## auq_create_link_options
+Yes, create the link | No
+
+## auq_declare_link
+`{path}` is a link to `{target}`, and the documentation registry reads through it, but `## Paths` does not declare it, so a fresh clone has no such link. Declare it?
+
+## auq_declare_link_options
+Declare it and stop tracking it in git (recommended) | Declare it and keep it in git | Do not declare
+
 ## auq_create_docs_map
 Create `DocsMap.md`, the registry of this project's documentation components?
 
@@ -184,6 +196,12 @@ not created: {reason}
 
 ## report_work_link_commit
 Commit the `Work` link together with `SPINE.md`: a committed link reaches every clone of the project.
+
+## report_link_broken
+The declared link `{path}` is not in place ({kind}). Nothing was changed; put it right by hand, then run `/setup` again.
+
+## report_link_declared
+The link `{path}` is declared in `## Paths`: `/setup` in any clone creates it. Commit the config with this change.
 
 ## report_legacy_tasks_layout
 The tasks live in the old layout, `Tasks` in the project root; it keeps working. Moving to the `Work` root is described under "Older layouts" in `docs/configuration.md` of spine-toolkit.
