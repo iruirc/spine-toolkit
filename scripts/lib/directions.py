@@ -646,7 +646,9 @@ def cmd_enable(root, resolve, path=None):
 
 
 def _enable(root, resolve, path):
-    path = path or DEFAULT_DIR
+    # The default applies only when no path was given: an explicit /Directions is kept as written.
+    given = path is not None
+    path = path if given else DEFAULT_DIR
     problem = _path_problem(path)
     if problem:
         print('refused: %s' % problem)
@@ -670,7 +672,7 @@ def _enable(root, resolve, path):
         if _path_problem(path):
             print('refused: the configured Directions path %r cannot be used' % path)
             return 1
-    if not legacy and configured is None and path == DEFAULT_DIR:
+    if not legacy and configured is None and not given:
         # Any other root: the directions go beside it, in the folder that holds it
         # (<Work>/directions by default).
         path = '/' + os.path.relpath(os.path.join(os.path.dirname(tasks), 'directions'), root)

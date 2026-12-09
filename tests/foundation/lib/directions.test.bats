@@ -1147,6 +1147,17 @@ work_project() {
   [ "$output" = "$(cd "$PROJ" && pwd -P)/Work/directions" ]
 }
 
+@test "enable in a new project keeps an explicit /Directions" {
+  work_project
+  run "$DS" enable "$PROJ" /Directions
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -d "$PROJ/Directions" ] || { echo "$output"; return 1; }
+  [ ! -e "$PROJ/Work" ] || { echo "Work made: $output"; return 1; }
+  grep -qx -- '- Directions: /Directions' "$PROJ/SPINE.md" || { cat "$PROJ/SPINE.md"; return 1; }
+  run "$DS" dir "$PROJ"
+  [ "$output" = "$(cd "$PROJ" && pwd -P)/Directions" ] || { echo "$output"; return 1; }
+}
+
 @test "enable with Work: /Work defaults to /Work/directions" {
   work_project '- Work: /Work'
   run "$DS" enable "$PROJ"

@@ -243,13 +243,15 @@ and refuses without one before it creates anything. Only the `Directions:` line 
   nothing. The line is there and the folder is not: the folder is created at the line's path, and
   `<path>` is ignored.
 - The task root is anything but `<project root>/Tasks` (`conventions/task-settings.md` gives the
-  order it is found in), and `<path>` is the default: the folder `directions` beside the task root, in
+  order it is found in), and no `<path>` is given: the folder `directions` beside the task root, in
   the folder that holds it, written as that path in `## Paths`, with no link. That is
   `<Work>/directions` under a `- Work:` line, `/Work/directions` in a new project with neither line,
-  and `/Work/directions` for `- Tasks: /Work/tasks`. A `<path>` of the user's own is used as it is.
+  and `/Work/directions` for `- Tasks: /Work/tasks`. A `<path>` of the user's own is used as it is,
+  `/Directions` written out included.
 - The folder lies under a `Work` the config declares as a link (`- Work: /Work -> <target>`), and the
   link is not in place: `enable` prints `refused: <reason>`, the reason being the link's message, and
-  creates nothing.
+  creates nothing. The same holds for a `<path>` outside `Work` while the task root lies under that
+  link: directions cannot be turned on while the task root is unusable.
 - Otherwise the task root is `Tasks` in the project root, the old layout, with no line or with
   `- Tasks: /Tasks`, and the layout follows it. A plain folder: a plain folder at `<path>`, the default
   being `/Directions`. `Tasks` is a symlink and `<path>` is the default: the real folder `directions`
