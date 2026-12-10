@@ -782,3 +782,23 @@ commit_config() { # the project's config file is uncommitted state of its own; s
   [ "$status" -eq 2 ] || { echo "$output"; return 1; }
   grep -qF 'usage: task-ranges.sh untouched <task-dir>' <<<"$output" || { echo "$output"; return 1; }
 }
+
+@test "task-ranges.sh reads the config through the library, never the resolver" {
+  ! grep -qF 'resolve-settings' "$TR" || { echo "task-ranges.sh still calls the resolver"; return 1; }
+}
+
+@test "no config above the task folder is exit 2 with the script's own line" {
+  t="$BATS_TEST_TMPDIR/bare/Tasks/ACTIVE/001-y"; mkdir -p "$t"; : >"$t/Task.md"
+  run --separate-stderr "$TR" names "$t"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  [ "$stderr" = "no project config (SPINE.md) at or above $(cd "$t" && pwd -P)" ] || { echo "$stderr"; return 1; }
+  [ -z "$output" ]
+}
+
+@test "a Roots line and an External packages line both bring their checkouts" {
+  # A Roots folder inside the project's own checkout is that checkout, so this one lies beside it.
+  mkdir -p "$BATS_TEST_TMPDIR/side/Lib"; repo "$BATS_TEST_TMPDIR/side/Lib" l.txt
+  printf '## Paths\n\n- Roots: %s/side\n- External packages: /Packages/*\n' "$BATS_TEST_TMPDIR" >"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$TR" names "$TASK"
+  [ "$output" = "$(printf 'proj .\nLib ../side/Lib\nCore Packages/Core\nTasks Tasks')" ] || { echo "$output"; return 1; }
+}

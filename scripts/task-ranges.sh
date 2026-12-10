@@ -18,20 +18,17 @@ set -euo pipefail
 
 [ "$#" -ge 2 ] || { echo "usage: $0 record|tips|ranges|since|dirty|untouched|count|unreachable|commits|last|names|owners <task-dir> [--kind k | --since s [--fallback base] | --action a | <repo> <sha> | <sha>... | <a>..<b>]" >&2; exit 2; }
 [ -d "$2" ] || { echo "not a directory: $2" >&2; exit 2; }
-resolver="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/resolve-settings.sh"
-paths="$("$resolver" raw "$2" Paths)" || exit 2
-# roots[0] is the config's own directory (resolve-settings.sh: search_roots) — empty when
-# no config was found; task-ranges.sh never reads for the file itself (settings-resolver.test.bats
-# — "no script but the resolver parses the config file").
-settings="$("$resolver" json "$2")" || exit 2
-home="$(python3 -c 'import json,sys; r=json.load(sys.stdin)["roots"]; print(r[0] if r else "")' <<<"$settings")"
-# tasks_root: the folder the config's - Tasks: line names, absolute and spelled through its links.
-tasks="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tasks_root") or "")' <<<"$settings")"
+scripts_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-python3 - "$paths" "$home" "$tasks" "$@" <<'PY'
+python3 - "$scripts_dir" "$@" <<'PY'
 import glob, hashlib, json, os, re, subprocess, sys
 
-PATHS, HOME_ARG, TASKS_ARG, CMD, TASK, OPTS = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], os.path.realpath(sys.argv[5]), sys.argv[6:]
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(sys.argv[1], 'lib'))
+from tasks import TasksRootError, find_config, paths_values, tasks_root
+
+CMD, TASK_ARG, OPTS = sys.argv[2], sys.argv[3], sys.argv[4:]
+TASK = os.path.realpath(TASK_ARG)
 KINDS = {'base': ('BASE', 'Base.md'), 'reviewed': ('REVIEWED', 'Review.md'), 'done': ('DONE', 'Done.md'),
          'validated': ('VALIDATED', 'Validation.md')}
 RECORD = re.compile(r'^\[(BASE|REVIEWED|DONE|VALIDATED)_COMMIT\]\s*=\s*(.*)$')
@@ -57,23 +54,27 @@ def inside(path, folder):
     return path == folder or path.startswith(folder + os.sep)
 
 
-# resolve-settings.sh found no config above the task dir: HOME_ARG arrived empty.
-HOME = os.path.realpath(HOME_ARG) if HOME_ARG else None
-if not HOME:
+# The config and the task root come from the resolver's library (lib/tasks.py), found from the task
+# folder as given: a task reached through a linked Tasks folder finds its project through that path only.
+CONFIG = find_config(TASK_ARG)
+if not CONFIG:
     die('no project config (SPINE.md) at or above %s' % TASK)
+try:
+    TASKS = os.path.realpath(tasks_root(CONFIG))
+except TasksRootError as e:
+    die(str(e))
+HOME = os.path.realpath(os.path.dirname(CONFIG))
 # TASK is the physical path, so the root of the config found above is spelled physically too. A task
 # folder outside that root is its own tasks folder.
-TASKS = os.path.realpath(TASKS_ARG)
 if not inside(TASK, TASKS):
     TASKS = TASK
 
 
 def repositories():
     found = [HOME]
-    for line in PATHS.splitlines():
-        m = re.match(r'^-\s*(External packages|Roots):\s*(.+?)\s*$', line)
-        if m:
-            key, pat = m.groups()
+    for key, patterns in (('External packages', paths_values(CONFIG, 'External packages')),
+                          ('Roots', paths_values(CONFIG, 'Roots'))):
+        for pat in patterns:
             rel = pat.lstrip('/') if key == 'External packages' else os.path.expanduser(pat)
             found += [p for p in sorted(glob.glob(os.path.join(HOME, rel))) if os.path.isdir(p)]
     out = {}
