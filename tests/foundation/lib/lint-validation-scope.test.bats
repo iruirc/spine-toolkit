@@ -3,11 +3,14 @@
 # passed twice and left the red test to Review. This lint is the measurement the validator's own
 # word was not: every repository the task touched has a row, and a row's count is the validator's own.
 
-setup() {
+# The project every test starts from is built once: the project repository, the package repository
+# and the tasks repository, with the base recorded. Each test works on its own copy, because some
+# remove Base.md, record again or stop tracking the tasks folder.
+setup_file() {
+  local ROOT PROJ TASK TR
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
-  LINT="$ROOT/scripts/lint-validation-scope.sh"
   TR="$ROOT/scripts/task-ranges.sh"
-  PROJ="$BATS_TEST_TMPDIR/proj"
+  PROJ="$BATS_FILE_TMPDIR/proj"
   TASK="$PROJ/Tasks/ACTIVE/001-x"
   mkdir -p "$TASK/validation-evidence/t" "$PROJ/Packages/Core"
   printf '## Paths\n\n- External packages: /Packages/*\n' >"$PROJ/CLAUDE-spine-toolkit.md"
@@ -17,6 +20,15 @@ setup() {
   repo "$PROJ/Tasks" tasks.txt
   touch "$TASK/validation-evidence/t/app.log" "$TASK/validation-evidence/t/core.log"
   "$TR" record "$TASK"
+}
+
+setup() {
+  ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
+  LINT="$ROOT/scripts/lint-validation-scope.sh"
+  TR="$ROOT/scripts/task-ranges.sh"
+  PROJ="$BATS_TEST_TMPDIR/proj"
+  TASK="$PROJ/Tasks/ACTIVE/001-x"
+  cp -R "$BATS_FILE_TMPDIR/proj" "$PROJ"
 }
 
 repo() { git -C "$1" init -q -b main; commit "$1" "$2"; }
