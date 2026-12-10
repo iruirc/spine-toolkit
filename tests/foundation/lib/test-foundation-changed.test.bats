@@ -435,7 +435,7 @@ mark_always() {
   changed
   [ "$status" -eq 0 ]
   [ "$(names)" = $'a.test.bats\nalways.test.bats\nwith space.test.bats' ]
-  [[ "$stderr_text" == *"changed: always -> always.test.bats"* ]]
+  [[ "$stderr_text" == *"changed: always -> always.test.bats"* ]] || false
 }
 
 @test "changed runs the always tests when the change selects nothing" {
@@ -444,7 +444,7 @@ mark_always() {
   changed
   [ "$status" -eq 0 ]
   [ "$(names)" = "always.test.bats" ]
-  [[ "$stderr_text" == *"changed: scripts/orphan.sh -> no test names it"* ]]
+  [[ "$stderr_text" == *"changed: scripts/orphan.sh -> no test names it"* ]] || false
 }
 
 @test "touched with no arguments adds the always tests" {
@@ -453,7 +453,7 @@ mark_always() {
   touched
   [ "$status" -eq 0 ]
   [ "$(names)" = $'a.test.bats\nalways.test.bats\nwith space.test.bats' ]
-  [[ "$stderr_text" == *"touched: always -> always.test.bats"* ]]
+  [[ "$stderr_text" == *"touched: always -> always.test.bats"* ]] || false
 }
 
 @test "touched with files adds the always tests even when no test names them" {
@@ -462,9 +462,9 @@ mark_always() {
   touched README.md
   [ "$status" -eq 0 ]
   [ "$(names)" = "always.test.bats" ]
-  [[ "$stderr_text" == *"touched: README.md -> no test names it"* ]]
-  [[ "$stderr_text" == *"touched: always -> always.test.bats"* ]]
-  [[ "$stderr_text" != *"touched: no test names these files"* ]]
+  [[ "$stderr_text" == *"touched: README.md -> no test names it"* ]] || false
+  [[ "$stderr_text" == *"touched: always -> always.test.bats"* ]] || false
+  [[ "$stderr_text" != *"touched: no test names these files"* ]] || false
 }
 
 @test "a changed always test appears once" {
@@ -483,11 +483,11 @@ mark_always() {
   changed
   [ "$status" -eq 0 ]
   [ "$output" = "$R/tests/foundation/lib" ]
-  [[ "$stderr_text" != *"always ->"* ]]
+  [[ "$stderr_text" != *"always ->"* ]] || false
   echo more >>"$R/tests/foundation/fixtures/f.txt"
   touched
   [ "$output" = "$R/tests/foundation/lib" ]
-  [[ "$stderr_text" != *"always ->"* ]]
+  [[ "$stderr_text" != *"always ->"* ]] || false
 }
 
 @test "nothing changed runs no always test" {
@@ -498,7 +498,7 @@ mark_always() {
   touched
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  [[ "$stderr_text" == *"touched: nothing differs from HEAD"* ]]
+  [[ "$stderr_text" == *"touched: nothing differs from HEAD"* ]] || false
 }
 
 @test "a mark below line 10 is not read" {
@@ -510,5 +510,5 @@ mark_always() {
   changed
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  [[ "$stderr_text" != *"always ->"* ]]
+  [[ "$stderr_text" != *"always ->"* ]] || false
 }

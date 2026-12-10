@@ -267,7 +267,7 @@ verified_all() {
   run --separate-stderr "$R/scripts/test-foundation.sh" verified
   [ "$status" -eq 0 ]
   [ "$(cat "$BATS_TEST_TMPDIR/bats-args")" = "$R/tests/foundation/lib/always.test.bats" ]
-  [[ "$stderr" == *"verified: always -> always.test.bats"* ]]
+  [[ "$stderr" == *"verified: always -> always.test.bats"* ]] || false
   [ "$(tail -1 "$S")" = "$(tree) via $a" ]
 }
 
