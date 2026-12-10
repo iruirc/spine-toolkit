@@ -543,6 +543,12 @@ The Done stage closes all of Review's findings, {ids}; a fix round would leave t
 ## info_fix_choice_left_next_stage
 The round left {ids} to the stage that closes each; they do not go to a fix round.
 
+## info_fix_choice_left_by_owner
+{ids} left as they are; no round takes them.
+
+## fix_choice_leave_word
+leave
+
 ## info_fix_choice_done_dropped
 The Done stage closes {ids}; they do not go to the fix round.
 

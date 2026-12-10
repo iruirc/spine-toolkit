@@ -26,7 +26,8 @@ fix_choice_auq_intro fix_choice_auq_findings_header fix_choice_auq_recommended f
 fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_action_go_on_incomplete
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
 fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
-info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint"
+info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint
+fix_choice_leave_word info_fix_choice_left_by_owner"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -688,4 +689,49 @@ info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_d
     || { echo "en: fix_choice_other_way_hint"; return 1; }
   key ru fix_choice_other_way_hint | grep -qF "$(unescape '\u0443\u043a\u0430\u0436\u0438 \u0441\u043f\u043e\u0441\u043e\u0431 \u0434\u043b\u044f \u0442\u043e\u0439, \u0447\u0442\u043e \u043e\u0442\u0445\u043e\u0434\u0438\u0442 \u043e\u0442 \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u043e\u0432\u0430\u043d\u043d\u043e\u0433\u043e')" \
     || { echo "ru: fix_choice_other_way_hint"; return 1; }
+}
+
+# The way out of the ways prompt: a finding the owner leaves is one the owner did not check.
+@test "a finding the owner leaves drops out of the round as an unchecked one" {
+  g="$(section "$S" 'Gating')"
+  for f in 'Exit 0 with every one of them named or left' \
+           'Some of them neither named nor left' \
+           'A finding of a `leave` line drops out of the round as if it had not been checked' \
+           "print \`info_fix_choice_left_by_owner\` with \`{ids}\`, the findings left, and take the stop's go-on outcome with its \`Plan.md\` edits, with no second question" \
+           'at the `manual` `CHANGES_REQUESTED` stop, which has no go-on, print `fix_choice_blocking_needs_fix` and show the stop again'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for f in 'Exit 0 with every one of them named,' 'Some of them not named:'; do
+    ! grep -qF -- "$f" <<<"$g" || { echo "Gating still has: $f"; return 1; }
+  done
+}
+
+@test "a typed reply that leaves a finding does as the ways reply does" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a finding of a `leave` line drops out of the round, as one the reply does not name' \
+           '`fix_choice_done_only` is not printed when the reply left a finding'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a finding the owner leaves gets left by owner in Plan.md" {
+  p="$(grep -F 'The line an unticked item gets above' "$S")"
+  grep -qF 'that the owner did not take, a finding of a `leave` line included' <<<"$p" \
+    || { echo "Plan.md paragraph: a left finding gets no left-by-owner"; return 1; }
+}
+
+@test "the leave word is one parse leaves" {
+  printf '## Findings\n\n### Minor\n\n**m1 — Title**\n' >"$BATS_TEST_TMPDIR/Review.md"
+  for l in en ru; do
+    w="$(key "$l" fix_choice_leave_word | sed '/^$/d')"
+    [ -n "$w" ] || { echo "$l: no fix_choice_leave_word"; return 1; }
+    out="$(printf 'm1: %s' "$w" | "$ROOT/scripts/fix-choice.sh" parse "$BATS_TEST_TMPDIR/Review.md")"
+    [ "$out" = 'leave id=m1' ] || { echo "$l: $w -> $out"; return 1; }
+  done
+}
+
+@test "the left-by-owner notice names its ids in both locales" {
+  for l in en ru; do
+    key "$l" info_fix_choice_left_by_owner | grep -qF '{ids}' || { echo "$l: no {ids}"; return 1; }
+  done
 }

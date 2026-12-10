@@ -543,6 +543,12 @@ Review fixes {n}: остались неисправленные находки: 
 ## info_fix_choice_left_next_stage
 Раунд оставил {ids} стадии, которая закроет каждую; в раунд исправлений они не идут.
 
+## info_fix_choice_left_by_owner
+{ids} оставлены как есть, раунд их не берёт.
+
+## fix_choice_leave_word
+оставить
+
 ## info_fix_choice_done_dropped
 {ids} закроет стадия Done; в раунд они не идут.
 
