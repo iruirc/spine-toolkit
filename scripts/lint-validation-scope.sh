@@ -14,8 +14,8 @@ set -euo pipefail
 # task-ranges.sh ranges --since base holds a commit of it (or cannot tell, state not ok) or
 # task-ranges.sh dirty names it — uncommitted state Base.md recorded and nothing changed since is not
 # the task's (conventions/task-ranges.md, Ranges). Every question about git goes through
-# task-ranges.sh; a commit that touches only the tasks folder is not one (the Validation.md commit
-# itself must not age its own row).
+# task-ranges.sh, all of them in one "task-ranges.sh batch" run; a commit that touches only the tasks
+# folder is not one (the Validation.md commit itself must not age its own row).
 #
 # A carried row is judged per repository, never per row: a repository whose modules were carried from
 # different Validations (one module re-run after a commit, the other carried from before it) is
@@ -65,12 +65,31 @@ CARRIED = re.compile(r'carried\s+`?([^\s`]+)`?(?:\s+\((phase\s+\S+|validation)\)
 RECORD = re.compile(r'^\[VALIDATED_COMMIT\]\s*=\s*(.*)$')
 
 
-def ask(command, *args):
-    r = subprocess.run([RANGES, command, GIVEN] + list(args), capture_output=True, text=True)
+ANSWERS = {}
+
+
+def ask_all(requests):
+    # One batch run answers every question the lint will ask: the requests go in as JSON lines, the
+    # answers come back in order, keyed here by the request. A duplicate is asked once.
+    unique = list(dict.fromkeys(tuple(r) for r in requests))
+    r = subprocess.run([RANGES, 'batch', GIVEN], input=''.join(json.dumps(list(q)) + '\n' for q in unique),
+                       capture_output=True, text=True)
     if r.returncode != 0:
         sys.stderr.write(r.stderr)
         sys.exit(2)
-    return r.stdout.strip()
+    answers = [json.loads(l) for l in r.stdout.split('\n') if l.strip()]
+    if len(answers) != len(unique):
+        sys.stderr.write('task-ranges.sh batch answered %d of %d requests\n' % (len(answers), len(unique)))
+        sys.exit(2)
+    return dict(zip(unique, answers))
+
+
+def ask(*request):
+    a = ANSWERS[tuple(request)]
+    if a['code'] != 0:
+        sys.stderr.write(a['err'])
+        sys.exit(2)
+    return a['out'].strip()
 
 
 def cells(line):
@@ -105,6 +124,20 @@ else:
     elif len(table) < 2 or not all(re.fullmatch(r':?-+:?', c) for c in cells(table[1])):
         found.append('section: the header is not followed by a separator line (## Regression set)')
         table = []
+
+# Everything the rest asks of task-ranges.sh goes in one batch: the base ranges, the dirty list and one
+# count per row HEAD or carried sha. A count for a row the checks below reject is never read.
+requests = [['ranges', '--since', 'base'], ['dirty']]
+for line in table[2:]:
+    c = cells(line)
+    if len(c) != len(HEADER):
+        continue
+    if SHA.fullmatch(c[5]):
+        requests.append(['count', c[0], c[5]])
+    m = CARRIED.fullmatch(c[3])
+    if m and SHA.fullmatch(m.group(1)):
+        requests.append(['count', c[0], m.group(1)])
+ANSWERS = ask_all(requests)
 
 known = json.loads(ask('ranges', '--since', 'base'))['repos']
 rows = []  # (repo, module, run, tests, head, log, where)

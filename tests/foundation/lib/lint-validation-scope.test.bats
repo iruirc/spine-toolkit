@@ -3,6 +3,8 @@
 # passed twice and left the red test to Review. This lint is the measurement the validator's own
 # word was not: every repository the task touched has a row, and a row's count is the validator's own.
 
+bats_require_minimum_version 1.5.0
+
 # The project every test starts from is built once: the project repository, the package repository
 # and the tasks repository, with the base recorded. Each test works on its own copy, because some
 # remove Base.md, record again or stop tracking the tasks folder.
@@ -510,4 +512,26 @@ core7() { head7 "$PROJ/Packages/Core"; }
   ! grep -q 'None' <<<"$output" || { echo "$output"; return 1; }
   grep -qx 'Validation.md: reach: base unknown in Packages/Core, confirm the diff reaches no module (row Packages/Core)' <<<"$output" \
     || { echo "$output"; return 1; }
+}
+
+@test "one task-ranges call per run" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  cp -R "$ROOT/scripts" "$BATS_TEST_TMPDIR/s"
+  printf '#!/usr/bin/env bash\necho "$*" >>"%s"\nexec "%s" "$@"\n' "$BATS_TEST_TMPDIR/calls.log" "$ROOT/scripts/task-ranges.sh" \
+    >"$BATS_TEST_TMPDIR/s/task-ranges.sh"
+  vmd FAILED "$(app_row)" "$(core_row)" "$(row Packages/Core Extra "carried $(head7 "$PROJ/Packages/Core")" — — —)"
+  run "$BATS_TEST_TMPDIR/s/lint-validation-scope.sh" "$TASK"
+  [ "$(wc -l <"$BATS_TEST_TMPDIR/calls.log" | tr -d ' ')" = 1 ] || { cat "$BATS_TEST_TMPDIR/calls.log"; return 1; }
+}
+
+@test "a foreign repository's row with a sha HEAD is only a section finding" {
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  vmd FAILED "$(app_row)" "$(core_row)" "$(row nope — ran 1 "$(head7 "$PROJ")" validation-evidence/t/core.log)"
+  run --separate-stderr "$LINT" "$TASK"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$(grep -c nope <<<"$output")" = 1 ] || { echo "$output"; return 1; }
+  grep -qx 'Validation.md: section: nope is not a repository of the task (row nope)' <<<"$output" || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
