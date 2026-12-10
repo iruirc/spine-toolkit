@@ -253,7 +253,7 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
   g="$(section "$S" 'Gating')"
   for f in 'The two rules that follow are about the findings of `Review.md` the Done stage closes that drop out, never those dropped by their `left=` mark' \
            'A mixed reply announces each group with its own key: `info_fix_choice_left_next_stage` for the findings dropped by their `left=` mark, `info_fix_choice_done_dropped` for the findings of `Review.md` the Done stage closes' \
-           'When every named finding drops out and both groups are among them, the round dispatches nothing: announce both keys' \
+           'When every named finding drops out, the reply left none and both groups are among them, the round dispatches nothing: announce both keys' \
            'then ask `stage_done_prompt` as for the `left=` case above, and `fix_choice_done_only` is not printed'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
@@ -568,7 +568,7 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
   for f in 'a named finding `list` printed with `left=validation` or `left=done` drops out of the round whatever its `bare=`' \
            'and is announced with `info_fix_choice_left_next_stage`, `{ids}` being the ones dropped, each with the stage that closes it' \
            'never with `info_fix_choice_done_dropped`, which names only Done' \
-           'a reply whose every named finding is one of those announces the same and asks `stage_done_prompt`'; do
+           'a reply whose every named finding is one of those, and that left none, announces the same and asks `stage_done_prompt`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   ! grep -qF 'and is announced with `info_fix_choice_done_dropped`; a reply whose every named finding' <<<"$g" \
@@ -783,11 +783,25 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
 
 @test "a decision that is a choice is given by its sides" {
   g="$(section "$S" 'Gating')"
-  for f in 'A decision that is a choice is given in `{findings}` by its sides' \
+  for f in 'A decision that is a choice is given in `{findings}` by its sides, one per line, with no letter or number' \
            'each side a whole way, never a bare yes or no' \
            'a side that accepts a risk names it' \
            '`{line}` carries the recommended side verbatim' \
            'name that value or choice itself, a choice by its sides as step 4 gives them'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a finding whose advice asks no change now is not advised: whether to change it now is the owner's" {
+  g="$(section "$S" 'Gating')"
+  grep -qF "a finding whose recommendation asks no change now (step 3) takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" <<<"$g" \
+    || { echo "Gating: no-change advice is advised by default"; return 1; }
+}
+
+@test "a reply that left a finding never asks stage_done_prompt when nothing goes" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a reply whose every named finding is one of those, and that left none, announces the same and asks `stage_done_prompt`' \
+           'When every named finding drops out, the reply left none and both groups are among them'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }

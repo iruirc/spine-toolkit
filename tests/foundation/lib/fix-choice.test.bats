@@ -1306,3 +1306,24 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
   [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'leave id=m2')" ] || { echo "$output"; return 1; }
 }
+
+# A leave phrase is read where it stands: before an id with no words of its own it is that id's, and it
+# never leaves an id that the reply gives a way.
+@test "parse gives a leave phrase before an id to that id, never to another" {
+  printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**s1. C**\n\n**s2. D**\n' >"$R"
+  expect_parse 'leave s1, fix m1' 'named id=s1 bare=0' 'named id=m1 bare=0'
+  expect_parse 'fix m1, leave s1' 'named id=m1 bare=0' 'leave id=s1'
+  expect_parse 'm1: accept the risk, leave s1' 'named id=m1 bare=0' 'leave id=s1'
+  expect_parse 'm1: rename. Leave s1 and s2.' 'named id=m1 bare=0' 'leave id=s1' 'leave id=s2'
+  expect_parse 'm1: leave s1' 'leave id=m1' 'named id=s1 bare=1'
+}
+
+@test "parse leaves on the phrasing the prompts use" {
+  grouped
+  for p in 'leave as it is' 'leave it as it is' 'leave it as is' 'skip it' 'leave alone' 'leave it alone' "don't touch" 'do not touch'; do
+    expect_parse "m2: $p" 'leave id=m2' || return 1
+  done
+  for p in '\u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438' '\u043e\u0441\u0442\u0430\u0432\u044c \u044d\u0442\u043e' '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u044d\u0442\u043e'; do
+    expect_parse "m2: $(unescape "$p")" 'leave id=m2' || return 1
+  done
+}

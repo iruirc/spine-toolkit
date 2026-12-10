@@ -40,11 +40,14 @@
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
 #          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,
 #          m1–m3, m1…m3, m1..m3 - names every finding between its ends as well.
-#          "leave id=<id>" in place of its named line for an id that has a word and whose every text
-#          with a word - its own after each mention, and the text before the first mention - is, once
-#          punctuation, case and the fillers are set aside, one phrase of LEAVE_PHRASES ("leave",
-#          "leave as is", "leave it", "skip" and their Russian kin): the owner leaves the finding as it
-#          is, and no round takes it. "s1: leave, but rename the test" is a way.
+#          "leave id=<id>" in place of its named line for an id the reply leaves as it is, so no round
+#          takes it: once punctuation, case and the fillers are set aside, a mention of it says one
+#          phrase of LEAVE_PHRASES ("leave", "leave as is", "skip it", "don't touch" and their Russian
+#          kin) and no mention gives it other words. A mention says the phrase when its own text is the
+#          phrase ("s1: leave"), or it has no words of its own and the phrase ends the text before it -
+#          the intro ("leave s1 s2"), or an earlier id's text that has words before the phrase, or any
+#          text when the reply has words before its first id ("m1: rename. Leave s1", "fix m1, leave
+#          s1"); such a phrase is then not the earlier id's. "s1: leave, but rename the test" is a way.
 #          Exit 0 a finding named or left and nothing unknown; 1 nothing named or left; 3 something unknown;
 #          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
 #          problems of the file go to stderr as for list.
@@ -178,7 +181,10 @@ ids = [f.id for f in findings if f.id]
 FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
            '\u0434\u0430', '\u043e\u043a', '\u0430\u0433\u0430', '\u0442\u043e\u0436\u0435', '\u0442\u0430\u043a\u0436\u0435', '\u0438', '\u0430', '\u043e\u0431\u0430', '\u043e\u0431\u0435'}
 # The way out: an id whose words are only one of these phrases is left, not named. Compared after phrase().
-LEAVE_PHRASES = ('leave', 'leave as is', 'leave it', 'skip',
+LEAVE_PHRASES = ('leave', 'leave as is', 'leave it', 'skip', 'leave as it is', 'leave it as it is', 'leave it as is',
+                 'skip it', 'leave alone', 'leave it alone', "don't touch", 'do not touch',
+                 '\u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438', '\u043e\u0441\u0442\u0430\u0432\u044c \u044d\u0442\u043e',
+                 '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u044d\u0442\u043e',
                  '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c', '\u043e\u0441\u0442\u0430\u0432\u044c',
                  '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c',
                  '\u043e\u0441\u0442\u0430\u0432\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c',
@@ -232,22 +238,59 @@ def words(text):
 
 
 LEAVE = {phrase(p) for p in LEAVE_PHRASES}
+LONGEST = max(len(p.split()) for p in LEAVE)
+
+
+def head(text):
+    """The words of text before the leave phrase it ends with, or None when it ends with none."""
+    ws = phrase(text).split()
+    for k in range(min(len(ws), LONGEST), 0, -1):
+        if ' '.join(ws[-k:]) in LEAVE:
+            return ws[:-k]
+    return None
+
+
 intro = reply[:mentions[0][0]] if mentions else ''
-# texts[id]: every text that holds for the id and has a word - the intro and the own text of each mention.
+owns = [reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)]
+        for n, (start, end, hits, bad) in enumerate(mentions)]
+# A leave phrase ending the text before a mention is that mention's when the text has words before
+# the phrase, or the reply has words before its first id: "fix m1, leave s1", "m1: rename. Leave s1".
+# Otherwise it is the earlier id's own: "m1: leave s1" leaves m1. The intro's is the first mention's.
+prefix = []
+for n in range(len(mentions)):
+    h = head(intro if n == 0 else owns[n - 1])
+    prefix.append(h is not None and (n == 0 or bool(h) or words(intro)))
+# A mention's own words for leave: its own text, less a leave phrase the next mention took.
+own_words = [head(owns[n]) if n + 1 < len(mentions) and prefix[n + 1] else phrase(owns[n]).split()
+             for n in range(len(mentions))]
+# marked: the mention says leave - its own words are a leave phrase, or it has no words of its own and
+# a leave phrase stands before it, or before the run of such mentions it ends.
+marked, way, chain = [], [], False
+for n in range(len(mentions)):
+    said = ' '.join(own_words[n])
+    chain = not said and (prefix[n] or chain)
+    marked.append(said in LEAVE or chain)
+    way.append(bool(said) and said not in LEAVE)
 texts = {}
+left = set()
+spoken_way = set()
 for n, (start, end, hits, bad) in enumerate(mentions):
-    own = reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)]
     for hit in hits:
         if hit not in named:
             named.append(hit)
             texts[hit] = [intro] if words(intro) else []
-        if words(own):
-            texts[hit].append(own)
+        if words(owns[n]):
+            texts[hit].append(owns[n])
+        if marked[n]:
+            left.add(hit)
+        if way[n]:
+            spoken_way.add(hit)
     for token in bad:
         if token not in unknown:
             unknown.append(token)
+# An id is left when a mention of it says leave and none gives it a way; else named as before.
 for i in named:
-    if texts[i] and all(phrase(t) in LEAVE for t in texts[i]):
+    if i in left and i not in spoken_way:
         print('leave id=%s' % i)
     else:
         print('named id=%s bare=%d' % (i, 0 if texts[i] else 1))
