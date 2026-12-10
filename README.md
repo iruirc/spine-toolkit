@@ -184,9 +184,14 @@ setting — only the response language changes. Convention: `conventions/i18n.md
 ## Development
 
 ```
-bats tests/foundation/lib
+scripts/test-foundation.sh changed
 scripts/lint-i18n.sh
 scripts/lint-locales.sh
 scripts/lint-workflows.sh
 scripts/lint-manifest.sh tests/fixtures/fixture-platform
 ```
+
+`changed` runs the tests that name what the branch touched; `scripts/test-foundation.sh all` runs
+the whole suite. Both run one test file at a time. With GNU `parallel` installed (`brew install
+parallel`), `SPINE_TEST_JOBS=<N>` runs N files at once; put `export SPINE_TEST_JOBS=<N>` in
+`~/.zshrc` to keep it.
