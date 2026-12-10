@@ -193,5 +193,6 @@ scripts/lint-manifest.sh tests/fixtures/fixture-platform
 
 `changed` runs the tests that name what the branch touched; `scripts/test-foundation.sh all` runs
 the whole suite. Both run one test file at a time. With GNU `parallel` installed (`brew install
-parallel`), `SPINE_TEST_JOBS=<N>` runs N files at once; put `export SPINE_TEST_JOBS=<N>` in
-`~/.zshrc` to keep it.
+parallel`), `jobs=<N>` in `tests/foundation/settings.local.conf` (git ignores it) runs N files at
+once; `tests/foundation/settings.conf` holds the committed default, and `SPINE_TEST_JOBS=<N>`
+overrides both for one run.
