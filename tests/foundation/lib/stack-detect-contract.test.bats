@@ -4,7 +4,7 @@
 # every repo signal comes from the platform manifest. A platform word here means
 # the catalog crept back in and core silently detects one ecosystem again.
 #
-# The last two guard the other half of that move: core's prose may only point at
+# The fourth and fifth guard the other half of that move: core's prose may only point at
 # conventions core actually owns — the file this task deletes was referenced from
 # core by a bare relative path the cross-plugin greps cannot see — and a profile's
 # envelope may only say `all` or `[]`, since naming axes there re-hardcodes one
@@ -67,4 +67,26 @@ setup() {
   [ "$n" -ge 7 ] || { echo "found $n envelope(s), expected at least 7"; return 1; }
   offenders="$(grep -vE '^  stack_axes_envelope: \{ may: (all|\[\]), never: (all|\[\]) \}$' <<<"$envelopes" || true)"
   [ -z "$offenders" ] || { echo "envelope names an axis: $offenders"; return 1; }
+}
+
+@test "the orchestrator reaches step 5 without stack-detect only at 4.0 and 4.2" {
+  # An orchestrator once took ## Stack raw for a REFACTOR dispatch and skipped the
+  # call, reading "a configured project costs no read here" as "no call needed".
+  # The raw read loses Task.md's ## 4. [Stack], the ## Modules override, the path
+  # heuristics and `unresolved`; only the never-all envelope (4.2) may take it.
+  OR="$ROOT/skills/orchestrator/SKILL.md"
+  step4="$(sed -n '/^4\. Resolve stack/,/^5\. Resolve start_stage/p' "$OR")"
+  [ -n "$step4" ] || { echo "step 4 not found; the checks went vacuous"; return 1; }
+  # Label every line with the sub-step it sits in, then see which sub-steps skip.
+  labelled="$(awk 'match($0, /^ +4\.[0-9]+[a-z]? /) { s = substr($0, RSTART, RLENGTH); gsub(/ /, "", s) } { print s "\t" $0 }' <<<"$step4")"
+  run sh -c 'grep -F "skip to step 5" | cut -f1 | sort -u | tr "\n" " "' <<<"$labelled"
+  [ "$output" = "4.0 4.2 " ]
+  run sh -c 'grep -F "raw read" | cut -f1 | sort -u | tr "\n" " "' <<<"$labelled"
+  [ "$output" = "4.2 " ]
+  grep -q 'Called on every dispatch that reaches 4.4, configured project or not' <<<"$step4"
+  grep -q 'Reading ## Stack yourself is no substitute' <<<"$step4"
+  # The paragraph is wrapped; join it so a rewrap does not break the check.
+  flat="$(tr '\n' ' ' < "$OR")"
+  grep -q 'Only 4.0 and 4.2 reach step 5 without that call' <<<"$flat"
+  grep -q 'never takes the raw `## Stack` in its place' <<<"$flat"
 }

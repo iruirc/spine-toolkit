@@ -481,9 +481,13 @@ Algorithm:
                (Task.md ## 1. [Files] | fallback: plan's affected paths)
    4.4 {needed, resolved, unresolved} :=
           Skill stack-detect (task_files=scope, envelope=envelope, task_id=task_id)
+       # Called on every dispatch that reaches 4.4, configured project or not.
+       # Reading ## Stack yourself is no substitute: it skips Task.md's
+       # ## 4. [Stack], the ## Modules override, the path heuristics that
+       # pick `needed`, and the `unresolved` list 4.4a and 4.5 act on.
        # stack-detect owns the manifest's ## Heuristics + the per-axis chain.
        # Path matching is free; it opens a file only for an axis the chain
-       # left unresolved, so a configured project costs no read here
+       # left unresolved — that saves file reads, never the call itself
    4.4a if scope is empty (## 1. [Files] absent, blank, or comment-only
         AND no fallback affected paths):
           # defer: do NOT AUQ even for partially-unresolved axes — files
@@ -676,7 +680,10 @@ projects override the global `## Stack` via the project config's `## Modules`.
 The effective precedence is task-local `## 4. [Stack]` → module override →
 global `## Stack` → import scan. When
 `envelope.never == all` (review/epic), the project `## Stack` is read raw and
-passed as ambient informational context only — no chain, no AUQ.
+passed as ambient informational context only — no chain, no AUQ. Only 4.0 and
+4.2 reach step 5 without that call: a profile whose envelope is not `never: all`
+never takes the raw `## Stack` in its place, even when the config answers every
+axis.
 
 **Agent resolution (step 5.7) reads the platform's manifest.** The orchestrator is the only
 place that can: a workflow script's sandbox has no filesystem, which is why the finished map
