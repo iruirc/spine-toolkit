@@ -25,6 +25,11 @@
 #            and exits 2; with nothing differing it says so and runs nothing.
 #   all      when green and the tree did not change during the run, records the tree it verified
 #            in .git/spine-verified-trees (the git common dir), the last 20 trees, newest last.
+# SPINE_TEST_JOBS=N runs the test files of unit, all, changed, touched and verified in parallel, N at
+#   a time: bats gets --jobs N --no-parallelize-within-files. Unset, empty or 1 runs the files one at
+#   a time, the default; the script never counts cores. Parallel runs need GNU parallel on PATH; with
+#   N above 1 and none, it says so on stderr and runs one at a time. 0, or anything that is not a
+#   whole number, is an error: the script exits 2 and runs nothing, changed --list included.
 set -euo pipefail
 
 target="${1:-all}"
@@ -35,6 +40,31 @@ if ! command -v bats >/dev/null 2>&1; then
   echo "error: bats-core not on PATH. install: brew install bats-core" >&2
   exit 3
 fi
+
+# Prints the extra bats arguments SPINE_TEST_JOBS asks for, one per line: nothing, or --jobs, N and
+# --no-parallelize-within-files. Returns 2 on a value that is not a whole number of 1 or more.
+bats_jobs_args() {
+  local v="${SPINE_TEST_JOBS:-}"
+  [ -n "$v" ] || return 0
+  case "$v" in
+    *[!0-9]*) v="" ;;
+  esac
+  if [ -z "$v" ] || [ "$((10#$v))" -lt 1 ]; then
+    echo "test-foundation: SPINE_TEST_JOBS must be a whole number of 1 or more, got '$SPINE_TEST_JOBS'" >&2
+    return 2
+  fi
+  v="$((10#$v))"
+  [ "$v" -gt 1 ] || return 0
+  if ! command -v parallel >/dev/null 2>&1; then
+    echo "test-foundation: SPINE_TEST_JOBS=$v, but GNU parallel is not on PATH; running files one at a time" >&2
+    return 0
+  fi
+  printf '%s\n' --jobs "$v" --no-parallelize-within-files
+}
+
+jobs_args=()
+jobs_out="$(bats_jobs_args)" || exit 2
+while IFS= read -r a; do [ -z "$a" ] || jobs_args+=("$a"); done <<< "$jobs_out"
 
 # `all` differs from `unit` only when an integration suite exists; core has none
 # today, and an `all` hard-coded to lib/ would silently not run one that appears.
@@ -262,11 +292,11 @@ verified_files() {   # <tree>
 }
 
 case "$target" in
-  unit) bats "$lib" ;;
+  unit) bats ${jobs_args[@]+"${jobs_args[@]}"} "$lib" ;;
   all)
     before="$(worktree_tree || true)"
     rc=0
-    bats "${suites[@]}" || rc=$?
+    bats ${jobs_args[@]+"${jobs_args[@]}"} "${suites[@]}" || rc=$?
     after="$(worktree_tree || true)"
     if [ "$rc" -eq 0 ] && [ -n "$before" ] && [ "$before" = "$after" ]; then
       record_green_tree "$before" || echo "test-foundation: could not record the verified tree" >&2
@@ -287,7 +317,7 @@ case "$target" in
     [ -n "$list" ] || exit 0
     chosen=()
     while IFS= read -r s; do chosen+=("$s"); done <<< "$list"
-    bats "${chosen[@]}" ;;
+    bats ${jobs_args[@]+"${jobs_args[@]}"} "${chosen[@]}" ;;
   touched)
     shift
     if [ "$#" -eq 0 ]; then
@@ -306,7 +336,7 @@ case "$target" in
     fi
     chosen=()
     while IFS= read -r s; do chosen+=("$s"); done <<< "$list"
-    bats "${chosen[@]}" ;;
+    bats ${jobs_args[@]+"${jobs_args[@]}"} "${chosen[@]}" ;;
   verified)
     before="$(worktree_tree)" || {
       echo "verified: the script is not at the repository top level" >&2; exit 2; }
@@ -322,7 +352,7 @@ case "$target" in
     if [ -n "$list" ]; then
       chosen=()
       while IFS= read -r s; do chosen+=("$s"); done <<< "$list"
-      bats "${chosen[@]}" || rc=$?
+      bats ${jobs_args[@]+"${jobs_args[@]}"} "${chosen[@]}" || rc=$?
     fi
     after="$(worktree_tree || true)"
     if [ "$rc" -eq 0 ] && [ "$before" = "$after" ]; then
