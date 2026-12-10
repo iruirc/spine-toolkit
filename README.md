@@ -192,7 +192,24 @@ scripts/lint-manifest.sh tests/fixtures/fixture-platform
 ```
 
 `changed` runs the tests that name what the branch touched; `scripts/test-foundation.sh all` runs
-the whole suite. Both run one test file at a time. With GNU `parallel` installed (`brew install
-parallel`), `jobs=<N>` in `dev.local.conf` at the plugin root (git ignores it) runs N files at
-once; `dev.conf` holds the committed default, and `SPINE_TEST_JOBS=<N>`
-overrides both for one run.
+the whole suite. Both run one test file at a time unless `jobs` asks for more (see Development
+settings below).
+
+### Development settings
+
+Settings of this machine for developing the plugin live in two files at the plugin root, read as
+`key=value` lines and never run. `dev.conf` is committed and holds the defaults, with a comment on
+each key. `dev.local.conf` is yours: git ignores it, and a key there wins over `dev.conf`. An
+environment variable wins over both for one command. An empty value counts as unset. The plugin never
+reads either file when it runs for a user.
+
+| key | variable for one command | what it sets | unset |
+|---|---|---|---|
+| `jobs` | `SPINE_TEST_JOBS` | how many test files run at once; more than 1 needs GNU `parallel` (`brew install parallel`) | 1 |
+
+```
+# dev.local.conf
+jobs=8
+```
+
+`spine-ops/scripts/status.sh` shows each key, its value and where it came from.
