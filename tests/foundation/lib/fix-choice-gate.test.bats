@@ -769,3 +769,25 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
   ! grep -q "$(unescape '\u0440\u0435\u0446\u0435\u043d\u0437\u0435\u043d\u0442')" "$L/ru.md" || { echo "ru: still the other word"; return 1; }
   key ru fix_choice_own_way | grep -qF "$(unescape '\u0440\u0435\u0432\u044c\u044e\u0435\u0440')" || { echo "ru: own way has no reviewer"; return 1; }
 }
+
+@test "advice that asks no change now is a way, and the line leaves the finding" {
+  g="$(section "$S" 'Gating')"
+  for f in 'A recommendation that asks no change now — to leave the finding as it is, or a change put off until a condition — is a way of the sources too' \
+           'at `fix_choice_ways_prompt` the line carries the finding as `<id>: ` followed by `fix_choice_leave_word`' \
+           'at `fix_choice_prompt` the line leaves the finding out' \
+           'announced with `fix_choice_own_way`, `{reviewer}` being that recommendation verbatim, and never goes into the line' \
+           '`fix_choice_own_way_none` is only for a recommendation that names no change, now or later'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a decision that is a choice is given by its sides" {
+  g="$(section "$S" 'Gating')"
+  for f in 'A decision that is a choice is given in `{findings}` by its sides' \
+           'each side a whole way, never a bare yes or no' \
+           'a side that accepts a risk names it' \
+           '`{line}` carries the recommended side verbatim' \
+           'name that value or choice itself, a choice by its sides as step 4 gives them'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
