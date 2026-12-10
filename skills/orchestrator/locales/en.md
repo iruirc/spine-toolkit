@@ -505,7 +505,7 @@ Stop
 Stop the run here
 
 ## fix_choice_ways_prompt
-{ids} need your decision: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:
+Your decision is needed for {ids}: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:
 {findings}
 {line}
 

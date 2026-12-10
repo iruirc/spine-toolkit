@@ -1301,7 +1301,7 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
 
 @test "parse keeps a pasted offered line with leave" {
   grouped
-  prompt "$(printf '%s\n' 'm1, m2 need your decision: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:' '- m2 — Plan count is off')"
+  prompt "$(printf '%s\n' 'Your decision is needed for m1, m2: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:' '- m2 — Plan count is off')"
   run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'m1 m2: leave'
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
   [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'leave id=m2')" ] || { echo "$output"; return 1; }

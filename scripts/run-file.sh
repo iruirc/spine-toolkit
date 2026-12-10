@@ -17,8 +17,8 @@
 #          passes its output on, the "dropped" lines of an echoed prompt included. On exit 0 the ids
 #          it names - "named" and "leave" alike - leave every older decision, a decision left with no
 #          id is dropped, and the reply is appended with the "named" ids and, kept beside them, each
-#          one's title as fix-choice.sh list prints it; a reply that names none, only leaves, changes
-#          nothing and exits 0; with --prompt it records only the lines parse kept, without the blank lines
+#          one's title as fix-choice.sh list prints it; a reply that names none, only leaves, records
+#          nothing new, creates no file, and exits 0; with --prompt it records only the lines parse kept, without the blank lines
 #          the echo left at either end. Exit: that of parse (0; 1
 #          no id named; 3 an unknown id; 2 usage, a missing review or prompt); the file changes only
 #          on 0.
@@ -312,17 +312,21 @@ elif cmd == 'add-decision':
     out = done.stdout.decode('utf-8', errors='replace').splitlines()
     named = [line.split()[1][len('id='):] for line in out if line.startswith('named ')]
     left = [line.split()[1][len('id='):] for line in out if line.startswith('leave ')]
-    # A reply that only leaves findings starts no round, so it records nothing.
-    if not named:
+    # A reply that only leaves findings starts no round: it takes them off older decisions, records
+    # nothing new, and creates no file.
+    if not named and not os.path.exists(path):
         sys.exit(0)
     # Read after parse, so an unreadable file never hides what parse said of the reply.
     doc = load()
-    listed = review_titles(opt['--review'])
     kept = []
     for d in decisions_of(doc):
         ids = [i for i in d['ids'] if i not in named and i not in left]
         if ids:
             kept.append(decision(ids, d['text'], d.get('titles')))
+    if not named:
+        save(doc, directives_of(doc), kept)
+        sys.exit(0)
+    listed = review_titles(opt['--review'])
     titles = {i: listed[i][0] for i in named if i in listed}
     text = reply
     if '--prompt' in opt:

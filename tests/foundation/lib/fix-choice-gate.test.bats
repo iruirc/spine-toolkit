@@ -805,3 +805,18 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
+
+@test "the English ways prompt reads for one id as for several" {
+  first="$(key en fix_choice_ways_prompt | sed -n 1p)"
+  ! grep -qF '{ids} need' <<<"$first" || { echo "en: {ids} need"; return 1; }
+  grep -qF 'Your decision is needed for {ids}:' <<<"$first" || { echo "en: $first"; return 1; }
+}
+
+@test "the ways prompt rules say what the notices and the other ids are" {
+  g="$(section "$S" 'Gating')"
+  for f in 'the `fix_choice_own_way` and `fix_choice_own_way_none` notices step 3 prints before it are not an opening of its own' \
+           'the other checked findings are named only in `{line}`' \
+           'goes to `run-file.sh add-decision` all the same, which takes the findings left off older decisions and records nothing new'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
