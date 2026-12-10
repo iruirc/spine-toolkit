@@ -29,13 +29,13 @@ pick() { PYTHONIOENCODING=utf-8 python3 -c 'import json,sys; o=json.load(sys.std
 # Edits the replies on stdin: python statements over the parsed replies o, the arguments after them in a.
 edit() { PYTHONIOENCODING=utf-8 python3 -c 'import json,sys; o=json.load(sys.stdin); a=sys.argv[2:]; exec(sys.argv[1]); print(json.dumps(o))' "$@"; }
 
-prompt_of() { pick "next((c for c in o['calls'] if c['label'] == '$1'), {}).get('prompt') or ''"; }
+prompt_of() { pick "next((c for c in o['calls'] if c.get('label') == '$1'), {}).get('prompt') or ''"; }
 
 @test "fix-review runs one phase built from the findings, never reading the plan" {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" true)")"
-    [ "$(pick "len([c for c in o['calls'] if c['label'].endswith(':read-plan')])" <<<"$out")" = 0 ] || { echo "profile-$p read the plan"; return 1; }
+    [ "$(pick "len([c for c in o['calls'] if (c.get('label') or '').endswith(':read-plan')])" <<<"$out")" = 0 ] || { echo "profile-$p read the plan"; return 1; }
     ph="$(prompt_of "$l:R2" <<<"$out")"
     for f in 'Review fixes 2' 'not in Plan.md yet' 'a race in the cache' 'the retry never stops' 'phase-verification'; do
       grep -qF "$f" <<<"$ph" || { echo "profile-$p: the fix phase lost: $f"; return 1; }
@@ -289,8 +289,8 @@ replies_round() {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' true)")"
-    [ "$(pick "len([c for c in o['calls'] if c['label'] == 'manual-checks:check'])" <<<"$out")" = 1 ] || { echo "profile-$p: no reader after a changed ManualChecks.md"; return 1; }
-    [ "$(pick "(lambda L: (L.index('manual-checks:check') if 'manual-checks:check' in L else -1) < (L.index('validation') if 'validation' in L else -1))([c['label'] for c in o['calls']])" <<<"$out")" = true ] || { echo "profile-$p: the reader did not run before Validation"; return 1; }
+    [ "$(pick "len([c for c in o['calls'] if c.get('label') == 'manual-checks:check'])" <<<"$out")" = 1 ] || { echo "profile-$p: no reader after a changed ManualChecks.md"; return 1; }
+    [ "$(pick "(lambda L: (L.index('manual-checks:check') if 'manual-checks:check' in L else -1) < (L.index('validation') if 'validation' in L else -1))([c.get('label') for c in o['calls']])" <<<"$out")" = true ] || { echo "profile-$p: the reader did not run before Validation"; return 1; }
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"manual_checks_check\": \"off\"")" "$(replies_round "$l" 'code .: 1 commits since validated' true)")"
     [ -z "$(prompt_of manual-checks:check <<<"$out")" ] || { echo "profile-$p: the reader ran with manual_checks_check off"; return 1; }
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' false)")"
@@ -401,9 +401,9 @@ skipped_of() { pick "' '.join(s['stage'] for s in o['result']['stages'] if s.get
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     for rc in 'code .: 1 commits since validated' none; do
       out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"prior_review_status\": \"CHANGES_REQUESTED\"")" "$(replies_round "$l" "$rc" true)")"
-      [ "$(pick "len([c for c in o['calls'] if c['label'] == 'manual-checks:check'])" <<<"$out")" = 1 ] || { echo "profile-$p [$rc]: no reader after a changed ManualChecks.md"; return 1; }
-      [ "$(pick "next((c for c in o['calls'] if c['label'] == 'manual-checks:check'), None)['agentType']" <<<"$out")" = v ] || { echo "profile-$p [$rc]: the reader is not the validator"; return 1; }
-      [ "$(pick "next((c for c in o['calls'] if c['label'] == 'manual-checks:revise'), None)['agentType'] == next((c for c in o['calls'] if c['label'] == '$l:R2'), None)['agentType']" <<<"$out")" = true ] || { echo "profile-$p [$rc]: the revision left the round's author"; return 1; }
+      [ "$(pick "len([c for c in o['calls'] if c.get('label') == 'manual-checks:check'])" <<<"$out")" = 1 ] || { echo "profile-$p [$rc]: no reader after a changed ManualChecks.md"; return 1; }
+      [ "$(pick "next((c for c in o['calls'] if c.get('label') == 'manual-checks:check'), None)['agentType']" <<<"$out")" = v ] || { echo "profile-$p [$rc]: the reader is not the validator"; return 1; }
+      [ "$(pick "next((c for c in o['calls'] if c.get('label') == 'manual-checks:revise'), None)['agentType'] == next((c for c in o['calls'] if c.get('label') == '$l:R2'), None)['agentType']" <<<"$out")" = true ] || { echo "profile-$p [$rc]: the revision left the round's author"; return 1; }
     done
   done
 }

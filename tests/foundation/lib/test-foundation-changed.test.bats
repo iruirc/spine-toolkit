@@ -74,7 +74,7 @@ touched() {
 
 # The files of lib/ as the runner passes them to bats: a whole directory is expanded, in C order.
 lib_files() {
-  ls -1 "$R/tests/foundation/lib" | sed "s|^|$R/tests/foundation/lib/|" | LC_ALL=C sort
+  printf '%s\n' "$R"/tests/foundation/lib/*.bats | LC_ALL=C sort
 }
 
 # The selection as file names, one per line, directories left whole.
