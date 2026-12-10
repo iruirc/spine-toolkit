@@ -159,10 +159,10 @@ changed_suites() {   # <label>
 }
 
 # Prints the test files of every suite `all` runs that carry '# changed: always' in their first 10
-# lines, one absolute path per line, sorted. The mark is for cheap checks of the whole tree, the ones
-# no single change selects because they name nothing and walk everything, the tests themselves
-# included. A file with the mark runs on every change, so an expensive one makes every `touched`
-# expensive.
+# lines, one absolute path per line, sorted. The mark is for cheap checks that walk directories, the
+# ones no single change selects by name because most edits in what they walk are named in no test,
+# the tests themselves included. A file with the mark runs on every change, so an expensive one makes
+# every `touched` expensive.
 always_tests() {
   local f tests line
   tests=("$lib"/*.bats)
