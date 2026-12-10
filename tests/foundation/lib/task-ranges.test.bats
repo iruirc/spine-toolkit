@@ -901,6 +901,14 @@ PY
   grep -qF 'no project config' <<<"$stderr" || { echo "$stderr"; return 1; }
 }
 
+@test "batch with a closed stdin is a usage refusal, exit 2 and no answers" {
+  run --separate-stderr bash -c '"$0" batch "$1" <&-' "$TR" "$TASK"
+  [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+  grep -qF 'usage:' <<<"$stderr" || { echo "$stderr"; return 1; }
+  ! grep -qF 'Bad file descriptor' <<<"$stderr" || { echo "$stderr"; return 1; }
+}
+
 @test "batch with an extra argument is exit 2" {
   run --separate-stderr "$TR" batch "$TASK" extra <<<'["names"]'
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }

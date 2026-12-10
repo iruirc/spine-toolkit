@@ -18,15 +18,18 @@ Done offers a catch-up.
 
 ## Batch
 
-`task-ranges.sh batch <task-dir>` answers many questions over one setup: the config, the
-repositories and their names are read once for all of them. It is meant for a script that asks
-many; an agent asks one command at a time. Each stdin line is one request, a JSON array of strings
-without the task folder, such as `["count", "Packages/Core", "abc1234"]`; blank lines are skipped.
-Each request gets one stdout line, in order, `{"code": …, "err": "…", "out": "…"}`: what the
-single call would exit with and print to stdout and stderr. A request that fails, a line that is
-not such an array, or `batch` inside `batch` is answered with code 2, and the next one is still
-answered. The call itself exits 0, or 2 with no answers when it takes an extra argument or the
-task has no config or a refused task root.
+`task-ranges.sh batch <task-dir>` answers many questions over one setup. It is meant for a script
+that asks many; an agent asks one command at a time. Each stdin line is one request, a JSON array of
+strings without the task folder, such as `["count", "Packages/Core", "abc1234"]`; blank lines are
+skipped. Each request gets one stdout line, in order, `{"code": …, "err": "…", "out": "…"}`: what the
+single call would exit with and print to stdout and stderr. A request that fails, a line that is not
+such an array, or `batch` inside `batch` is answered with code 2, and the next one is still
+answered. The call itself exits 0, or 2 with no answers when it takes an extra argument, the task
+folder is not a directory, stdin is closed, or the task has no config or a refused task root.
+
+What it reads once per call is the config, the repositories and their names. A `record` in the batch
+is seen by the requests after it. Every other question asks git afresh per request, as separate calls
+would.
 
 ## Records
 

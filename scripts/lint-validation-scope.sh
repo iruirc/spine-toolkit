@@ -65,9 +65,6 @@ CARRIED = re.compile(r'carried\s+`?([^\s`]+)`?(?:\s+\((phase\s+\S+|validation)\)
 RECORD = re.compile(r'^\[VALIDATED_COMMIT\]\s*=\s*(.*)$')
 
 
-ANSWERS = {}
-
-
 def ask_all(requests):
     # One batch run answers every question the lint will ask: the requests go in as JSON lines, the
     # answers come back in order, keyed here by the request. A duplicate is asked once.

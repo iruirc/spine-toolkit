@@ -16,14 +16,17 @@
 #        scripts/task-ranges.sh batch  <task-dir>   # stdin: ["<command>", "<arg>"...] per line; stdout: one answer line each
 # Exit:  0, or 2 on a usage error, a record it cannot read, or a recorded repository gone.
 #        batch: 0 once every request is answered, each answer carrying its own code; 2 with no answers on
-#        an extra argument, no config or a refused task root.
+#        an extra argument, a task-dir that is not a directory, a closed stdin, no config or a refused task root.
 set -euo pipefail
 
 [ "$#" -ge 2 ] || { echo "usage: $0 record|tips|ranges|since|dirty|untouched|count|unreachable|commits|last|names|owners|batch <task-dir> [--kind k | --since s [--fallback base] | --action a | <repo> <sha> | <sha>... | <a>..<b>]" >&2; exit 2; }
 [ -d "$2" ] || { echo "not a directory: $2" >&2; exit 2; }
 scripts_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # The program comes in on stdin, so batch reads its requests from the caller's stdin kept on fd 3.
-[ "$1" != batch ] || exec 3<&0
+if [ "$1" = batch ]; then
+  ( exec 3<&0 ) 2>/dev/null || { echo "usage: $0 batch <task-dir>, one JSON array of strings per line on stdin; stdin is closed" >&2; exit 2; }
+  exec 3<&0
+fi
 
 python3 - "$scripts_dir" "$@" <<'PY'
 import contextlib, glob, hashlib, io, json, os, re, subprocess, sys

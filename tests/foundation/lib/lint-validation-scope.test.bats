@@ -520,8 +520,11 @@ core7() { head7 "$PROJ/Packages/Core"; }
   cp -R "$ROOT/scripts" "$BATS_TEST_TMPDIR/s"
   printf '#!/usr/bin/env bash\necho "$*" >>"%s"\nexec "%s" "$@"\n' "$BATS_TEST_TMPDIR/calls.log" "$ROOT/scripts/task-ranges.sh" \
     >"$BATS_TEST_TMPDIR/s/task-ranges.sh"
-  vmd FAILED "$(app_row)" "$(core_row)" "$(row Packages/Core Extra "carried $(head7 "$PROJ/Packages/Core")" — — —)"
+  # Core's row names a HEAD that is not Core's: one finding, read from the same batch.
+  vmd FAILED "$(app_row)" "$(row Packages/Core Core ran 7 "$(head7 "$PROJ")" validation-evidence/t/core.log)" "$(row Packages/Core Extra "carried $(head7 "$PROJ/Packages/Core")" — — —)"
   run "$BATS_TEST_TMPDIR/s/lint-validation-scope.sh" "$TASK"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  grep -q '^Validation.md: stale: HEAD [0-9a-f]* is not in the history of Packages/Core (row Packages/Core, Core)$' <<<"$output" || { echo "$output"; return 1; }
   [ "$(wc -l <"$BATS_TEST_TMPDIR/calls.log" | tr -d ' ')" = 1 ] || { cat "$BATS_TEST_TMPDIR/calls.log"; return 1; }
 }
 
