@@ -40,7 +40,12 @@
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
 #          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,
 #          m1–m3, m1…m3, m1..m3 - names every finding between its ends as well.
-#          Exit 0 a finding named and nothing unknown; 1 nothing named; 3 something unknown;
+#          "leave id=<id>" in place of its named line for an id that has a word and whose every text
+#          with a word - its own after each mention, and the text before the first mention - is, once
+#          punctuation, case and the fillers are set aside, one phrase of LEAVE_PHRASES ("leave",
+#          "leave as is", "leave it", "skip" and their Russian kin): the owner leaves the finding as it
+#          is, and no round takes it. "s1: leave, but rename the test" is a way.
+#          Exit 0 a finding named or left and nothing unknown; 1 nothing named or left; 3 something unknown;
 #          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
 #          problems of the file go to stderr as for list.
 #        scripts/fix-choice.sh pending <Plan.md>
@@ -172,6 +177,13 @@ RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|\u2013|\u2026
 ids = [f.id for f in findings if f.id]
 FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
            '\u0434\u0430', '\u043e\u043a', '\u0430\u0433\u0430', '\u0442\u043e\u0436\u0435', '\u0442\u0430\u043a\u0436\u0435', '\u0438', '\u0430', '\u043e\u0431\u0430', '\u043e\u0431\u0435'}
+# The way out: an id whose words are only one of these phrases is left, not named. Compared after phrase().
+LEAVE_PHRASES = ('leave', 'leave as is', 'leave it', 'skip',
+                 '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c', '\u043e\u0441\u0442\u0430\u0432\u044c',
+                 '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c',
+                 '\u043e\u0441\u0442\u0430\u0432\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c',
+                 '\u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u0442\u044c', '\u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u0439',
+                 '\u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c')
 named, unknown = [], []
 with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
     reply = fh.read()
@@ -211,23 +223,34 @@ for m in TOKEN.finditer(reply):
 mentions.sort()
 
 
+def phrase(text):
+    return ' '.join(w for w in (w.casefold() for w in re.findall(r'[^\W_]+', text)) if w not in FILLERS)
+
+
 def words(text):
-    return any(w.casefold() not in FILLERS for w in re.findall(r'[^\W_]+', text))
+    return phrase(text) != ''
 
 
-intro = words(reply[:mentions[0][0]]) if mentions else False
-spoken = {}
+LEAVE = {phrase(p) for p in LEAVE_PHRASES}
+intro = reply[:mentions[0][0]] if mentions else ''
+# texts[id]: every text that holds for the id and has a word - the intro and the own text of each mention.
+texts = {}
 for n, (start, end, hits, bad) in enumerate(mentions):
-    said = intro or words(reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)])
+    own = reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)]
     for hit in hits:
         if hit not in named:
             named.append(hit)
-        spoken[hit] = spoken.get(hit, False) or said
+            texts[hit] = [intro] if words(intro) else []
+        if words(own):
+            texts[hit].append(own)
     for token in bad:
         if token not in unknown:
             unknown.append(token)
 for i in named:
-    print('named id=%s bare=%d' % (i, 0 if spoken[i] else 1))
+    if texts[i] and all(phrase(t) in LEAVE for t in texts[i]):
+        print('leave id=%s' % i)
+    else:
+        print('named id=%s bare=%d' % (i, 0 if texts[i] else 1))
 for t in unknown:
     print('unknown token=%s' % t)
 sys.exit(3 if unknown else 0 if named else 1)

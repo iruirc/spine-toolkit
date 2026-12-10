@@ -1230,3 +1230,79 @@ MD
   run "$FC" pending
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
 }
+
+# The way out of the ways prompt: an id whose words are only a leave phrase is left, not named.
+RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
+\u043e\u0441\u0442\u0430\u0432\u044c
+\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c
+\u043e\u0441\u0442\u0430\u0432\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c
+\u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u0442\u044c
+\u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u0439
+\u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c'
+
+@test "parse leaves a finding whose words are only a leave phrase" {
+  grouped
+  for p in 'leave' 'leave as is' 'leave it' 'skip'; do
+    expect_parse "m2: $p" 'leave id=m2' || return 1
+  done
+  while IFS= read -r p; do
+    expect_parse "m2: $(unescape "$p")" 'leave id=m2' || return 1
+  done <<<"$RU_LEAVE"
+}
+
+@test "parse leaves an id however the phrase is dressed" {
+  grouped
+  for reply in "m2 $(unescape '\u2014') Leave." '`m2`: "skip"' 'm2: ok, skip' 'm2 LEAVE AS IS'; do
+    expect_parse "$reply" 'leave id=m2' || return 1
+  done
+}
+
+@test "parse reads a leave phrase before the ids as theirs" {
+  grouped
+  expect_parse 'leave m2' 'leave id=m2'
+  expect_parse "$(unescape '\u043e\u0441\u0442\u0430\u0432\u044c') m2" 'leave id=m2'
+}
+
+@test "parse keeps the text after an id to that id" {
+  grouped
+  expect_parse 'm1 m2: leave' 'named id=m1 bare=1' 'leave id=m2'
+}
+
+@test "parse reads more than a leave phrase as a way" {
+  grouped
+  expect_parse 'm2: leave as is, but rename the test' 'named id=m2 bare=0'
+  expect_parse 'leave m1, m2: move the check' 'leave id=m1' 'named id=m2 bare=0'
+}
+
+@test "parse reads an id said with a way and with leave as a way" {
+  grouped
+  expect_parse 'm2: leave. m2: move the check' 'named id=m2 bare=0'
+}
+
+@test "parse leaves every finding of a range" {
+  printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**m3. C**\n' >"$R"
+  expect_parse 'm1-m3: leave' 'leave id=m1' 'leave id=m2' 'leave id=m3'
+}
+
+@test "parse with leave and an unknown id exits 3" {
+  printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**m3. C**\n' >"$R"
+  run "$FC" parse "$R" <<<'m1-m5: leave'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'leave id=m1' 'leave id=m2' 'leave id=m3' 'unknown token=m5')" ] || { echo "$output"; return 1; }
+}
+
+@test "parse exits 0 on leave lines alone and 1 on nothing" {
+  grouped
+  run "$FC" parse "$R" <<<'m2: leave'
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  run "$FC" parse "$R" <<<'leave'
+  [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "parse keeps a pasted offered line with leave" {
+  grouped
+  prompt "$(printf '%s\n' 'm1, m2 need your decision: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:' '- m2 — Plan count is off')"
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'m1 m2: leave'
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'leave id=m2')" ] || { echo "$output"; return 1; }
+}
