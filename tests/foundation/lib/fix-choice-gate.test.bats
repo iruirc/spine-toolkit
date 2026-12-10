@@ -735,3 +735,37 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
     key "$l" info_fix_choice_left_by_owner | grep -qF '{ids}' || { echo "$l: no {ids}"; return 1; }
   done
 }
+
+@test "the ways prompt is one sentence before its colon and names the way out" {
+  for l in en ru; do
+    first="$(key "$l" fix_choice_ways_prompt | sed -n 1p)"
+    word="$(key "$l" fix_choice_leave_word | sed '/^$/d')"
+    [ "${first: -1}" = ':' ] || { echo "$l: $first"; return 1; }
+    grep -qF '{ids}' <<<"$first" || { echo "$l: no {ids}"; return 1; }
+    ! grep -qF '. ' <<<"$first" || { echo "$l: more than one sentence"; return 1; }
+    ! grep -qF ' — ' <<<"$first" || { echo "$l: an aside in dashes"; return 1; }
+    grep -qF "«<id>: $word" <<<"$first" || { echo "$l: no way out «<id>: $word»"; return 1; }
+  done
+}
+
+@test "the ways prompt is printed verbatim with nothing after the line" {
+  g="$(section "$S" 'Gating')"
+  for f in '`fix_choice_ways_prompt` is printed as its key says, verbatim' \
+           "after \`{line}\` nothing is printed until the owner's reply" \
+           "A doubt about a way of its own is a reason to offer the sources' way instead" \
+           '`{ids}` — the findings that wait, comma-separated' \
+           'no text of this step advises a reply that leaves out a finding that waits'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "an own-way notice carries the way alone" {
+  g="$(section "$S" 'Gating')"
+  grep -qF '`{mine}` is the way alone — no id, no quotes of the line, never the whole line — and `{why}` one sentence' <<<"$g" \
+    || { echo "Gating: {mine} and {why} unbounded"; return 1; }
+}
+
+@test "the Russian locale says reviewer one way" {
+  ! grep -q "$(unescape '\u0440\u0435\u0446\u0435\u043d\u0437\u0435\u043d\u0442')" "$L/ru.md" || { echo "ru: still the other word"; return 1; }
+  key ru fix_choice_own_way | grep -qF "$(unescape '\u0440\u0435\u0432\u044c\u044e\u0435\u0440')" || { echo "ru: own way has no reviewer"; return 1; }
+}

@@ -505,7 +505,7 @@ Stop
 Stop the run here
 
 ## fix_choice_ways_prompt
-Some of the checked findings need your decision — what a round left them for, or a decision the advice named — and an agent takes it only from your own words. Send the line as it is or write your own:
+{ids} need your decision: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:
 {findings}
 {line}
 
