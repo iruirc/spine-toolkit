@@ -95,6 +95,20 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(shasum "$RUN")" = "$before" ]
 }
 
+@test "a left id leaves its older decision" {
+  decide 'm1 m2: a'
+  decide 'm1: leave. m2: b'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1: leave. m2: b"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a reply that only leaves records nothing" {
+  decide 'm1: a'
+  before="$(shasum "$RUN")"
+  run decide 'm1: leave'
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$(shasum "$RUN")" = "$before" ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
 @test "a failed add-decision creates no file" {
   run decide 'm9: x'
   [ "$status" -eq 3 ]
