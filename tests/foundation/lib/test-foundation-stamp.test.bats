@@ -22,7 +22,16 @@ setup() {
   printf '# names no path\n' >"$R/tests/foundation/lib/other.test.bats"
   cat >"$BATS_TEST_TMPDIR/bin/bats" <<'FAKE'
 #!/usr/bin/env bash
-printf '%s\n' "$@" >"$BATS_TEST_TMPDIR/bats-args"
+# The report options the runner adds are not part of what the tests compare: -o is saved apart.
+args=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --report-formatter) shift 2 ;;
+    -o) printf '%s\n' "$2" >"$BATS_TEST_TMPDIR/report-dir"; export REPORT_DIR="$2"; shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+printf '%s\n' ${args[@]+"${args[@]}"} >"$BATS_TEST_TMPDIR/bats-args"
 if [ -n "${FAKE_BATS_SIDE:-}" ]; then eval "$FAKE_BATS_SIDE"; fi
 exit "${FAKE_BATS_RC:-0}"
 FAKE

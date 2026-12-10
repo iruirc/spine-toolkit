@@ -193,7 +193,8 @@ scripts/lint-manifest.sh tests/fixtures/fixture-platform
 
 `changed` runs the tests that name what the branch touched; `scripts/test-foundation.sh all` runs
 the whole suite. Both run one test file at a time unless `jobs` asks for more (see Development
-settings below).
+settings below). The runner starts the longest files first, by the times of past runs kept in
+`.git/spine-test-times`; files with no time go first, and deleting that file resets the order.
 
 ### Development settings
 
@@ -213,3 +214,7 @@ jobs=8
 ```
 
 `spine-ops/scripts/status.sh` shows each key, its value and where it came from.
+
+Whatever `jobs` is, every run records how long each test file took in `.git/spine-test-times` and
+starts the longest files first next time, so a parallel run does not end on a long file that started
+late. Files with no recorded time go first; deleting the file resets the order.
