@@ -563,7 +563,7 @@ track_tasks() { # the tasks folder tracked by the project repository instead of 
 @test "the usage line names every command" {
   run "$TR" bogus
   [ "$status" -eq 2 ]
-  for c in record tips ranges since dirty count unreachable commits last names owners; do
+  for c in record tips ranges since dirty count unreachable commits last names owners batch; do
     grep -qF "$c" <<<"$output" || { echo "usage lacks $c: $output"; return 1; }
   done
 }
@@ -801,4 +801,109 @@ commit_config() { # the project's config file is uncommitted state of its own; s
   printf '## Paths\n\n- Roots: %s/side\n- External packages: /Packages/*\n' "$BATS_TEST_TMPDIR" >"$PROJ/CLAUDE-spine-toolkit.md"
   run "$TR" names "$TASK"
   [ "$output" = "$(printf 'proj .\nLib ../side/Lib\nCore Packages/Core\nTasks Tasks')" ] || { echo "$output"; return 1; }
+}
+
+# $1 command, rest its arguments: the single call and the same request in batch answer the same.
+same_as_single() {
+  run --separate-stderr "$TR" "$1" "$TASK" "${@:2}"; s_code=$status s_out=$output s_err=$stderr
+  req="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "$@")"
+  run --separate-stderr "$TR" batch "$TASK" <<<"$req"
+  [ "$status" -eq 0 ] || { echo "batch: $status $stderr"; return 1; }
+  python3 - "$s_code" "$s_out" "$s_err" "$output" <<'PY' || return 1
+import json, sys
+code, out, err, line = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+a = json.loads(line)
+# bats strips one trailing newline from $output and $stderr
+ok = (a['code'], a['out'].rstrip('\n'), a['err'].rstrip('\n')) == (code, out, err)
+print('' if ok else 'single %r / batch %r' % ((code, out, err), a)); sys.exit(0 if ok else 1)
+PY
+}
+
+json_str() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+
+@test "batch answers every command as its single call does" {
+  "$TR" record "$TASK"
+  base="$(git -C "$PROJ" rev-parse HEAD)"
+  commit "$PROJ" a.txt
+  commit "$PROJ/Packages/Core" c.txt
+  commit "$PROJ/Tasks" ACTIVE/001-x/Plan.md
+  head="$(git -C "$PROJ" rev-parse HEAD)"
+  echo x >"$PROJ/untracked.txt"
+  same_as_single tips --kind done
+  same_as_single ranges --since base
+  same_as_single ranges --since done --fallback base
+  same_as_single since --action run
+  same_as_single dirty
+  same_as_single untouched
+  same_as_single count . "$head"
+  same_as_single count nope abc1234
+  same_as_single unreachable "$head" deadbee
+  same_as_single commits "$base..$head"
+  same_as_single commits deadbee..beefdea
+  same_as_single last
+  same_as_single names
+  same_as_single owners "$head"
+  same_as_single since --action bogus
+  same_as_single bogus
+}
+
+@test "record in batch writes Base.md as the single call does" {
+  echo x >"$PROJ/untracked.txt"
+  cp -R "$PROJ" "$BATS_TEST_TMPDIR/copy"
+  "$TR" record "$BATS_TEST_TMPDIR/copy/Tasks/ACTIVE/001-x"
+  run --separate-stderr "$TR" batch "$TASK" <<<'["record"]'
+  [ "$status" -eq 0 ] || { echo "$status $stderr"; return 1; }
+  [ "$output" = '{"code": 0, "err": "", "out": ""}' ] || { echo "$output"; return 1; }
+  cmp "$TASK/Base.md" "$BATS_TEST_TMPDIR/copy/Tasks/ACTIVE/001-x/Base.md" || { cat "$TASK/Base.md"; return 1; }
+}
+
+@test "record then unreachable in one batch" {
+  # The first request reads Base.md before record writes it: the third must read the new one.
+  head="$(git -C "$PROJ" rev-parse HEAD)"
+  run "$TR" unreachable "$TASK" "$head"; before="$output"
+  run --separate-stderr "$TR" batch "$TASK" <<<"$(printf '["unreachable", "%s"]\n["record"]\n["unreachable", "%s"]' "$head" "$head")"
+  [ "$status" -eq 0 ] || { echo "$status $stderr"; return 1; }
+  got="$output"
+  run "$TR" unreachable "$TASK" "$head"; after="$output"
+  [ "$after" = "$head" ] && [ -z "$before" ] || { echo "before: $before after: $after"; return 1; }
+  exp="$(printf '{"code": 0, "err": "", "out": ""}\n{"code": 0, "err": "", "out": ""}\n{"code": 0, "err": "", "out": %s}' "$(json_str "$head"$'\n')")"
+  [ "$got" = "$exp" ] || { echo "got: $got"; echo "expected: $exp"; return 1; }
+}
+
+@test "a failing request leaves its neighbours answered" {
+  run --separate-stderr "$TR" batch "$TASK" <<<$'["names"]\n["bogus"]\n["names"]'
+  [ "$status" -eq 0 ] || { echo "$status $stderr"; return 1; }
+  python3 - "$output" <<'PY'
+import json, sys
+a = [json.loads(l) for l in sys.argv[1].splitlines()]
+assert [x['code'] for x in a] == [0, 2, 0], a
+assert a[0]['out'] and a[0]['out'] == a[2]['out'], a
+assert 'unknown command' in a[1]['err'], a
+PY
+}
+
+@test "a line that is not a JSON array of strings, and a nested batch, are code 2" {
+  run --separate-stderr "$TR" batch "$TASK" <<<$'not json\n{"a":1}\n\n["count", 1]\n   \n[]\n["batch"]'
+  [ "$status" -eq 0 ] || { echo "$status $stderr"; return 1; }
+  python3 - "$output" <<'PY'
+import json, sys
+a = [json.loads(l) for l in sys.argv[1].splitlines()]
+assert len(a) == 5, a
+assert all(x['code'] == 2 and x['err'] and not x['out'] for x in a), a
+PY
+}
+
+@test "batch with no config is exit 2 and no answers" {
+  t="$BATS_TEST_TMPDIR/bare/Tasks/ACTIVE/001-y"; mkdir -p "$t"
+  run --separate-stderr "$TR" batch "$t" <<<'["names"]'
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+  grep -qF 'no project config' <<<"$stderr" || { echo "$stderr"; return 1; }
+}
+
+@test "batch with an extra argument is exit 2" {
+  run --separate-stderr "$TR" batch "$TASK" extra <<<'["names"]'
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+  grep -qF 'usage: task-ranges.sh batch' <<<"$stderr" || { echo "$stderr"; return 1; }
 }
