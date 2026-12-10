@@ -6,5 +6,5 @@
 __pycache__/
 # superpowers specs and plans live in the private spine-docs repo.
 docs/superpowers/
-# Per-machine test runner settings, see tests/foundation/settings.conf.
-/tests/foundation/settings.local.conf
+# Per-machine development settings, see dev.conf.
+/dev.local.conf

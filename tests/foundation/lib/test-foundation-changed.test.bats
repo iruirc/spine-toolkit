@@ -15,7 +15,9 @@ setup() {
            "$R/tests/foundation/lib"
   mkdir -p "$R/skills/task-report" "$R/skills/task-report-x" "$R/conventions" "$R/templates" \
            "$R/workflows" "$R/commands"
+  mkdir -p "$R/scripts/lib"
   cp "$ROOT/scripts/test-foundation.sh" "$R/scripts/test-foundation.sh"
+  cp "$ROOT/scripts/lib/dev-conf.sh" "$R/scripts/lib/dev-conf.sh"
   echo a >"$R/scripts/a.sh"
   echo o >"$R/scripts/orphan.sh"
   echo c >"$R/scripts/café.sh"
