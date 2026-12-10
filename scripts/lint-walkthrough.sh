@@ -99,7 +99,7 @@ else
 fi
 
 python3 - "$HERE/task-ranges.sh" "$1" "$current" "$HERE/lib" "$mode" "$wps" "$history" <<'PY'
-import os, re, subprocess, sys
+import json, os, re, subprocess, sys
 
 RANGES, TASK, CURRENT, MODE = sys.argv[1], sys.argv[2], sys.argv[3] == '1', sys.argv[5]
 WPS = int(sys.argv[6]) if sys.argv[6] else None
@@ -180,33 +180,52 @@ if MODE == 'stale':
     stale()
 
 
-def ranges(*args):
-    r = subprocess.run([RANGES] + list(args), capture_output=True, text=True)
+ANSWERS = {}
+
+
+def ask_all(requests):
+    # One batch run answers every question the lint will ask: the requests go in as JSON lines, the
+    # answers come back in order, keyed here by the request. A duplicate is asked once.
+    unique = list(dict.fromkeys(tuple(r) for r in requests))
+    r = subprocess.run([RANGES, 'batch', TASK], input=''.join(json.dumps(list(q)) + '\n' for q in unique),
+                       capture_output=True, text=True)
     if r.returncode != 0:
         sys.stderr.write(r.stderr)
         sys.exit(2)
-    return r.stdout.split()
+    answers = [json.loads(l) for l in r.stdout.split('\n') if l.strip()]
+    if len(answers) != len(unique):
+        sys.stderr.write('task-ranges.sh batch answered %d of %d requests\n' % (len(answers), len(unique)))
+        sys.exit(2)
+    return dict(zip(unique, answers))
+
+
+def ask(*request):
+    a = ANSWERS[tuple(request)]
+    if a['code'] != 0:
+        sys.stderr.write(a['err'])
+        sys.exit(2)
+    return a['out']
+
+
+def ranges(*args):
+    return ask(*args).split()
 
 
 def span(a, b, where):
     # A range the file itself spells wrong is a finding about the file, not a failure of the lint.
-    r = subprocess.run([RANGES, 'commits', TASK, '%s..%s' % (a, b)], capture_output=True, text=True)
-    if r.returncode != 0 and 'no repository of the task holds' in r.stderr:
+    r = ANSWERS[('commits', '%s..%s' % (a, b))]
+    if r['code'] != 0 and 'no repository of the task holds' in r['err']:
         found.append('range: %s..%s is not a range of one repository (%s)' % (a, b, where))
         return None
-    if r.returncode != 0:
-        sys.stderr.write(r.stderr)
+    if r['code'] != 0:
+        sys.stderr.write(r['err'])
         sys.exit(2)
-    return r.stdout.split()
+    return r['out'].split()
 
 
 def repo_names():
     """(name, path) per repository of the task, as task-ranges.sh names prints them."""
-    r = subprocess.run([RANGES, 'names', TASK], capture_output=True, text=True)
-    if r.returncode != 0:
-        sys.stderr.write(r.stderr)
-        sys.exit(2)
-    return [tuple(line.split(' ', 1)) for line in r.stdout.splitlines()]
+    return [tuple(line.split(' ', 1)) for line in ask('names').splitlines()]
 
 
 def cells(line):
@@ -457,7 +476,24 @@ for row in perimeter:
         declared.append((row[0].strip('`'), m.group(2), m.group(3) or m.group(2), row[columns[1]]))
 
 ends = sorted({s for (a, b), _ in named for s in (a, b) if s} | {s for _, a, b, _ in declared for s in (a, b)})
-gone = set(ranges('unreachable', TASK, *ends)) if ends else set()
+# A reference names the repository that holds its commit. A sha no repository holds is not a wrong
+# name: ## Commits reports it as unreachable, and elsewhere it is left alone — `lodash@1234567` is a
+# version, not a commit.
+refs = [r for r in references(text) if r[0] is not None]
+ref_ends = sorted({s for _, a, b, _ in refs for s in (a, b) if s})
+
+# Everything the rest asks of task-ranges.sh goes in one batch. An answer for a range whose end is
+# unreachable is never read: only the unreachable finding is made for it.
+requests = [['unreachable'] + ends] if ends else []
+requests += [['commits', '%s..%s' % (a, b)] for (a, b), _ in named if b]
+requests += [['commits', '%s..%s' % (a, b)] for _, a, b, _ in declared]
+requests.append(['names'])
+if ref_ends:
+    requests.append(['owners'] + ref_ends)
+if CURRENT:
+    requests.append(['last'])
+ANSWERS = ask_all(requests)
+gone = set(ranges('unreachable', *ends)) if ends else set()
 
 found = []
 for (a, b), w in named:
@@ -486,19 +522,10 @@ for repo, a, b, count in declared:
     if count.strip() != str(len(listed)):
         found.append('count: the header says %s, the range holds %d (%s)' % (count.strip(), len(listed), repo))
 
-# A reference names the repository that holds its commit. A sha no repository holds is not a wrong
-# name: ## Commits reports it as unreachable, and elsewhere it is left alone — `lodash@1234567` is a
-# version, not a commit.
 known = {name for name, _ in repo_names()}
-refs = [r for r in references(text) if r[0] is not None]
-ends = sorted({s for _, a, b, _ in refs for s in (a, b) if s})
 held = {}
-if ends:
-    r = subprocess.run([RANGES, 'owners', TASK] + ends, capture_output=True, text=True)
-    if r.returncode != 0:
-        sys.stderr.write(r.stderr)
-        sys.exit(2)
-    held = {line.split()[0]: set(line.split()[1:]) for line in r.stdout.splitlines()}
+if ref_ends:
+    held = {line.split()[0]: set(line.split()[1:]) for line in ask('owners', *ref_ends).splitlines()}
 found += ['repository: %s is not a repository of the task (%s)' % (name, w) for name, a, b, w in refs
           if name not in known and any(held.get(s) for s in (a, b) if s)]
 for name, a, b, w in refs:
@@ -514,12 +541,8 @@ if not CURRENT:
     found += style(text, deep, WPS or words_per_sentence(TASK, 'lint-walkthrough.sh'))
 
 if CURRENT:
-    r = subprocess.run([RANGES, 'last', TASK], capture_output=True, text=True)
-    if r.returncode != 0:
-        sys.stderr.write(r.stderr)
-        sys.exit(2)
     by_path = {rel: name for name, rel in repo_names()}
-    for repo, sha in (line.rsplit(' ', 1) for line in r.stdout.splitlines()):
+    for repo, sha in (line.rsplit(' ', 1) for line in ask('last').splitlines()):
         repo = by_path.get(repo, repo)
         if sha == 'unknown':
             found.append('behind: no base to find the newest commit by (%s)' % repo)

@@ -799,3 +799,25 @@ core() { # a package Packages/Core with one commit, exported as C1
   run "$LINT" "$TASK"
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
 }
+
+@test "one task-ranges call per run, --current included" {
+  # A copy of the plugin's scripts and runtimes, the one task-ranges.sh in it logging each call: the
+  # style pass resolves its budget through the plugin root beside the scripts.
+  mkdir "$BATS_TEST_TMPDIR/plugin"
+  cp -R "$ROOT/scripts" "$ROOT/runtimes" "$BATS_TEST_TMPDIR/plugin"
+  printf '#!/usr/bin/env bash\necho "$*" >>"%s"\nexec "%s" "$@"\n' "$BATS_TEST_TMPDIR/calls.log" "$ROOT/scripts/task-ranges.sh" \
+    >"$BATS_TEST_TMPDIR/plugin/scripts/task-ranges.sh"
+  # Two named ranges, a perimeter row whose count is wrong, and a prefixed reference in the prose.
+  walkthrough deep "$(printf '### 1. `proj@%s` — first\n\n### Bookkeeping\n\n- `proj@%s..%s` — both.\n- `proj@%s..%s` — the second.' "$A1" "$A1" "$A2" "$A2" "$A2")" "$A1..$A2" 3
+  python3 -c 'import sys; p=sys.argv[1]; t=open(p).read(); open(p,"w").write(t.replace("## Summary\n\nx", "## Summary\n\nThe change `proj@%s` moved it." % sys.argv[2], 1))' "$TASK/Walkthrough.md" "$A1"
+  run "$BATS_TEST_TMPDIR/plugin/scripts/lint-walkthrough.sh" "$TASK"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  grep -qxF "Walkthrough.md: count: the header says 3, the range holds 2 (proj)" <<<"$output" || { echo "$output"; return 1; }
+  [ "$(wc -l <"$BATS_TEST_TMPDIR/calls.log" | tr -d ' ')" = 1 ] || { cat "$BATS_TEST_TMPDIR/calls.log"; return 1; }
+  rm "$BATS_TEST_TMPDIR/calls.log"
+  commit d.txt; d="$(git -C "$PROJ" rev-parse --short=7 HEAD)"
+  run "$BATS_TEST_TMPDIR/plugin/scripts/lint-walkthrough.sh" --current "$TASK"
+  [ "$status" -eq 1 ] || { echo "current: $status $output"; return 1; }
+  grep -qxF "Walkthrough.md: behind: $d is not named in ## Commits (proj)" <<<"$output" || { echo "$output"; return 1; }
+  [ "$(wc -l <"$BATS_TEST_TMPDIR/calls.log" | tr -d ' ')" = 1 ] || { cat "$BATS_TEST_TMPDIR/calls.log"; return 1; }
+}
