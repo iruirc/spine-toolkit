@@ -371,7 +371,7 @@ expand_files() {   # <path>...
 order_files() {   # <file>...
   [ "$#" -gt 0 ] || return 0
   local T
-  { if T="$(times_path)" && [ -f "$T" ]; then sed 's/^/T\t/' "$T"; fi
+  { if T="$(times_path)" && [ -f "$T" ]; then awk '{ print "T\t" $0 }' "$T"; fi
     printf 'F\t%s\n' "$@"; } |
     SPINE_ROOT="$root" awk '
       BEGIN { root = ENVIRON["SPINE_ROOT"] }
@@ -437,6 +437,13 @@ record_times() {   # <report.xml> <file>...
   } >"$tmp" 2>/dev/null && mv "$tmp" "$T" 2>/dev/null || { rm -f "$tmp"; return 1; }
 }
 
+# The report directory of the run in progress, removed on exit; an interrupt or a termination exits, so
+# it is removed then too. The exit status is the one the script was leaving with.
+report_dir=""
+trap 'rm -rf "$report_dir"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # Runs bats on the given paths with the jobs arguments, the longest files first (order_files), and
 # records the times of the run (record_times) whether it passed or not. Returns the bats exit code; a
 # time that could not be recorded is a warning on stderr and changes nothing else.
@@ -445,12 +452,14 @@ run_bats() {   # <path>...
   while IFS= read -r f; do [ -z "$f" ] || files+=("$f"); done < <(expand_files "$@")
   while IFS= read -r f; do [ -z "$f" ] || ordered+=("$f"); done < <(order_files ${files[@]+"${files[@]}"})
   report="$(mktemp -d 2>/dev/null)" || report=""
+  report_dir="$report"
   [ -z "$report" ] || opts=(--report-formatter junit -o "$report")
   bats ${jobs_args[@]+"${jobs_args[@]}"} ${opts[@]+"${opts[@]}"} ${ordered[@]+"${ordered[@]}"} || rc=$?
   if [ -n "$report" ]; then
     record_times "$report/report.xml" ${ordered[@]+"${ordered[@]}"} ||
       echo "test-foundation: could not record test times" >&2
     rm -rf "$report"
+    report_dir=""
   fi
   return "$rc"
 }

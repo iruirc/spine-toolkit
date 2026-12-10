@@ -135,9 +135,9 @@ run_unit() { run --separate-stderr "$R/scripts/test-foundation.sh" "$@"; }
 @test "a suite name two passed files share records neither" {
   mkdir "$R/tests/foundation/integration"
   printf '# x\n' >"$R/tests/foundation/integration/a.test.bats"
-  FAKE_BATS_SIDE='report a=3' run_unit all
+  FAKE_BATS_SIDE='report a=3 b=2' run_unit all
   [ "$status" -eq 0 ]
-  [ ! -e "$T" ] || ! grep -q 'a\.test\.bats' "$T"
+  [ "$(cat "$T")" = "2 $L/b.test.bats" ]
 }
 
 @test "an unwritable times file warns and keeps the exit code" {
@@ -165,4 +165,18 @@ run_unit() { run --separate-stderr "$R/scripts/test-foundation.sh" "$@"; }
   [ "$(order)" = "b c a" ]
   [ "$(grep -c "a.test.bats" "$T")" -eq 1 ]
   grep -qx "4 $L/a.test.bats" "$T"
+}
+
+@test "the report directory is removed after a run" {
+  FAKE_BATS_SIDE='report a=1' run_unit unit
+  [ "$status" -eq 0 ]
+  [ -n "$(cat "$BATS_TEST_TMPDIR/report-dir")" ]
+  [ ! -e "$(cat "$BATS_TEST_TMPDIR/report-dir")" ]
+}
+
+@test "the report directory is removed when the run is terminated, and the exit code says so" {
+  FAKE_BATS_SIDE='kill -TERM "$PPID"; sleep 1' run_unit unit
+  [ "$status" -eq 143 ]
+  [ -n "$(cat "$BATS_TEST_TMPDIR/report-dir")" ]
+  [ ! -e "$(cat "$BATS_TEST_TMPDIR/report-dir")" ]
 }
