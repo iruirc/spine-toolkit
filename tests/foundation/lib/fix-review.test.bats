@@ -22,15 +22,20 @@ replies() { # $1 lower-case stage, $2 committed true|false
 
 run_profile() { node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-$1.js" "$2" "$3"; }
 
-pick() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = eval(process.argv[1]); console.log(typeof v === "string" ? v : JSON.stringify(v))' "$1"; }
+# jq-free reading of the JSON: python evaluates an expression over the parsed output `o`. A string
+# prints as it is, anything else as compact JSON (so a boolean prints true or false).
+pick() { PYTHONIOENCODING=utf-8 python3 -c 'import json,sys; o=json.load(sys.stdin); v=eval(sys.argv[1]); print(v if isinstance(v,str) else json.dumps(v,separators=(",",":"),ensure_ascii=False))' "$1"; }
 
-prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''"; }
+# Edits the replies on stdin: python statements over the parsed replies o, the arguments after them in a.
+edit() { PYTHONIOENCODING=utf-8 python3 -c 'import json,sys; o=json.load(sys.stdin); a=sys.argv[2:]; exec(sys.argv[1]); print(json.dumps(o))' "$@"; }
+
+prompt_of() { pick "next((c for c in o['calls'] if c['label'] == '$1'), {}).get('prompt') or ''"; }
 
 @test "fix-review runs one phase built from the findings, never reading the plan" {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" true)")"
-    [ "$(pick "o.calls.filter((c) => c.label.endsWith(':read-plan')).length" <<<"$out")" = 0 ] || { echo "profile-$p read the plan"; return 1; }
+    [ "$(pick "len([c for c in o['calls'] if c['label'].endswith(':read-plan')])" <<<"$out")" = 0 ] || { echo "profile-$p read the plan"; return 1; }
     ph="$(prompt_of "$l:R2" <<<"$out")"
     for f in 'Review fixes 2' 'not in Plan.md yet' 'a race in the cache' 'the retry never stops' 'phase-verification'; do
       grep -qF "$f" <<<"$ph" || { echo "profile-$p: the fix phase lost: $f"; return 1; }
@@ -38,7 +43,7 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
     for l2 in validation review done; do
       [ -n "$(prompt_of "$l2" <<<"$out")" ] || { echo "profile-$p: $l2 did not run after the fix"; return 1; }
     done
-    [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = stop ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = stop ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
 
@@ -59,7 +64,7 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies "$l" false)")"
     [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran on an uncommitted fix"; return 1; }
-    [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = ask_user ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = ask_user ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
 
@@ -104,10 +109,10 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
 @test "CHANGES_REQUESTED returns the reviewer's findings" {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
-    rep="$(replies "$l" true | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); o.review = {review_status: "CHANGES_REQUESTED", artifact_path: "r", summary: "s", blocking_findings: ["a race"], done_findings: ["a typo in Plan.md"]}; console.log(JSON.stringify(o))')"
+    rep="$(replies "$l" true | edit 'o["review"] = {"review_status": "CHANGES_REQUESTED", "artifact_path": "r", "summary": "s", "blocking_findings": ["a race"], "done_findings": ["a typo in Plan.md"]}')"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$rep")"
-    [ "$(pick 'o.result.blocking_findings' <<<"$out")" = '["a race"]' ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
-    [ "$(pick 'o.result.done_findings' <<<"$out")" = '["a typo in Plan.md"]' ] || { echo "profile-$p: done_findings lost"; return 1; }
+    [ "$(pick "o['result']['blocking_findings']" <<<"$out")" = '["a race"]' ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['done_findings']" <<<"$out")" = '["a typo in Plan.md"]' ] || { echo "profile-$p: done_findings lost"; return 1; }
   done
 }
 
@@ -132,7 +137,7 @@ prompt_of() { pick "(o.calls.find((c) => c.label === '$1') || {}).prompt || ''";
 }
 
 # The R2 reply carries $2 as its unfixed list (a JSON array).
-replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); o[process.argv[1] + ":R2"].unfixed = JSON.parse(process.argv[2]); console.log(JSON.stringify(o))' "$1" "$2"; }
+replies_unfixed() { replies "$1" true | edit 'o[a[0] + ":R2"]["unfixed"] = json.loads(a[1])' "$1" "$2"; }
 
 @test "the fix phase brief fixes the row id and the English title" {
   for pair in $PAIRS; do
@@ -182,9 +187,9 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
       grep -qF -- "$f" <<<"$d" || { echo "profile-$p: the Done prompt lost: $f"; return 1; }
     done
     if grep -qF 'last "Review fixes' <<<"$d"; then echo "profile-$p: Done reads only the last round"; return 1; fi
-    rep="$(replies "$l" true | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); o.done.left_open = ["m3 — the retry check"]; console.log(JSON.stringify(o))')"
+    rep="$(replies "$l" true | edit 'o["done"]["left_open"] = ["m3 — the retry check"]')"
     out="$(run_profile "$p" "$(contract Done '')" "$rep")"
-    [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = ask_user ] || { echo "profile-$p: Done with a finding left open did not stop: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = ask_user ] || { echo "profile-$p: Done with a finding left open did not stop: $(pick "o['result']" <<<"$out")"; return 1; }
     grep -qF 'left to Done by a fix round' <<<"$out" || { echo "profile-$p: the gate note names only Review's findings"; return 1; }
     grep -qF 'the retry check' <<<"$out" || { echo "profile-$p: the open finding is not named"; return 1; }
   done
@@ -205,9 +210,9 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_unfixed "$l" '["the retry never stops — no decision from the owner"]')")"
     [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran with findings left"; return 1; }
-    [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = ask_user ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
-    [ "$(pick 'o.result.status' <<<"$out")" = ok ] || { echo "profile-$p: status $(pick 'o.result.status' <<<"$out")"; return 1; }
-    [ "$(pick 'o.result.unfixed_findings[0]' <<<"$out")" = 'the retry never stops — no decision from the owner' ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = ask_user ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['status']" <<<"$out")" = ok ] || { echo "profile-$p: status $(pick "o['result']['status']" <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['unfixed_findings'][0]" <<<"$out")" = 'the retry never stops — no decision from the owner' ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
 
@@ -216,16 +221,16 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_unfixed "$l" '[]')")"
     [ -n "$(prompt_of done <<<"$out")" ] || { echo "profile-$p: Done did not run"; return 1; }
-    [ "$(pick 'o.result.unfixed_findings === undefined' <<<"$out")" = true ] || { echo "profile-$p: unfixed_findings returned"; return 1; }
+    [ "$(pick "'unfixed_findings' not in o['result']" <<<"$out")" = true ] || { echo "profile-$p: unfixed_findings returned"; return 1; }
   done
 }
 
 @test "a committed fix phase that says it is not ok still returns the findings it left" {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
-    rep="$(replies_unfixed "$l" '["a race in the cache — needs a decision"]' | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); o[process.argv[1] + ":R2"].ok = false; console.log(JSON.stringify(o))' "$l")"
+    rep="$(replies_unfixed "$l" '["a race in the cache — needs a decision"]' | edit 'o[a[0] + ":R2"]["ok"] = False' "$l")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$rep")"
-    [ "$(pick 'o.result.unfixed_findings[0]' <<<"$out")" = 'a race in the cache — needs a decision' ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['unfixed_findings'][0]" <<<"$out")" = 'a race in the cache — needs a decision' ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
     [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran"; return 1; }
   done
 }
@@ -259,7 +264,7 @@ replies_unfixed() { replies "$1" true | node -e 'const o = JSON.parse(require("f
 # The R2 reply carries round_code ($2) and manual_checks_changed ($3, true|false); the ManualChecks
 # reader finds one smell and the revision answers.
 replies_round() {
-  replies "$1" true | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const r = o[process.argv[1] + ":R2"]; r.round_code = process.argv[2]; r.manual_checks_changed = process.argv[3] === "true"; o["manual-checks:check"] = {walk: ["open the screen"], smells: [{case: "MC-1", step: 2, kind: "needs the code", quote: "see the flag", missing: "where the flag is"}]}; o["manual-checks:revise"] = {ok: true, artifact_path: "m", summary: "s", changed: true, lines_before: 10, lines_after: 10}; console.log(JSON.stringify(o))' "$1" "$2" "$3"
+  replies "$1" true | edit 'r = o[a[0] + ":R2"]; r["round_code"] = a[1]; r["manual_checks_changed"] = a[2] == "true"; o["manual-checks:check"] = {"walk": ["open the screen"], "smells": [{"case": "MC-1", "step": 2, "kind": "needs the code", "quote": "see the flag", "missing": "where the flag is"}]}; o["manual-checks:revise"] = {"ok": True, "artifact_path": "m", "summary": "s", "changed": True, "lines_before": 10, "lines_after": 10}' "$1" "$2" "$3"
 }
 
 @test "the fix brief runs untouched after the commit and writes the After review fixes line" {
@@ -276,7 +281,7 @@ replies_round() {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' false)")"
-    [ "$(pick 'o.result.round_code' <<<"$out")" = 'code .: 1 commits since validated' ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['round_code']" <<<"$out")" = 'code .: 1 commits since validated' ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
 
@@ -284,8 +289,8 @@ replies_round() {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' true)")"
-    [ "$(pick "o.calls.filter((c) => c.label === 'manual-checks:check').length" <<<"$out")" = 1 ] || { echo "profile-$p: no reader after a changed ManualChecks.md"; return 1; }
-    [ "$(pick "o.calls.findIndex((c) => c.label === 'manual-checks:check') < o.calls.findIndex((c) => c.label === 'validation')" <<<"$out")" = true ] || { echo "profile-$p: the reader did not run before Validation"; return 1; }
+    [ "$(pick "len([c for c in o['calls'] if c['label'] == 'manual-checks:check'])" <<<"$out")" = 1 ] || { echo "profile-$p: no reader after a changed ManualChecks.md"; return 1; }
+    [ "$(pick "(lambda L: (L.index('manual-checks:check') if 'manual-checks:check' in L else -1) < (L.index('validation') if 'validation' in L else -1))([c['label'] for c in o['calls']])" <<<"$out")" = true ] || { echo "profile-$p: the reader did not run before Validation"; return 1; }
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"manual_checks_check\": \"off\"")" "$(replies_round "$l" 'code .: 1 commits since validated' true)")"
     [ -z "$(prompt_of manual-checks:check <<<"$out")" ] || { echo "profile-$p: the reader ran with manual_checks_check off"; return 1; }
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false")" "$(replies_round "$l" 'code .: 1 commits since validated' false)")"
@@ -305,7 +310,7 @@ round_out() {
   run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false$prior$5")" "$(replies_round "$l" "$3" false)"
 }
 
-skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code').map((s) => s.stage).join(' ')"; }
+skipped_of() { pick "' '.join(s['stage'] for s in o['result']['stages'] if s.get('skipped') == 'round_no_code')"; }
 
 @test "a round with no code after APPROVED goes to Done without Validation and Review" {
   for pair in $ROUND_PAIRS; do
@@ -314,10 +319,10 @@ skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code'
     [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran"; return 1; }
     [ -z "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: Review ran"; return 1; }
     [ -n "$(prompt_of done <<<"$out")" ] || { echo "profile-$p: Done did not run"; return 1; }
-    [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
-    [ "$(pick "o.result.stages.find((s) => s.stage === 'Review').summary" <<<"$out")" = 'skipped: round R2 touched no code' ] || { echo "profile-$p: skip summary"; return 1; }
-    [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = stop ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
-    grep -qF 'Review skipped: round R2 touched no code (task-ranges.sh untouched printed none).' <<<"$(pick 'o.result.notes' <<<"$out")" || { echo "profile-$p: no note"; return 1; }
+    [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
+    [ "$(pick "next((s for s in o['result']['stages'] if s['stage'] == 'Review'), None)['summary']" <<<"$out")" = 'skipped: round R2 touched no code' ] || { echo "profile-$p: skip summary"; return 1; }
+    [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = stop ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
+    grep -qF 'Review skipped: round R2 touched no code (task-ranges.sh untouched printed none).' <<<"$(pick "o['result']['notes']" <<<"$out")" || { echo "profile-$p: no note"; return 1; }
   done
 }
 
@@ -327,7 +332,7 @@ skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code'
     out="$(round_out "$p" "$s" none CHANGES_REQUESTED)"
     [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran"; return 1; }
     grep -qF "changed only the task's own files" <<<"$(prompt_of review <<<"$out")" || { echo "profile-$p: Review lost the no-code note"; return 1; }
-    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
+    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
   done
 }
 
@@ -360,7 +365,7 @@ skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code'
     p="${pair%%:*}"; s="${pair#*:}"
     out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"stage_scope\": \"single\", \"prior_review_status\": \"APPROVED\"")" "$(replies_round "$(tr '[:upper:]' '[:lower:]' <<<"$s")" none false)")"
     [ -z "$(skipped_of <<<"$out")" ] || { echo "profile-$p: a skipped entry at stage_scope single"; return 1; }
-    [ "$(pick 'o.result.round_code' <<<"$out")" = none ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['round_code']" <<<"$out")" = none ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
 
@@ -368,16 +373,16 @@ skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code'
   for pair in $ROUND_PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"
     out="$(round_out "$p" "$s" none APPROVED ', "need_review": false')"
-    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
-    [ "$(pick "o.result.stages.filter((s) => s.stage === 'Review').length" <<<"$out")" = 0 ] || { echo "profile-$p: a Review entry with need_review false"; return 1; }
+    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
+    [ "$(pick "len([s for s in o['result']['stages'] if s['stage'] == 'Review'])" <<<"$out")" = 0 ] || { echo "profile-$p: a Review entry with need_review false"; return 1; }
   done
 }
 
 @test "a no-code round whose fix phase did not commit still stops" {
   for pair in $ROUND_PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
-    out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"prior_review_status\": \"APPROVED\"")" "$(replies_round "$l" none false | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); o[process.argv[1] + ":R2"].committed = false; console.log(JSON.stringify(o))' "$l")")"
-    [ "$(pick 'o.result.next_recommended_action' <<<"$out")" = ask_user ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"prior_review_status\": \"APPROVED\"")" "$(replies_round "$l" none false | edit 'o[a[0] + ":R2"]["committed"] = False' "$l")")"
+    [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = ask_user ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
     [ -z "$(skipped_of <<<"$out")" ] || { echo "profile-$p: a skip on an uncommitted fix"; return 1; }
   done
 }
@@ -387,7 +392,7 @@ skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code'
     p="${pair%%:*}"; s="${pair#*:}"
     out="$(round_out "$p" "$s" none approved)"
     [ -n "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: Review skipped on 'approved'"; return 1; }
-    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
+    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
   done
 }
 
@@ -396,9 +401,9 @@ skipped_of() { pick "o.result.stages.filter((s) => s.skipped === 'round_no_code'
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     for rc in 'code .: 1 commits since validated' none; do
       out="$(run_profile "$p" "$(contract "$s" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"prior_review_status\": \"CHANGES_REQUESTED\"")" "$(replies_round "$l" "$rc" true)")"
-      [ "$(pick "o.calls.filter((c) => c.label === 'manual-checks:check').length" <<<"$out")" = 1 ] || { echo "profile-$p [$rc]: no reader after a changed ManualChecks.md"; return 1; }
-      [ "$(pick "o.calls.find((c) => c.label === 'manual-checks:check').agentType" <<<"$out")" = v ] || { echo "profile-$p [$rc]: the reader is not the validator"; return 1; }
-      [ "$(pick "o.calls.find((c) => c.label === 'manual-checks:revise').agentType === o.calls.find((c) => c.label === '$l:R2').agentType" <<<"$out")" = true ] || { echo "profile-$p [$rc]: the revision left the round's author"; return 1; }
+      [ "$(pick "len([c for c in o['calls'] if c['label'] == 'manual-checks:check'])" <<<"$out")" = 1 ] || { echo "profile-$p [$rc]: no reader after a changed ManualChecks.md"; return 1; }
+      [ "$(pick "next((c for c in o['calls'] if c['label'] == 'manual-checks:check'), None)['agentType']" <<<"$out")" = v ] || { echo "profile-$p [$rc]: the reader is not the validator"; return 1; }
+      [ "$(pick "next((c for c in o['calls'] if c['label'] == 'manual-checks:revise'), None)['agentType'] == next((c for c in o['calls'] if c['label'] == '$l:R2'), None)['agentType']" <<<"$out")" = true ] || { echo "profile-$p [$rc]: the revision left the round's author"; return 1; }
     done
   done
 }
@@ -430,10 +435,10 @@ later_out() {
     [ -z "$(skipped_of <<<"$out")" ] || { echo "profile-$p: a skip with round_code empty"; return 1; }
     out="$(later_out "$p" "$s" Validation none '')"
     [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran with round_code none"; return 1; }
-    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
-    [ "$(pick "o.result.stages.find((s) => s.stage === 'Validation').summary" <<<"$out")" = 'skipped: the last fix round touched no code' ] || { echo "profile-$p: skip summary"; return 1; }
+    [ "$(skipped_of <<<"$out")" = Validation ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
+    [ "$(pick "next((s for s in o['result']['stages'] if s['stage'] == 'Validation'), None)['summary']" <<<"$out")" = 'skipped: the last fix round touched no code' ] || { echo "profile-$p: skip summary"; return 1; }
     grep -qF "changed only the task's own files" <<<"$(prompt_of review <<<"$out")" || { echo "profile-$p: Review lost the no-code sentence"; return 1; }
-    [ "$(pick "'round_code' in o.result" <<<"$out")" = false ] || { echo "profile-$p: a round_code in the result outside fix-review"; return 1; }
+    [ "$(pick "'round_code' in o['result']" <<<"$out")" = false ] || { echo "profile-$p: a round_code in the result outside fix-review"; return 1; }
   done
 }
 
@@ -442,7 +447,7 @@ later_out() {
     p="${pair%%:*}"; s="${pair#*:}"
     out="$(round_out "$p" "$s" none APPROVED ', "validation_pending": true')"
     [ -n "$(prompt_of validation <<<"$out")" ] && [ -n "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: a stage was skipped with validation_pending"; return 1; }
-    [ -z "$(skipped_of <<<"$out")" ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
+    [ -z "$(skipped_of <<<"$out")" ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
     out="$(later_out "$p" "$s" Validation none ', "validation_pending": true')"
     [ -n "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: a later Validation was skipped with validation_pending"; return 1; }
     out="$(round_out "$p" "$s" none APPROVED ', "validation_pending": "true"')"
@@ -451,12 +456,12 @@ later_out() {
 }
 
 # A manual fix round: the orchestrator dispatches it once, from the code stage up to Review. $5 of
-# round_out adds these members; $6 rewrites the replies with a node expression over o and l.
+# round_out's $5 adds these members; manual_out's $5 rewrites the replies with python statements over o and l.
 MANUAL=', "mode": "manual", "end_stage": "Review"'
-manual_out() { # $1 profile, $2 code stage, $3 round_code, $4 prior verdict, $5 node edit of the replies
+manual_out() { # $1 profile, $2 code stage, $3 round_code, $4 prior verdict, $5 python edit of the replies
   local l; l="$(tr '[:upper:]' '[:lower:]' <<<"$2")"
   run_profile "$1" "$(contract "$2" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false, \"prior_review_status\": \"$4\"$MANUAL")" \
-    "$(replies_round "$l" "$3" false | node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const l = process.argv[1]; eval(process.argv[2]); console.log(JSON.stringify(o))' "$l" "${5:-}")"
+    "$(replies_round "$l" "$3" false | edit 'l = a[0]; exec(a[1])' "$l" "${5:-}")"
 }
 
 @test "a manual round runs code, Validation and Review in one call and stops before Done" {
@@ -466,7 +471,7 @@ manual_out() { # $1 profile, $2 code stage, $3 round_code, $4 prior verdict, $5 
     [ -n "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation did not run"; return 1; }
     [ -n "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: Review did not run"; return 1; }
     [ -z "$(prompt_of done <<<"$out")" ] || { echo "profile-$p: Done ran past end_stage"; return 1; }
-    [ "$(pick 'o.result.last_completed_stage' <<<"$out")" = Review ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['last_completed_stage']" <<<"$out")" = Review ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
 
@@ -477,25 +482,25 @@ manual_out() { # $1 profile, $2 code stage, $3 round_code, $4 prior verdict, $5 
     for st in validation review done; do
       [ -z "$(prompt_of "$st" <<<"$out")" ] || { echo "profile-$p: $st ran"; return 1; }
     done
-    [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: $(pick 'o.result.stages' <<<"$out")"; return 1; }
+    [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
   done
 }
 
 @test "a manual round whose Validation failed does not reach Review" {
   for pair in $ROUND_PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"
-    out="$(manual_out "$p" "$s" 'code .: 1 commits since validated' CHANGES_REQUESTED 'o.validation.validation_status = "FAILED"')"
+    out="$(manual_out "$p" "$s" 'code .: 1 commits since validated' CHANGES_REQUESTED 'o["validation"]["validation_status"] = "FAILED"')"
     [ -n "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation did not run"; return 1; }
     [ -z "$(prompt_of review <<<"$out")" ] || { echo "profile-$p: Review ran after a failed Validation"; return 1; }
-    [ "$(pick 'o.result.validation_status' <<<"$out")" = FAILED ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "o['result']['validation_status']" <<<"$out")" = FAILED ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
 
 @test "a manual round that left findings ends before Validation" {
   for pair in $ROUND_PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"
-    out="$(manual_out "$p" "$s" 'code .: 1 commits since validated' CHANGES_REQUESTED 'o[l + ":R2"].unfixed = ["the retry never stops — needs a decision"]')"
+    out="$(manual_out "$p" "$s" 'code .: 1 commits since validated' CHANGES_REQUESTED 'o[l + ":R2"]["unfixed"] = ["the retry never stops — needs a decision"]')"
     [ -z "$(prompt_of validation <<<"$out")" ] || { echo "profile-$p: Validation ran after a partial round"; return 1; }
-    [ "$(pick 'o.result.unfixed_findings.length' <<<"$out")" = 1 ] || { echo "profile-$p: $(pick 'o.result' <<<"$out")"; return 1; }
+    [ "$(pick "len(o['result']['unfixed_findings'])" <<<"$out")" = 1 ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
