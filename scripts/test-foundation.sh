@@ -25,6 +25,10 @@
 #            and exits 2; with nothing differing it says so and runs nothing.
 #   all      when green and the tree did not change during the run, records the tree it verified
 #            in .git/spine-verified-trees (the git common dir), the last 20 trees, newest last.
+# A test file with '# changed: always' in its first 10 lines joins the selection of touched (with and
+#   without files), changed (--list included) and verified whenever at least one file changed, even
+#   when the change selected nothing; with nothing changed nothing runs. A selection that is a whole
+#   directory gets nothing added. all and unit are as they were.
 # SPINE_TEST_JOBS=N runs the test files of unit, all, changed, touched and verified in parallel, N at
 #   a time: bats gets --jobs N --no-parallelize-within-files. Unset, empty or 1 runs the files one at
 #   a time, the default; the script never counts cores. Parallel runs need GNU parallel on PATH; with
@@ -152,6 +156,38 @@ changed_suites() {   # <label>
     return 0
   fi
   printf '%s\n' "$selected" | sed '/^$/d' | sort -u
+}
+
+# Prints the test files of every suite `all` runs that carry '# changed: always' in their first 10
+# lines, one absolute path per line, sorted. The mark is for cheap checks of the whole tree, the ones
+# no single change selects because they name nothing and walk everything, the tests themselves
+# included. A file with the mark runs on every change, so an expensive one makes every `touched`
+# expensive.
+always_tests() {
+  local f tests line
+  tests=("$lib"/*.bats)
+  [ -d "$root/tests/foundation/integration" ] && tests+=("$root/tests/foundation/integration"/*.bats)
+  for f in "${tests[@]}"; do
+    [ -f "$f" ] || continue
+    line="$(head -10 "$f" | grep -E '^# changed: always([[:blank:]]|$)' | head -1 || true)"
+    if [ -n "$line" ]; then printf '%s\n' "$f"; fi
+  done | sort -u
+}
+
+# Reads a selection, bats arguments one per line, from stdin and prints it with the always tests
+# added, sorted and without repeats, and says so on stderr as '<label>: always -> <names>'. A
+# selection with a directory in it is a whole suite and is printed as it came. The callers pipe
+# through it only when some file changed.
+with_always() {   # <label>
+  local label="$1" sel line extra
+  sel="$(cat)"
+  while IFS= read -r line; do
+    if [ -n "$line" ] && [ -d "$line" ]; then printf '%s\n' "$sel"; return 0; fi
+  done <<< "$sel"
+  extra="$(always_tests)"
+  if [ -z "$extra" ]; then printf '%s\n' "$sel" | sed '/^$/d'; return 0; fi
+  echo "$label: always -> $(printf '%s\n' "$extra" | sed 's|.*/||' | tr '\n' ' ' | sed 's/ $//')" >&2
+  { printf '%s\n' "$sel"; printf '%s\n' "$extra"; } | sed '/^$/d' | sort -u
 }
 
 # Prints the files of the repo that differ from HEAD - what the next commit would hold: staged,
@@ -308,7 +344,7 @@ case "$target" in
       echo "changed: nothing differs from ${TEST_BASE:-main}" >&2
       list=""
     else
-      list="$(printf '%s\n' "$files" | changed_suites changed)"
+      list="$(printf '%s\n' "$files" | changed_suites changed | with_always changed)"
     fi
     if [ "${2:-}" = "--list" ]; then
       [ -z "$list" ] || printf '%s\n' "$list"
@@ -329,7 +365,7 @@ case "$target" in
       fi
       set -- "${files[@]}"
     fi
-    list="$(touched_suites "$@")"
+    list="$(touched_suites "$@" | with_always touched)"
     if [ -z "$list" ]; then
       echo "touched: no test names these files" >&2
       exit 0
@@ -347,7 +383,7 @@ case "$target" in
       echo "verified: nothing differs from the verified tree $base" >&2
       exit 0
     fi
-    list="$(printf '%s\n' "$files" | changed_suites verified)"
+    list="$(printf '%s\n' "$files" | changed_suites verified | with_always verified)"
     rc=0
     if [ -n "$list" ]; then
       chosen=()

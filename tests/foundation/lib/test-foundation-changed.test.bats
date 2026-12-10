@@ -420,3 +420,95 @@ with_integration() {
   [ "$status" -eq 0 ]
   [ "$(names)" = "quiet.test.bats" ]
 }
+
+# A test file with the always mark, committed and made part of main, so that it is in the merge base
+# and the mark is not itself a change. Only the always tests call it.
+mark_always() {
+  printf '#!/usr/bin/env bats\n# changed: always\n' >"$R/tests/foundation/lib/always.test.bats"
+  commit always
+  git -C "$R" branch -f main HEAD
+}
+
+@test "changed lists the always tests beside the named ones" {
+  mark_always
+  echo more >>"$R/scripts/a.sh"
+  changed
+  [ "$status" -eq 0 ]
+  [ "$(names)" = $'a.test.bats\nalways.test.bats\nwith space.test.bats' ]
+  [[ "$stderr_text" == *"changed: always -> always.test.bats"* ]]
+}
+
+@test "changed runs the always tests when the change selects nothing" {
+  mark_always
+  echo more >>"$R/scripts/orphan.sh"
+  changed
+  [ "$status" -eq 0 ]
+  [ "$(names)" = "always.test.bats" ]
+  [[ "$stderr_text" == *"changed: scripts/orphan.sh -> no test names it"* ]]
+}
+
+@test "touched with no arguments adds the always tests" {
+  mark_always
+  echo more >>"$R/scripts/a.sh"
+  touched
+  [ "$status" -eq 0 ]
+  [ "$(names)" = $'a.test.bats\nalways.test.bats\nwith space.test.bats' ]
+  [[ "$stderr_text" == *"touched: always -> always.test.bats"* ]]
+}
+
+@test "touched with files adds the always tests even when no test names them" {
+  mark_always
+  echo more >>"$R/README.md"
+  touched README.md
+  [ "$status" -eq 0 ]
+  [ "$(names)" = "always.test.bats" ]
+  [[ "$stderr_text" == *"touched: README.md -> no test names it"* ]]
+  [[ "$stderr_text" == *"touched: always -> always.test.bats"* ]]
+  [[ "$stderr_text" != *"touched: no test names these files"* ]]
+}
+
+@test "a changed always test appears once" {
+  mark_always
+  echo more >>"$R/tests/foundation/lib/always.test.bats"
+  touched
+  [ "$status" -eq 0 ]
+  [ "$(names)" = "always.test.bats" ]
+  changed
+  [ "$(names)" = "always.test.bats" ]
+}
+
+@test "a helper change runs the whole lib, with nothing added" {
+  mark_always
+  echo more >>"$R/tests/foundation/helpers/h.bash"
+  changed
+  [ "$status" -eq 0 ]
+  [ "$output" = "$R/tests/foundation/lib" ]
+  [[ "$stderr_text" != *"always ->"* ]]
+  echo more >>"$R/tests/foundation/fixtures/f.txt"
+  touched
+  [ "$output" = "$R/tests/foundation/lib" ]
+  [[ "$stderr_text" != *"always ->"* ]]
+}
+
+@test "nothing changed runs no always test" {
+  mark_always
+  changed
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  touched
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [[ "$stderr_text" == *"touched: nothing differs from HEAD"* ]]
+}
+
+@test "a mark below line 10 is not read" {
+  printf '#!/usr/bin/env bats\n%s\n# changed: always\n' "$(seq 1 9 | sed 's/^/# l/')" \
+    >"$R/tests/foundation/lib/late.test.bats"
+  commit late
+  git -C "$R" branch -f main HEAD
+  echo more >>"$R/scripts/orphan.sh"
+  changed
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [[ "$stderr_text" != *"always ->"* ]]
+}

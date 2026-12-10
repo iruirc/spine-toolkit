@@ -256,6 +256,21 @@ verified_all() {
   grep -qxF "$R/tests/foundation/lib/sweep.test.bats" "$BATS_TEST_TMPDIR/bats-args"
 }
 
+@test "verified adds the always tests" {
+  guide_pair
+  printf '#!/usr/bin/env bats\n# changed: always\n' >"$R/tests/foundation/lib/always.test.bats"
+  commit always
+  verified_all
+  a="$(tree)"
+  echo more >>"$R/README.md"
+  commit
+  run --separate-stderr "$R/scripts/test-foundation.sh" verified
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/bats-args")" = "$R/tests/foundation/lib/always.test.bats" ]
+  [[ "$stderr" == *"verified: always -> always.test.bats"* ]]
+  [ "$(tail -1 "$S")" = "$(tree) via $a" ]
+}
+
 @test "a file deleted since the verified tree selects the tests that name it" {
   mkdir -p "$R/.claude-plugin" && echo '{}' >"$R/.claude-plugin/plugin.json"
   commit

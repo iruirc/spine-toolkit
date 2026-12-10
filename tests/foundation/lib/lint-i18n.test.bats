@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# changed: always
 # The Russian AGENTS.md stub shipped with milestone 2 failed this lint, and nothing ran the lint, so
 # it failed unseen until 2.29.0 was out. Running it here is what makes a new failure visible.
 
