@@ -33,7 +33,7 @@ dev_conf_dir() {
 }
 
 # Prints the value of the last `key=value` line of a file, blanks trimmed; returns 1 when the file or
-# the key is absent. Same match as setting_from in test-foundation.sh.
+# the key is absent. The key matches whole, after optional blanks, and before optional blanks and the =.
 _dev_conf_from() {
   local line
   [ -f "$1" ] || return 1

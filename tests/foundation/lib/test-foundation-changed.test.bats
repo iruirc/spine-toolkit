@@ -11,11 +11,10 @@ setup() {
   unset SPINE_TEST_JOBS
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   R="$BATS_TEST_TMPDIR/my repo"
-  mkdir -p "$R/scripts" "$R/tests/foundation/helpers" "$R/tests/foundation/fixtures" \
+  mkdir -p "$R/scripts/lib" "$R/tests/foundation/helpers" "$R/tests/foundation/fixtures" \
            "$R/tests/foundation/lib"
   mkdir -p "$R/skills/task-report" "$R/skills/task-report-x" "$R/conventions" "$R/templates" \
            "$R/workflows" "$R/commands"
-  mkdir -p "$R/scripts/lib"
   cp "$ROOT/scripts/test-foundation.sh" "$R/scripts/test-foundation.sh"
   cp "$ROOT/scripts/lib/dev-conf.sh" "$R/scripts/lib/dev-conf.sh"
   echo a >"$R/scripts/a.sh"
