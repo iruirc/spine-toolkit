@@ -41,6 +41,16 @@ Everything in `## Style` follows from this reader.
 
 12. **A blank line before every field, list and table.** Without it Markdown renders the block glued to the previous line.
 
+13. **The domain word, otherwise the code name.** A thing that has an ordinary word in the product or the domain is called by it. A thing that has none is called by its code name in a code span, explained once where it first appears, in the same or the next sentence. No new term is coined for a concept the task statement does not already name: the reader finds a coined word neither in the code nor in the domain.
+
+14. **A verb and an actor.** Say who does what with a verb and its actor, not with a chain of verbal nouns. Write "the package reads the set's style and hands it to both stores", never "it is returned by the reading of the set style".
+
+15. **Code is not animate.** A record does not "remember", a test does not "know". Say what is stored and what is checked.
+
+16. **The link between facts is named.** This extends rule 1. When neighbouring facts are linked by cause, consequence or restatement, a word says so: "because", "so", "that is". A short sentence is not the same as a simple one.
+
+When `skills/artifact-reader/languages/prose.<lang>.md` exists for the project's `[LANG]`, read it before writing. It holds the calques of that language and how to say each one instead.
+
 ## Self-check
 
 Read the file as the reader above, and fix each of these before finishing:
@@ -51,6 +61,10 @@ Read the file as the reader above, and fix each of these before finishing:
 - a commit or a case that does not say why it exists;
 - a claim of "works" without how it was checked;
 - a field, a list or a table with no blank line above it.
+- a term the task statement and the code never use, which you coined;
+- a chain of verbal nouns where a verb with its actor would do;
+- code that remembers or knows, instead of what is stored or checked;
+- two neighbouring facts whose link the reader has to guess.
 
 ## Anti-patterns
 
@@ -59,6 +73,7 @@ Read the file as the reader above, and fix each of these before finishing:
 - **A label with no meaning.** `M3 fixed` tells nobody what was wrong or what is true now.
 - **A claim without proof.** "Works", "covered", "verified" with no run, no count, no observed result.
 - **Machine lines above human text.** A reader has to scroll past a list of hashes to learn what changed.
+- **A coined term.** A new word for a concept that has an ordinary word or a code name. The reader finds it neither in the code nor in the domain.
 
 ## Check
 
