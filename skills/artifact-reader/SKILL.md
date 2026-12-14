@@ -60,7 +60,7 @@ Read the file as the reader above, and fix each of these before finishing:
 - a sentence that starts with a backticked identifier or a label;
 - a commit or a case that does not say why it exists;
 - a claim of "works" without how it was checked;
-- a field, a list or a table with no blank line above it.
+- a field, a list or a table with no blank line above it;
 - a term the task statement and the code never use, which you coined;
 - a chain of verbal nouns where a verb with its actor would do;
 - code that remembers or knows, instead of what is stored or checked;

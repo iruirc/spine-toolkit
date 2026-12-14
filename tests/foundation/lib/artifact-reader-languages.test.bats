@@ -62,7 +62,29 @@ for line in lines[i:]:
             patterns.append(m.group(1))
 # The phrases are written as escapes: the i18n lint keeps cyrillic out of a bats file.
 for phrase in ['\u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u0435\u0442 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435', '\u043a\u0440\u0443\u0433 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449', '\u0447\u0438\u0442\u0430\u0435\u0442 \u043c\u044f\u0433\u043a\u043e', '\u0440\u043e\u043d\u044f\u0435\u0442 \u0442\u0435\u0441\u0442', '\u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442 \u0442\u0435\u0441\u0442\u043e\u043c', '\u0434\u0435\u0440\u0436\u0438\u0442 \u0441\u0432\u043e\u0438\u043c']:
-    assert any(re.search(p, phrase.lower()) for p in patterns), 'no row matches: ' + phrase
+    assert any(re.search(r'(?<!\w)(?:' + p + ')', phrase.lower(), re.I) for p in patterns), 'no row matches: ' + phrase
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "the Russian patterns leave ordinary Russian alone" {
+  run python3 -I - "$LANGDIR/prose.ru.md" <<'PY'
+import re, sys
+lines = open(sys.argv[1], encoding='utf-8').read().split('\n')
+i = lines.index('## Calques') + 1
+patterns = []
+for line in lines[i:]:
+    if line.startswith('## '):
+        break
+    if line.startswith('|'):
+        m = re.fullmatch(r'`([^`]+)`', line.strip().strip('|').split('|')[-1].strip())
+        if m:
+            patterns.append(m.group(1))
+assert patterns, 'no patterns'
+# The lint wraps every pattern like this. The phrases are escapes: the i18n lint keeps cyrillic out of a bats file.
+for phrase in ['\u0430\u0441\u0438\u043d\u0445\u0440\u043e\u043d\u043d\u044b\u0439 \u0442\u0435\u0441\u0442', '\u043d\u0430 \u0441\u0442\u043e\u0440\u043e\u043d\u0435 \u0442\u0435\u0441\u0442\u0430', '\u043f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0441\u0432\u043e\u0438\u0445 \u043a\u043b\u0438\u0435\u043d\u0442\u043e\u0432', '\u0441\u043e\u0434\u0435\u0440\u0436\u0438\u0442 \u0441\u0432\u043e\u0438\u0445', '\u0447\u0438\u0442\u0430\u0435\u0442 \u043c\u044f\u0433\u043a\u0438\u0439 \u043b\u0438\u043c\u0438\u0442']:
+    for p in patterns:
+        assert not re.search(r'(?<!\w)(?:' + p + ')', phrase.lower(), re.I), p + ' matches ' + phrase
 PY
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
