@@ -281,13 +281,25 @@ def calques(text, patterns=None):
         parts, rest = [], []
 
         def flush():
-            parts.extend(' '.join(unit) for unit in units('\n'.join(rest)))
+            # A paragraph, or a list item, per part; unlike units(), no label line is skipped.
+            unit = []
+            for line in rest + ['']:
+                if not line.strip():
+                    if unit:
+                        parts.append(' '.join(unit))
+                    unit = []
+                elif LIST_START.match(line):
+                    if unit:
+                        parts.append(' '.join(unit))
+                    unit = [LIST_START.sub('', line, 1).strip()]
+                else:
+                    unit.append(line.strip())
             rest.clear()
 
         for line in lines:
             if line.lstrip().startswith('|'):
                 flush()
-                row = line.strip()[1:]
+                row = re.sub(r'`[^`]*`', ' ', line.strip()[1:])
                 parts += [c.strip() for c in re.split(r'(?<!\\)\|', row[:-1] if row.endswith('|') else row)]
             else:
                 rest.append(re.sub(r'^\s*(?:>\s?)+', '', line))

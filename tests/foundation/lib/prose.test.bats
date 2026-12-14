@@ -276,3 +276,10 @@ print([h for l, h in calques(text)])"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = "['# T']" ] || { echo "got $output"; return 1; }
 }
+
+@test "calques searches a Steps or Changes line, and a table row with a pipe inside a code span" {
+  run py "text = '# T\n\n## A\n\n- **Steps:** \u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442 \u0442\u0435\u0441\u0442\u043e\u043c\n\n## B\n\n**Changes:** \u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442 \u0442\u0435\u0441\u0442\u043e\u043c.\n\n## C\n\n| \`x|y\` \u043a\u0440\u0443\u0433 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449 | b |\n'
+print([h for l, h in calques(text)])"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "['## A', '## B', '## C']" ] || { echo "got $output"; return 1; }
+}
