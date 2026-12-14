@@ -43,7 +43,7 @@ Before writing, read the example for the project's language: `examples/deep.en.m
 
 | Value | Meaning |
 |---|---|
-| `deep` | A how-to-read note, then what changed, item by item, each with its before and after. A glossary, a summary in three leads (why, what was done, the main decisions) and a commit order. Then a section per commit, opened by `**In short:**`: the failure it is written against, how that is closed, how the code does it, `**How verified:**`, which alternative was rejected. The default. |
+| `deep` | A how-to-read note, then what changed, item by item, each with its before and after. A summary in three leads (why, what was done, the main decisions), a glossary and a commit order. Then a section per commit, opened by `**In short:**`: the failure it is written against, how that is closed, how the code does it, `**How verified:**`, which alternative was rejected. The default. |
 | `brief` | What changed, one line per item; then a summary, divergences and a commit log of one bullet each. The account for that reader when the area is already familiar. |
 | `off` | Not written. |
 
@@ -476,10 +476,10 @@ No fresh reader follows this refresh, at any `[WALKTHROUGH_CHECK]`. As with a pa
 ## Check
 
 `[WALKTHROUGH_CHECK]` decides whether the file is read back by someone who was not there; it reaches
-a run as the contract's `walkthrough_check`, `on`, `once` or `off`. `auto`, its default, is `once` at
+a run as the contract's `walkthrough_check`, `on`, `once`, `gist` or `off`. `auto`, its default, is `once` at
 `deep` and `off` at `brief`, and nothing is checked where `[WALKTHROUGH]` wrote nothing.
 
-When it is `on` or `once`, every write that changed the file is followed by a read. A refresh that changed
+When it is `on`, `once` or `gist`, every write that changed the file is followed by a read. A refresh that changed
 nothing is not checked. Nor is a patch for Review's findings — see **Patching**. The writer never checks its own file: the dispatcher does — the profile
 script under Method A, the workflow skill's main context under Method B.
 
@@ -522,7 +522,26 @@ ends the check after its revision. When the first revision changed nothing or re
 is no second read: a fresh reader would only meet the text the first one already judged. The run notes one line per round: how many places were named and
 whether the file was revised.
 
-At `once` and at `on` alike, a failure of any read or revision dispatch of the check is noted and
+**At `gist`, the top only.** One read and one revision, at `deep` and at `brief` alike, of the
+top of the file only. The reader is the same fresh dispatch of the writer's role, but of the task and
+the repository it reads `Walkthrough.md` only down to the first `##` heading after `## Summary`: the
+header, `> **How to read.**`, `## What changed` and `## Summary`. It reads no glossary, no commit
+section, no other file and no git; the brief sets that border, and the dispatcher does not pass the
+text. It returns its own two lists:
+
+- `retelling` — the gist of the task in two sentences, in its own words;
+- `unclear` — every place it had to guess: a quote of at most one line, what was missing, and a kind:
+  - `reread` — a sentence it had to read twice;
+  - `unknown word` — a word or a name nobody explained;
+  - `mechanism` — a `## What changed` item that describes how the code works, not what a user sees;
+  - `missing link` — a link between neighbouring facts it had to guess.
+
+The writer then fixes only `## What changed` and `## Summary`, and `## Glossary` where a word moves
+between an explanation in place and an entry. Where the retelling misses the gist, the text that led
+the reader there is fixed. `[COVERS]`, `## Commits` and every other section stay. There is never a
+second round. The run notes one line: how many places were named and whether the file was revised.
+
+At `once`, at `on` and at `gist` alike, a failure of any read or revision dispatch of the check is noted and
 stops nothing, as a failure of the write does.
 
 ## Not applicable

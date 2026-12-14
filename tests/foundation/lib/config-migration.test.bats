@@ -140,7 +140,7 @@ mapping_rows() {
 
 @test "the English walkthrough-check-off line is the pinned sentence" {
   body="$(awk '/^## report_walkthrough_check_off$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/setup/locales/en.md")"
-  grep -qF '[WALKTHROUGH_CHECK] is off in this project, so Walkthrough.md is never read back by a fresh reader; set it to auto to turn the check on.' <<<"$body"
+  grep -qF '[WALKTHROUGH_CHECK] is off in this project, so Walkthrough.md is never read back by a fresh reader; set it to auto to turn the check on, or to gist for a cheaper read of the top of the file only.' <<<"$body"
 }
 
 @test "the report step adds the walkthrough-check-off line for states D, E and F when the config holds off" {

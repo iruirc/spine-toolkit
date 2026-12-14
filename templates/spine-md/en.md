@@ -32,7 +32,7 @@
 [FIX_ROUNDS] = [2]                     # a whole number, 0 turns the auto loop off
 [WALKTHROUGH] = [deep]                 # brief | deep | off
 [WALKTHROUGH_WHEN] = [done]            # stage | done
-[WALKTHROUGH_CHECK] = [auto]           # auto | on | once | off
+[WALKTHROUGH_CHECK] = [auto]           # auto | on | once | gist | off
 [PLAN_CHECK] = [auto]                  # auto | on | off
 [DONE_CHECK] = [auto]                  # auto | on | off
 [ESTIMATION] = [auto]                  # auto | on | off; auto follows the scale (on at full, off at lite)

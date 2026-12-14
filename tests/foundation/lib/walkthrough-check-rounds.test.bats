@@ -119,6 +119,44 @@ order() { pick "o.calls.map((c) => c.label).filter((l) => l.startsWith('walkthro
   done
 }
 
+@test "gist: twelve unclear places get one revision and no second read" {
+  for p in $WRITERS; do
+    out="$(run_profile "$p" "{$BASE, \"walkthrough:check\": $(read_with 12)}" gist)"
+    [ "$(order <<<"$out")" = 'walkthrough walkthrough:check walkthrough:revise' ] || { echo "profile-$p: dispatched $(order <<<"$out")"; return 1; }
+  done
+}
+
+@test "gist: the reader's brief stops at the first heading after Summary and the read uses GIST_READ" {
+  for p in $WRITERS; do
+    out="$(run_profile "$p" "{$BASE, \"walkthrough:check\": $(read_with 0)}" gist)"
+    c="$(pick "o.calls.find((c) => c.label === 'walkthrough:check').prompt" <<<"$out")"
+    for token in 'down to the first ## heading after ## Summary' 'reread' 'unknown word' 'mechanism' 'missing link'; do
+      grep -qF "$token" <<<"$c" || { echo "profile-$p: the gist prompt does not name: $token"; return 1; }
+    done
+    kinds="$(pick "o.calls.find((c) => c.label === 'walkthrough:check').schema.properties.unclear.items.properties.kind.enum.join(',')" <<<"$out")"
+    [ "$kinds" = 'reread,unknown word,mechanism,missing link' ] || { echo "profile-$p: the gist schema's kinds are '$kinds'"; return 1; }
+  done
+}
+
+@test "gist: the revision touches only What changed and Summary" {
+  for p in $WRITERS; do
+    out="$(run_profile "$p" "{$BASE, \"walkthrough:check\": $(read_with 2)}" gist)"
+    r="$(pick "o.calls.find((c) => c.label === 'walkthrough:revise').prompt" <<<"$out")"
+    grep -qF 'only ## What changed and ## Summary' <<<"$r" || { echo "profile-$p: the gist revision is not bounded to the top"; return 1; }
+    grep -qF '## Commits' <<<"$r" && grep -qF 'stay' <<<"$r" || { echo "profile-$p: the gist revision does not keep ## Commits"; return 1; }
+  done
+}
+
+@test "gist: the run note names the gist check" {
+  for p in $WRITERS; do
+    out="$(run_profile "$p" "{$BASE, \"walkthrough:check\": $(read_with 12)}" gist)"
+    notes="$(pick 'o.result.notes' <<<"$out")"
+    grep -qF 'Walkthrough.md gist check: 12 place(s), revised.' <<<"$notes" || { echo "profile-$p: no gist note: $notes"; return 1; }
+    out="$(run_profile "$p" "{$BASE, \"walkthrough:check\": $(read_with 0)}" gist)"
+    grep -qF 'Walkthrough.md gist check: nothing unclear.' <<<"$(pick 'o.result.notes' <<<"$out")" || { echo "profile-$p: no empty gist note"; return 1; }
+  done
+}
+
 @test "off dispatches no check at all" {
   for p in $WRITERS; do
     out="$(run_profile "$p" "{$BASE, \"walkthrough:check\": $(read_with 12)}" off)"
@@ -142,7 +180,7 @@ order() { pick "o.calls.map((c) => c.label).filter((l) => l.startsWith('walkthro
   done
 }
 
-@test "the orchestrator, the configuration reference and the walkthrough skill describe two bounded rounds, not one; the workflow skills name the setting and its once value" {
+@test "the orchestrator, the configuration reference and the walkthrough skill describe two bounded rounds, not one; the workflow skills name the setting and its once and gist values" {
   for s in orchestrator; do
     S="$ROOT/skills/$s/SKILL.md"
     grep -qF 'that first read named more than three places, once more from a second fresh read, never a third' "$S" \
@@ -163,7 +201,12 @@ order() { pick "o.calls.map((c) => c.label).filter((l) => l.startsWith('walkthro
   for s in workflow-bug workflow-feature workflow-epic workflow-refactor workflow-test; do
     grep -qF '`walkthrough_check`' "$ROOT/skills/$s/SKILL.md" || { echo "$s: walkthrough_check is not named"; return 1; }
     grep -qF '`once`' "$ROOT/skills/$s/SKILL.md" || { echo "$s: once is not named"; return 1; }
+    grep -qF '`gist`' "$ROOT/skills/$s/SKILL.md" || { echo "$s: gist is not named"; return 1; }
   done
+  grep -qF '`gist`' <<<"$(awk '/^### \[WALKTHROUGH_CHECK\]$/{f=1;next} /^### /{f=0} f' "$C")" || { echo "configuration.md: gist is not named"; return 1; }
+  grep -qF '**At `gist`' <<<"$(awk '/^## Check$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-walkthrough/SKILL.md")" \
+    || { echo "task-walkthrough: gist is not described"; return 1; }
+  grep -qF '`gist`' "$ROOT/skills/orchestrator/SKILL.md" || { echo "orchestrator: gist is not named"; return 1; }
 }
 
 # A run from the implementing stage to Done; $2 is extra contract members, with a leading comma, and
@@ -254,10 +297,10 @@ bullet() { # $1 = profile, $2 = stage
   done
 }
 
-@test "a failed dispatch of the check stops nothing at once as well as at on" {
+@test "a failed dispatch of the check stops nothing at once, at on and at gist" {
   S="$ROOT/skills/task-walkthrough/SKILL.md"
   on="$(awk '/^\*\*At `on`, at most two rounds\.\*\*/{f=1} f&&/^$/{exit} f' "$S")"
   ! grep -qF 'stops nothing' <<<"$on" || { echo "the failure rule still sits inside the on paragraph"; return 1; }
-  tr '\n' ' ' <"$S" | tr -s ' ' | grep -qF 'At `once` and at `on` alike, a failure of any read or revision dispatch of the check is noted and stops nothing' \
-    || { echo "no failure rule covers both rounds"; return 1; }
+  tr '\n' ' ' <"$S" | tr -s ' ' | grep -qF 'At `once`, at `on` and at `gist` alike, a failure of any read or revision dispatch of the check is noted and stops nothing' \
+    || { echo "no failure rule covers every value"; return 1; }
 }

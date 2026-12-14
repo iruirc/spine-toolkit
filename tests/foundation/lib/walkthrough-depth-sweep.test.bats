@@ -33,7 +33,7 @@ setup() {
     for line in "if (WALKTHROUGH_CHECK !== 'off' && w.changed !== false) await checkWalkthrough(stage, agentType, depth, extra)" \
                 'return w' \
                 "label: 'walkthrough:check'" "label: 'walkthrough:revise'" \
-                "schema: COLD_READ, ...tuning(WALKTHROUGH_AGENT, 'light')" \
+                "schema: WALKTHROUGH_READ, ...tuning(WALKTHROUGH_AGENT, 'light')" \
                 "schema: WALKTHROUGH_ARTIFACT, ...tuning(WALKTHROUGH_AGENT, 'walkthrough')" \
                 "required: ['ok', 'artifact_path', 'summary', 'changed']" \
                 'Return changed true when you wrote the file, false when you left it as it was.'; do
@@ -48,7 +48,7 @@ setup() {
   for p in "$ROOT"/workflows/profile-*.js; do
     n=$((n + 1))
     for line in 'Before any git show, read ${DIR}/Task.md as a whole and, when it exists, ${DIR}/Research.md' \
-                'list the 3 to 8 concepts the reader needs to follow this task' 'at deep they become ## Glossary' \
+                'list the 3 to 8 concepts the reader needs to follow this task' 'at deep only the new ones among them become ## Glossary entries' \
                 "This skill's ## Style overrides any brevity instruction in your agent body."; do
       grep -qF -- "$line" "$p" || { echo "$(basename "$p"): missing '$line'"; return 1; }
     done

@@ -523,7 +523,7 @@ FIELDS
     || { echo "read-steps never asks for the step's own depth and check"; return 1; }
   grep -qF "device: st.device === undefined ? DEVICE || 'auto' : st.device," "$E" && grep -qF "device_source: DEVICE_SOURCE || '—'," "$E" \
     || { echo "profile-epic.js does not forward the device to a step"; return 1; }
-  grep -qF "walkthrough_check: { type: 'string', enum: ['on', 'once', 'off']" "$E" \
+  grep -qF "walkthrough_check: { type: 'string', enum: ['on', 'once', 'gist', 'off']" "$E" \
     || { echo "the step record has no walkthrough_check"; return 1; }
   grep -qF "walkthrough_when: { type: 'string', enum: ['stage', 'done'] }" "$E" \
     || { echo "the step record has no walkthrough_when"; return 1; }
@@ -684,6 +684,16 @@ FIELDS
   run "$RESOLVE" json "$TASK"
   [ "$(field walkthrough_check <<<"$output")" = once ] || { echo "$output"; return 1; }
   [ "$(source_of walkthrough_check <<<"$output")" = task ] || { echo "$output"; return 1; }
+}
+
+@test "a task's [WALKTHROUGH_CHECK] = [gist] resolves to gist, at deep and at brief" {
+  for depth in deep brief; do
+    printf '[TASK_TYPE] = [BUG]\n[WALKTHROUGH] = [%s]\n[WALKTHROUGH_CHECK] = [gist]\n' "$depth" >"$TASK/Task.md"
+    run "$RESOLVE" json "$TASK"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [ "$(field walkthrough_check <<<"$output")" = gist ] || { echo "at $depth: $output"; return 1; }
+    [ "$(source_of walkthrough_check <<<"$output")" = task ] || { echo "at $depth: $output"; return 1; }
+  done
 }
 
 @test "a run's walkthrough_check=once does not bring back a walkthrough that is off" {

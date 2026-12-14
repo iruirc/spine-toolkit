@@ -168,7 +168,7 @@ Backup: {backup_path}
 To roll back: `mv {backup_path} {config_name}`
 
 ## report_walkthrough_check_off
-[WALKTHROUGH_CHECK] is off in this project, so Walkthrough.md is never read back by a fresh reader; set it to auto to turn the check on.
+[WALKTHROUGH_CHECK] is off in this project, so Walkthrough.md is never read back by a fresh reader; set it to auto to turn the check on, or to gist for a cheaper read of the top of the file only.
 
 ## stack_status_deferred
 not set — this platform ships no setup skill; the orchestrator will ask per axis on the first task that needs one

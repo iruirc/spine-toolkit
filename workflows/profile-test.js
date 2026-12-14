@@ -102,7 +102,7 @@ const MANUAL_CHECKS_CHECK = A.manual_checks_check === 'off' ? 'off' : 'on'
 const MANUAL_CHECKS_STYLE = A.manual_checks_style === 'full' ? 'full' : 'brief'
 const MANUAL_CHECKS_PASS = A.manual_checks_pass === 'end' ? 'end' : 'per-step'
 const PHASE_VERIFICATION = A.phase_verification === 'full' ? 'full' : 'proportional'
-const WALKTHROUGH_CHECK = ['on', 'once'].includes(A.walkthrough_check) ? A.walkthrough_check : 'off'
+const WALKTHROUGH_CHECK = ['on', 'once', 'gist'].includes(A.walkthrough_check) ? A.walkthrough_check : 'off'
 // Which stage writes Walkthrough.md: `done`, the default, leaves it to Done alone; `stage` writes it at the
 // end of the implementing stage too.
 const WALKTHROUGH_WHEN = A.walkthrough_when === 'stage' ? 'stage' : 'done'
@@ -691,6 +691,32 @@ const COLD_READ = {
   },
 }
 
+// The gist reader reads the top of the file only and says what kind of trouble each place gave it.
+const GIST_READ = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['retelling', 'unclear'],
+  properties: {
+    retelling: { type: 'array', items: { type: 'string' }, description: 'the gist of the task in two sentences, in your own words' },
+    unclear: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['quote', 'missing', 'kind'],
+        properties: {
+          quote: { type: 'string' },
+          missing: { type: 'string' },
+          kind: { type: 'string', enum: ['reread', 'unknown word', 'mechanism', 'missing link'] },
+        },
+      },
+    },
+  },
+}
+
+// The read the check dispatches, chosen once at the top level, where lint-workflows.sh can measure it.
+const WALKTHROUGH_READ = WALKTHROUGH_CHECK === 'gist' ? GIST_READ : COLD_READ
+
 const MANUAL_CHECKS_READ = {
   type: 'object',
   additionalProperties: false,
@@ -727,9 +753,13 @@ const MANUAL_CHECKS_REVISED = {
 }
 
 // A reader with none of the writer's context, then a revision. At `once` that is all; at `on` a second
-// round follows only when the first read listed more than three places, never a third:
-// task-walkthrough → ## Check.
+// round follows only when the first read listed more than three places, never a third; at `gist` the one
+// round reads and revises the top of the file only: task-walkthrough → ## Check.
 const checkWalkthrough = async (stage, agentType, depth, extra) => {
+  if (WALKTHROUGH_CHECK === 'gist') {
+    await walkthroughRound(stage, agentType, depth, extra, 'Walkthrough.md gist check', () => {})
+    return
+  }
   let first = 0
   const rounds = WALKTHROUGH_CHECK === 'on' ? 2 : 1
   for (let round = 1; round <= rounds; round++) {
@@ -740,13 +770,17 @@ const checkWalkthrough = async (stage, agentType, depth, extra) => {
 }
 
 // One read and, when it names places, one revision. Returns true only when the file was revised.
+// At gist it reads down to the first heading after ## Summary and revises the top only.
 const walkthroughRound = async (stage, agentType, depth, extra, tag, count) => {
+  const gist = WALKTHROUGH_CHECK === 'gist'
   const read = await agent(
     brief(
       stage,
-      `Apply the spine-toolkit:task-walkthrough skill, its ## Check section, as the reader it describes: an engineer of this stack who was not on this task. Of the task and the repository, read ${DIR}/Walkthrough.md and nothing else — open no other file of the task and no source file, and run no git command. Return retelling, one sentence in your own words for each item of its ## What changed, and unclear, every place you had to guess: a quote of at most one line, and what was missing. A place is unclear when it holds a sentence you had to read twice, a term used without a definition, an identifier as the subject of a sentence outside #### In the code, or a commit without its reason or its verification — or anything else that section names. Change nothing on disk.`,
+      gist
+        ? `Apply the spine-toolkit:task-walkthrough skill, its ## Check section, as the gist reader it describes: an engineer of this stack who was not on this task. Of the task and the repository, read ${DIR}/Walkthrough.md only down to the first ## heading after ## Summary — the header, the > **How to read.** note, ## What changed and ## Summary — and nothing else: not ## Glossary, no commit section, no other file of the task, no source file, and no git command. Return retelling, the gist of the task in two sentences in your own words, and unclear, every place you had to guess: a quote of at most one line, what was missing, and its kind — reread for a sentence you had to read twice, unknown word for a word or a name nobody explained, mechanism for a ## What changed item that describes how the code works instead of what a user sees, missing link for a link between neighbouring facts you had to guess. Change nothing on disk.`
+        : `Apply the spine-toolkit:task-walkthrough skill, its ## Check section, as the reader it describes: an engineer of this stack who was not on this task. Of the task and the repository, read ${DIR}/Walkthrough.md and nothing else — open no other file of the task and no source file, and run no git command. Return retelling, one sentence in your own words for each item of its ## What changed, and unclear, every place you had to guess: a quote of at most one line, and what was missing. A place is unclear when it holds a sentence you had to read twice, a term used without a definition, an identifier as the subject of a sentence outside #### In the code, or a commit without its reason or its verification — or anything else that section names. Change nothing on disk.`,
     ),
-    { label: 'walkthrough:check', phase: stage, agentType, schema: COLD_READ, ...tuning(WALKTHROUGH_AGENT, 'light') },
+    { label: 'walkthrough:check', phase: stage, agentType, schema: WALKTHROUGH_READ, ...tuning(WALKTHROUGH_AGENT, 'light') },
   )
   if (!read) {
     result.notes.push(`${tag}: the reader returned nothing, so the file went unchecked.`)
@@ -758,12 +792,26 @@ const walkthroughRound = async (stage, agentType, depth, extra, tag, count) => {
     return false
   }
   count(unclear.length)
-  const places = unclear.map((u, i) => `${i + 1}. "${u.quote}" — ${u.missing}`).join('\n')
+  const places = unclear.map((u, i) => `${i + 1}. ${u.kind ? `[${u.kind}] ` : ''}"${u.quote}" — ${u.missing}`).join('\n')
   const retold = (read.retelling || []).map((r, i) => `${i + 1}. ${r}`).join('\n')
   const fix = await agent(
     brief(
       stage,
-      `A reader who was not on this task read ${DIR}/Walkthrough.md and nothing else, as the spine-toolkit:task-walkthrough skill's ## Check section describes. Revise the file at depth ${depth} by applying the spine-toolkit:task-walkthrough skill: fix every place listed below, and wherever the retelling misreads a change, fix the text that led it there. Where a place needs a fact the file lacks, take it from the task's own commits with git log and git show. [COVERS] stays as it is, and ## Commits is edited in place — this is the same version of the file, not a refresh.${extra ? `
+      gist
+        ? `A reader who was not on this task read ${DIR}/Walkthrough.md only down to the first ## heading after ## Summary, as the gist reader of the spine-toolkit:task-walkthrough skill's ## Check section. Revise the file at depth ${depth} by applying the spine-toolkit:task-walkthrough skill, and change only ## What changed and ## Summary — and ## Glossary only where a word moves between an explanation in place and a glossary entry. Fix every place listed below, and where the retelling misses the gist of the task, fix the text that led the reader there. Where a place needs a fact the file lacks, take it from the task's own commits with git log and git show. [COVERS], ## Commits and every other section stay as they are — this is the same version of the file, not a refresh.${extra ? `
+
+${extra}` : ''}
+
+Places the reader had to guess:
+${places}
+
+How the reader retold the task:
+${retold}
+
+The reader's notes above may be in another language; the file's prose stays ${LANG_NAME}.
+
+Return changed true once the file is revised. Change no production code and no tests.`
+        : `A reader who was not on this task read ${DIR}/Walkthrough.md and nothing else, as the spine-toolkit:task-walkthrough skill's ## Check section describes. Revise the file at depth ${depth} by applying the spine-toolkit:task-walkthrough skill: fix every place listed below, and wherever the retelling misreads a change, fix the text that led it there. Where a place needs a fact the file lacks, take it from the task's own commits with git log and git show. [COVERS] stays as it is, and ## Commits is edited in place — this is the same version of the file, not a refresh.${extra ? `
 
 ${extra}` : ''}
 
@@ -779,12 +827,13 @@ Return changed true once the file is revised. Change no production code and no t
     ),
     { label: 'walkthrough:revise', phase: stage, agentType, schema: WALKTHROUGH_ARTIFACT, ...tuning(WALKTHROUGH_AGENT, 'walkthrough') },
   )
+  const named = `${unclear.length}${gist ? '' : ' unclear'} place(s)`
   result.notes.push(
     fix && fix.artifact_path
       ? fix.changed === false
-        ? `${tag}: ${unclear.length} unclear place(s); the revision found nothing to change.`
-        : `${tag}: ${unclear.length} unclear place(s), revised.`
-      : `${tag}: ${unclear.length} unclear place(s); the revision returned nothing, so the file stands as written.`,
+        ? `${tag}: ${named}; the revision found nothing to change.`
+        : `${tag}: ${named}, revised.`
+      : `${tag}: ${named}; the revision returned nothing, so the file stands as written.`,
   )
   return !!(fix && fix.artifact_path) && fix.changed !== false
 }
@@ -875,7 +924,7 @@ const writeWalkthrough = async (stage, extra) => {
       stage,
       `Write or refresh ${DIR}/Walkthrough.md at depth ${depth} by applying the spine-toolkit:task-walkthrough skill, which owns the section list, the header rule and the refresh rules. Read it first — its ## The switch section says what ${depth} changes, and its ## Reader section says who the file is for. This skill's ## Style overrides any brevity instruction in your agent body.
 
-Before any git show, read ${DIR}/Task.md as a whole and, when it exists, ${DIR}/Research.md, then list the 3 to 8 concepts the reader needs to follow this task: at deep they become ## Glossary, at brief they are the words the file names in passing.
+Before any git show, read ${DIR}/Task.md as a whole and, when it exists, ${DIR}/Research.md, then list the 3 to 8 concepts the reader needs to follow this task: at deep only the new ones among them become ## Glossary entries, and the rest are words ## What changed and ## Summary use as they are; at brief they are the words the file names in passing.
 
 Derive the account from git — the task's own commits, git log over the range and git show for what each one carries — reconciled against ${DIR}/Plan.md. The plan is intent, the commits are fact, and the divergences between them, each labelled with its trigger, are what this artifact exists for. The second line is required to be exactly:
 

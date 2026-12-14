@@ -547,8 +547,8 @@ each step of an epic reads its own. Not applicable to RESEARCH and REVIEW.
 
 ### [WALKTHROUGH_CHECK]
 
-**Values:** `auto` `on` `once` `off` · **Default:** `auto` — `once` at `deep`, `off` at `brief` ·
-**Task override:** `[WALKTHROUGH_CHECK] = [auto|on|once|off]` · **Defined by:** the `task-walkthrough`
+**Values:** `auto` `on` `once` `gist` `off` · **Default:** `auto` — `once` at `deep`, `off` at `brief` ·
+**Task override:** `[WALKTHROUGH_CHECK] = [auto|on|once|gist|off]` · **Defined by:** the `task-walkthrough`
 skill, `## Check`
 
 Whether `Walkthrough.md` is read back by a reader with none of the writer's context, and revised
@@ -557,11 +557,13 @@ opens the file and nothing else. It retells every item of `## What changed` and 
 had to guess; an empty list ends the check, otherwise the writer fixes the places named. At `once`
 that is one read and one revision, however many places the read named. At `on` there are at most two
 rounds: when the first read named more than three places, a second fresh reader reads the revised
-file and the writer revises once more, never a third time. The run notes how many places each round
-found.
+file and the writer revises once more, never a third time. At `gist` the reader reads only the top of
+the file, down to the first `##` heading after `## Summary`, and returns the gist in two sentences and
+the places it had to guess, each with its kind; the writer revises only `## What changed` and
+`## Summary`, once. The run notes how many places each round found.
 
-`auto` follows the depth `[WALKTHROUGH]` resolves to: `once` at `deep`, `off` at `brief`. `on` and
-`once` check a `brief` file too; `off` never checks. Where `[WALKTHROUGH]` resolves to `off` — a `lite` task
+`auto` follows the depth `[WALKTHROUGH]` resolves to: `once` at `deep`, `off` at `brief`. `on`,
+`once` and `gist` check a `brief` file too; `off` never checks. Where `[WALKTHROUGH]` resolves to `off` — a `lite` task
 included — nothing is checked, whatever this field says. The check costs one `light` dispatch per
 write that changed the file, and one more writer dispatch when it finds something; at `on`, a second
 round adds one of each.

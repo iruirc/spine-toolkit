@@ -296,7 +296,7 @@ SCALARS = (
     ('scale', 'SCALE', ['lite', 'full'], 'full'),
     ('walkthrough', 'WALKTHROUGH', ['brief', 'deep', 'off'], 'deep'),
     ('walkthrough_when', 'WALKTHROUGH_WHEN', ['stage', 'done'], 'done'),
-    ('walkthrough_check', 'WALKTHROUGH_CHECK', ['auto', 'on', 'once', 'off'], 'auto'),
+    ('walkthrough_check', 'WALKTHROUGH_CHECK', ['auto', 'on', 'once', 'gist', 'off'], 'auto'),
     ('plan_check', 'PLAN_CHECK', ['auto', 'on', 'off'], 'auto'),
     ('done_check', 'DONE_CHECK', ['auto', 'on', 'off'], 'auto'),
     ('estimation', 'ESTIMATION', ['auto', 'on', 'off'], 'auto'),

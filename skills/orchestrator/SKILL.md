@@ -786,7 +786,7 @@ need_test=true|false
 need_review=true|false
 walkthrough=brief|deep|off
 walkthrough_when=stage|done
-walkthrough_check=on|once|off
+walkthrough_check=on|once|gist|off
 plan_check=on|off
 done_check=on|off
 estimation=on|off
@@ -850,7 +850,7 @@ Semantics of `stage_scope`:
 
 `walkthrough_when` — which stage writes `Walkthrough.md`: `done`, the default, writes it once, after Done's own commits, over the task's whole range; `stage` writes it at the end of the implementing stage too, and Done refreshes it. Resolved by the same run of `resolve-settings.sh json`; `conventions/task-settings.md` holds the chain. Always filled, for every profile, and only ever `stage` or `done`; it changes nothing where `walkthrough` is `off`, nor for an EPIC, whose file Done alone writes. It travels in the contract for the reason `walkthrough` does — a Method A script gates on it and has no filesystem to read it from.
 
-`walkthrough_check` — whether a reader with none of the writer's context reads `Walkthrough.md` after each write that changed it, and the writer revises from what that reader could not follow — and, when `walkthrough_check` is `on` and that first read named more than three places, once more from a second fresh read, never a third; at `once` it is one read and one revision. Resolved by the same run of `resolve-settings.sh json`; `conventions/task-settings.md` holds the chain and how `auto` becomes a value. Always filled, for every profile, and only ever `on`, `once` or `off`: `auto` never reaches the contract, and wherever `walkthrough` is `off` this is `off` too. The protocol is `task-walkthrough` → `## Check`. It travels in the contract for the reason `walkthrough` does — a Method A script gates on it and has no filesystem to read it from.
+`walkthrough_check` — whether a reader with none of the writer's context reads `Walkthrough.md` after each write that changed it, and the writer revises from what that reader could not follow — and, when `walkthrough_check` is `on` and that first read named more than three places, once more from a second fresh read, never a third; at `once` it is one read and one revision; at `gist` it is one read of the top of the file only, down to the first `##` heading after `## Summary`, and one revision of `## What changed` and `## Summary`. Resolved by the same run of `resolve-settings.sh json`; `conventions/task-settings.md` holds the chain and how `auto` becomes a value. Always filled, for every profile, and only ever `on`, `once`, `gist` or `off`: `auto` never reaches the contract, and wherever `walkthrough` is `off` this is `off` too. The protocol is `task-walkthrough` → `## Check`. It travels in the contract for the reason `walkthrough` does — a Method A script gates on it and has no filesystem to read it from.
 
 `plan_check` — whether a reader who did not follow the task reads `Plan.md` back after Plan, and the writer makes one revision from the places that reader names, never a second round. Resolved by the same run of `resolve-settings.sh json`; `conventions/task-settings.md` holds the chain and how `auto` becomes a value. Always filled, for every profile, and only ever `on` or `off`: `auto` never reaches the contract, and it is `on` at `scale = full` and `off` at `lite`. The protocol is `artifact-reader` → `## Check`. It travels in the contract for the reason `walkthrough` does — a Method A script gates on it and has no filesystem to read it from.
 

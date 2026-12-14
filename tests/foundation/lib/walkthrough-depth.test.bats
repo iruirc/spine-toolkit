@@ -426,15 +426,15 @@ NAMES
 
 @test "the check's field is offered and documented wherever a setting is" {
   T="$ROOT/templates/spine-md/en.md"
-  grep -qE '^\[WALKTHROUGH_CHECK\] = \[auto\] +# auto \| on \| once \| off$' "$T" \
-    || { echo "the config template does not ship auto beside the three values"; return 1; }
+  grep -qE '^\[WALKTHROUGH_CHECK\] = \[auto\] +# auto \| on \| once \| gist \| off$' "$T" \
+    || { echo "the config template does not ship auto beside the four values"; return 1; }
   config_doc_offers WALKTHROUGH_CHECK || { echo "the doc does not let a task override the field"; return 1; }
   D="$ROOT/docs/configuration.md"
   grep -qxF '### [WALKTHROUGH_CHECK]' "$D" || { echo "docs/configuration.md has no section for the field"; return 1; }
-  grep -qF '`[WALKTHROUGH_CHECK] = [auto|on|once|off]`' "$D" || { echo "the override spelling is missing"; return 1; }
-  grep -qF '`[WALKTHROUGH_CHECK] = [<auto|on|once|off>]`' "$ROOT/skills/task-new/SKILL.md" \
+  grep -qF '`[WALKTHROUGH_CHECK] = [auto|on|once|gist|off]`' "$D" || { echo "the override spelling is missing"; return 1; }
+  grep -qF '`[WALKTHROUGH_CHECK] = [<auto|on|once|gist|off>]`' "$ROOT/skills/task-new/SKILL.md" \
     || { echo "task-new does not offer the field"; return 1; }
-  grep -qF '| `walkthrough_check` | `[WALKTHROUGH_CHECK]` | `[WALKTHROUGH_CHECK]` | `auto` `on` `once` `off` |' \
+  grep -qF '| `walkthrough_check` | `[WALKTHROUGH_CHECK]` | `[WALKTHROUGH_CHECK]` | `auto` `on` `once` `gist` `off` |' \
     "$ROOT/conventions/task-settings.md" || { echo "task-settings.md has no row for the field"; return 1; }
 }
 

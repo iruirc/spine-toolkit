@@ -114,9 +114,10 @@ its comment and changes only its bracket; a missing one is added after the file'
 orchestrator writes a setting (`skills/orchestrator/SKILL.md` → Resolution step 3.5).
 
 `walkthrough_check` follows the depth it checks. Its chain is the ordinary one and ends at `auto`,
-but only `on`, `once` or `off` leaves the resolver: `auto` becomes `once` where `walkthrough` resolved
+but only `on`, `once`, `gist` or `off` leaves the resolver: `auto` becomes `once` where `walkthrough` resolved
 to `deep` and `off` where it resolved to `brief`. `once` is one read and one revision; `on` adds a
-second round when the first read named more than three places. Wherever `walkthrough` resolves to `off` — the `lite`
+second round when the first read named more than three places; `gist` is one read and one revision of the top of the file only,
+`## What changed` and `## Summary`, at either depth. Wherever `walkthrough` resolves to `off` — the `lite`
 gate included — `walkthrough_check` is `off` as well, there being no file to check. Where that
 overrode a chosen `on`, or where the value came from `auto`, the source reads `walkthrough`, and
 `show` names the value that was displaced.
@@ -180,7 +181,7 @@ answers.
 | `scale` | `[SCALE]` | `[SCALE]` | `lite` `full` | `full`; always `lite` for a `QUICK` task |
 | `walkthrough` | `[WALKTHROUGH]` | `[WALKTHROUGH]` | `brief` `deep` `off` | `off` when `scale` is `lite`, else `deep` |
 | `walkthrough_when` | `[WALKTHROUGH_WHEN]` | `[WALKTHROUGH_WHEN]` | `stage` `done` | `done` |
-| `walkthrough_check` | `[WALKTHROUGH_CHECK]` | `[WALKTHROUGH_CHECK]` | `auto` `on` `once` `off` | `auto`: `once` at `deep`, `off` at `brief`; `off` wherever `walkthrough` is `off` |
+| `walkthrough_check` | `[WALKTHROUGH_CHECK]` | `[WALKTHROUGH_CHECK]` | `auto` `on` `once` `gist` `off` | `auto`: `once` at `deep`, `off` at `brief`; `gist` reads and revises only the top of the file; `off` wherever `walkthrough` is `off` |
 | `plan_check` | `[PLAN_CHECK]` | `[PLAN_CHECK]` | `auto` `on` `off` | `auto`: `on` at `full`, `off` at `lite` |
 | `done_check` | `[DONE_CHECK]` | `[DONE_CHECK]` | `auto` `on` `off` | `auto`: `on` at `full`, `off` at `lite` |
 | `estimation` | `[ESTIMATION]` | `[ESTIMATION]` | `auto` `on` `off` | `auto`: `on` at `full`, `off` at `lite` |
