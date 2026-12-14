@@ -474,6 +474,10 @@ section_of() {
     run "$ROOT/scripts/lint-walkthrough.sh" --style "$ex"
     [ "$status" -eq 0 ] || { echo "deep.$lang.md fails the style lint:"; echo "$output"; return 1; }
     [ "$(sed -n 2p "$ex" | cut -c1-11)" = '[COVERS] = ' ] || { echo "deep.$lang.md: [COVERS] is not line 2"; return 1; }
+    s_line="$(grep -n '^## Summary$' "$ex" | cut -d: -f1)"
+    g_line="$(grep -n '^## Glossary$' "$ex" | cut -d: -f1)"
+    [ -n "$s_line" ] && [ -n "$g_line" ] && [ "$s_line" -lt "$g_line" ] \
+      || { echo "deep.$lang.md: ## Summary ($s_line) is not above ## Glossary ($g_line)"; return 1; }
     for token in '> **How to read.**' '| Commit | Needs | Why here |' '| What could break | What it would look like |' \
                  '#### What failure this is written against' '#### How it is closed' '#### In the code' '### Bookkeeping'; do
       grep -qF -- "$token" "$ex" || { echo "deep.$lang.md does not show $token"; return 1; }

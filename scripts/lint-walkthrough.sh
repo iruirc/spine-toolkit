@@ -17,6 +17,10 @@ set -euo pipefail
 # the subject there. The sentence length is still measured.
 # A commit reference without its repository — `name@sha` everywhere but the [COVERS] line and the
 # perimeter's Range cell — is a style line too.
+# So are a ## Glossary term used in ## What changed (each word matched by its stem, a term of several
+# words only whole; the raw section, tables included, minus code spans), a deep file whose
+# ## Glossary stands above its ## Summary, and a calque: a phrase of the calque tables in
+# skills/artifact-reader/languages/*.md, found anywhere in the prose but fences and code spans.
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh measures.
 #
 # With --current it also asks whether the file is up to date: every repository's newest own commit
@@ -108,7 +112,7 @@ HISTORY = sys.argv[7] == '1'
 # without a cache prefix would otherwise leave scripts/lib/__pycache__ in the plugin.
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[4])
-from prose import chunks, sentences, words, units, words_per_sentence, LEAD, SUBJECT, INLINE, HEADING, FENCE as PROSE_FENCE
+from prose import chunks, sentences, words, units, words_per_sentence, calques, LEAD, SUBJECT, INLINE, HEADING, FENCE as PROSE_FENCE
 SHA = r'[0-9a-f]{7,40}'
 # Every backticked sha or sha range on a line, wherever it sits: a heading may put a word or bold
 # markup before one.
@@ -310,6 +314,42 @@ def references(text):
     return out
 
 
+GLOSSARY_HEAD = re.compile(r'^\*\*(.+?)\*\*')
+
+
+def glossary_terms(text):
+    """The terms of ## Glossary: the bold head of every line that opens with one, code spans removed,
+    cut at the first ' (', trailing '.', ':' and spaces stripped, 'X, or Y' and its Russian form giving two."""
+    out, section = [], None
+    for level, title, lines in outline(text):
+        if level == 2:
+            section = title[3:].strip()
+        if section != 'Glossary':
+            continue
+        for line in lines:
+            m = GLOSSARY_HEAD.match(line.strip())
+            if not m:
+                continue
+            head = SPAN.sub('', m.group(1)).split(' (', 1)[0].rstrip('.: ')
+            for term in re.split(r', (?:\u0438\u043b\u0438|or) ', head):
+                term = term.strip().rstrip('.: ')
+                if term and term not in out:
+                    out.append(term)
+    return out
+
+
+def term_pattern(term):
+    """A term's words matched by their stems: six letters or more lose two, four or five lose one, a
+    shorter word stands whole. The words stand together, in order."""
+    parts = []
+    for word in term.lower().split():
+        if len(word) <= 3:
+            parts.append(re.escape(word) + r'(?!\w)')
+        else:
+            parts.append(re.escape(word[:-2] if len(word) >= 6 else word[:-1]) + r'\w*')
+    return re.compile(r'(?<!\w)' + r'\s+'.join(parts), re.I)
+
+
 def style(text, deep, limit):
     out, code = [], False
     for title, body in chunks(text):
@@ -365,6 +405,12 @@ def style(text, deep, limit):
                 raw += [sub[1]] + sub[2]
             if any(SPAN.search(line) for line in raw):
                 out.append('style: identifier in ## What changed (## What changed)')
+            plain = SPAN.sub(' ', '\n'.join(raw))
+            out += ['style: glossary term in ## What changed (%s)' % term
+                    for term in glossary_terms(text) if term_pattern(term).search(plain)]
+    order = [title[3:].strip() for level, title, _ in entries if level == 2]
+    if deep and 'Glossary' in order and 'Summary' in order and order.index('Glossary') < order.index('Summary'):
+        out.append('style: ## Glossary above ## Summary')
     if deep:
         commits = False
         for k, (level, title, lines) in enumerate(entries):
@@ -389,6 +435,7 @@ def style(text, deep, limit):
                 out.append('style: #### What appeared is retired (%s)' % where)
     out += ['style: commit reference without repository (%s)' % where
             for name, _, _, where in references(text) if name is None]
+    out += ['style: calque (%s) (%s)' % (label, place(heading)) for label, heading in calques(text)]
     return out
 
 

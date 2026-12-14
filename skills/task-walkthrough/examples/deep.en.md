@@ -9,7 +9,7 @@
 
 The statement is in Task.md. The verdicts are in Validation.md, Review.md and Done.md.
 
-> **How to read.** The gist is in What changed and Summary; they take five minutes. Unfamiliar words are in Glossary.
+> **How to read.** The gist is in What changed and Summary; they take five minutes and read without the glossary. Glossary serves the commit sections: it names the parts of the cart they talk about.
 > Each commit section opens with one sentence on what it did, then the failure, the fix and how it was verified.
 
 ## What changed
@@ -32,6 +32,27 @@ A customer sees two differences, both at checkout. Nothing changes for an order 
 | **After:** | Four lines: goods 1000, promo code −100, delivery 300, total 1200. The customer can check that 100 is 10% of 1000. |
 | **Commits:** | 1, 3 |
 
+## Summary
+
+**Why.** The promo terms say a code is taken off the goods. Two things depend on that:
+
+- the delivery partner is paid the full fee, so every discounted delivery cost the shop money it never offered;
+- customers compared the discount with the goods and asked support why a 10% code took off 130.
+
+**What was done.**
+
+| # | Part | In plain words |
+|---|---|---|
+| 1 | Line kinds | A cart holds three sorts of rows: products, the delivery and service fees such as gift wrapping. Each row now records which of the three it is, its kind |
+| 2 | Discount base | The sum a promo code is taken from is called the discount base. It used to be the whole cart; now it is the product rows alone, and delivery and fees are added after the discount |
+| 3 | Checkout summary | Delivery is shown on its own line, after the discount |
+
+**Main decisions.**
+
+1. The kind is stored on each row, not looked up in the catalogue. A product removed from the catalogue would leave its row without a kind, and the cart could not be totalled.
+2. Prices are whole units, so a discount is rounded down. It is rounded once, on the whole base, not row by row. Rounding down drops a fraction on every row, so a ten-row cart could get nine units less than promised.
+3. Delivery gets a line of its own, not a footnote saying it is not discounted. A footnote tells the customer the rule but not the number to check it against.
+
 ## Glossary
 
 What the checkout summary looks like after the task, and which part each word below names:
@@ -48,34 +69,9 @@ What the checkout summary looks like after the task, and which part each word be
 
 **Line kind (`LineKind`)** — what a cart line is: goods, delivery or fee. It is new here, and every later commit reads it.
 
-**Discount base** — the sum a promo code is taken from. It used to be the whole cart. Now it is the goods lines only.
-
-**Promo code** — a code the customer types at checkout. It is either a percentage (10% off) or a fixed amount (500 off). A fixed amount never takes the base below zero.
+**Discount base** — the sum a promo code is taken from. It used to be the whole cart. Now it is the goods lines only. A fixed-amount code, such as 500 off, never takes the base below zero.
 
 **Saved cart** — a cart the shop keeps between visits, for up to thirty days. Carts saved before this task have no line kinds, which is where commit 1 gets its trouble.
-
-**Rounding** — prices are whole units. A discount is rounded down once, after it is computed, so the customer never pays a fraction.
-
-## Summary
-
-**Why.** The promo terms say a code is taken off the goods. Two things depend on that:
-
-- the delivery partner is paid the full fee, so every discounted delivery cost the shop money it never offered;
-- customers compared the discount with the goods and asked support why a 10% code took off 130.
-
-**What was done.**
-
-| # | Part | In plain words |
-|---|---|---|
-| 1 | Line kinds | Every cart line says whether it is goods, delivery or a fee |
-| 2 | Discount base | A promo code is taken from the goods lines only |
-| 3 | Checkout summary | Delivery is shown on its own line, after the discount |
-
-**Main decisions.**
-
-1. The kind is stored on the line, not looked up in the catalogue. A product removed from the catalogue would leave its line without a kind, and the cart could not be totalled.
-2. The discount is rounded once, on the whole base, not line by line. Rounding down drops a fraction on every line, so a ten-line cart could get nine units less than promised.
-3. Delivery gets a line of its own, not a footnote saying it is not discounted. A footnote tells the customer the rule but not the number to check it against.
 
 ## Commit order
 

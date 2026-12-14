@@ -61,7 +61,7 @@ walkthrough() {
   {
     printf '# Walkthrough\n[COVERS] = %s..%s\n\n' "$A1" "$A2"
     [ "$range" = - ] || printf '| Repository | Range | Commits | ± lines |\n|---|---|---|---|\n| `proj` | `%s` | %s | +2/−0 |\n' "$range" "$count"
-    for s in 'What changed' Glossary Summary 'Commit order' 'Plan vs. outcome' Commits 'How it works' 'Out of scope' Follow-ups; do
+    for s in 'What changed' Summary Glossary 'Commit order' 'Plan vs. outcome' Commits 'How it works' 'Out of scope' Follow-ups; do
       [ "$1" = deep ] || case "$s" in Glossary | 'Commit order' | 'Out of scope') continue ;; esac
       printf '\n## %s\n\n' "$s"
       case "$s" in
@@ -307,10 +307,25 @@ PY2
 # The style class: how the prose of the file reads, not what it says about the history.
 STYLE="$BATS_TEST_DIRNAME/../../fixtures/walkthrough-style"
 
-# $1 the body of ## What changed, $2 the body of ## Summary, $3 the body of ## Commits.
+# $1 the body of ## What changed, $2 the body of ## Summary, $3 the body of ## Commits, $4 the body of
+# ## Glossary, placed after ## Summary as the skill orders them (no glossary when empty).
 styled() {
-  printf '# Walkthrough\n[COVERS] = a..b\n\n## What changed\n\n%s\n\n## Summary\n\n%s\n\n## Commits\n\n%s\n' \
-    "$1" "$2" "$3" >"$BATS_TEST_TMPDIR/w.md"
+  {
+    printf '# Walkthrough\n[COVERS] = a..b\n\n## What changed\n\n%s\n\n## Summary\n\n%s\n\n' "$1" "$2"
+    [ -z "${4:-}" ] || printf '## Glossary\n\n%s\n\n' "$4"
+    printf '## Commits\n\n%s\n' "$3"
+  } >"$BATS_TEST_TMPDIR/w.md"
+}
+
+# The same file with ## Glossary ($4) printed above ## Summary: the order the skill retired.
+styled_glossary_first() {
+  printf '# Walkthrough\n[COVERS] = a..b\n\n## What changed\n\n%s\n\n## Glossary\n\n%s\n\n## Summary\n\n%s\n\n## Commits\n\n%s\n' \
+    "$1" "$4" "$2" "$3" >"$BATS_TEST_TMPDIR/w.md"
+}
+
+# One Russian phrase of the style tests, by its key in phrases.ru.md: the .bats file holds no Cyrillic.
+ru() {
+  sed -n "s/^$1: //p" "$STYLE/phrases.ru.md"
 }
 
 @test "style: a sentence over thirty words is a finding with its word count" {
@@ -517,6 +532,67 @@ Walkthrough.md: style: 4 identifiers in one sentence (#### In the code)" ] || { 
   run "$LINT" --style "$STYLE/clean.ru.md"
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
   [ -z "$output" ]
+}
+
+@test "style: a glossary term in what changed is a finding, by its stem" {
+  styled "$(ru set-changed)" x x "$(ru set-glossary)"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: glossary term in ## What changed ($(ru set-term))" ] || { echo "$output"; return 1; }
+}
+
+@test "style: a head of two names gives two terms" {
+  styled 'Gift wrapping is free now.' x x '**Cart total, or Gift wrapping (`Wrap`)** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'Walkthrough.md: style: glossary term in ## What changed (Gift wrapping)' ] || { echo "$output"; return 1; }
+}
+
+@test "style: a term of several words matches only whole" {
+  styled "$(ru line-changed)" x x "$(ru line-glossary)"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+}
+
+@test "style: a head with a code span and a full stop gives its words, never an empty term" {
+  local glossary
+  glossary="$(printf '%s\n\n%s' "$(ru raw-glossary)" '**`Code`** — x.')"
+  styled "$(ru raw-partial)" x x "$glossary"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  styled "$(ru raw-whole)" x x "$glossary"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: glossary term in ## What changed ($(ru raw-term))" ] || { echo "$output"; return 1; }
+}
+
+@test "style: a short word in a term is matched whole" {
+  styled "$(ru kind-changed)" x x "$(ru kind-glossary)"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+}
+
+@test "style: glossary above summary is a finding at deep only" {
+  styled_glossary_first x x x '**Goods total** — the sum of item prices.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'Walkthrough.md: style: ## Glossary above ## Summary' ] || { echo "$output"; return 1; }
+  styled x x x '**Goods total** — the sum of item prices.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "after: $status $output"; return 1; }
+  styled x x "$(printf -- '- `MyApp@a1b2c3d` `feat: a` — first.')"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  ! grep -qF 'above' <<<"$output" || { echo "brief: $output"; return 1; }
+}
+
+@test "style: a calque in a commit section is a finding, not in a fence" {
+  styled x x "$(printf '### 1. `proj@abc1234` — x\n\n**In short:** %s' "$(ru calque-sentence)")"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: calque ($(ru calque-label)) (### 1)" ] || { echo "$output"; return 1; }
+  styled x x "$(printf '### 1. `proj@abc1234` — x\n\n**In short:** x.\n\n```\n%s\n```' "$(ru calque-sentence)")"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "fence: $status $output"; return 1; }
 }
 
 @test "style: a directory or a missing file exits 2" {

@@ -17,11 +17,6 @@
 1. The discount no longer touches delivery.
 2. An order of 1000 with delivery of 300 now costs 1200, not 1170.
 
-## Glossary
-
-- Goods total: the sum of item prices before delivery.
-- Promo code: a code that takes a percentage off the goods total.
-
 ## Summary
 
 **Why.** Customers saw totals that did not match the promo rule, e.g. 0.8 of the order instead of 0.8 of the goods.
@@ -29,6 +24,11 @@
 **What was done.** The discount is now computed from the goods total only, and `CartTotals` adds delivery afterwards.
 
 **Main decisions.** Rounding happens once, at the end, so a total never drifts by a cent.
+
+## Glossary
+
+- Goods total: the sum of item prices before delivery.
+- Promo code: a code that takes a percentage off the goods total.
 
 ## Commit order
 
