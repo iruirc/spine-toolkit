@@ -8,6 +8,8 @@ Known limit: a full stop after an abbreviation never ends a sentence, so a sente
 stop apart needs more than the text around it; the split leans toward one long count over a false
 short one.
 """
+import functools
+import glob
 import json
 import os
 import re
@@ -26,6 +28,9 @@ INLINE = [
 HEADING = re.compile(r'^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$')
 FENCE = re.compile(r'^\s*(`{3,}|~{3,})(.*)$')
 DROPPED_LINE = re.compile(r'^\s*(\||>|\[[A-Z_]+\]\s*=|\*\*Run:\*\*|\*\*Device:\*\*)')
+# DROPPED_LINE without the table and quote alternatives: the closing block's machine lines, the only
+# ones the calque search skips, since a calque in a table cell or a quote is still a calque.
+CLOSING_LINE = re.compile(r'^\s*(\[[A-Z_]+\]\s*=|\*\*Run:\*\*|\*\*Device:\*\*)')
 
 # The default threshold: a sentence longer than this many words is a style finding. The threshold a
 # lint applies is the budget key words-per-sentence of the task (words_per_sentence() below);
@@ -54,10 +59,12 @@ _BUDGETS = {}
 _WARNED = set()
 
 
-def chunks(text):
-    """(heading, prose) pairs: the text before the first heading, then the text under each
-    heading up to the next one of any level. A fence may be indented under a list item, and
-    what it holds is code whatever the indentation."""
+def _split(text, dropped, keep_headings=False):
+    """(heading, lines) pairs behind chunks() and calques(): the text before the first heading,
+    then the lines under each heading up to the next one of any level. Comments, fences and the
+    lines `dropped` matches are left out; keep_headings puts a heading's own text first among its
+    lines, with a blank one after it. A fence may be indented under a list item, and what it holds is code whatever the
+    indentation."""
     text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
     out, title, buf, fence = [], '(preamble)', [], None
     for line in text.split('\n'):
@@ -73,14 +80,20 @@ def chunks(text):
             continue
         h = HEADING.match(line)
         if h:
-            out.append((title, '\n'.join(buf)))
-            title, buf = h.group(0).strip(), []
+            out.append((title, buf))
+            title, buf = h.group(0).strip(), [h.group(2), ''] if keep_headings else []
             continue
-        if DROPPED_LINE.match(line):
+        if dropped.match(line):
             continue
         buf.append(line)
-    out.append((title, '\n'.join(buf)))
+    out.append((title, buf))
     return out
+
+
+def chunks(text):
+    """(heading, prose) pairs: the text before the first heading, then the text under each
+    heading up to the next one of any level."""
+    return [(title, '\n'.join(buf)) for title, buf in _split(text, DROPPED_LINE)]
 
 
 def prose(text):
@@ -197,3 +210,94 @@ def words_per_sentence(directory, lint=None):
         fail()
     _BUDGETS[directory] = value if isinstance(value, int) and value > 0 else MAX_WORDS
     return _BUDGETS[directory]
+
+
+# The calque table of a language file: its last column is one regex in backticks, its first the label.
+_LANGUAGES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                          'skills', 'artifact-reader', 'languages')
+CALQUES_HEADING = re.compile(r'^##\s+Calques\s*$')
+TABLE_SEPARATOR = re.compile(r'^:?-{1,}:?$')
+
+
+def _rows(path):
+    """(label, pattern source) per row of the ## Calques table of a language file."""
+    out, inside, header = [], False, False
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            line = line.rstrip('\n')
+            h = HEADING.match(line)
+            if h:
+                inside, header = bool(CALQUES_HEADING.match(line)), False
+                continue
+            if not inside:
+                continue
+            if not line.lstrip().startswith('|'):
+                header = False
+                continue
+            row = line.strip()[1:]
+            if row.endswith('|'):
+                row = row[:-1]
+            cells = [c.strip() for c in row.split('|')]
+            if not header:
+                header = True
+            elif not all(TABLE_SEPARATOR.match(c) for c in cells if c):
+                out.append((cells[0], cells[-1].strip('`')))
+    return out
+
+
+def _load(directory):
+    out = []
+    for path in sorted(glob.glob(os.path.join(directory, '*.md'))):
+        for label, pattern in _rows(path):
+            out.append((label, re.compile(r'(?<!\w)(?:' + pattern + ')', re.I)))
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _default_patterns():
+    return tuple(_load(_LANGUAGES))
+
+
+def calque_patterns(languages_dir=None):
+    """(label, compiled pattern) per row of every languages/*.md of the artifact-reader skill, in
+    file order; languages_dir replaces the default folder, and a folder that is not there gives []."""
+    if languages_dir is None:
+        return list(_default_patterns())
+    return _load(languages_dir)
+
+
+def calques(text, patterns=None):
+    """(label, heading) per calque in text, in file order, one per label per heading. The search
+    skips comments, fences, code spans and the closing block's machine lines; tables and quotes
+    are searched, a table cell on its own, and a heading's own text belongs to that heading. The
+    lines of one paragraph or list item are joined with a space, so a phrase may cross a line
+    break. heading is the nearest heading line, stripped ('(preamble)' before the first)."""
+    if patterns is None:
+        patterns = calque_patterns()
+    if not patterns:
+        return []
+    out, seen = [], set()
+    for title, lines in _split(text, CLOSING_LINE, keep_headings=True):
+        parts, rest = [], []
+
+        def flush():
+            parts.extend(' '.join(unit) for unit in units('\n'.join(rest)))
+            rest.clear()
+
+        for line in lines:
+            if line.lstrip().startswith('|'):
+                flush()
+                row = line.strip()[1:]
+                parts += [c.strip() for c in re.split(r'(?<!\\)\|', row[:-1] if row.endswith('|') else row)]
+            else:
+                rest.append(re.sub(r'^\s*(?:>\s?)+', '', line))
+        flush()
+        for part in parts:
+            part = re.sub(r'`[^`]*`', ' ', part).lower()
+            found = sorted((m.start(), i) for i, (_, pattern) in enumerate(patterns)
+                           for m in [pattern.search(part)] if m)
+            for _, i in found:
+                if (patterns[i][0], title) not in seen:
+                    seen.add((patterns[i][0], title))
+                    out.append((patterns[i][0], title))
+    return out

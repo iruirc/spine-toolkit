@@ -21,6 +21,9 @@ set -euo pipefail
 #                heading (Minor) reads the same
 #   finding-ways Review.md only: a **Ways:** label of a finding with fewer than two ways, or without
 #                exactly one ending in (recommended) (scripts/lib/review_findings.py reads them)
+#   calque       a phrase of a language file under skills/artifact-reader/languages that reads as a
+#                word-for-word translation or as code jargon (scripts/lib/prose.py calques(), one
+#                finding per phrase and heading; tables and quotes are searched too)
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh and
 # lint-walkthrough.sh measure: fences, tables, quotes, headings and the machine lines of the closing
 # block ([DONE_COMMIT], [REVIEW_FIXES], [REVIEWED_COMMIT], **Run:**, **Device:**) are not prose,
@@ -85,7 +88,7 @@ import os, re, sys
 # without a cache prefix would otherwise leave scripts/lib/__pycache__ in the plugin.
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
-from prose import chunks, sentences, words, units, words_per_sentence, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
+from prose import chunks, sentences, words, units, words_per_sentence, calques, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
 from review_findings import read as read_findings, LABEL
 
 DIR, WPS, FILES = sys.argv[2], sys.argv[3], sys.argv[4:]
@@ -392,6 +395,7 @@ for path in FILES:
         lines += question_pass(text)
     if name == 'Review.md':
         lines += finding_id_pass(text) + finding_ways_pass(text)
+    lines += ['calque: %s (%s)' % (label, place(heading)) for label, heading in calques(text)]
     found += ['%s: %s' % (name, line) for line in lines]
 
 if found:

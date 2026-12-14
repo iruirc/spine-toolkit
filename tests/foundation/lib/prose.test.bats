@@ -12,7 +12,7 @@ py() {
 import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, '$ROOT/scripts/lib')
-from prose import chunks, prose, sentences, words, units, words_per_sentence, DROPPED_LINE, MAX_WORDS
+from prose import chunks, prose, sentences, words, units, words_per_sentence, calque_patterns, calques, DROPPED_LINE, MAX_WORDS
 $1"
 }
 
@@ -244,4 +244,35 @@ prose._RESOLVE = '$BATS_TEST_TMPDIR/list.sh'
 prose.words_per_sentence('$D', 'lint-x.sh')"
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
   [[ "$output" == *"lint-x.sh: resolve-settings.sh failed for $D"* ]] || { echo "$output"; return 1; }
+}
+
+# The calque rows are the ones of skills/artifact-reader/languages/prose.ru.md, in its order.
+
+@test "calques finds a phrase across a line break, once, and never in code" {
+  run py "text = '## A\n\n\u0414\u0430\u043d\u043d\u044b\u0435 \u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u044e\u0442\n\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u043f\u0440\u043e\u0435\u043a\u0442\u0430. \u0418 \u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u0435\u0442 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u0441\u043d\u043e\u0432\u0430.\n\n\`\`\`\n\u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u0435\u0442 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435\n\`\`\`\n\n\`\u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u0435\u0442 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435\`\n'
+found = calques(text)
+print(len(found), found[0][1] if found else None)"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "1 ## A" ] || { echo "got $output"; return 1; }
+}
+
+@test "calques with no language files is empty" {
+  run py "print(calque_patterns('/nonexistent') == [], calques('survives closing', patterns=[]) == [])"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "True True" ] || { echo "got $output"; return 1; }
+}
+
+@test "calques reads table cells and headings" {
+  run py "text = '### \u0421\u0432\u043e\u0439 \u0446\u0432\u0435\u0442 \u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u0435\u0442 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435\n\n| a | \u043a\u0440\u0443\u0433 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449 |\n'
+found = calques(text)
+print([l for l, h in found] == ['\u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u0435\u0442 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435', '\u043a\u0440\u0443\u0433 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449'], {h for l, h in found} == {text.split(chr(10))[0]})"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "True True" ] || { echo "got $output"; return 1; }
+}
+
+@test "calques skips the closing-block lines and counts one per label per heading" {
+  run py "text = '# T\n\n[DONE_COMMIT] = \u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0430\u0435\u0442 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435\n\n> \u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442 \u0442\u0435\u0441\u0442\u043e\u043c\n\n## B\n\n- \u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442\n- \u0442\u0435\u0441\u0442\u043e\u043c \u0442\u043e\u0436\u0435\n<!-- \u043a\u0440\u0443\u0433 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449 -->\n'
+print([h for l, h in calques(text)])"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "['# T']" ] || { echo "got $output"; return 1; }
 }

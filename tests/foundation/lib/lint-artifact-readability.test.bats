@@ -677,3 +677,9 @@ MD
   run "$LINT" "$TASK/Review.md"
   ! grep -qF 'finding-ways' <<<"$output" || { echo "$output"; return 1; }
 }
+
+@test "a calque in Done.md is a finding" {
+  python3 -c "print('# Done\n\n## Summary\n\n\u041f\u043e\u0432\u0435\u0434\u0435\u043d\u0438\u0435 \u043e\u043d \u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442 \u0442\u0435\u0441\u0442\u043e\u043c.')" | write Done.md
+  label="$(python3 -c "print('\u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442 \u0442\u0435\u0441\u0442\u043e\u043c')")"
+  expect 1 "Done.md: calque: $label (Summary)"
+}
