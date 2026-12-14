@@ -43,14 +43,14 @@ A customer sees two differences, both at checkout. Nothing changes for an order 
 
 | # | Part | In plain words |
 |---|---|---|
-| 1 | Line kinds | A cart holds three sorts of rows: products, the delivery and service fees such as gift wrapping. Each row now records which of the three it is, its kind |
-| 2 | Discount base | The sum a promo code is taken from is called the discount base. It used to be the whole cart; now it is the product rows alone, and delivery and fees are added after the discount |
+| 1 | Line kinds | A cart holds three sorts of lines: goods, the delivery, and service fees such as gift wrapping. Each line now records which of the three it is, its kind |
+| 2 | Discount base | The sum a promo code is taken from is called the discount base. It used to be the whole cart; now it is the goods lines alone, and delivery and fees are added after the discount |
 | 3 | Checkout summary | Delivery is shown on its own line, after the discount |
 
 **Main decisions.**
 
-1. The kind is stored on each row, not looked up in the catalogue. A product removed from the catalogue would leave its row without a kind, and the cart could not be totalled.
-2. Prices are whole units, so a discount is rounded down. It is rounded once, on the whole base, not row by row. Rounding down drops a fraction on every row, so a ten-row cart could get nine units less than promised.
+1. The kind is stored on each line, not looked up in the catalogue. A product removed from the catalogue would leave its line without a kind, and the cart could not be totalled.
+2. Prices are whole units, so a discount is rounded down. It is rounded once, on the whole base, not line by line. Rounding down drops a fraction on every line, so a ten-line cart could get nine units less than promised.
 3. Delivery gets a line of its own, not a footnote saying it is not discounted. A footnote tells the customer the rule but not the number to check it against.
 
 ## Glossary

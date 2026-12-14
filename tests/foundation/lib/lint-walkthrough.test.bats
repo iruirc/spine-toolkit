@@ -548,6 +548,23 @@ Walkthrough.md: style: 4 identifiers in one sentence (#### In the code)" ] || { 
   [ "$output" = 'Walkthrough.md: style: glossary term in ## What changed (Gift wrapping)' ] || { echo "$output"; return 1; }
 }
 
+@test "style: a list-item glossary head is read too" {
+  styled "$(ru set-changed)" x x "$(ru list-glossary)"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: glossary term in ## What changed ($(ru set-term))" ] || { echo "$output"; return 1; }
+}
+
+@test "style: a short Latin word is matched whole, with an English ending only" {
+  styled 'A card and a carry bag.' x x '**Cart** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  styled 'Two carts.' x x '**Cart** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'Walkthrough.md: style: glossary term in ## What changed (Cart)' ] || { echo "$output"; return 1; }
+}
+
 @test "style: a term of several words matches only whole" {
   styled "$(ru line-changed)" x x "$(ru line-glossary)"
   run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"

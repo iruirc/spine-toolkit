@@ -17,8 +17,9 @@ set -euo pipefail
 # the subject there. The sentence length is still measured.
 # A commit reference without its repository — `name@sha` everywhere but the [COVERS] line and the
 # perimeter's Range cell — is a style line too.
-# So are a ## Glossary term used in ## What changed (each word matched by its stem, a term of several
-# words only whole; the raw section, tables included, minus code spans), a deep file whose
+# So are a ## Glossary term used in ## What changed (each word matched by its stem, a short Latin word
+# whole; a term of several words only whole; the raw section, tables included, minus code spans), a
+# deep file whose
 # ## Glossary stands above its ## Summary, and a calque: a phrase of the calque tables in
 # skills/artifact-reader/languages/*.md, found anywhere in the prose but fences and code spans.
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh measures.
@@ -315,10 +316,12 @@ def references(text):
 
 
 GLOSSARY_HEAD = re.compile(r'^\*\*(.+?)\*\*')
+GLOSSARY_ITEM = re.compile(r'^[-*+]\s+|^\d+\.\s+')
+LATIN = re.compile(r'^[a-z]+$')
 
 
 def glossary_terms(text):
-    """The terms of ## Glossary: the bold head of every line that opens with one, code spans removed,
+    """The terms of ## Glossary: the bold head of every line, or list item, that opens with one, code spans removed,
     cut at the first ' (', trailing '.', ':' and spaces stripped, 'X, or Y' and its Russian form giving two."""
     out, section = [], None
     for level, title, lines in outline(text):
@@ -327,7 +330,7 @@ def glossary_terms(text):
         if section != 'Glossary':
             continue
         for line in lines:
-            m = GLOSSARY_HEAD.match(line.strip())
+            m = GLOSSARY_HEAD.match(GLOSSARY_ITEM.sub('', line.strip(), 1))
             if not m:
                 continue
             head = SPAN.sub('', m.group(1)).split(' (', 1)[0].rstrip('.: ')
@@ -340,10 +343,13 @@ def glossary_terms(text):
 
 def term_pattern(term):
     """A term's words matched by their stems: six letters or more lose two, four or five lose one, a
-    shorter word stands whole. The words stand together, in order."""
+    shorter word stands whole. A Latin word of five letters or fewer stands whole too, with an English
+    ending at most: a stem that short would catch other words. The words stand together, in order."""
     parts = []
     for word in term.lower().split():
-        if len(word) <= 3:
+        if len(word) <= 5 and LATIN.match(word):
+            parts.append(re.escape(word) + r'(?:s|es|ed|ing)?(?!\w)')
+        elif len(word) <= 3:
             parts.append(re.escape(word) + r'(?!\w)')
         else:
             parts.append(re.escape(word[:-2] if len(word) >= 6 else word[:-1]) + r'\w*')

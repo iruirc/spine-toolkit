@@ -11,3 +11,4 @@ kind-glossary: **Вид строки** — x.
 kind-changed: Видно строку.
 calque-sentence: тест закрепляет тестом поведение.
 calque-label: закрепляет тестом
+list-glossary: - **Набор** — x.

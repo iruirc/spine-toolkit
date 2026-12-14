@@ -28,7 +28,6 @@
 ## Glossary
 
 - Goods total: the sum of item prices before delivery.
-- Promo code: a code that takes a percentage off the goods total.
 
 ## Commit order
 
