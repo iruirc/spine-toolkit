@@ -300,6 +300,37 @@ NAMES
   ! grep -qE '^#{3,} (Why|What was done|Main decisions)\.?$' "$SKILL" || { echo "a summary lead became a heading"; return 1; }
 }
 
+@test "summary stands above the glossary in the structure table" {
+  sm_at="$(grep -nF '| `## Summary` |' "$SKILL" | head -1 | cut -d: -f1)"
+  gl_at="$(grep -nF '| `## Glossary` |' "$SKILL" | head -1 | cut -d: -f1)"
+  [ -n "$sm_at" ] && [ -n "$gl_at" ] && [ "$sm_at" -lt "$gl_at" ] \
+    || { echo "the Summary row ($sm_at) is not above the Glossary row ($gl_at)"; return 1; }
+  gl="$(sub_of '### `## Glossary` (`deep`)')"
+  grep -qF 'after `## Summary`' <<<"$gl" || { echo "the glossary subsection does not say it follows ## Summary"; return 1; }
+}
+
+@test "the top layer is readable without the glossary" {
+  wc="$(sub_of '### `## What changed`')"
+  grep -qF 'no word that has a `## Glossary` entry' <<<"$wc" \
+    || { echo "## What changed does not keep glossary words out"; return 1; }
+  sm="$(sub_of '### `## Summary`')"
+  grep -qF 'explained where it first appears' <<<"$sm" || { echo "## Summary does not explain concepts in place"; return 1; }
+  grep -qF 'never by the glossary' <<<"$sm" || { echo "## Summary may still lean on the glossary"; return 1; }
+}
+
+@test "the glossary holds only what the reader does not know knowing the product" {
+  gl="$(sub_of '### `## Glossary` (`deep`)')"
+  grep -qF 'Product words' <<<"$gl" || { echo "the glossary does not name product words"; return 1; }
+  grep -qF 'get no entry' <<<"$gl" || { echo "the glossary does not keep product words out"; return 1; }
+}
+
+@test "refreshing repairs the three new lines" {
+  refresh="$(awk '/^## Refreshing$/{f=1;next} /^## /{f=0} f' "$SKILL")"
+  for token in 'glossary term in ## What changed' '## Glossary above ## Summary' 'calque'; do
+    grep -qF -- "$token" <<<"$refresh" || { echo "## Refreshing does not repair $token"; return 1; }
+  done
+}
+
 @test "the commit order is a table, with a graph above four commits" {
   co="$(sub_of '### `## Commit order` (`deep`)')"
   grep -qF '| Commit | Needs | Why here |' <<<"$co" || { echo "## Commit order shows no table"; return 1; }

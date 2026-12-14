@@ -63,7 +63,7 @@ Whether a reader with none of the writer's context reads the file back is a thir
 - The task's own git commits — the fact: `git log` for the range, and at `deep` a `git show --stat` **and** a read of the substantive hunks of every commit, because a section per commit cannot be written from subjects
 - The file's own previous content, when it already exists
 
-Read the task and its research first, before any `git show`. Then write down the 3 to 8 concepts the reader needs to follow this task. At `deep` they become `## Glossary`; at `brief` they are the words the file has to name in passing. The diff tells you what the code does; only the task and the research tell you what the reader is missing.
+Read the task and its research first, before any `git show`. Then write down the 3 to 8 concepts the reader needs to follow this task. At `deep` the new ones among them become `## Glossary` entries: a concept the reader does not know even knowing the product. The rest are words the top layer, `## What changed` and `## Summary`, uses as they are. At `brief` they are the words the file has to name in passing. The diff tells you what the code does; only the task and the research tell you what the reader is missing.
 
 ## Coverage anchor
 
@@ -114,19 +114,21 @@ which edit is not committed yet, why the file was refreshed. A finding closed by
 a row of `## Plan vs. outcome` with the trigger `Review`; the rest belongs to `Done.md`.
 
 At `deep` the header is followed by a quote block of two or three lines that tells the reader how to
-use the file: which sections give the gist, where the glossary is, how a commit section is built.
+use the file: which sections give the gist and read without the glossary, what the glossary serves,
+how a commit section is built.
 
 ```markdown
-> **How to read.** The gist is in What changed and Summary. Unfamiliar words are in Glossary.
-> Each commit section opens with one sentence on what it did and says how it was verified.
+> **How to read.** The gist is in What changed and Summary; they read without the glossary.
+> Glossary serves the commit sections. Each commit section opens with one sentence on what it did
+> and says how it was verified.
 ```
 
 | Section | Content | `brief` | `deep` |
 |---|---|---|---|
 | header | The perimeter and where the verdicts live, as above | the four parts above | the four parts above |
 | `## What changed` | Every observable change, before and after on one concrete case | 1 line per change | 1 item per change |
-| `## Glossary` | Every domain term the document uses that the reader would not already know | absent | 1–4 lines per term |
-| `## Summary` | Why the task existed, and the idea of the solution | no count: three leads, not a list of changes, not a retelling of commits | no count: three leads, not a list of changes, not a retelling of commits |
+| `## Summary` | Why the task existed, and the idea of the solution, readable without the glossary | no count: three leads, not a list of changes, not a retelling of commits | no count: three leads, not a list of changes, not a retelling of commits |
+| `## Glossary` | Every concept the commit sections use that the reader would not know even knowing the product | absent | 1–4 lines per term |
 | `## Commit order` | Why the commits are in this order and what depends on what | absent | table (+ graph above four commits) |
 | `## Plan vs. outcome` | One row per divergence, with its trigger | 1 row per divergence | same |
 | `## Commits` | The log | 1 bullet, 1–3 sentences each | 1 section each |
@@ -174,8 +176,11 @@ A user sees one difference, at checkout.
 | **Commits:** | 3, 4 |
 ```
 
-- It is written in the words of the user or of the domain, with no identifier from the code. It
-  stands before `## Glossary` because it has to be readable without it.
+- It is written in the words of the user or of the domain, with no identifier from the code and
+  no word that has a `## Glossary` entry. It stands before `## Summary` and `## Glossary` because it
+  has to be readable without either.
+- An item that cannot be said without a new concept describes a mechanism, not a change. It is
+  rewritten as its consequence: what a user sees because of the mechanism.
 - `**Before:**` and `**After:**` describe one and the same concrete case — numbers, or the steps a
   user takes. The pair is the example; a change stated without one is a category, not a change.
 - `**Commits:**` names the sections of `## Commits` that build the change.
@@ -200,22 +205,6 @@ A user sees one difference, at checkout.
 At `brief` the log is not numbered, so an item cites its commits by repository and short sha. They
 go without backticks: this section holds no code span at either depth, and `scripts/lint-walkthrough.sh` names
 one as a `style` line.
-
-### `## Glossary` (`deep`)
-
-The single largest clarity win, and the one most often skipped. It comes right after `## What changed`. A term earns an entry when the reader would have to grep the repository to follow the next paragraph — a domain noun, a role in a relationship, a state that has a name in the code. That holds for every concept of the area without which `## What changed` cannot be followed, even if it is not new to the code: a basic mechanism the text leans on, such as undo or a cache the change goes through, is an entry as much as a new type. The concepts listed before reading the commits (see `## Inputs`) are where the entries come from. A term earns nothing when it is general engineering vocabulary.
-
-When the concepts are spatial — a layout, a timeline, things nested in other things — the section may open with a small ASCII sketch of them, before the first entry.
-
-Per entry: what it is, and why it matters *here*. Ordinary-language name first, identifier second, in parentheses.
-
-```markdown
-**Reservation (`CartHold`)** — a claim on stock that a cart makes before payment. Not the order
-line itself: it expires on its own after fifteen minutes, and an expired one leaves the cart intact
-while the stock goes back. That expiry is where commit 3 gets its trouble.
-```
-
-The section is omitted entirely when no concept earns an entry. A glossary of words the document never uses is worse than none.
 
 ### `## Summary`
 
@@ -242,7 +231,29 @@ At `deep` it is three parts, each opened by a bold lead rather than a heading:
 
 - `**Why.**` is the need, as a short list of what later work or the user requires.
 - `**What was done.**` is a table of the parts of the solution, each said in plain words.
-- `**Main decisions.**` is numbered, and every decision names the alternative it rejected.
+- `**Main decisions.**` is numbered, and every decision names the alternative it rejected. A
+  decision may name code; each name is explained in place, in the same or the next sentence.
+
+The section is self-contained: it stands above `## Glossary` and reads without it. Every new
+concept is explained where it first appears, in the words of the sentence that uses it,
+never by the glossary. A reader who stops after `## Summary` knows why the task existed and how
+it was solved.
+
+### `## Glossary` (`deep`)
+
+It comes right after `## Summary`, and it serves the commit sections: the top layer above it reads without it. It holds only the concepts the reader does not know even knowing the product. Product words — the cart, a promo code, checkout — get no entry, and neither does a word the product's own screens use. A term earns an entry when the reader of a commit section would have to grep the repository to follow the next paragraph — a role in a relationship, a state that has a name in the code. That holds for every concept the commit sections lean on, even if it is not new to the code: a basic mechanism the text depends on, such as undo or a cache the change goes through, is an entry as much as a new type. The concepts listed before reading the commits (see `## Inputs`) are where the entries come from. A term earns nothing when it is general engineering vocabulary.
+
+When the concepts are spatial — a layout, a timeline, things nested in other things — the section may open with a small ASCII sketch of them, before the first entry.
+
+Per entry: what it is, and why it matters *here*. Ordinary-language name first, identifier second, in parentheses.
+
+```markdown
+**Reservation (`CartHold`)** — a claim on stock that a cart makes before payment. Not the order
+line itself: it expires on its own after fifteen minutes, and an expired one leaves the cart intact
+while the stock goes back. That expiry is where commit 3 gets its trouble.
+```
+
+The section is omitted entirely when no concept earns an entry. A glossary of words the document never uses is worse than none.
 
 ### `## Commit order` (`deep`)
 
@@ -409,7 +420,8 @@ The reader and style rules every task artifact follows are in the `artifact-read
 The table says how much. This says how, and it is the half that decides whether the file gets read twice.
 
 - One fact per sentence, and every decision naming the alternative it rejected, are rules of `artifact-reader`.
-- **Define before use.** An identifier appearing for the first time in the middle of an explanation stops the reader dead. At `deep`, define it where it appears or link it to `## Glossary`; at `brief`, where that section is absent, name what the identifier is and move on.
+- **Two layers.** `## What changed` and `## Summary` are the top layer, held to their subsections above: no glossary word in the first, every new concept explained in place in the second. The commit sections and the rest follow the general rules of `artifact-reader` — the domain word otherwise the code name, a verb and an actor, code is not animate, the link between facts is named — and the calques of its language file, `skills/artifact-reader/languages/prose.<lang>.md` for the project's language, nothing more.
+- **Define before use.** An identifier appearing for the first time in the middle of an explanation stops the reader dead. At `deep`, define it where it appears, or, in a commit section, link it to `## Glossary`; at `brief`, where that section is absent, name what the identifier is and move on.
 - **An identifier is a reference, never the subject.** A test case, a review finding, a decision, a question, a phase or a neighbouring step is never what a sentence is about. Say the thing in words, then cite the identifier in parentheses: "a separate test proves the cart keeps its reservation through a second payment (`CH4`)", not "`CH4` proves the reservation is kept". A neighbouring step is named by what it did — "the delivery price formula (step `04`)". `## Glossary` gets no entry for an identifier: what needs defining is the thing it points at.
 - **After any sentence that needs the repository open to parse, write a plainer one.** "Put simply: …". This is not padding; it is the difference between a document that transfers understanding and one that proves the author had it. At `brief` this one does not apply — a commit bullet of one to three sentences has no room for a second pass at the same sentence.
 - **A failure is a causal chain, then its consequence.** See `## Commits` — `deep`.
@@ -424,7 +436,7 @@ The file is living, not append-once. On a stage that runs it when the file alrea
 1. Read `[COVERS]`. Its end already at the task's last commit, and `scripts/lint-walkthrough.sh` exits 0 → change nothing, report that. `[COVERS]` can match `HEAD` over a body that names commits long gone.
 2. Otherwise refresh, and treat the sections differently:
    - A line of class `unreachable` — a commit the task's history no longer holds, because a reset or a squash dropped it — first: its section or bullet in `## Commits` is removed, and a `### Bookkeeping` line or a perimeter row whose range starts or ends on it is rewritten to the commits that exist or removed. Append-only protects rework; it does not keep an account of what `git log` no longer shows. `## Plan vs. outcome` gains one row per repository with the trigger `history`: how many commits are gone, never why — the writer was not told.
-   - A line of any other class, next: `section` — the section is written back from git and `Plan.md`; `missing` and `heading` — a section, or a `brief` bullet, or a `### Bookkeeping` line for a commit that carries no engineering decision, for each commit named, split out of a section that held several; `count` — the header's number follows the history; `range` — the range is rewritten to the commits that exist, in the repository that holds them; `style` — the place named is rewritten by `## Style`: a long sentence is split, an identifier leaves `## What changed` or the subject position, a `deep` commit section gains the `**In short:**` or `**How verified:**` it lacks, a `deep` commit section with sub-headings gains `#### In the code`, written from that commit's `git show`, a retired `#### What appeared`, the sub-heading `#### In the code` replaced, is folded into `#### In the code` — what it says that `#### In the code` does not yet say moves there and the old sub-heading goes, and a section that has no `#### In the code` yet gets it written from `git show` with that content in the same pass — and a commit reference without its repository gains the `<name>@` its repository's name gives; `repository` — the name is corrected from `scripts/task-ranges.sh names`, or the reference moves to the repository that holds the commit. Append-only is not broken: a missing commit is appended, and a `style` repair edits a commit section in place without dropping what it says.
+   - A line of any other class, next: `section` — the section is written back from git and `Plan.md`; `missing` and `heading` — a section, or a `brief` bullet, or a `### Bookkeeping` line for a commit that carries no engineering decision, for each commit named, split out of a section that held several; `count` — the header's number follows the history; `range` — the range is rewritten to the commits that exist, in the repository that holds them; `style` — the place named is rewritten by `## Style`: a long sentence is split, an identifier leaves `## What changed` or the subject position, a `deep` commit section gains the `**In short:**` or `**How verified:**` it lacks, a `deep` commit section with sub-headings gains `#### In the code`, written from that commit's `git show`, a retired `#### What appeared`, the sub-heading `#### In the code` replaced, is folded into `#### In the code` — what it says that `#### In the code` does not yet say moves there and the old sub-heading goes, and a section that has no `#### In the code` yet gets it written from `git show` with that content in the same pass — a commit reference without its repository gains the `<name>@` its repository's name gives, a `glossary term in ## What changed` line has its item rewritten in the words of what a user sees — and when the word turns out to be a product word, its glossary entry goes — a `## Glossary above ## Summary` line moves `## Summary` above the glossary and rewrites it self-contained, and a `calque` line has the phrase replaced as the `## Calques` table of `skills/artifact-reader/languages/prose.<lang>.md` says; `repository` — the name is corrected from `scripts/task-ranges.sh names`, or the reference moves to the repository that holds the commit. Append-only is not broken: a missing commit is appended, and a `style` repair edits a commit section in place without dropping what it says.
    - `## Commits` — **append only**, at both depths, except when the resolved depth changed — see below. It is a log; a rework commit arrives with its own reason (`addresses Review finding 2`) and does not overwrite its predecessors. New bookkeeping commits join `### Bookkeeping`.
    - `## Plan vs. outcome` — **accumulates**, each new row carrying its trigger. A round of fixes after Review is precisely the divergence worth keeping.
    - `## What changed`, `## Glossary`, `## Summary`, `## Commit order`, `## How it works`, `## Out of scope`, `## Follow-ups` — **rewritten** to the current state. The reader needs what is true now, not archaeology.
@@ -540,6 +552,7 @@ The reader and style rules every task artifact follows are in the `artifact-read
 - **Restating the diff.** A hunk-by-hunk retelling. The diff is readable and does not rot; prose about it does. Quoting a signature or a doc comment is not this — see `## Style`. The test: does the excerpt carry the *why*, or is it there because it was in the change?
 - **Deep by reflex.** A five-part section for a commit that renamed a constant. Such a commit gets `**In short:**` alone, and the two menu sub-headings are earned one by one; an empty one filled to look complete is noise the reader has to wade through.
 - **A glossary of unused terms.** Entries earn their place by appearing later in the document.
+- **A Summary that leans on the glossary.** A new concept named in `## Summary` and explained only in `## Glossary` sends the reader below the gist to read the gist. Explain it where it first appears; the glossary is for the commit sections.
 - **Feeding it to the Review stage.** The `reviewer` agent exists to read the diff independently; the author's narrative anchors it. Review's input is the diff and the task's evidence, such as `Validation.md`; this file is not. The reader of this file is a person.
 - **Copying the validation verdict in.** It lives in `Validation.md` and `Done.md`. Link, do not duplicate.
 - **A diagram per commit in `## How it works`.** Two diagrams is the ceiling there, plus the one in `## Commit order`, and most tasks want fewer. Tables and ASCII sketches are not diagrams in this count. A schema in a commit's `#### In the code` is expected, not a diagram over the budget.
