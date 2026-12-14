@@ -589,6 +589,47 @@ Walkthrough.md: style: 4 identifiers in one sentence (#### In the code)" ] || { 
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
 }
 
+@test "style: a term's word takes an ending from a closed set, never any word on its stem" {
+  local pair
+  for pair in field topic row; do
+    styled "$(ru $pair-changed)" x x "$(ru $pair-glossary)"
+    run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+    [ "$status" -eq 0 ] || { echo "$pair: $status $output"; return 1; }
+  done
+  styled 'The state is kept.' x x '**Status** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "status: $status $output"; return 1; }
+}
+
+@test "style: an English word drops a final e or y before its ending" {
+  styled 'Two items are reserved.' x x '**Reserve** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'Walkthrough.md: style: glossary term in ## What changed (Reserve)' ] || { echo "$output"; return 1; }
+  styled 'Old entries stay.' x x '**Entry** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'Walkthrough.md: style: glossary term in ## What changed (Entry)' ] || { echo "$output"; return 1; }
+}
+
+@test "style: an adjective of a term takes an adjective's ending" {
+  styled "$(ru raw-inflected)" x x "$(ru raw-glossary)"
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "Walkthrough.md: style: glossary term in ## What changed ($(ru raw-term))" ] || { echo "$output"; return 1; }
+}
+
+@test "style: the bold row labels of What changed are not prose" {
+  styled "$(printf '%s\n\n%s\n%s\n%s\n%s\n%s' '### The cart keeps its total' \
+    '| | |' '|---|---|' '| **Before:** | The total was lost. |' '| **After:** | The total stays. |' '| **Commits:** | 1 |')" \
+    x x '**Commit** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  styled 'Two commits land.' x x '**Commit** — x.'
+  run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+}
+
 @test "style: glossary above summary is a finding at deep only" {
   styled_glossary_first x x x '**Goods total** — the sum of item prices.'
   run "$LINT" --style "$BATS_TEST_TMPDIR/w.md"

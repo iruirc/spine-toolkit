@@ -63,8 +63,8 @@ def _split(text, dropped, keep_headings=False):
     """(heading, lines) pairs behind chunks() and calques(): the text before the first heading,
     then the lines under each heading up to the next one of any level. Comments, fences and the
     lines `dropped` matches are left out; keep_headings puts a heading's own text first among its
-    lines, with a blank one after it. A fence may be indented under a list item, and what it holds is code whatever the
-    indentation."""
+    lines, with a blank one after it. A fence may be indented under a list item, and what it holds
+    is code whatever the indentation."""
     text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
     out, title, buf, fence = [], '(preamble)', [], None
     for line in text.split('\n'):

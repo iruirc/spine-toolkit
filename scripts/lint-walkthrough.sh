@@ -17,11 +17,11 @@ set -euo pipefail
 # the subject there. The sentence length is still measured.
 # A commit reference without its repository — `name@sha` everywhere but the [COVERS] line and the
 # perimeter's Range cell — is a style line too.
-# So are a ## Glossary term used in ## What changed (each word matched by its stem, a short Latin word
-# whole; a term of several words only whole; the raw section, tables included, minus code spans), a
-# deep file whose
-# ## Glossary stands above its ## Summary, and a calque: a phrase of the calque tables in
-# skills/artifact-reader/languages/*.md, found anywhere in the prose but fences and code spans.
+# So are a ## Glossary term used in ## What changed (each word with an ending from a closed set, a
+# term of several words only whole; the raw section, tables included, minus code spans and the bold
+# row labels), a deep file whose ## Glossary stands above its ## Summary, and a calque: a phrase of
+# the calque tables in skills/artifact-reader/languages/*.md, found anywhere in the prose but fences
+# and code spans.
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh measures.
 #
 # With --current it also asks whether the file is up to date: every repository's newest own commit
@@ -317,7 +317,6 @@ def references(text):
 
 GLOSSARY_HEAD = re.compile(r'^\*\*(.+?)\*\*')
 GLOSSARY_ITEM = re.compile(r'^[-*+]\s+|^\d+\.\s+')
-LATIN = re.compile(r'^[a-z]+$')
 
 
 def glossary_terms(text):
@@ -341,19 +340,51 @@ def glossary_terms(text):
     return out
 
 
+CYRILLIC = re.compile('[\u0400-\u04ff]')
+LATIN_ENDINGS = ['s', 'es', 'ed', 'ing', 'ies', 'd']
+# The closed sets of Russian endings a term's word may take: a noun's, and an adjective's.
+NOUN_ENDINGS = ['\u0430', '\u044f', '\u043e', '\u0435', '\u0438', '\u044b', '\u0443', '\u044e',
+                '\u044c', '\u0439', '\u043e\u043c', '\u0435\u043c', '\u043e\u0439', '\u0435\u0439',
+                '\u0430\u043c', '\u044f\u043c', '\u0430\u0445', '\u044f\u0445', '\u0430\u043c\u0438',
+                '\u044f\u043c\u0438', '\u043e\u0432', '\u0435\u0432', '\u044c\u044e', '\u0438\u044f',
+                '\u0438\u0435', '\u0438\u0438', '\u0438\u044e', '\u0438\u0435\u043c']
+ADJ_ENDINGS = ['\u043e\u0435', '\u0430\u044f', '\u044b\u0439', '\u0438\u0439', '\u043e\u0439',
+               '\u044b\u0435', '\u0438\u0435', '\u043e\u0433\u043e', '\u043e\u043c\u0443',
+               '\u044b\u043c', '\u043e\u043c', '\u044b\u0445', '\u044b\u043c\u0438']
+CUT = set('\u0430\u0435\u0451\u0438\u043e\u0443\u044b\u044d\u044e\u044f\u044c\u0439')
+
+
+def _alt(endings):
+    return '(?:' + '|'.join(sorted(endings, key=len, reverse=True)) + ')'
+
+
 def term_pattern(term):
-    """A term's words matched by their stems: six letters or more lose two, four or five lose one, a
-    shorter word stands whole. A Latin word of five letters or fewer stands whole too, with an English
-    ending at most: a stem that short would catch other words. The words stand together, in order."""
+    """A term's words matched with their endings, from closed sets, never by a bare stem.
+    A Latin word drops a final e or y and takes an English ending. A Russian word cuts a final vowel,
+    soft sign or short i and takes a noun ending, required once a letter was cut; one ending in an
+    adjective's ending may take an adjective's instead. A word of two letters or fewer stands whole.
+    The words stand together, in order."""
     parts = []
     for word in term.lower().split():
-        if len(word) <= 5 and LATIN.match(word):
-            parts.append(re.escape(word) + r'(?:s|es|ed|ing)?(?!\w)')
-        elif len(word) <= 3:
+        if len(word) <= 2:
             parts.append(re.escape(word) + r'(?!\w)')
+        elif not CYRILLIC.search(word):
+            base, endings = word, list(LATIN_ENDINGS)
+            if word[-1] in 'ey':
+                base, endings = word[:-1], endings + [word[-1]]
+            parts.append(re.escape(base) + _alt(endings) + ('?' if base == word else '') + r'(?!\w)')
         else:
-            parts.append(re.escape(word[:-2] if len(word) >= 6 else word[:-1]) + r'\w*')
+            cut = word[-1] in CUT
+            base = word[:-1] if cut else word
+            alts = [re.escape(base) + _alt(NOUN_ENDINGS) + ('' if cut else '?')]
+            if len(word) >= 4 and word[-2:] in ADJ_ENDINGS:
+                alts.append(re.escape(word[:-2]) + _alt(ADJ_ENDINGS))
+            parts.append('(?:' + '|'.join(alts) + r')(?!\w)')
     return re.compile(r'(?<!\w)' + r'\s+'.join(parts), re.I)
+
+
+# Bold row labels of ## What changed: the frame of a before/after item, not its prose.
+ROW_LABEL = re.compile(r'\*\*(?:Before|After|Commits|Behaviour|Steps):\*\*')
 
 
 def style(text, deep, limit):
@@ -411,7 +442,7 @@ def style(text, deep, limit):
                 raw += [sub[1]] + sub[2]
             if any(SPAN.search(line) for line in raw):
                 out.append('style: identifier in ## What changed (## What changed)')
-            plain = SPAN.sub(' ', '\n'.join(raw))
+            plain = ROW_LABEL.sub(' ', SPAN.sub(' ', '\n'.join(raw)))
             out += ['style: glossary term in ## What changed (%s)' % term
                     for term in glossary_terms(text) if term_pattern(term).search(plain)]
     order = [title[3:].strip() for level, title, _ in entries if level == 2]

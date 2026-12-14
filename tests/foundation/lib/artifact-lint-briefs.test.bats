@@ -183,9 +183,9 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
   grep -qF 'lint-artifact-readability.sh" --words-per-sentence 22 /p/t/Done.md once.' <<<"$d" || { echo "$d" | tail -n 3; return 1; }
   d="$(run_one feature Done '' | prompt_of done)"
   grep -qF 'lint-artifact-readability.sh" --words-per-sentence 30 /p/t/Done.md once.' <<<"$d" || { echo "$d" | tail -n 3; return 1; }
-  # Two in the writer's brief, one in the patch's.
+  # Two in the writer's brief, one in the patch's, one in the gist revision's.
   for p in feature bug refactor test quick epic research review; do
-    [ "$(grep -cF "\"\${core('scripts/lint-walkthrough.sh')}\" --words-per-sentence \${WPS} \${DIR}" "$ROOT/workflows/profile-$p.js")" -eq 3 ] \
+    [ "$(grep -cF "\"\${core('scripts/lint-walkthrough.sh')}\" --words-per-sentence \${WPS} \${DIR}" "$ROOT/workflows/profile-$p.js")" -eq 4 ] \
       || { echo "profile-$p.js: the walkthrough writer or its patch runs its lint without the run's words-per-sentence"; return 1; }
   done
 }

@@ -803,6 +803,8 @@ ${retold}
 
 The reader's notes above may be in another language; the file's prose stays ${LANG_NAME}.
 
+A word that moved between ## Glossary and an explanation in place is what the lint's glossary-term check measures: after the revision run "${core('scripts/lint-walkthrough.sh')}" --words-per-sentence ${WPS} ${DIR} once and fix what it names by the skill's ## Refreshing rule for that class.
+
 Return changed true once the file is revised. Change no production code and no tests.`
         : `A reader who was not on this task read ${DIR}/Walkthrough.md and nothing else, as the spine-toolkit:task-walkthrough skill's ## Check section describes. Revise the file at depth ${depth} by applying the spine-toolkit:task-walkthrough skill: fix every place listed below, and wherever the retelling misreads a change, fix the text that led it there. Where a place needs a fact the file lacks, take it from the task's own commits with git log and git show. [COVERS] stays as it is, and ## Commits is edited in place — this is the same version of the file, not a refresh.${extra ? `
 
