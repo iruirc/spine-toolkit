@@ -115,6 +115,8 @@ def options(lines, base):
         nested = False
         for line in chunk[1:]:
             m = ITEM.match(line)
+            if not m and line.strip() and indent(line) <= level:
+                break   # back at the options' column: the question's own text, not this option's
             nested = nested or bool(m)
             parts.append(m.group(2) if m else line.strip())
             if not nested:
@@ -140,16 +142,17 @@ def option_problem(opts):
 def record(it):
     head = it["head"]
     token = ID.match(head[2:] if head.startswith("**") else head)
-    subs = [m.group(2) for m in map(ITEM.match, it["lines"][1:]) if m and MARK.search(m.group(2))]
     base = indent(it["lines"][0])
+    opts = options(it["lines"][1:], base)
+    marked = [o["text"] for o in opts if o["recommended"]]
     return {
         "artifact": it["artifact"],
         "line": it["line"],
         "section": it["section"],
         "id": token.group(1) if token else head[:80],
         "text": "\n".join(l[base:] for l in it["lines"]),
-        "recommended": " ".join(MARK.sub("", subs[0]).split()) if len(subs) == 1 else None,
-        "options": options(it["lines"][1:], base),
+        "recommended": marked[0] if len(marked) == 1 else None,
+        "options": opts,
     }
 
 

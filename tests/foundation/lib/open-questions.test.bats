@@ -404,3 +404,29 @@ MD
     grep -qF -- "$t" "$td" || { echo "task-documents does not say: $t"; return 1; }
   done
 }
+
+@test "a line after the options at the options' column ends the last option" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q2. When to add the dark theme?
+  - after the first iteration (recommended)
+  - right away
+  The owner decides after the first iteration.
+MD
+  run "$OQ" "$A"
+  [ "$(opts <<<"$output")" = 'None:after the first iteration:True|None:right away:False' ] || { echo "$output"; return 1; }
+}
+
+@test "the record's recommendation is its recommended option, marker stripped, wherever the mark stands" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q1. Which one?
+  - A. First, wrapped
+    onto a second line (recommended)
+  - B. Second
+  - C. Third
+  - D. Fourth
+MD
+  run "$OQ" "$A"
+  [ "$(field 'i["recommended"]' <<<"$output")" = 'First, wrapped onto a second line' ] || { echo "$output"; return 1; }
+}

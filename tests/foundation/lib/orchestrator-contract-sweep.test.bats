@@ -80,11 +80,12 @@ section() {
 @test "the dialog turns one to three options into buttons, and option warnings get their own note" {
   para="$(awk '/^\*\*Q-by-Q resolution dialog\.\*\*/{f=1} f&&/^After the dialog finishes/{exit} f' "$SKILL")"
   [ -n "$para" ] || { echo "no Q-by-Q resolution dialog paragraph"; return 1; }
-  for token in '1 ≤ n ≤ 3' 'n ≥ 4' '`stage_done_dialog_option`' '`auq_stage_recovery_recommended_suffix`' \
+  for token in '`k` here is the number of the item'\''s `options`' '1 ≤ k ≤ 3' 'k ≥ 4' 'answers 1–3 above' '`stage_done_dialog_option`' '`auq_stage_recovery_recommended_suffix`' \
                '`stage_done_dialog_skip_word`' '`stage_done_dialog_cancel_word`' '`stage_done_dialog_hidden_hint`' \
                'joined with `; `' '`none offered`' 'dismissed'; do
     grep -qF -- "$token" <<<"$para" || { echo "the dialog does not name $token"; return 1; }
   done
+  ! grep -qE '(^|[^{])\bn\b ?[≤≥=]|≤ n\b|`n` here' <<<"$para" || { echo "the dialog still counts options with n, the letter of the question's position"; return 1; }
   gate="$(awk '/^\*\*Open-questions inline/{f=1} f&&/^\*\*Scope:\*\*/{exit} f' "$SKILL")"
   grep -qF '`stage_done_options_note`' <<<"$gate" || { echo "the gate does not name stage_done_options_note"; return 1; }
   for l in en ru; do
