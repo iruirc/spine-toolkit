@@ -27,7 +27,7 @@ fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_ac
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
 fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
 info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint
-fix_choice_leave_word info_fix_choice_left_by_owner"
+fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choice_not_now_ways"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -770,14 +770,49 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
   key ru fix_choice_own_way | grep -qF "$(unescape '\u0440\u0435\u0432\u044c\u044e\u0435\u0440')" || { echo "ru: own way has no reviewer"; return 1; }
 }
 
-@test "advice that asks no change now is a way, and the line leaves the finding" {
+@test "a deferred finding is defined once, by the mark and by the prose as a fallback" {
   g="$(section "$S" 'Gating')"
-  for f in 'A recommendation that asks no change now — to leave the finding as it is, or a change put off until a condition — is a way of the sources too' \
-           'at `fix_choice_ways_prompt` the line carries the finding as `<id>: ` followed by `fix_choice_leave_word`' \
-           'at `fix_choice_prompt` the line leaves the finding out' \
-           'announced with `fix_choice_own_way`, `{reviewer}` being that recommendation verbatim, and never goes into the line' \
+  for f in 'A deferred finding is one `list` prints with `deferred=1`' \
+           'its advice is its `not_now` line' \
+           'Without the mark' \
+           '`check-line` does not cover it' \
            '`fix_choice_own_way_none` is only for a recommendation that names no change, now or later'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a deferred finding's own way stays out of the line and out of fix_choice_own_way" {
+  g="$(section "$S" 'Gating')"
+  for f in 'at `fix_choice_prompt` the line leaves a deferred finding out' \
+           'at `fix_choice_ways_prompt` the line carries it as `<id>: ` followed by `fix_choice_leave_word`' \
+           'goes only into `{findings}`, with `fix_choice_not_now_ways`' \
+           'never into the line and never announced with `fix_choice_own_way`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  ! grep -qF 'announced with `fix_choice_own_way`, `{reviewer}` being that recommendation verbatim' <<<"$g" \
+    || { echo "Gating still announces a deferred finding's own way with fix_choice_own_way"; return 1; }
+}
+
+@test "check-line runs before both prompts that carry a line" {
+  g="$(section "$S" 'Gating')"
+  for f in 'fix-choice.sh check-line' \
+           'Before printing `fix_choice_prompt` or `fix_choice_ways_prompt`' \
+           'Exit 4' 'a rejected line is never printed' 'Exit 3' 'Exit 2'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a deferred finding is told in findings by the not-now keys" {
+  g="$(section "$S" 'Gating')"
+  for f in '`fix_choice_not_now`' '`{not_now}`' '`fix_choice_not_now_ways` only when the orchestrator has a way of its own'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    key "$l" fix_choice_not_now | grep -qF '{not_now}' || { echo "$l fix_choice_not_now: no {not_now}"; return 1; }
+    w="$(key "$l" fix_choice_leave_word | sed '/^$/d')"
+    for p in '{mine}' '{why}' "$w"; do
+      key "$l" fix_choice_not_now_ways | grep -qF -- "$p" || { echo "$l fix_choice_not_now_ways: no $p"; return 1; }
+    done
   done
 }
 
@@ -794,7 +829,7 @@ fix_choice_leave_word info_fix_choice_left_by_owner"
 
 @test "a finding whose advice asks no change now is not advised: whether to change it now is the owner's" {
   g="$(section "$S" 'Gating')"
-  grep -qF "a finding whose recommendation asks no change now (step 3) takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" <<<"$g" \
+  grep -qF "a deferred finding takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" <<<"$g" \
     || { echo "Gating: no-change advice is advised by default"; return 1; }
 }
 

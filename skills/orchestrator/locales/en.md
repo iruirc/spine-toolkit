@@ -538,6 +538,12 @@ To fix a finding in a way other than the recommended one, send a message instead
 ## fix_choice_own_way_none
 {id}: the reviewer named no way; I suggest «{mine}», because {why}.
 
+## fix_choice_not_now
+The reviewer advises not now: «{not_now}».
+
+## fix_choice_not_now_ways
+Ways: leave (recommended — the reviewer's advice) or {mine}, because {why}.
+
 ## info_fix_choice_echo_dropped
 These lines repeat my prompt and are not taken as your words:
 {lines}
