@@ -54,7 +54,7 @@ section() {
 @test "the open-questions gate collects through its script and offers a marked recommendation" {
   para="$(awk '/^\*\*Open-questions inline/{f=1} f&&/^\*\*Scope:\*\*/{exit} f' "$SKILL")"
   [ -n "$para" ] || { echo "no Open-questions inline paragraph in the orchestrator"; return 1; }
-  for token in '<core root>/scripts/open-questions.sh` on those of them that exist' '`{artifact, section, id, text, recommended}`' \
+  for token in '<core root>/scripts/open-questions.sh` on those of them that exist' '`{artifact, section, id, text, recommended, options}`' \
                '`stage_done_dialog_accept`, only when `recommended` is not `null`' 'free-text option' \
                stderr '`stage_done_prompt_unparsed_questions`' '`stage_done_unparsed_note`' '{warnings}' \
                're-run open-questions inspection from scratch' '`<artifact>:<line>: <message>` of each such line' \
@@ -74,5 +74,29 @@ section() {
     done
     awk '$0=="## stage_done_prompt_unparsed_questions"{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/orchestrator/locales/$l.md" \
       | grep -qF '{stage}' || { echo "$l.md: stage_done_prompt_unparsed_questions does not carry {stage}"; return 1; }
+  done
+}
+
+@test "the dialog turns one to three options into buttons, and option warnings get their own note" {
+  para="$(awk '/^\*\*Q-by-Q resolution dialog\.\*\*/{f=1} f&&/^After the dialog finishes/{exit} f' "$SKILL")"
+  [ -n "$para" ] || { echo "no Q-by-Q resolution dialog paragraph"; return 1; }
+  for token in '1 ≤ n ≤ 3' 'n ≥ 4' '`stage_done_dialog_option`' '`auq_stage_recovery_recommended_suffix`' \
+               '`stage_done_dialog_skip_word`' '`stage_done_dialog_cancel_word`' '`stage_done_dialog_hidden_hint`' \
+               'joined with `; `' '`none offered`' 'dismissed'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the dialog does not name $token"; return 1; }
+  done
+  gate="$(awk '/^\*\*Open-questions inline/{f=1} f&&/^\*\*Scope:\*\*/{exit} f' "$SKILL")"
+  grep -qF '`stage_done_options_note`' <<<"$gate" || { echo "the gate does not name stage_done_options_note"; return 1; }
+  for l in en ru; do
+    loc="$ROOT/skills/orchestrator/locales/$l.md"
+    for k in stage_done_dialog_option stage_done_dialog_skip_word stage_done_dialog_cancel_word stage_done_dialog_hidden_hint stage_done_options_note; do
+      grep -qx "## $k" "$loc" || { echo "$l.md has no $k"; return 1; }
+    done
+    body() { awk -v k="## $1" '$0==k{f=1;next} f&&/^## /{exit} f' "$loc"; }
+    grep -qF '{n}' <<<"$(body stage_done_dialog_option)" || { echo "$l.md: stage_done_dialog_option has no {n}"; return 1; }
+    for ph in '{skip_word}' '{cancel_word}'; do
+      grep -qF "$ph" <<<"$(body stage_done_dialog_hidden_hint)" || { echo "$l.md: stage_done_dialog_hidden_hint has no $ph"; return 1; }
+    done
+    grep -qF '{option_warnings}' <<<"$(body stage_done_options_note)" || { echo "$l.md: stage_done_options_note has no {option_warnings}"; return 1; }
   done
 }

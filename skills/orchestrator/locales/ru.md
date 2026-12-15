@@ -108,6 +108,23 @@
 ## stage_done_dialog_skip
 Пропустить (вернуться позже)
 
+## stage_done_dialog_option
+Вариант {n}
+
+## stage_done_dialog_skip_word
+пропустить
+
+## stage_done_dialog_cancel_word
+отмена
+
+## stage_done_dialog_hidden_hint
+Чтобы пропустить вопрос или прервать диалог, напиши «{skip_word}» или «{cancel_word}» в «Другое».
+
+## stage_done_options_note
+У этих вопросов нет ровно одного рекомендованного варианта — по правилу 5 его помечают (recommended):
+
+{option_warnings}
+
 ## auq_stage_recovery_question
 Стадия `{invalid_stage}` не входит в профиль `{profile}`. Допустимы: {profile_stages_list}. Выбери одну:
 

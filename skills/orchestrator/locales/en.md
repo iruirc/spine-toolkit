@@ -108,6 +108,23 @@ Defer (DEFERRED)
 ## stage_done_dialog_skip
 Skip (return later)
 
+## stage_done_dialog_option
+Option {n}
+
+## stage_done_dialog_skip_word
+skip
+
+## stage_done_dialog_cancel_word
+cancel
+
+## stage_done_dialog_hidden_hint
+To skip this question or stop the dialog, type "{skip_word}" or "{cancel_word}" in Other.
+
+## stage_done_options_note
+These questions do not have exactly one recommended option; rule 5 asks to mark it (recommended):
+
+{option_warnings}
+
 ## auq_stage_recovery_question
 Stage `{invalid_stage}` is not part of profile `{profile}`. Allowed: {profile_stages_list}. Pick one:
 
