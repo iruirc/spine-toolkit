@@ -4,14 +4,15 @@
 # What a finding and its id look like: scripts/lib/review_findings.py.
 #
 # Usage: scripts/fix-choice.sh list <Review.md> [--only <id>…] [--plan <Plan.md> --round <n>]
-#          One line per finding, "finding id=<id> section=<section> ways=<N> title=<title>", then
-#          one line per way its **Ways:** label lists, "way id=<id> recommended=<0|1> text=<text>"
-#          (ways=0 and no way line without the label); a bold finding
+#          One line per finding, "finding id=<id> section=<section> ways=<N> deferred=<0|1> title=<title>";
+#          deferred=1 when it carries **Not now:**, and then the next line is "not_now text=<text>",
+#          the text after the label; then one line per way its **Ways:** label lists,
+#          "way id=<id> recommended=<0|1> text=<text>" (ways=0 and no way line without the label); a bold finding
 #          without an id is printed with id=?, so "all" can still take it; --only keeps the findings
 #          it names.
 #          --plan and --round come together: the mark round <n> left in Plan.md under the section
 #          "Review fixes <n>" (scripts/lib/round_notes.py). The finding line then carries
-#          "left=<left>" before the title: validation, done or owner as the round marked it, "-"
+#          "left=<left>" before deferred: validation, done or owner as the round marked it, "-"
 #          for a finding the round did not leave, and after its way lines one line per decision
 #          the round offers the owner, "decision id=<id> recommended=<0|1> text=<text>". Without
 #          --plan the output has no left field and no decision line.
@@ -168,7 +169,10 @@ if cmd == 'list':
         fid = f.id or '?'
         note = notes.get(f.id) if f.id else None
         left = '' if plan is None else ' left=%s' % (note.left if note else '-')
-        print('finding id=%s section=%s ways=%d%s title=%s' % (fid, f.section, len(f.ways), left, f.title))
+        print('finding id=%s section=%s ways=%d%s deferred=%d title=%s'
+              % (fid, f.section, len(f.ways), left, int(f.not_now is not None), f.title))
+        if f.not_now is not None:
+            print('not_now text=%s' % f.not_now)
         for w in f.ways:
             print('way id=%s recommended=%d text=%s' % (fid, int(w.recommended), w.text))
         for d in (note.decisions if note else ()):

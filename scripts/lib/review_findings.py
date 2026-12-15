@@ -15,6 +15,11 @@ A finding whose recommendation leaves a choice between ways carries a line `**Wa
 way as a list item, the recommended one ending in `(recommended)`; the items may be indented under a
 list-form finding, and the first line that is not one of them, a blank line included, ends them. A `**Ways:**` before any finding is not read.
 
+A finding whose recommendation asks no change now - leave it as it is, or change it when a condition
+comes - carries a line `**Not now:** <what and when>`, indented under a list-form finding or not. A
+finding's not_now is the text after its first such label, stripped, '' for an empty one, None without
+one; not_now_count counts its labels. A `**Not now:**` before any finding is not read.
+
 Read by scripts/fix-choice.sh and scripts/lint-artifact-readability.sh.
 """
 
@@ -23,7 +28,7 @@ import re
 
 LABEL = r'(?:[A-Z]{1,2}|[a-z])\d{1,2}'
 
-Finding = collections.namedtuple('Finding', 'id section title line ways ways_line')
+Finding = collections.namedtuple('Finding', 'id section title line ways ways_line not_now not_now_count')
 Way = collections.namedtuple('Way', 'text recommended line')
 
 _SEP = r'\s*(?:[.:]|—|-|\u00b7)\s+'
@@ -36,6 +41,7 @@ _HEAD_TAIL = re.compile(r'^(.+?)\s*\((`?)(%s)\2\)$' % LABEL)
 _BOLD_LABEL = re.compile(r'^\*\*[^*\n]{1,40}:\*\*')
 _BOLD_SPAN = re.compile(r'^\*\*([^*\n]+)\*\*(.?)')
 _WAYS = '**Ways:**'
+_NOT_NOW = '**Not now:**'
 _WAY_ITEM = re.compile(r'^[-*+]\s+(.*)$')
 _RECOMMENDED = '(recommended)'
 LABEL_MAX_WORDS = 3
@@ -113,7 +119,8 @@ def read(text):
     Returns (findings, problems): findings in file order, the first of each id only, a bold finding
     without an id among them with id None; problems as (line, message) with message
     `finding without an id` or `duplicate id <id>`. A finding's ways are a tuple of Way, empty
-    without a `**Ways:**` line, and ways_line is that line's number, 0 without one.
+    without a `**Ways:**` line, and ways_line is that line's number, 0 without one; not_now and
+    not_now_count as the module says.
     """
     findings, problems, seen = [], [], set()
     area = section = None
@@ -121,6 +128,7 @@ def read(text):
     fence = None
     cur = None      # index of the finding the lines below belong to
     ways = {}       # finding index -> (line of **Ways:**, [Way])
+    not_now = {}    # finding index -> [text of each **Not now:**]
     skip = 0        # lines up to this number were read as the items of a **Ways:** label
 
     def add(fid, title, n):
@@ -130,7 +138,7 @@ def read(text):
             cur = None
             return
         seen.add(fid)
-        findings.append(Finding(fid, section, title, n, (), 0))
+        findings.append(Finding(fid, section, title, n, (), 0, None, 0))
         cur = len(findings) - 1
 
     lines = text.splitlines()
@@ -175,6 +183,10 @@ def read(text):
             items, skip = read_choices(lines, n)
             ways[cur] = (n, items)
             continue
+        unlisted = _LIST.sub('', stripped, count=1)
+        if unlisted.startswith(_NOT_NOW) and cur is not None:
+            not_now.setdefault(cur, []).append(unlisted[len(_NOT_NOW):].strip())
+            continue
         if line[:1].isspace():
             continue
         body = _LIST.sub('', line, count=1)
@@ -186,8 +198,10 @@ def read(text):
         elif not _label(body):
             problems.append((n, 'finding without an id'))
             span = _BOLD_SPAN.match(body)
-            findings.append(Finding(None, section, _plain(span.group(1) if span else body), n, (), 0))
+            findings.append(Finding(None, section, _plain(span.group(1) if span else body), n, (), 0, None, 0))
             cur = len(findings) - 1
     for i, (n, items) in ways.items():
         findings[i] = findings[i]._replace(ways=tuple(items), ways_line=n)
+    for i, texts in not_now.items():
+        findings[i] = findings[i]._replace(not_now=texts[0], not_now_count=len(texts))
     return findings, problems
