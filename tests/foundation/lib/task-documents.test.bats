@@ -201,3 +201,11 @@ doc_section() { # $1 = heading text
   ! grep -qF "raise a ceiling" "$ROOT/skills/task-new/SKILL.md" || { echo "task-new still talks of a ceiling"; return 1; }
 }
 
+
+@test "Review.md marks advice that asks no change now with Not now" {
+  s="$(doc_section 'Review.md')"
+  for f in '**Not now:**' 'literally at any `[LANG]`' 'never together with `**Ways:**`' '`scripts/fix-choice.sh`' '`finding-not-now`'; do
+    grep -qF -- "$f" <<<"$s" || { echo "Review.md lost: $f"; return 1; }
+  done
+  grep -qE '^ *\*\*Not now:\*\* .+' <<<"$s" || { echo "Review.md: no example with a Not now line"; return 1; }
+}

@@ -111,13 +111,14 @@ When `Done.md` already exists, every claim in it is checked against the current 
 
 ## Review.md
 
-The status line `[REVIEW_STATUS] = …` stays line 1, and the verdict is unchanged. The sections are the reviewer's own; seven rules hold in them:
+The status line `[REVIEW_STATUS] = …` stays line 1, and the verdict is unchanged. The sections are the reviewer's own; eight rules hold in them:
 
 - Every finding carries `**Impact:**`: one sentence, what breaks and for whom, with no code. "**Impact:** a shopper who removes the last item still pays for it at checkout."
 - The Summary and Previous findings name a finding in words, its ID in brackets: "the total no longer goes below zero (`M1`)", never "`M1` fixed".
 - The `[REVIEWED_COMMIT]` lines go in the closing block.
 - Every finding under `Findings` and `For Done` opens with its id: a bold line, `**M1. Title**` or `**M1 — Title**`, or a heading, `### M1. Title` or `### Title (M1)`. An id is one or two capitals or one small letter, then one or two digits. Case is part of it: `M1` and `m1` are two findings. No id is used twice in the file. `scripts/fix-choice.sh` reads the findings by these ids when the owner picks which to fix. `scripts/lint-artifact-readability.sh` reports a finding without one.
 - A recommendation may leave a choice between ways. Its finding then lists them under the line `**Ways:**`, each way a plain list item, with no blank line between them. The recommended one ends in `(recommended)`, literally at any `[LANG]`, as the options of an open question do (rule 5). With one way there is no label. `scripts/fix-choice.sh` reads the ways. A round given such a finding fixes it the recommended way; an agent takes another way only from the owner's words. `scripts/lint-artifact-readability.sh` reports a label with fewer than two ways or without exactly one `(recommended)`.
+- A recommendation may ask no change now: leave the finding as it is, or change it when a condition comes. Its finding then carries one line `**Not now:**`, literally at any `[LANG]`, followed by what to do and when, or why to leave it, in the task's language. One per finding, and never together with `**Ways:**`: whether to change it now is the owner's choice at the fix choice, where the reviewer's way is to leave it. `scripts/fix-choice.sh` reads the mark, and the orchestrator offers such a finding as left. `scripts/lint-artifact-readability.sh` reports one without text, two in a finding and one beside `**Ways:**` as `finding-not-now`. Both marks:
 
   ```markdown
   **m2 — `percent` divides by zero when `whole` is 0**
@@ -125,6 +126,10 @@ The status line `[REVIEW_STATUS] = …` stays line 1, and the verdict is unchang
   **Ways:**
   - return 0.0 (recommended)
   - raise ValueError with a message
+
+  **s1 — the changelog promises a successful export where it fails**
+  **Impact:** a reader of the changelog expects the export to work where the platform blocks links.
+  **Not now:** narrow the wording at the next edit of this section
   ```
 - Where the profile applies `ops-risks`, `## Ops risks` holds one line per triggered risk, `- <label> — <the proof in words> (<ref>)`, or the single line `- none triggered — the diff touches <X>`, by that skill's `## Review`.
 - A recommendation that concerns only future tasks and changes nothing in this one goes under `## For Done`. A finding that also describes a code defect of this task stays in `Findings`, and its lesson is a separate `## For Done` item.

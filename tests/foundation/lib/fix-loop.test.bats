@@ -204,7 +204,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
     done
   done
   d="$(section "$ROOT/skills/task-documents/SKILL.md" 'Review.md')"
-  for x in 'only future tasks' 'goes under `## For Done`' 'its lesson is a separate `## For Done` item' 'seven rules hold'; do
+  for x in 'only future tasks' 'goes under `## For Done`' 'its lesson is a separate `## For Done` item' 'eight rules hold'; do
     grep -qF -- "$x" <<<"$d" || { echo "task-documents Review.md lost: $x"; return 1; }
   done
 }
