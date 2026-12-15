@@ -722,3 +722,33 @@ oq() { # $1 = the marks of A and B, as "  " / "R " / "RR"
 MD
   expect 0
 }
+
+@test "the decision log of Questions.md gets no question-options finding" {
+  write Questions.md <<'MD'
+# Questions
+
+## Open Questions Log
+
+- [Research] Q1 — **Question:** which store keeps the cart for the session?
+  **Decision:** the server copy, since the cart follows the account.
+  **Rejected:** the local copy, because a second device would not see it.
+  **Decided by:** owner, 2026-12-15
+  - A. The server copy
+  - B. The local copy
+MD
+  run "$LINT" "$TASK"
+  ! grep -qF 'question-options' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "a key after the gate's closing mark names its title" {
+  write Research.md <<'MD'
+# R
+
+## Open Questions
+
+- [RESOLVED] Q1. Which store keeps the cart for the session?
+  - The server copy, since the cart follows the account.
+- [DEFERRED] Q2. Which cache keeps the prices between visits?
+MD
+  expect 0
+}

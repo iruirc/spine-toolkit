@@ -9,7 +9,9 @@ SECTIONS = {"designer questions", "backend questions", "known unknowns", "open q
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 ITEM = re.compile(r"^(\s*)(?:[-*]|\d+[.)])\s+(.*)$")
 ID = re.compile(r"^(\[?[A-Za-z]{1,3}\d+\]?)(?=[\s:.,)]|$)")
-CLOSED = re.compile(r"^\[(RESOLVED|DEFERRED)\]")
+# A closed item: the mark leads, bare or in bold ("**[RESOLVED]** …", "**[RESOLVED] Q5. …**"), or
+# follows a bold id ("**U3** [RESOLVED]: …").
+CLOSED = re.compile(r"^(?:\*\*)?\[(RESOLVED|DEFERRED)\]|^\*\*[^*]+\*\*\s+\[(RESOLVED|DEFERRED)\]")
 MARK = re.compile(r"\s*\(recommended\)", re.I)
 BOLD_ID = re.compile(r"^\*\*\[?[A-Za-z]{1,3}\d+\]?\.")
 LOG = "open questions log"
@@ -19,6 +21,8 @@ NESTED = "a heading inside a question section — expected its questions as list
 FENCE = re.compile(r"^\s*(```|~~~)")
 # An option's marker: a capital letter, Latin or Cyrillic, with "." or ")", bare or in bold.
 LETTER = re.compile(r"^(?:\*\*([A-ZА-ЯЁ])[.)]\*\*|([A-ZА-ЯЁ])[.)])\s+")
+# An option wholly in bold: "**A. First**", its marker inside the bold span.
+BOLD_LETTER = re.compile(r"^\*\*([A-ZА-ЯЁ])[.)]\s+(.*?)\*\*")
 NUMBER = re.compile(r"^\s*(\d+)[.)]\s+")
 OPTIONS_NONE = "options without (recommended)"
 OPTIONS_MANY = "options with more than one (recommended)"
@@ -98,7 +102,16 @@ def items(path, lines, warns):
 
 def options(lines, base):
     """The direct sub-items of a question, each with its deeper and continuation lines."""
-    subs = [(n, m) for n, m in enumerate(map(ITEM.match, lines)) if m and len(m.group(1)) > base]
+    matches, fence = [], None
+    for line in lines:   # a list line inside a code block is no option
+        f = FENCE.match(line)
+        if fence:
+            fence = None if line.strip().startswith(fence) else fence
+            matches.append(None)
+        else:
+            fence = f.group(1) if f else None
+            matches.append(None if f else ITEM.match(line))
+    subs = [(n, m) for n, m in enumerate(matches) if m and len(m.group(1)) > base]
     if not subs:
         return []
     level = min(len(m.group(1)) for _, m in subs)
@@ -107,10 +120,14 @@ def options(lines, base):
     for k, start in enumerate(starts):
         chunk = lines[start:starts[k + 1] if k + 1 < len(starts) else len(lines)]
         head = ITEM.match(chunk[0]).group(2)
-        marker = LETTER.match(head)
+        marker, bold = LETTER.match(head), BOLD_LETTER.match(head)
         number = NUMBER.match(chunk[0])
-        label = (marker.group(1) or marker.group(2)) if marker else number.group(1) if number else None
-        parts = [head[marker.end():] if marker else head]
+        if bold and not marker:
+            label, first = bold.group(1), bold.group(2) + head[bold.end():]
+        else:
+            label = (marker.group(1) or marker.group(2)) if marker else number.group(1) if number else None
+            first = head[marker.end():] if marker else head
+        parts = [first]
         own = [head]   # the option's own lines, its nested sub-items left out: where its mark counts
         nested = False
         for line in chunk[1:]:

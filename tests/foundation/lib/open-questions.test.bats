@@ -430,3 +430,42 @@ MD
   run "$OQ" "$A"
   [ "$(field 'i["recommended"]' <<<"$output")" = 'First, wrapped onto a second line' ] || { echo "$output"; return 1; }
 }
+
+@test "list lines inside a code block at the options' column are no options" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q1. Which form?
+  ```
+  - not an option
+  1. nor this
+  ```
+  - A. First (recommended)
+  - B. Second
+MD
+  run "$OQ" "$A"
+  [ "$(field '" ".join(str(o["label"]) for o in i["options"])' <<<"$output")" = 'A B' ] || { echo "$output"; return 1; }
+}
+
+@test "an option wholly in bold is labelled by its letter, the bold dropped" {
+  printf '## Open Questions\n- Q1. Which one?\n  - **A. First** (recommended)\n  - **B. Second**\n' >"$A"
+  run "$OQ" "$A"
+  [ "$(opts <<<"$output")" = 'A:First:True|B:Second:False' ] || { echo "$output"; return 1; }
+}
+
+@test "a bold or a late closing mark closes the item" {
+  cat >"$A" <<'MD'
+## Open Questions
+- **[RESOLVED]** Q1. Which one?
+  - A. First
+  - B. Second
+- **[DEFERRED] Q2. Which store?**
+  - SQLite
+  - Realm
+- **U3** [RESOLVED]: which cache?
+  - memory
+  - disk
+- Q4. Still open?
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$(field 'i["id"]' <<<"$output")" = 'Q4' ] && [ -z "$stderr" ] || { echo "$output $stderr"; return 1; }
+}
