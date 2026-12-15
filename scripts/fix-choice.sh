@@ -52,6 +52,13 @@
 #          Exit 0 a finding named or left and nothing unknown; 1 nothing named or left; 3 something unknown;
 #          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
 #          problems of the file go to stderr as for list.
+#        scripts/fix-choice.sh check-line <Review.md> [--only <id>…]   (the offered line on stdin)
+#          Checks the line the orchestrator offers before it prints it. Reads it as parse does, without
+#          --prompt, and prints "deferred id=<id> text=<not now>" for each finding with **Not now:**
+#          the line names - bare or with a way - in the order of its first mention, then parse's
+#          "unknown token=<t>" lines. A finding the line leaves, or does not name, is fine.
+#          Exit 0 nothing deferred named and nothing unknown, an empty line included; 4 a deferred
+#          finding named, whatever else; 3 something unknown; 2 usage, a missing file.
 #        scripts/fix-choice.sh pending <Plan.md>
 #          "true" when an unticked item of any "Review fixes <n>" section carries a line
 #          "→ Validation" (scripts/lib/round_notes.py), else "false"; a missing Plan.md is "false".
@@ -70,7 +77,8 @@ from review_findings import read
 from round_notes import read as read_round, validation_pending
 
 USAGE = ('usage: fix-choice.sh list <Review.md> [--only <id>...] [--plan <Plan.md> --round <n>]'
-         ' | parse <Review.md> [--only <id>...] [--prompt <file>] | pending <Plan.md>')
+         ' | parse <Review.md> [--only <id>...] [--prompt <file>]'
+         ' | check-line <Review.md> [--only <id>...] | pending <Plan.md>')
 
 
 def usage():
@@ -92,7 +100,7 @@ if args[:1] == ['pending']:
         usage()
     print('true' if validation_pending(plan_text) else 'false')
     sys.exit(0)
-if len(args) < 2 or args[0] not in ('list', 'parse'):
+if len(args) < 2 or args[0] not in ('list', 'parse', 'check-line'):
     usage()
 cmd, path, rest = args[0], args[1], args[2:]
 only = None
@@ -293,8 +301,17 @@ for n, (start, end, hits, bad) in enumerate(mentions):
         if token not in unknown:
             unknown.append(token)
 # An id is left when a mention of it says leave and none gives it a way; else named as before.
+leaves = {i for i in named if i in left and i not in spoken_way}
+if cmd == 'check-line':
+    by_id = {f.id: f for f in findings if f.id}
+    deferred = [i for i in named if i not in leaves and by_id[i].not_now is not None]
+    for i in deferred:
+        print('deferred id=%s text=%s' % (i, by_id[i].not_now))
+    for t in unknown:
+        print('unknown token=%s' % t)
+    sys.exit(4 if deferred else 3 if unknown else 0)
 for i in named:
-    if i in left and i not in spoken_way:
+    if i in leaves:
         print('leave id=%s' % i)
     else:
         print('named id=%s bare=%d' % (i, 0 if texts[i] else 1))

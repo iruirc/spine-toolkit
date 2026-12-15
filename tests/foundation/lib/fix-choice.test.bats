@@ -1395,3 +1395,67 @@ MD
   [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 left=owner deferred=1 title=Changelog promises export' \
     'not_now text=narrow the wording at the next edit of this section')" ] || { echo "$output"; return 1; }
 }
+
+@test "check-line rejects a line that names a deferred finding bare or with a way" {
+  not_now_review
+  run "$FC" check-line "$R" <<<'s1'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'deferred id=s1 text=narrow the wording at the next edit of this section' ] || { echo "$output"; return 1; }
+  run "$FC" check-line "$R" <<<'s1: fix the wording now'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+}
+
+@test "check-line accepts leave for a deferred finding" {
+  not_now_review
+  run "$FC" check-line "$R" <<<'s1: leave'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  run "$FC" check-line "$R" <<<"$(unescape 's1: оставить')"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "check-line accepts a line without the deferred finding and a way for a finding not deferred" {
+  not_now_review
+  run "$FC" check-line "$R" <<<'m2: return 0'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "check-line treats leave with words after it as a way" {
+  not_now_review
+  run "$FC" check-line "$R" <<<'s1: leave, but rename the test'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+}
+
+@test "check-line sees a deferred finding through a range and a case-folded id" {
+  not_now_review
+  run "$FC" check-line "$R" <<<'m1-m2: fix'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'deferred id=m1 text=as is' ] || { echo "$output"; return 1; }
+  run "$FC" check-line "$R" <<<'S1'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  grep -qxF 'deferred id=s1 text=narrow the wording at the next edit of this section' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "check-line reports an unknown id, and deferred wins over unknown" {
+  not_now_review
+  run "$FC" check-line "$R" <<<'m7: fix'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'unknown token=m7' ] || { echo "$output"; return 1; }
+  run "$FC" check-line "$R" <<<'s1 m7'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'deferred id=s1 text=narrow the wording at the next edit of this section' 'unknown token=m7')" ] || { echo "$output"; return 1; }
+}
+
+@test "check-line --only turns a deferred finding outside the stop into unknown" {
+  not_now_review
+  run "$FC" check-line "$R" --only m2 <<<'s1: fix'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'unknown token=s1' ] || { echo "$output"; return 1; }
+}
+
+@test "check-line exits 2 on a missing file and on a parse-only flag" {
+  run "$FC" check-line "$BATS_TEST_TMPDIR/none.md" <<<'s1'
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  not_now_review
+  run "$FC" check-line "$R" --prompt "$R" <<<'s1'
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+}
