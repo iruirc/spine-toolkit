@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Measures the prose of the artifacts a task leaves against the reader who did not follow the task:
-# Done.md, Plan.md, Review.md, Research.md, Questions.md. Its classes:
+# Done.md, Plan.md, Review.md, Research.md, Reproduce.md, Questions.md. Its classes:
 #   sentence     a sentence over words-per-sentence words (the budget key of the task's directory,
 #                30 unless a Task.md, an epic or the project sets it, or the run's value passed in
 #                --words-per-sentence), in any section
@@ -21,6 +21,11 @@ set -euo pipefail
 #                heading (Minor) reads the same
 #   finding-ways Review.md only: a **Ways:** label of a finding with fewer than two ways, or without
 #                exactly one ending in (recommended) (scripts/lib/review_findings.py reads them)
+#   question-options
+#                an open question of a section the open-questions gate reads, with two or more
+#                options and none ending in (recommended), or with more than one: the gate offers
+#                the options as buttons (scripts/lib/open_questions.py reads them, as
+#                scripts/open-questions.sh does)
 #   calque       a phrase of a language file under skills/artifact-reader/languages that reads as a
 #                word-for-word translation or as code jargon (scripts/lib/prose.py calques(), one
 #                finding per phrase and heading; tables and quotes are searched too)
@@ -53,7 +58,7 @@ set -euo pipefail
 #          resolver that could not answer.
 
 HERE="$(dirname -- "${BASH_SOURCE[0]}")"
-ARTIFACTS="Done.md Plan.md Review.md Research.md Questions.md"
+ARTIFACTS="Done.md Plan.md Review.md Research.md Reproduce.md Questions.md"
 
 usage() { echo "usage: $0 [--words-per-sentence <n>] <task-dir|file>  (artifacts: $ARTIFACTS)" >&2; exit 2; }
 wps=
@@ -90,6 +95,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from prose import chunks, sentences, words, units, words_per_sentence, calques, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
 from review_findings import read as read_findings, LABEL
+from open_questions import collect as open_questions, option_problem
 
 DIR, WPS, FILES = sys.argv[2], sys.argv[3], sys.argv[4:]
 
@@ -384,6 +390,11 @@ def finding_ways_pass(text):
     return out
 
 
+def question_options_pass(path, text):
+    records = open_questions(path, text.splitlines(True))[0]
+    return ['question-options: %s (%s)' % (p, r['id']) for r in records for p in [option_problem(r['options'])] if p]
+
+
 limit = int(WPS) if WPS else words_per_sentence(os.path.abspath(DIR), 'lint-artifact-readability.sh')
 found = []
 for path in FILES:
@@ -395,6 +406,7 @@ for path in FILES:
         lines += question_pass(text)
     if name == 'Review.md':
         lines += finding_id_pass(text) + finding_ways_pass(text)
+    lines += question_options_pass(path, text)
     lines += ['calque: %s (%s)' % (label, place(heading)) for label, heading in calques(text)]
     found += ['%s: %s' % (name, line) for line in lines]
 

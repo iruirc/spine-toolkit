@@ -683,3 +683,42 @@ MD
   label="$(python3 -c "print('\u0437\u0430\u043a\u0440\u0435\u043f\u043b\u044f\u0435\u0442 \u0442\u0435\u0441\u0442\u043e\u043c')")"
   expect 1 "Done.md: calque: $label (Summary)"
 }
+
+# question-options: the open-questions gate offers a question's options as buttons, and a question
+# whose options carry no recommendation, or two, reached the owner with no answer to accept.
+oq() { # $1 = the marks of A and B, as "  " / "R " / "RR"
+  printf '# R\n\n## Open Questions\n\n- Q1. Which store keeps the cart for the session?\n'
+  printf '  - A. The server copy%s\n' "$([ "${1:0:1}" = R ] && printf ' (recommended)')"
+  printf '  - B. The local copy%s\n' "$([ "${1:1:1}" = R ] && printf ' (recommended)')"
+}
+
+@test "a question with options and no recommendation is a question-options finding, in Research and Reproduce" {
+  oq '  ' | write Research.md
+  cp "$TASK/Research.md" "$TASK/Reproduce.md"
+  expect 1 'Research.md: question-options: options without (recommended) (Q1)' \
+           'Reproduce.md: question-options: options without (recommended) (Q1)'
+}
+
+@test "a question with two recommended options is a question-options finding" {
+  oq RR | write Research.md
+  expect 1 'Research.md: question-options: options with more than one (recommended) (Q1)'
+}
+
+@test "a question with exactly one recommended option passes" {
+  oq 'R ' | write Reproduce.md
+  expect 0
+}
+
+@test "a resolved question keeps its unmarked options without a finding" {
+  write Research.md <<'MD'
+# R
+
+## Open Questions
+
+- [RESOLVED] [q1] Which store keeps the cart for the session?
+  - A. The server copy
+  - B. The local copy
+  - The server copy, since the cart follows the account.
+MD
+  expect 0
+}
