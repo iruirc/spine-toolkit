@@ -17,6 +17,11 @@ OUTSIDE = 'an open question outside a section the gate reads — expected a head
 PARAGRAPH = 'a question written as a paragraph — expected a list item "- <ID>. …"'
 NESTED = "a heading inside a question section — expected its questions as list items right under that section's heading"
 FENCE = re.compile(r"^\s*(```|~~~)")
+# An option's marker: a capital letter, Latin or Cyrillic, with "." or ")", bare or in bold.
+LETTER = re.compile(r"^(?:\*\*([A-ZА-ЯЁ])[.)]\*\*|([A-ZА-ЯЁ])[.)])\s+")
+NUMBER = re.compile(r"^\s*(\d+)[.)]\s+")
+OPTIONS_NONE = "options without (recommended)"
+OPTIONS_MANY = "options with more than one (recommended)"
 
 
 def indent(line):
@@ -91,6 +96,47 @@ def items(path, lines, warns):
         yield done(cur)
 
 
+def options(lines, base):
+    """The direct sub-items of a question, each with its deeper and continuation lines."""
+    subs = [(n, m) for n, m in enumerate(map(ITEM.match, lines)) if m and len(m.group(1)) > base]
+    if not subs:
+        return []
+    level = min(len(m.group(1)) for _, m in subs)
+    starts = [n for n, m in subs if len(m.group(1)) == level]
+    out = []
+    for k, start in enumerate(starts):
+        chunk = lines[start:starts[k + 1] if k + 1 < len(starts) else len(lines)]
+        head = ITEM.match(chunk[0]).group(2)
+        marker = LETTER.match(head)
+        number = NUMBER.match(chunk[0])
+        label = (marker.group(1) or marker.group(2)) if marker else number.group(1) if number else None
+        parts = [head[marker.end():] if marker else head]
+        own = [head]   # the option's own lines, its nested sub-items left out: where its mark counts
+        nested = False
+        for line in chunk[1:]:
+            m = ITEM.match(line)
+            nested = nested or bool(m)
+            parts.append(m.group(2) if m else line.strip())
+            if not nested:
+                own.append(line)
+        out.append({
+            "label": label,
+            "text": " ".join(MARK.sub("", " ".join(parts)).split()),
+            "recommended": any(MARK.search(l) for l in own),
+        })
+    return out
+
+
+def option_problem(opts):
+    """OPTIONS_NONE or OPTIONS_MANY when two or more options lack exactly one mark, else None."""
+    marked = sum(o["recommended"] for o in opts)
+    if len(opts) >= 2 and marked == 0:
+        return OPTIONS_NONE
+    if marked > 1:
+        return OPTIONS_MANY
+    return None
+
+
 def record(it):
     head = it["head"]
     token = ID.match(head[2:] if head.startswith("**") else head)
@@ -103,14 +149,19 @@ def record(it):
         "id": token.group(1) if token else head[:80],
         "text": "\n".join(l[base:] for l in it["lines"]),
         "recommended": " ".join(MARK.sub("", subs[0]).split()) if len(subs) == 1 else None,
+        "options": options(it["lines"][1:], base),
     }
 
 
 def collect(path, lines):
     """The open records of one artifact in source order, and its warnings as (line, message).
 
-    A record is {artifact, section, id, text, recommended, line}; line is the question's own bullet.
+    A record is {artifact, section, id, text, recommended, options, line}; line is the question's own bullet.
     """
     warns = []
     records = [record(it) for it in items(path, lines, warns) if not CLOSED.match(it["head"])]
+    for r in records:
+        problem = option_problem(r["options"])
+        if problem:
+            warns.append((r["line"], problem))
     return records, sorted(warns)

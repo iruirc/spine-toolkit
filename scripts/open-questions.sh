@@ -3,9 +3,13 @@
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → Open-questions inline.
 #
 # Usage: scripts/open-questions.sh <artifact>…
-# Prints a JSON array of {artifact, section, id, text, recommended}. Exit 0; 2: usage, missing file.
+# Prints a JSON array of {artifact, section, id, text, recommended, options}, options being the
+# question's direct sub-items as {label, text, recommended} (scripts/lib/open_questions.py).
+# Exit 0; 2: usage, missing file.
 # What looks like an open question the gate cannot read goes to stderr, one line per place:
-# open-questions: <artifact>:<line>: <message>.
+# open-questions: <artifact>:<line>: <message>. So does a question with two or more options and not
+# exactly one (recommended), on its own line: "options without (recommended)" or
+# "options with more than one (recommended)".
 set -uo pipefail
 
 [ $# -ge 1 ] || { echo "usage: open-questions.sh <artifact>…" >&2; exit 2; }

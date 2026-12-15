@@ -97,7 +97,7 @@ MD
   - SQLite (recommended)
   - Realm (recommended)
 MD
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(field 'i["recommended"]' <<<"$output")" = "$(printf '%s\n%s\n%s' 'SQLite — the app already ships it' None None)" ] \
     || { echo "$output"; return 1; }
@@ -292,4 +292,107 @@ MD
   printf '## Requirements\n### Known unknowns\n#### Data\n- [u1] x\n  - y (recommended)\n## Risks\n- r (recommended)\n' >"$A"
   run --separate-stderr "$OQ" "$A"
   [ "$stderr" = "$(printf 'open-questions: %s:3: %s\nopen-questions: %s:6: %s' "$A" "$W3" "$A" "$W1")" ] || { echo "$stderr"; return 1; }
+}
+
+# The options of a question become the gate's buttons: a question whose options came without a
+# recommendation offered no answer at all, and the owner could answer only by typing a letter.
+opts() { field '"|".join("%s:%s:%s" % (o["label"], o["text"], o["recommended"]) for o in i["options"])'; }
+
+@test "lettered options reach the gate as options, the mark read and stripped" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q1. What should the command do when the output is a link? The owner decides by Plan.
+  - A. Replace the link itself (recommended)
+  - B) Refuse always
+  - **C.** Ask
+MD
+  run "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(opts <<<"$output")" = 'A:Replace the link itself:True|B:Refuse always:False|C:Ask:False' ] || { echo "$output"; return 1; }
+}
+
+@test "a numbered option is labelled by its number, an unmarked one by nothing" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q1. Which store?
+  1. SQLite (recommended)
+  2. Realm
+- Q2. Which store again?
+  - SQLite
+  - Realm (recommended)
+MD
+  run "$OQ" "$A"
+  [ "$(opts <<<"$output")" = "$(printf '%s\n%s' '1:SQLite:True|2:Realm:False' 'None:SQLite:False|None:Realm:True')" ] || { echo "$output"; return 1; }
+}
+
+@test "an option over two lines and with a nested note is one option, whole" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q1. What to do with the link?
+  - A. Replace the link
+    itself, atomically (recommended)
+    - which keeps its target
+  - B. Refuse
+MD
+  run "$OQ" "$A"
+  [ "$(opts <<<"$output")" = 'A:Replace the link itself, atomically which keeps its target:True|B:Refuse:False' ] || { echo "$output"; return 1; }
+}
+
+@test "a Cyrillic letter marker is a label" {
+  b="$(printf '\xd0\x91')"
+  printf '## Open Questions\n- Q1. Which one?\n  - %s. Second (recommended)\n  - Other\n' "$b" >"$A"
+  run "$OQ" "$A"
+  [ "$(field 'i["options"][0]["label"]' <<<"$output")" = "$b" ] || { echo "$output"; return 1; }
+}
+
+@test "options without a mark or with two warn on the question's line" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q1. Which one?
+  - A. First
+  - B. Second
+  - C. Third
+- Q2. Which store?
+  - SQLite (recommended)
+  - Realm (recommended)
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$(field 'i["id"]' <<<"$output")" = "$(printf 'Q1\nQ2')" ] || { echo "$output"; return 1; }
+  [ "$stderr" = "$(printf '%s\n%s' "open-questions: $A:2: options without (recommended)" "open-questions: $A:6: options with more than one (recommended)")" ] \
+    || { echo "$stderr"; return 1; }
+}
+
+@test "one unmarked option warns nothing" {
+  printf '## Open Questions\n- Q1. Keep the server copy?\n  - Keep it\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+  [ "$(opts <<<"$output")" = 'None:Keep it:False' ] || { echo "$output"; return 1; }
+}
+
+@test "a closed item yields neither options nor a warning" {
+  cat >"$A" <<'MD'
+## Open Questions
+- [RESOLVED] Q1. Which one?
+  - A. First
+  - B. Second
+  - **Owner's decision (2026-12-15):** A.
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$output" = '[]' ] && [ -z "$stderr" ] || { echo "$output $stderr"; return 1; }
+}
+
+@test "the question from the case yields three options and a warning" {
+  cat >"$A" <<'MD'
+## Open Questions
+
+- Q1. What should each command do when a link stands in place of the output? The question is open in `Task.md`. The owner decides by Plan.
+  - A. Replace the link itself: write a temporary file beside it and rename it over the link; a dangling link counts as a taken name, so without `--force` it refuses. The link's target is not touched.
+  - B. Always refuse, with `--force` or without: "a link stands in place of the output, remove it or give another path".
+  - C. Ask: these commands have no dialog in the CLI, so the question would have to be added to all four.
+- Q2. Does the task cover a link in place of the output's parent folder? Not checked.
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$(field '" ".join(str(o["label"]) for o in i["options"])' <<<"$output")" = "$(printf 'A B C\n')" ] || { echo "$output"; return 1; }
+  [ "$stderr" = "open-questions: $A:3: options without (recommended)" ] || { echo "$stderr"; return 1; }
 }
