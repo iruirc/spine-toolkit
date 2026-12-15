@@ -752,3 +752,42 @@ MD
 MD
   expect 0
 }
+
+# A finding whose advice asks no change now carries one **Not now:** with text, never beside **Ways:**.
+not_now_lint_review() {
+  write Review.md <<MD
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+**m2 — Percent divides by zero**
+
+**Impact:** the share column crashes on an empty total.
+$1
+MD
+}
+
+@test "an empty Not now is a finding-not-now finding" {
+  not_now_lint_review '**Not now:**'
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-not-now: Not now without text (m2)' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "two Not now labels in one finding are a finding-not-now finding" {
+  not_now_lint_review "$(printf '%s\n' '**Not now:** as is' '**Not now:** later')"
+  run "$LINT" "$TASK/Review.md"
+  grep -qxF 'Review.md: finding-not-now: more than one Not now (m2)' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "Not now together with Ways is a finding-not-now finding" {
+  not_now_lint_review "$(printf '%s\n' '**Not now:** as is' '' '**Ways:**' '- return 0.0 (recommended)' '- raise ValueError')"
+  run "$LINT" "$TASK/Review.md"
+  grep -qxF 'Review.md: finding-not-now: Not now with Ways (m2)' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "one Not now with text is silent" {
+  not_now_lint_review '**Not now:** narrow it when the device numbers come'
+  run "$LINT" "$TASK/Review.md"
+  ! grep -qF 'finding-not-now' <<<"$output" || { echo "$output"; return 1; }
+}

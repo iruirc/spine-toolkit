@@ -21,6 +21,10 @@ set -euo pipefail
 #                heading (Minor) reads the same
 #   finding-ways Review.md only: a **Ways:** label of a finding with fewer than two ways, or without
 #                exactly one ending in (recommended) (scripts/lib/review_findings.py reads them)
+#   finding-not-now
+#                Review.md only: a **Not now:** label of a finding with no text after it, more than
+#                one in a finding, or one beside a **Ways:** label (scripts/lib/review_findings.py
+#                reads it, as scripts/fix-choice.sh does)
 #   question-options
 #                an open question of a section the open-questions gate reads, with two or more
 #                options and none ending in (recommended), or with more than one: the gate offers
@@ -391,6 +395,21 @@ def finding_ways_pass(text):
     return out
 
 
+def finding_not_now_pass(text):
+    out = []
+    for f in read_findings(text)[0]:
+        if f.not_now is None:
+            continue
+        fid = f.id or '?'
+        if f.not_now == '':
+            out.append('finding-not-now: Not now without text (%s)' % fid)
+        if f.not_now_count > 1:
+            out.append('finding-not-now: more than one Not now (%s)' % fid)
+        if f.ways_line:
+            out.append('finding-not-now: Not now with Ways (%s)' % fid)
+    return out
+
+
 def question_options_pass(path, text):
     records = open_questions(path, text.splitlines(True))[0]
     return ['question-options: %s (%s)' % (p, r['id']) for r in records for p in [option_problem(r['options'])] if p]
@@ -406,7 +425,7 @@ for path in FILES:
     if name == 'Questions.md':
         lines += question_pass(text)
     if name == 'Review.md':
-        lines += finding_id_pass(text) + finding_ways_pass(text)
+        lines += finding_id_pass(text) + finding_ways_pass(text) + finding_not_now_pass(text)
     lines += question_options_pass(path, text)
     lines += ['calque: %s (%s)' % (label, place(heading)) for label, heading in calques(text)]
     found += ['%s: %s' % (name, line) for line in lines]
