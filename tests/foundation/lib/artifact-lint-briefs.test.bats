@@ -118,10 +118,10 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
 }
 
 @test "no script runs the lint more often than it has writers" {
-  # feature, bug, refactor, test: Research, Plan, Review, Done. epic: Research, Plan on each
+  # feature, refactor, test: Research, Plan, Review, Done; bug: Reproduce too. epic: Research, Plan on each
   # branch, Done. quick: Review, Done. research: Research, Review, Done. review: Review, the
   # DISCUSSION log, Done.
-  for t in feature:4 bug:4 refactor:4 test:4 epic:4 quick:2 research:3 review:3; do
+  for t in feature:4 bug:5 refactor:4 test:4 epic:4 quick:2 research:3 review:3; do
     n="$(grep -c 'lint-artifact-readability.sh' "$ROOT/workflows/profile-${t%%:*}.js")"
     [ "$n" -eq "${t##*:}" ] || { echo "profile-${t%%:*}.js names the lint on $n line(s), expected ${t##*:}"; return 1; }
   done
@@ -208,4 +208,14 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
 @test "the walkthrough writer's skill runs its lint with the contract's words-per-sentence" {
   grep -qF 'Each run of the lint here takes `--words-per-sentence` from the contract'"'"'s `words_per_sentence`' "$ROOT/skills/task-walkthrough/SKILL.md" \
     || { echo "task-walkthrough: the refresh lint does not take the run's words-per-sentence"; return 1; }
+}
+
+@test "the Reproduce brief lints Reproduce.md once and points its open questions at rule 5" {
+  b="$(stage_brief bug Reproduce)"
+  [ "$(count "$(sentence_2 Reproduce)" <<<"$b")" -eq 1 ] || { echo "profile-bug.js Reproduce: the Reproduce.md lint sentence is not there exactly once"; return 1; }
+  [ "$(count 'rule 5 of the spine-toolkit:task-documents skill' <<<"$b")" -eq 1 ] || { echo "profile-bug.js Reproduce: rule 5 is not named once"; return 1; }
+  item="$(grep -F -- '- **Reproduce** —' "$ROOT/skills/workflow-bug/SKILL.md")"
+  for t in 'lint-artifact-readability.sh' 'Reproduce.md' 'rule 5'; do
+    grep -qF -- "$t" <<<"$item" || { echo "workflow-bug Reproduce does not name $t"; return 1; }
+  done
 }

@@ -396,3 +396,11 @@ MD
   [ "$(field '" ".join(str(o["label"]) for o in i["options"])' <<<"$output")" = "$(printf 'A B C\n')" ] || { echo "$output"; return 1; }
   [ "$stderr" = "open-questions: $A:3: options without (recommended)" ] || { echo "$stderr"; return 1; }
 }
+
+@test "rule 5 says a question's sub-items are its options, one of two or more recommended" {
+  td="$ROOT/skills/task-documents/SKILL.md"
+  for t in 'direct sub-items of an open question are its options only' 'exactly one carries `(recommended)`' \
+           "becomes its button's label" 'the recommended one carries `(recommended)`'; do
+    grep -qF -- "$t" "$td" || { echo "task-documents does not say: $t"; return 1; }
+  done
+}
