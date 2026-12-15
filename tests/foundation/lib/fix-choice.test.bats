@@ -1459,3 +1459,10 @@ MD
   run "$FC" check-line "$R" --prompt "$R" <<<'s1'
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
 }
+
+@test "list reads Not now under a heading-form finding" {
+  printf '%s\n' '## Findings' '' '### s1. Changelog promises export' '' '**Not now:** later' >"$R"
+  run "$FC" list "$R"
+  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 deferred=1 title=Changelog promises export' 'not_now text=later')" ] \
+    || { echo "$output"; return 1; }
+}

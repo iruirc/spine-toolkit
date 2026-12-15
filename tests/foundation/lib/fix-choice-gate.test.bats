@@ -855,3 +855,22 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
+
+@test "the deferred finding's definition is a paragraph of its own" {
+  grep -q '^A deferred finding is one `list` prints with `deferred=1`' "$S" \
+    || { echo "the definition is buried inside another paragraph"; return 1; }
+}
+
+@test "step 1 gives the list line with deferred and the not_now line" {
+  g="$(section "$S" 'Gating')"
+  for f in 'ways=<N> deferred=<0|1> title=<title>' '`left=<validation|done|owner|->` before `deferred=`' 'the `not_now text=<text>` line right after a finding with `deferred=1`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating step 1 lost: $f"; return 1; }
+  done
+}
+
+@test "a rebuilt line takes the recommendation with it and an emptied line is the go-on word" {
+  g="$(section "$S" 'Gating')"
+  for f in 'drop it from `{recommendation}` too' 'name it with `fix_choice_reason_needs_way`' 'a line left with no id is the stop'"'"'s go-on word'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
