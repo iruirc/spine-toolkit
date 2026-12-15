@@ -1409,7 +1409,7 @@ MD
   not_now_review
   run "$FC" check-line "$R" <<<'s1: leave'
   [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
-  run "$FC" check-line "$R" <<<"$(unescape 's1: оставить')"
+  run "$FC" check-line "$R" <<<"$(unescape 's1: \u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c')"
   [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
 }
 
