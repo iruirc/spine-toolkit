@@ -400,7 +400,7 @@ MD
 @test "rule 5 says a question's sub-items are its options, one of two or more recommended" {
   td="$ROOT/skills/task-documents/SKILL.md"
   for t in 'direct sub-items of an open question are its options only' 'exactly one carries `(recommended)`' \
-           "becomes its button's label" 'the recommended one carries `(recommended)`'; do
+           "becomes its button's label" 'the recommended one carries `(recommended)`' '`(recommended — <why>)`'; do
     grep -qF -- "$t" "$td" || { echo "task-documents does not say: $t"; return 1; }
   done
 }
@@ -468,4 +468,18 @@ MD
 MD
   run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["id"]' <<<"$output")" = 'Q4' ] && [ -z "$stderr" ] || { echo "$output $stderr"; return 1; }
+}
+
+@test "a mark with its reason after a dash counts, the reason kept in brackets" {
+  cat >"$A" <<'MD'
+## Open Questions
+- Q1. Which filter picks the copies of one file?
+  - Prefix and suffix (recommended — removes the glob and keeps old copies)
+  - Strict parsing (Recommended – drops copies with an odd label)
+  - startsWith and endsWith
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$(opts <<<"$output")" = 'None:Prefix and suffix (removes the glob and keeps old copies):True|None:Strict parsing (drops copies with an odd label):True|None:startsWith and endsWith:False' ] \
+    || { echo "$output"; return 1; }
+  [ "$stderr" = "open-questions: $A:2: options with more than one (recommended)" ] || { echo "$stderr"; return 1; }
 }

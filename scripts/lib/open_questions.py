@@ -13,6 +13,16 @@ ID = re.compile(r"^(\[?[A-Za-z]{1,3}\d+\]?)(?=[\s:.,)]|$)")
 # follows a bold id ("**U3** [RESOLVED]: …").
 CLOSED = re.compile(r"^(?:\*\*)?\[(RESOLVED|DEFERRED)\]|^\*\*[^*]+\*\*\s+\[(RESOLVED|DEFERRED)\]")
 MARK = re.compile(r"\s*\(recommended\)", re.I)
+# The mark with its reason after a dash: "(recommended — why)". The reason stays, in brackets.
+MARK_WHY = re.compile(r"\(recommended\s*[\u2014\u2013-]\s*", re.I)
+
+
+def marked(line):
+    return bool(MARK.search(line) or MARK_WHY.search(line))
+
+
+def unmark(text):
+    return MARK_WHY.sub("(", MARK.sub("", text))
 BOLD_ID = re.compile(r"^\*\*\[?[A-Za-z]{1,3}\d+\]?\.")
 LOG = "open questions log"
 OUTSIDE = 'an open question outside a section the gate reads — expected a heading beginning "Open Questions"'
@@ -84,7 +94,7 @@ def items(path, lines, warns):
             fence = f.group(1)
         else:
             bold = BOLD_ID.match(line.strip())
-            if section is None and not log and not warned and (bold or MARK.search(line)):
+            if section is None and not log and not warned and (bold or marked(line)):
                 warns.append((head_at or n, NESTED if nested else OUTSIDE))
                 warned = True
             elif section is not None and bold and not m:
@@ -140,8 +150,8 @@ def options(lines, base):
                 own.append(line)
         out.append({
             "label": label,
-            "text": " ".join(MARK.sub("", " ".join(parts)).split()),
-            "recommended": any(MARK.search(l) for l in own),
+            "text": " ".join(unmark(" ".join(parts)).split()),
+            "recommended": any(marked(l) for l in own),
         })
     return out
 
