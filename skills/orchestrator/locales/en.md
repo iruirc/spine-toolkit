@@ -746,3 +746,9 @@ Run forecast: {best}–{worst}, gates {gates}, confidence {confidence}.
 
 ## warn_walkthrough_stale
 `Walkthrough.md` of {path} is older than the task's records ({files}). Refresh it with task-walkthrough → After Done, or ask to refresh the walkthrough.
+
+## discuss_answer_hint
+Answer in your own words: pick an option, propose another, or write «{defer_word}», «{skip_word}» or «{cancel_word}».{extra}
+
+## discuss_defer_word
+defer

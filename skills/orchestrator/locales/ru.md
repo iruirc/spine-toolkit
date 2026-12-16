@@ -746,3 +746,9 @@ Validation этого раунда прошла, но мигнули тесты 
 
 ## warn_walkthrough_stale
 `Walkthrough.md` задачи {path} старше её записей ({files}). Обнови его по task-walkthrough → After Done или попроси обновить walkthrough.
+
+## discuss_answer_hint
+Ответь своими словами: выбери вариант, предложи свой или напиши «{defer_word}», «{skip_word}» или «{cancel_word}».{extra}
+
+## discuss_defer_word
+отложить
