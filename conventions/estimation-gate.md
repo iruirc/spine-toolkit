@@ -46,8 +46,11 @@ resume:
 - `Conditional` without `### Estimation conditions` blocks the gate.
 - Any `pending_user` row blocks the gate. The `ask_user` lists each pending row for the owner to
   accept, defer or resolve.
-- On resume the architect writes the owner's answer into the row's `Status` and
-  `Evidence / next action`, never silently. A `pending_user` row left untouched still blocks.
+- The orchestrator asks the pending rows one at a time, and
+  the orchestrator writes the owner's answer into the row's `Status` and `Evidence / next action`
+  (`skills/orchestrator/SKILL.md` → After Plan: the estimation gate). On resume the architect takes
+  the written rows into the plan and never rewrites an owner's answer. A `pending_user` row left
+  untouched still blocks.
 - Execute starts only when every row reads `accepted`, `deferred` or `resolved`.
 
 ## Load-bearing unknown

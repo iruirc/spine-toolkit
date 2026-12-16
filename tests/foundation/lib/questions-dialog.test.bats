@@ -103,3 +103,34 @@ PY
   [ "$(key ru discuss_confirm_word | sed '/^$/d')" = "$(unescape '\u0434\u0430')" ]
   [ "$(key ru discuss_rest_word | sed '/^$/d')" = "$(unescape '\u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u043e \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0430\u0446\u0438\u0438')" ]
 }
+
+# The estimation gate paragraph with the bullets under it, up to the next bold paragraph.
+egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/^\*\*/{exit} f' "$S"; }
+
+@test "the estimation gate asks row by row, right after the run forecast" {
+  p="$(egate)"
+  [ -n "$p" ] || { echo "no estimation gate paragraph"; return 1; }
+  awk '/^\*\*After Plan: the run forecast\.\*\*/{f=1;next} f&&/^\*\*/{print;exit}' "$S" | grep -qF '**After Plan: the estimation gate.**' \
+    || { echo "not right after the run forecast"; return 1; }
+  has "$p" '`estimation_gate: blocked`' '`pending_user`' 'estimation-conditions.sh list' 'estimation-conditions.sh set' 'in `auto` as well'
+  has "$p" '`Draft`' 'the general stop'
+  has "$p" '`estimation_row_question`' '`estimation_row_accept`' '`estimation_row_defer`' '`confirm_dispatch_cancel`' '"Other"' '`resolved`'
+  has "$p" '**The discussion'
+  has "$p" 'owner, <ISO date>:' '## Open Questions Log' '[Plan] C<row>' 'lint-artifact-readability.sh'
+  has "$p" 'start_stage=Plan' 'dispatches nothing'
+}
+
+@test "the convention: the orchestrator writes the owner's answer, the architect never rewrites it" {
+  c="$ROOT/conventions/estimation-gate.md"
+  grep -qF "the orchestrator writes the owner's answer into the row" "$c" || return 1
+  grep -qF "never rewrites an owner's answer" "$c" || return 1
+  ! grep -qF "the architect writes the owner's answer" "$c" || { echo "the old rule is still there"; return 1; }
+}
+
+@test "the estimation gate keys are in both locales with their placeholders" {
+  for lang in en ru; do
+    has "$(key "$lang" estimation_row_question)" '{n}' '{total}' '{condition}' '{owner}' '{evidence}'
+    [ -n "$(key "$lang" estimation_row_accept | sed '/^$/d')" ]
+    [ -n "$(key "$lang" estimation_row_defer | sed '/^$/d')" ]
+  done
+}

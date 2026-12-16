@@ -777,3 +777,12 @@ the rest as recommended
 
 ## discuss_rest_hint
  «{rest_word}» decides every finding left by the recommendation.
+
+## estimation_row_question
+Plan condition {n}/{total}: {condition}. Owner: {owner}. Next action: {evidence}
+
+## estimation_row_accept
+Accept (accepted)
+
+## estimation_row_defer
+Defer (deferred)

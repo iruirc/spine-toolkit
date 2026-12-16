@@ -777,3 +777,12 @@ Validation этого раунда прошла, но мигнули тесты 
 
 ## discuss_rest_hint
  «{rest_word}» — решить оставшиеся находки по рекомендации.
+
+## estimation_row_question
+Условие плана {n}/{total}: {condition}. Ответственный: {owner}. Следующее действие: {evidence}
+
+## estimation_row_accept
+Принять (accepted)
+
+## estimation_row_defer
+Отложить (deferred)
