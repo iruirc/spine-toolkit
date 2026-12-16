@@ -134,3 +134,23 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
     [ -n "$(key "$lang" estimation_row_defer | sed '/^$/d')" ]
   done
 }
+
+@test "fix choice under discuss: cancel stops the run, defer is leave, and the intro is printed first" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'the cancel word stops the run' '`fix_choice_auq_action_stop`' 'the defer word is leave' \
+    '`fix_choice_auq_intro`' 'once, before'
+  ! grep -qF 'shows the stop again from the start' <<<"$p" || { echo "cancel still restarts the stop"; return 1; }
+}
+
+@test "fix choice under discuss: a stop with no id line keeps the typed line of step 3" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'keep the typed line of step 3' '`blocking_findings`' '`id=?`' 'exit 2'
+  ! grep -qF 'the `CHANGES_REQUESTED` stop whose findings are `blocking_findings`, and every stop in Codex' <<<"$p" \
+    || { echo "blocking_findings is still discussed"; return 1; }
+}
+
+@test "the estimation gate: any unreadable row keeps the general stop, and the evidence goes on stdin" {
+  p="$(egate)"
+  has "$p" 'any line on stderr' 'on its stdin'
+  ! grep -qF '"owner, <ISO date>:' <<<"$p" || { echo "the evidence is still a quoted argument"; return 1; }
+}

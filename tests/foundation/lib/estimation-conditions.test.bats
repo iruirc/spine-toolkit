@@ -31,6 +31,9 @@ Conditional
 MD
 }
 
+# setin <evidence> <row> <status>: set with the evidence on stdin, as the orchestrator sends it.
+setin() { printf '%s' "$1" | "$S" set "$P" "$2" "$3"; }
+
 # One field of every row, one line each: $1 is a python expression over `r`.
 field() { python3 -c 'import json,sys; [print(eval(sys.argv[1])) for r in json.load(sys.stdin)]' "$1"; }
 
@@ -82,7 +85,7 @@ PY
 
 @test "set rewrites one row and leaves every other byte" {
   cp "$P" "$BATS_TEST_TMPDIR/before.md"
-  run "$S" set "$P" 1 accepted "owner, 2026-12-16: fine"
+  run setin 'owner, 2026-12-16: fine' 1 accepted
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run diff "$BATS_TEST_TMPDIR/before.md" "$P"
   [ "$(grep -c '^[<>]' <<<"$output")" = 2 ] || { echo "$output"; return 1; }
@@ -96,7 +99,7 @@ p = sys.argv[1]; s = open(p).read().rstrip("\n")
 open(p, "w", newline="").write(s.replace("\n", "\r\n"))
 PY
   cp "$P" "$BATS_TEST_TMPDIR/before.md"
-  run "$S" set "$P" 4 resolved "owner, 2026-12-16: done"
+  run setin 'owner, 2026-12-16: done' 4 resolved
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   python3 - "$BATS_TEST_TMPDIR/before.md" "$P" <<'PY'
 import sys
@@ -111,19 +114,29 @@ PY
 
 @test "set refuses a bad status and a row out of range with exit 1, file unchanged" {
   cp "$P" "$BATS_TEST_TMPDIR/before.md"
-  run "$S" set "$P" 1 pending_user "x"
+  run setin 'x' 1 pending_user
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
-  run "$S" set "$P" 5 accepted "x"
+  run setin 'x' 5 accepted
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
-  run "$S" set "$P" 0 accepted "x"
+  run setin 'x' 0 accepted
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
   cmp -s "$BATS_TEST_TMPDIR/before.md" "$P" || { diff "$BATS_TEST_TMPDIR/before.md" "$P"; return 1; }
 }
 
 @test "a pipe in the evidence is escaped so the row keeps four cells" {
-  run "$S" set "$P" 1 resolved "owner, 2026-12-16: a | b"
+  run setin 'owner, 2026-12-16: a | b' 1 resolved
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run --separate-stderr "$S" list "$P"
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
   [ "$(field 'r["evidence"]' <<<"$output" | head -1)" = 'owner, 2026-12-16: a \| b' ] || { echo "$output"; return 1; }
+}
+
+@test "set reads the evidence from stdin, so backticks and dollars reach the row verbatim" {
+  printf '%s' 'owner, 2026-12-16: keep `d` and $(whoami) "as is"' | "$S" set "$P" 1 resolved
+  grep -qxF '| Backend contract frozen | Backend | resolved | owner, 2026-12-16: keep `d` and $(whoami) "as is" |' "$P" || { cat "$P"; return 1; }
+}
+
+@test "set with the evidence as an argument is a usage error" {
+  run "$S" set "$P" 1 accepted "owner: fine"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
 }

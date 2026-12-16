@@ -4,24 +4,26 @@
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → After Plan: the estimation gate.
 #
 # Usage: scripts/estimation-conditions.sh list <Plan.md>
-#        scripts/estimation-conditions.sh set <Plan.md> <row> <status> <evidence>
+#        scripts/estimation-conditions.sh set <Plan.md> <row> <status>   (the evidence on stdin)
 # list prints a JSON array of {row, condition, owner, status, evidence}, row counting the table's
 # data rows from 1; a row it cannot read goes to stderr as
 # estimation-conditions: <file>:<line>: <message>, and is left out of the array.
-# set writes <status> (accepted | deferred | resolved) and <evidence> into that row's Status and
+# set writes <status> (accepted | deferred | resolved) and the evidence read from stdin into that row's Status and
 # Evidence / next action cells and leaves every other byte of the file as it was; a `|` in the
-# evidence is written as `\|`.
+# evidence is written as `\|`. The evidence is the owner's words: stdin keeps the shell from expanding them.
 # Exit 0; 1: a bad status or a row that is not there; 2: usage, a missing file, no table.
 set -uo pipefail
 
-usage() { echo "usage: estimation-conditions.sh list <Plan.md> | set <Plan.md> <row> <status> <evidence>" >&2; exit 2; }
+usage() { echo "usage: estimation-conditions.sh list <Plan.md> | set <Plan.md> <row> <status> < evidence" >&2; exit 2; }
 case "${1:-}" in
   list) [ $# -eq 2 ] || usage ;;
-  set) [ $# -eq 5 ] || usage ;;
+  set) [ $# -eq 4 ] || usage ;;
   *) usage ;;
 esac
+# python3 - takes its program on stdin, so the evidence is read here and passed in the environment.
+if [ "$1" = set ]; then ESTIMATION_EVIDENCE="$(cat)"; export ESTIMATION_EVIDENCE; fi
 exec python3 - "$(dirname -- "${BASH_SOURCE[0]}")/lib" "$@" <<'PY'
-import json, sys
+import json, os, sys
 
 # No bytecode: a python without a cache prefix would otherwise leave scripts/lib/__pycache__.
 sys.dont_write_bytecode = True
@@ -53,7 +55,7 @@ except ValueError:
     print("estimation-conditions: row must be a number: " + sys.argv[4], file=sys.stderr)
     sys.exit(1)
 try:
-    out = set_row(lines, row, sys.argv[5], sys.argv[6])
+    out = set_row(lines, row, sys.argv[5], os.environ.get("ESTIMATION_EVIDENCE", ""))
 except ValueError as e:
     print("estimation-conditions: %s: %s" % (path, e), file=sys.stderr)
     sys.exit(1)
