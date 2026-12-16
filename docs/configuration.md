@@ -400,6 +400,20 @@ tooling at all declares the deviation itself; this field is for the project's ow
 `ManualChecks.md` in the task folder. For BUG
 the deferred check is the reproduction replay itself.
 
+### [QUESTIONS_DIALOG]
+
+**Values:** `buttons` `discuss` · **Default:** `buttons` · **Task override:**
+`[QUESTIONS_DIALOG] = [buttons|discuss]` · **Defined by:**
+[`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → Gating, **The discussion**
+
+How the orchestrator asks the owner to decide item by item, at the three stops that list items: the
+open questions after a research-style stage, the fix choice after Review, and the conditions of a
+blocked estimation gate after Plan. `buttons` — a window per item, its options as buttons (at the
+fix choice, one window of checkboxes). `discuss` — a message per item in chat: what it is about in
+plain words and where it comes from, the options with their pros and cons, the recommendation and
+why; the owner answers in their own words, the discussion takes as many turns as it needs, and the
+next item comes only once this one is decided. The window that opens a stop stays under both values.
+
 ### [MANUAL_CHECKS]
 
 **Values:** `auto` `always` · **Default:** `auto` · **Task override:**

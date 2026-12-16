@@ -21,6 +21,7 @@
 [WORKFLOW_MODE] = [manual]             # manual | auto
 [SCALE] = [lite]                       # lite | full
 [DRIVE_APP] = [auto]                   # auto | off
+[QUESTIONS_DIALOG] = [buttons]         # buttons | discuss
 [MANUAL_CHECKS] = [auto]               # auto | always
 [MANUAL_CHECKS_CHECK] = [on]           # on | off
 [MANUAL_CHECKS_STYLE] = [brief]         # brief | full

@@ -215,7 +215,7 @@ map_value() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1
     ! grep -q "^\[$f\]" <<<"$out" || { echo "$f is the default written down, and printed: $out"; return 1; }
   done
   [ "$(grep -c '^\[' <<<"$out")" -eq 2 ] || { echo "$out"; return 1; }
-  grep -qxF '# 30 more at their default' <<<"$out" || { echo "$out"; return 1; }
+  grep -qxF '# 31 more at their default' <<<"$out" || { echo "$out"; return 1; }
 }
 
 @test "a project words-per-sentence equal to the default is not a diff, and --all still names it" {
@@ -2115,4 +2115,42 @@ PY
   run "$RESOLVE" open --contract "$BATS_TEST_TMPDIR/c.json" --method A
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   ! grep -qF 'take it' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "questions_dialog defaults to buttons" {
+  run "$RESOLVE" json "$TASK"
+  [ "$(field questions_dialog <<<"$output")" = buttons ] || { echo "$output"; return 1; }
+  [ "$(source_of questions_dialog <<<"$output")" = default ] || { echo "$output"; return 1; }
+}
+
+@test "questions_dialog: the project sets it and a task overrides it" {
+  printf '[QUESTIONS_DIALOG] = [discuss]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field questions_dialog <<<"$output")" = discuss ] || { echo "$output"; return 1; }
+  [ "$(source_of questions_dialog <<<"$output")" = project ] || { echo "$output"; return 1; }
+  printf '[TASK_TYPE] = [BUG]\n[QUESTIONS_DIALOG] = [buttons]\n' >"$TASK/Task.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field questions_dialog <<<"$output")" = buttons ] || { echo "$output"; return 1; }
+  [ "$(source_of questions_dialog <<<"$output")" = task ] || { echo "$output"; return 1; }
+}
+
+@test "a bad questions_dialog is refused and the next source applies" {
+  printf '[QUESTIONS_DIALOG] = [discuss]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '[TASK_TYPE] = [BUG]\n[QUESTIONS_DIALOG] = [chat]\n' >"$TASK/Task.md"
+  out="$("$RESOLVE" json "$TASK" 2>"$ERR")"
+  grep -qF "Task.md [QUESTIONS_DIALOG]: 'chat' not recognized, skipped" "$ERR" || { cat "$ERR"; return 1; }
+  [ "$(field questions_dialog <<<"$out")" = discuss ] || { echo "$out"; return 1; }
+  [ "$(source_of questions_dialog <<<"$out")" = project ] || { echo "$out"; return 1; }
+}
+
+@test "questions_dialog in another case is the value, as every field's is" {
+  printf '[TASK_TYPE] = [BUG]\n[QUESTIONS_DIALOG] = [Discuss]\n' >"$TASK/Task.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field questions_dialog <<<"$output")" = discuss ] || { echo "$output"; return 1; }
+  [ "$(source_of questions_dialog <<<"$output")" = task ] || { echo "$output"; return 1; }
+}
+
+@test "questions_dialog in the template and the field table" {
+  grep -qF '[QUESTIONS_DIALOG] = [buttons]' "$ROOT/templates/spine-md/en.md"
+  grep -qF '| `questions_dialog` | `[QUESTIONS_DIALOG]` | `[QUESTIONS_DIALOG]` | `buttons` `discuss` | `buttons` |' "$ROOT/conventions/task-settings.md"
 }
