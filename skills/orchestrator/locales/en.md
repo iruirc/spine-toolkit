@@ -755,3 +755,25 @@ defer
 
 ## discuss_question_header
 Question {n}/{total} — `{section}`: {id}
+
+## discuss_finding_header
+Finding {n}/{total} — {id}: {title}
+
+## discuss_fix_skipped
+Not discussed, a later stage closes them: {ids}.
+
+## discuss_fix_confirm
+Outcome by finding:
+{outcomes}
+
+The line for the round: `{line}`
+Send «{confirm_word}» to take it, or send a line of your own.
+
+## discuss_confirm_word
+yes
+
+## discuss_rest_word
+the rest as recommended
+
+## discuss_rest_hint
+ «{rest_word}» decides every finding left by the recommendation.

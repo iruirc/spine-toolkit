@@ -755,3 +755,25 @@ Validation этого раунда прошла, но мигнули тесты 
 
 ## discuss_question_header
 Вопрос {n}/{total} — `{section}`: {id}
+
+## discuss_finding_header
+Находка {n}/{total} — {id}: {title}
+
+## discuss_fix_skipped
+Не обсуждаем, их закроет более поздняя стадия: {ids}.
+
+## discuss_fix_confirm
+Итог по находкам:
+{outcomes}
+
+Строка для раунда: `{line}`
+Отправь «{confirm_word}», чтобы принять её, или пришли свою строку.
+
+## discuss_confirm_word
+да
+
+## discuss_rest_word
+остальные по рекомендации
+
+## discuss_rest_hint
+ «{rest_word}» — решить оставшиеся находки по рекомендации.

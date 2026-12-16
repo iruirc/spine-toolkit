@@ -66,3 +66,40 @@ qbyq() { awk '/^\*\*Q-by-Q resolution dialog\.\*\*/{f=1} f&&/^After the dialog f
     has "$(key "$lang" discuss_question_header)" '{n}' '{total}' '{section}' '{id}'
   done
 }
+
+@test "fix choice under discuss: every finding discussed in turn, no window and no ways prompt" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  [ -n "$p" ] || { echo "no fix choice under discuss paragraph"; return 1; }
+  has "$p" '**The discussion' 'more than 12' '`blocking_findings`' 'Codex' '`fix_choice_ways_prompt`'
+  has "$p" 'exactly those the window would show' '`discuss_fix_skipped`' 'section=For Done' 'left=validation' 'left=done'
+  has "$p" '`discuss_finding_header`' '`Review.md`' '`decision`' '`recommended=1`' '**Ways:**' \
+    '`fix_choice_own_way`' '`fix_choice_own_way_none`' '`fix_choice_leave_word`' '`fix_choice_not_now`' \
+    "never from a stage's summary"
+  has "$p" '`discuss_rest_word`' '`discuss_rest_hint`' '`{recommendation}`'
+  has "$p" 'go-on word' '`fix_choice_blocking_needs_fix`'
+}
+
+@test "fix choice under discuss: the line is built, checked, confirmed, then parsed, in that order" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  python3 - "$p" <<'PY'
+import sys
+p = sys.argv[1]
+order = ["`{line}`", "check-line", "`discuss_fix_confirm`", "`discuss_confirm_word`", "parse", "step 5"]
+pos = [p.find(t) for t in order]
+assert all(x >= 0 for x in pos), dict(zip(order, pos))
+assert pos == sorted(pos), dict(zip(order, pos))
+PY
+}
+
+@test "the fix choice discussion keys are in both locales with their placeholders" {
+  for lang in en ru; do
+    has "$(key "$lang" discuss_finding_header)" '{n}' '{total}' '{id}' '{title}'
+    has "$(key "$lang" discuss_fix_skipped)" '{ids}'
+    has "$(key "$lang" discuss_fix_confirm)" '{outcomes}' '{line}' '{confirm_word}'
+    has "$(key "$lang" discuss_rest_hint)" '{rest_word}'
+    [ -n "$(key "$lang" discuss_confirm_word | sed '/^$/d')" ]
+    [ -n "$(key "$lang" discuss_rest_word | sed '/^$/d')" ]
+  done
+  [ "$(key ru discuss_confirm_word | sed '/^$/d')" = "$(unescape '\u0434\u0430')" ]
+  [ "$(key ru discuss_rest_word | sed '/^$/d')" = "$(unescape '\u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043f\u043e \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0430\u0446\u0438\u0438')" ]
+}
