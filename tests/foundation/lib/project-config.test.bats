@@ -60,14 +60,14 @@ catalog_words() {
   # the old file. Nothing else may: elsewhere the name is rot, and a consumer
   # reading it looks at a file no current install has.
   hits="$(core_grep -l 'CLAUDE-swift-toolkit')"
-  offenders="$(grep -vE '^(skills/setup/|commands/setup\.md|tests/foundation/lib/project-config\.test\.bats)' <<<"$hits" || true)"
+  offenders="$(grep -vE '^(skills/setup/|tests/foundation/lib/project-config\.test\.bats)' <<<"$hits" || true)"
   [ -z "$offenders" ] || {
     echo "unexpected reference(s) to the pre-split config name:"; echo "$offenders"; return 1
   }
-  # The exception covers five files today; a sixth means it has drifted and must
+  # The exception covers four files today; a fifth means it has drifted and must
   # be re-read, not widened.
   n="$(printf '%s\n' "$hits" | grep -c . || true)"
-  [ "$n" -eq 5 ] || { echo "the pre-split name appears in $n file(s), expected 5"; return 1; }
+  [ "$n" -eq 4 ] || { echo "the pre-split name appears in $n file(s), expected 4"; return 1; }
 }
 
 @test "no file in core names the platform tree by a filesystem path" {

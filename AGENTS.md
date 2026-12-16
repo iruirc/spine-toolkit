@@ -28,7 +28,8 @@ en
 - `workflows/` — one `profile-*.js` orchestration script per profile
 - `workflow-src/` — `prelude.js`, the prelude every `profile-*.js` shares; edit it here, then
   `scripts/sync-workflow-prelude.sh`
-- `commands/` — `/task-*`, `/direction-*`, `/setup`, `/agent-status`, `/lang`
+- `commands/` — `/task-run`, `/task-continue`, `/task-redo`, `/task-restart`, the four entries into
+  the orchestrator. Every other slash command is a skill of its own, `/spine-toolkit:<name>`.
 - `conventions/` — `i18n.md`, `stage-dispatch.md`, `platform-contract.md`, `driver-contract.md`,
   `docs-components.md` and the rest
 - `docs/` — `building-a-platform.md`, `building-a-driver.md`, the how-tos for platform and driver
@@ -62,7 +63,11 @@ en
 - Adding a skill with user-facing strings: include both locale files; the body must carry a
   `## Language Resolution` section naming the config that skill reads (the standard steps in
   `conventions/i18n.md` for a skill that runs inside a project root).
-- Adding a command: bilingual `description:` line, body in English.
+- Adding a command: bilingual `description:` line, body in English. Never give a command the name of
+  a skill: `commands/<name>.md` beside `skills/<name>/` takes the name, and the Skill tool then loads
+  the command's one line instead of the skill's instructions. A skill is already the slash command
+  `/spine-toolkit:<name>`. Its arguments are described in its body, not in an `argument-hint:`,
+  which Codex's skill validator rejects.
 - Changing the contract in `conventions/platform-contract.md`: update
   `tests/fixtures/fixture-platform/` in the same commit. The fixture is the contract's only
   executable copy, and a contract that disagrees with it is worse than no contract. Check
@@ -99,7 +104,7 @@ en
   `templates/`, `scripts/` and `hooks/` are shared by Claude Code and Codex; Codex runs the hooks
   and asks to trust them again after every update (`runtimes/codex-cli.md`). `workflows/` and
   `workflow-src/` are Claude Code only; of `commands/` Codex takes only a command whose body has no
-  `$ARGUMENTS`, as a skill of its own (`setup` shows up as `source-command-setup`).
+  `$ARGUMENTS`, as a skill of its own; none of the four does.
 - In Codex the orchestrator runs through `runtimes/codex-cli.md`, the host's half of every step
   Claude Code does with its own tools.
 - A skill only the orchestrator drives carries `policy.allow_implicit_invocation: false` in its

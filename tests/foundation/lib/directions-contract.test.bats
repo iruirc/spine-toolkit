@@ -308,10 +308,9 @@ setup() {
   done
 }
 
-@test "direction-assign and direction-new have a command and a visible Codex entry" {
+@test "direction-assign and direction-new are slash commands as skills and have a visible Codex entry" {
   for s in direction-new direction-assign; do
-    grep -qF "spine-toolkit:$s" "$ROOT/commands/$s.md" || { echo "commands/$s.md does not activate the skill"; return 1; }
-    grep -qE '^description: ".* / .*"$' "$ROOT/commands/$s.md" || { echo "commands/$s.md has no bilingual description"; return 1; }
+    [ ! -e "$ROOT/commands/$s.md" ] || { echo "commands/$s.md hides the skill of the same name"; return 1; }
     [ -f "$ROOT/skills/$s/agents/openai.yaml" ] || { echo "no openai.yaml for $s"; return 1; }
   done
 }
