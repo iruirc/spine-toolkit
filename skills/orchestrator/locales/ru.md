@@ -752,3 +752,6 @@ Validation этого раунда прошла, но мигнули тесты 
 
 ## discuss_defer_word
 отложить
+
+## discuss_question_header
+Вопрос {n}/{total} — `{section}`: {id}

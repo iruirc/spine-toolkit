@@ -752,3 +752,6 @@ Answer in your own words: pick an option, propose another, or write «{defer_wor
 
 ## discuss_defer_word
 defer
+
+## discuss_question_header
+Question {n}/{total} — `{section}`: {id}

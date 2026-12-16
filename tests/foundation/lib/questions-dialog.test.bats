@@ -48,3 +48,21 @@ has() { local text="$1"; shift; for t in "$@"; do grep -qF -- "$t" <<<"$text" ||
   sentence="$(grep -oE 'Under `questions_dialog = discuss`[^|]*' <<<"$row")"
   has "$sentence" '**The discussion**' 'plain text by design' 'request_user_input' 'typed reply'
 }
+
+# The open-questions dialog, from its bold title to the paragraph after it.
+qbyq() { awk '/^\*\*Q-by-Q resolution dialog\.\*\*/{f=1} f&&/^After the dialog finishes/{exit} f' "$S"; }
+
+@test "open questions under discuss: the resolve option runs the discussion, not a window per item" {
+  p="$(qbyq | awk 'index($0, "Under `questions_dialog = discuss`")==1{f=1} f&&/^$/{exit} f')"
+  [ -n "$p" ] || { echo "no discuss paragraph in the Q-by-Q dialog"; return 1; }
+  has "$p" '`stage_done_option_resolve`' '**The discussion' '`discuss_question_header`' '`stage_done_dialog_question`'
+  has "$p" 'answer 1' 'answer 3' 'answer 5' 'answer 6' 'answer 7'
+  has "$p" '[RESOLVED]' '## Open Questions Log'
+  has "$p" '`stage_done_options_note`' '`{option_warnings}`' "orchestrator's own recommendation"
+}
+
+@test "the open-questions header key is in both locales with its placeholders" {
+  for lang in en ru; do
+    has "$(key "$lang" discuss_question_header)" '{n}' '{total}' '{section}' '{id}'
+  done
+}
