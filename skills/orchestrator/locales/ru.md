@@ -461,6 +461,9 @@ Validation после раунда R{n} не прошла: {failures}. Чтоб�
 ## round_revert_conflict
 Откат отменён, ничего не изменено: обратный diff не применяется в {repo}.
 
+## round_revert_rollback_failed
+Откат не удался и не отменён: в {repos} откат остался. Проверь их, прежде чем продолжать.
+
 ## info_round_reverted
 Раунд R{n} откачен: {commits}. Его находки оставлены владельцем.
 

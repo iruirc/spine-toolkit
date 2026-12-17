@@ -18,9 +18,9 @@ key() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$L/$1.md"; }
 para() { section "$S" 'Gating' | awk -v h="$1" 'index($0,h)==1{f=1;print;next} f&&/^\*\*/{exit} f'; }
 
 KEYS="round_validation_failed_info round_validation_failed_prompt round_validation_failed_redo
-round_validation_failed_revert round_validation_failed_stop round_revert_dirty round_revert_conflict info_round_reverted"
+round_validation_failed_revert round_validation_failed_stop round_revert_dirty round_revert_conflict info_round_reverted round_revert_rollback_failed"
 
-@test "the eight keys exist in both locales, non-empty, with the same placeholders" {
+@test "the nine keys exist in both locales, non-empty, with the same placeholders" {
   for k in $KEYS; do
     en="$(key en "$k")"; ru="$(key ru "$k")"
     [ -n "$(tr -d '[:space:]' <<<"$en")" ] || { echo "en: $k empty or missing"; return 1; }
@@ -40,7 +40,7 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
   for f in round_validation_failed_info round_validation_failed_prompt round_validation_failed_redo \
            round_validation_failed_revert round_validation_failed_stop 'round-revert.sh" check' \
            'round-revert.sh" apply' 'round-revert.sh" green' redo_after_validation '⏭️ left by owner' 'Questions.md' \
-           round_revert_dirty round_revert_conflict info_round_reverted stage_done_prompt known_failures_outside \
+           round_revert_dirty round_revert_conflict round_revert_rollback_failed info_round_reverted stage_done_prompt known_failures_outside \
            'status_cancelled_user_no' 'rollback-failed'; do
     grep -qF -- "$f" <<<"$p" || { echo "the stop lost: $f"; return 1; }
   done

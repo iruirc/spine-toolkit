@@ -461,6 +461,9 @@ Revert not started: uncommitted changes or a rewritten history in {repos}.
 ## round_revert_conflict
 Revert cancelled, nothing changed: the reverse diff does not apply in {repo}.
 
+## round_revert_rollback_failed
+Revert failed and could not be undone: {repos} stay reverted. Check them before going on.
+
 ## info_round_reverted
 Round R{n} reverted: {commits}. Its findings are left by the owner.
 
