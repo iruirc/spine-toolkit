@@ -127,7 +127,7 @@ There are no options here — answer in your own words in Other.
 There are more than three options, too many for buttons — name the one you choose in Other.
 
 ## stage_done_options_note
-These questions do not have exactly one recommended option; rule 5 asks to mark it (recommended):
+These questions have no options, or not exactly one marked recommended; rule 5 asks for the options as sub-items, one of them marked (recommended):
 
 {option_warnings}
 
