@@ -1342,6 +1342,22 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
   expect_parse 'leave m1 m2; m3: rename' 'leave id=m1' 'leave id=m2' 'named id=m3 bare=0'
 }
 
+@test "a leave phrase before the first id is not words of the ids after a breaker" {
+  fixture4
+  expect_parse 'leave m1; m2' 'leave id=m1' 'named id=m2 bare=1'
+  expect_parse 'please leave m1; m2' 'leave id=m1' 'named id=m2 bare=0'
+  expect_parse "$(unescape '\u043e\u0441\u0442\u0430\u0432\u044c') m1; m2" 'leave id=m1' 'named id=m2 bare=1'
+}
+
+@test "a colon is not a breaker and a list holds an unknown token" {
+  fixture4
+  expect_parse 'm1: m2: rename' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse 'leave m1, m2: move the check' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  run "$FC" parse "$R" <<<'m1 m7 fix'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'unknown token=m7')" ] || { echo "$output"; return 1; }
+}
+
 @test "a range and an id beside it are one list" {
   fixture4
   expect_parse 'm1-m2 m3: leave' 'leave id=m1' 'leave id=m2' 'leave id=m3'
@@ -1351,7 +1367,7 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
 # never leaves an id that the reply gives a way.
 @test "parse gives a leave phrase before an id to that id, never to another" {
   printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**s1. C**\n\n**s2. D**\n' >"$R"
-  expect_parse 'leave s1, fix m1' 'named id=s1 bare=0' 'named id=m1 bare=0'
+  expect_parse 'leave s1, fix m1' 'named id=s1 bare=0' 'named id=m1 bare=1'
   expect_parse 'fix m1, leave s1' 'named id=m1 bare=0' 'leave id=s1'
   expect_parse 'm1: accept the risk, leave s1' 'named id=m1 bare=0' 'leave id=s1'
   expect_parse 'm1: rename. Leave s1 and s2.' 'named id=m1 bare=0' 'leave id=s1' 'leave id=s2'

@@ -9,8 +9,8 @@ each named id, the texts of the reply that are its own words. An id with no such
 A mention's own text runs from its end to the next mention or to the end of the reply; the text before
 the first mention belongs to every id. A list is a run of mentions with no words and none of `; . ! ?`
 or a line break between neighbours ("m1, m2 and s1"); the own text of its last mention belongs to every
-id of it. Punctuation, backticks and the fillers (ok, yes, both and their
-Russian kin) are not words. The rules in full are in the header of scripts/fix-choice.sh.
+id of it. Punctuation, backticks and the fillers (ok, yes, both and their Russian kin) are not words.
+The rules in full are in the header of scripts/fix-choice.sh.
 
 Read by scripts/fix-choice.sh (parse, check-line).
 """
@@ -62,6 +62,17 @@ def _head(text):
         if ' '.join(ws[-k:]) in _LEAVE:
             return ws[:-k]
     return None
+
+
+def _cut_leave(text):
+    """text without the leave phrase it ends with, cut at the first character of the phrase's first
+    word and found by the same word comparison as _head(); text itself when it ends with none."""
+    words = [(m.group().casefold(), m.start()) for m in re.finditer(r'[^\W_]+', text)]
+    words = [(w, at) for w, at in words if w not in FILLERS]
+    for k in range(min(len(words), _LONGEST), 0, -1):
+        if ' '.join(w for w, _ in words[-k:]) in _LEAVE:
+            return text[:words[-k][1]]
+    return text
 
 
 def _mentions(reply, ids, letters):
@@ -130,6 +141,8 @@ def read_reply(reply, ids, letters):
             marked[n] = said in _LEAVE or (not said and prefix[members[0]])
             way[n] = bool(said) and said not in _LEAVE
             text[n] = owns[members[-1]]
+    # The intro goes to every id, less a leave phrase the first mention took: "leave m1; m2" gives m2 no words.
+    given_intro = _cut_leave(intro) if mentions and prefix[0] else intro
     named, unknown, texts = [], [], {}
     left, spoken_way = set(), set()
     for members in lists:
@@ -138,7 +151,7 @@ def read_reply(reply, ids, letters):
             for hit in mentions[n][2]:
                 if hit not in named:
                     named.append(hit)
-                    texts[hit] = [intro] if _words(intro) else []
+                    texts[hit] = [given_intro] if _words(given_intro) else []
                 if hit not in given and _words(text[n]):
                     texts[hit].append(text[n])
                 given.add(hit)
