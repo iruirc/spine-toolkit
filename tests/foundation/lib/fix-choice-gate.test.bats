@@ -807,8 +807,8 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
 @test "a deferred finding's own way is given in findings and carried by the line only when checked" {
   g="$(section "$S" 'Gating')"
   for f in 'at `fix_choice_prompt` the line leaves a deferred finding out' \
-           "at \`fix_choice_ways_prompt\`, which a deferred finding reaches only checked and only when its advice names no change, the line carries the orchestrator's way of its own for it, given in \`{findings}\` with \`fix_choice_not_now_ways\`, or its bare id when it has none" \
-           "A way of the orchestrator's own for it is given in \`{findings}\` with \`fix_choice_not_now_ways\` (step 4), which says it is the orchestrator's, and is never announced with \`fix_choice_own_way\` or \`fix_choice_own_way_none\`." \
+           "at \`fix_choice_ways_prompt\`, which a deferred finding reaches only checked and only when its advice names no change, or when a round left it, the line carries the orchestrator's way of its own for it, given in \`{findings}\` with \`fix_choice_not_now_ways\`, or its bare id when it has none" \
+           "For a deferred finding no round left, a way of the orchestrator's own for it is given in \`{findings}\` with \`fix_choice_not_now_ways\` (step 4), which says it is the orchestrator's, and is never announced with \`fix_choice_own_way\` or \`fix_choice_own_way_none\`." \
            'and, before `fix_choice_ways_prompt`, `--checked` with the ids checked in the window'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
@@ -888,17 +888,47 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
 
 @test "under discuss a deferred finding chosen to fix goes as at the ways prompt" {
   d="$(grep -F '**The fix choice under `discuss`.**' "$S")"
-  for f in 'a deferred finding the owner chose to fix goes as at `fix_choice_ways_prompt`, and one the owner left as `<id>: ` and `fix_choice_leave_word`' \
+  for f in 'a deferred finding the owner chose to fix goes as at `fix_choice_ways_prompt`' \
+           'and one the owner left as `<id>: ` and `fix_choice_leave_word`' \
            '`--checked` with the findings whose outcome is a fix'; do
     grep -qF -- "$f" <<<"$d" || { echo "discuss lost: $f"; return 1; }
   done
   ! grep -qF 'at a stop where `fix_choice_ways_prompt` would carry a deferred finding' <<<"$d" || { echo "discuss: still the old rule"; return 1; }
 }
 
+@test "a deferred finding a round left follows the rules for a finding a round left" {
+  g="$(section "$S" 'Gating')"
+  for f in 'deferred finding a round left is named as any finding a round left, and its line and `{findings}` follow the rules for a finding a round left' \
+           'which a deferred finding reaches only checked and only when its advice names no change, or when a round left it' \
+           'for one a round left, the line follows the rules for a finding a round left' \
+           'For a deferred finding no round left, the rest of this paragraph' \
+           'For a deferred finding no round left, why it waits is `fix_choice_not_now`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "under discuss a deferred finding chosen to fix keeps the way the owner chose" {
+  d="$(grep -F '**The fix choice under `discuss`.**' "$S")"
+  grep -qF 'its way in the line is the one the owner chose in the discussion, else its bare id' <<<"$d" \
+    || { echo "discuss: the ways-prompt rule may override the owner's way"; return 1; }
+}
+
+@test "the deferred finding's own way, view and ways line are bounded" {
+  g="$(section "$S" 'Gating')"
+  for f in '— a deferred finding aside, whose way is never announced, as said above —' \
+           "a reason to offer the sources' way instead, or the bare id for a deferred finding" \
+           'that line is its single ways item, holding both ways' \
+           '`{view}` one sentence without its final period'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
 @test "in auto a deferred blocking finding goes to the round with the rest" {
   a="$(grep -F -- '- `auto`: a finding the Done stage closes, as **The fix choice.** defines it' "$S")"
   grep -qF 'A deferred blocking finding goes to the round with the rest: the brief makes the change its `**Not now:**` line names.' <<<"$a" \
     || { echo "auto bullet: no rule for a deferred blocking finding"; return 1; }
+  grep -qF 'A deferred blocking finding whose advice names no change goes as it is: the round takes it as it is' <<<"$a" \
+    || { echo "auto bullet: no rule for a deferred blocking finding that names no change"; return 1; }
 }
 
 @test "the not-now keys and the ways prompt hold their placeholders in both locales" {
