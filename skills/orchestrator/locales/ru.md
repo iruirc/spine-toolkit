@@ -120,6 +120,12 @@
 ## stage_done_dialog_hidden_hint
 Чтобы пропустить вопрос или прервать диалог, напиши «{skip_word}» или «{cancel_word}» в «Другое».
 
+## stage_done_dialog_free_text_hint
+Вариантов нет — ответь своими словами в «Другое».
+
+## stage_done_dialog_many_options_hint
+Вариантов больше трёх, кнопками их не показать — назови выбранный в «Другое».
+
 ## stage_done_options_note
 У этих вопросов нет ровно одного рекомендованного варианта — по правилу 5 его помечают (recommended):
 

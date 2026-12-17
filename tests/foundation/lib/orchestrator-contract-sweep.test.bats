@@ -101,3 +101,27 @@ section() {
     grep -qF '{option_warnings}' <<<"$(body stage_done_options_note)" || { echo "$l.md: stage_done_options_note has no {option_warnings}"; return 1; }
   done
 }
+
+@test "a window without option buttons ends with a hint to answer in words, and options absent is an option warning" {
+  para="$(awk '/^\*\*Q-by-Q resolution dialog\.\*\*/{f=1} f&&/^After the dialog finishes/{exit} f' "$SKILL")"
+  [ -n "$para" ] || { echo "no Q-by-Q resolution dialog paragraph"; return 1; }
+  for token in '`stage_done_dialog_free_text_hint`' '`stage_done_dialog_many_options_hint`'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the dialog does not name $token"; return 1; }
+  done
+  gate="$(awk '/^\*\*Open-questions inline/{f=1} f&&/^\*\*Scope:\*\*/{exit} f' "$SKILL")"
+  grep -qF 'options absent' <<<"$gate" || { echo "the gate does not name options absent"; return 1; }
+  for l in en ru; do
+    loc="$ROOT/skills/orchestrator/locales/$l.md"
+    body() { awk -v k="## $1" '$0==k{f=1;next} f&&/^## /{exit} f' "$loc"; }
+    for k in stage_done_dialog_free_text_hint stage_done_dialog_many_options_hint; do
+      grep -qx "## $k" "$loc" || { echo "$l.md has no $k"; return 1; }
+      ! grep -qF '{' <<<"$(body $k)" || { echo "$l.md: $k carries a placeholder"; return 1; }
+      if [ "$l" = en ]; then
+        grep -qF 'Other' <<<"$(body $k)" || { echo "en.md: $k does not name Other"; return 1; }
+      else
+        # the ru name of the Other field, in bytes: the i18n lint keeps Cyrillic out of test files
+        grep -qF $'\xc2\xab\xd0\x94\xd1\x80\xd1\x83\xd0\xb3\xd0\xbe\xd0\xb5\xc2\xbb' <<<"$(body $k)" || { echo "ru.md: $k does not name the Other field"; return 1; }
+      fi
+    done
+  done
+}

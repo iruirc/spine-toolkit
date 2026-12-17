@@ -120,6 +120,12 @@ cancel
 ## stage_done_dialog_hidden_hint
 To skip this question or stop the dialog, type "{skip_word}" or "{cancel_word}" in Other.
 
+## stage_done_dialog_free_text_hint
+There are no options here — answer in your own words in Other.
+
+## stage_done_dialog_many_options_hint
+There are more than three options, too many for buttons — name the one you choose in Other.
+
 ## stage_done_options_note
 These questions do not have exactly one recommended option; rule 5 asks to mark it (recommended):
 
