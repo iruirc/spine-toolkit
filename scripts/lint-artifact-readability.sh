@@ -98,7 +98,7 @@ import os, re, sys
 # without a cache prefix would otherwise leave scripts/lib/__pycache__ in the plugin.
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
-from prose import chunks, sentences, words, units, words_per_sentence, calques, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
+from prose import chunks, sentences, words, units, words_per_sentence, calques, choice_patterns, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
 from review_findings import read as read_findings, LABEL
 from open_questions import collect as open_questions, option_problem
 
@@ -396,6 +396,22 @@ def finding_ways_pass(text):
     return out
 
 
+def finding_prose_ways_pass(text):
+    """A finding that lists ways in prose, with no Ways and no Not now: its text is the lines from
+    its own to the line before the next finding or heading; code spans and fences are skipped."""
+    lines = text.splitlines()
+    findings = read_findings(text)[0]
+    starts = sorted([f.line for f in findings] + [n for n, l in enumerate(lines, 1) if HEADING.match(l)])
+    patterns, out = choice_patterns(), []
+    for f in findings:
+        if f.ways_line or f.not_now is not None:
+            continue
+        end = next((n for n in starts if n > f.line), len(lines) + 1)
+        if calques('\n'.join(lines[f.line - 1:end - 1]), patterns):
+            out.append('finding-ways: ways in prose (%s)' % (f.id or '?'))
+    return out
+
+
 def finding_not_now_pass(text):
     out = []
     for f in read_findings(text)[0]:
@@ -426,7 +442,7 @@ for path in FILES:
     if name == 'Questions.md':
         lines += question_pass(text)
     if name == 'Review.md':
-        lines += finding_id_pass(text) + finding_ways_pass(text) + finding_not_now_pass(text)
+        lines += finding_id_pass(text) + finding_ways_pass(text) + finding_prose_ways_pass(text) + finding_not_now_pass(text)
     lines += question_options_pass(path, text)
     lines += ['calque: %s (%s)' % (label, place(heading)) for label, heading in calques(text)]
     found += ['%s: %s' % (name, line) for line in lines]

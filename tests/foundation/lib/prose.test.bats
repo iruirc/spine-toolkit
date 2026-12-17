@@ -12,7 +12,7 @@ py() {
 import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, '$ROOT/scripts/lib')
-from prose import chunks, prose, sentences, words, units, words_per_sentence, calque_patterns, calques, DROPPED_LINE, MAX_WORDS
+from prose import chunks, prose, sentences, words, units, words_per_sentence, calque_patterns, choice_patterns, calques, DROPPED_LINE, MAX_WORDS
 $1"
 }
 
@@ -282,4 +282,21 @@ print([h for l, h in calques(text)])"
 print([h for l, h in calques(text)])"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = "['## A', '## B', '## C']" ] || { echo "got $output"; return 1; }
+}
+
+@test "choice patterns read the Choice table and the English pair, and calques do not read them" {
+  d="$BATS_TEST_TMPDIR/lang"
+  mkdir -p "$d"
+  # The Choice row is a plain ASCII pair (first ... second); the English pair joins it, last.
+  printf '%s\n' '# X' '' '## Calques' '' '| Calque | Pattern |' '|---|---|' '| old phrase | `old\s+phrase` |' '' \
+    '## Choice' '' 'A pair of connectives.' '' '| Pair | Pattern |' '|---|---|' '| first ... second | `first\s.{1,200}?\ssecond\s` |' '' '## Pairs' >"$d/x.md"
+  run py "print(ascii([l for l, p in calque_patterns('$d')]), ascii([l for l, p in choice_patterns('$d')]))"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "['old phrase'] ['first ... second', 'either \\u2026 or']" ] || { echo "got $output"; return 1; }
+}
+
+@test "the default choice patterns hold the Russian pairs and the English one, and the calques stay as they were" {
+  run py "print(len(choice_patterns()), len(calque_patterns()), calques('either a or b ', choice_patterns()) != [])"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "3 7 True" ] || { echo "got $output"; return 1; }
 }

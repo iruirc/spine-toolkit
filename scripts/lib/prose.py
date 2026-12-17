@@ -216,18 +216,21 @@ def words_per_sentence(directory, lint=None):
 _LANGUAGES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                           'skills', 'artifact-reader', 'languages')
 CALQUES_HEADING = re.compile(r'^##\s+Calques\s*$')
+CHOICE_HEADING = re.compile(r'^##\s+Choice\s*$')
+# The English pair of connectives: English is the repository's source language and has no language file.
+CHOICE_EN = [('either \u2026 or', r'either\s.{1,200}?\sor\s')]
 TABLE_SEPARATOR = re.compile(r'^:?-{1,}:?$')
 
 
-def _rows(path):
-    """(label, pattern source) per row of the ## Calques table of a language file."""
+def _rows(path, heading=CALQUES_HEADING):
+    """(label, pattern source) per row of the table under the heading `heading` matches, in a language file."""
     out, inside, header = [], False, False
     with open(path, encoding='utf-8') as fh:
         for line in fh:
             line = line.rstrip('\n')
             h = HEADING.match(line)
             if h:
-                inside, header = bool(CALQUES_HEADING.match(line)), False
+                inside, header = bool(heading.match(line)), False
                 continue
             if not inside:
                 continue
@@ -245,11 +248,15 @@ def _rows(path):
     return out
 
 
-def _load(directory):
+def _compile(pattern):
+    return re.compile(r'(?<!\w)(?:' + pattern + ')', re.I)
+
+
+def _load(directory, heading=CALQUES_HEADING):
     out = []
     for path in sorted(glob.glob(os.path.join(directory, '*.md'))):
-        for label, pattern in _rows(path):
-            out.append((label, re.compile(r'(?<!\w)(?:' + pattern + ')', re.I)))
+        for label, pattern in _rows(path, heading):
+            out.append((label, _compile(pattern)))
     return out
 
 
@@ -264,6 +271,20 @@ def calque_patterns(languages_dir=None):
     if languages_dir is None:
         return list(_default_patterns())
     return _load(languages_dir)
+
+
+@functools.lru_cache(maxsize=None)
+def _default_choice():
+    return tuple(_load(_LANGUAGES, CHOICE_HEADING) + [(label, _compile(p)) for label, p in CHOICE_EN])
+
+
+def choice_patterns(languages_dir=None):
+    """(label, compiled pattern) per row of every languages/*.md `## Choice` table, then CHOICE_EN,
+    compiled as the calques are: the paired connectives of a choice between ways. languages_dir
+    replaces the default folder; the English pair is always last."""
+    if languages_dir is None:
+        return list(_default_choice())
+    return _load(languages_dir, CHOICE_HEADING) + [(label, _compile(p)) for label, p in CHOICE_EN]
 
 
 def calques(text, patterns=None):

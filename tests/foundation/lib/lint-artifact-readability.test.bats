@@ -800,3 +800,52 @@ MD
   run "$LINT" "$TASK/Review.md"
   ! grep -qF 'finding-not-now' <<<"$output" || { echo "$output"; return 1; }
 }
+
+# finding-ways: ways in prose. A finding that lists ways of fixing in prose, with no Ways and no
+# Not now, is reported once. The Russian text is written as \u escapes and decoded by ru_text.
+ru_text() { python3 -c 'import sys; sys.stdout.write(sys.argv[1].encode("ascii").decode("unicode_escape"))' "$1"; }
+
+# prose_ways_review <text>: a Review.md with the one finding m2 whose body is the text, with its own line.
+prose_ways_review() {
+  { printf '[REVIEW_STATUS] = APPROVED\n\n## Findings\n\n- **m2. Discounts unchecked.** Recommendation: not blocking. '; printf '%s\n' "$1"; } | write Review.md
+}
+
+@test "a finding with two ways in prose is finding-ways: ways in prose" {
+  # Reads: Either add a check of the discount keys, or leave it until the discount config.
+  prose_ways_review "$(ru_text '\u041b\u0438\u0431\u043e \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439 \u0441\u043a\u0438\u0434\u043e\u043a, \u043b\u0438\u0431\u043e \u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a.')"
+  expect 1 'Review.md: finding-ways: ways in prose (m2)'
+}
+
+@test "the same finding with Not now passes" {
+  # Reads: leave it until the discount config; then add a check of the keys.
+  prose_ways_review "Recommendation: not blocking."
+  printf '%s\n' "- **Not now:** $(ru_text '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a; \u0442\u043e\u0433\u0434\u0430 \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439.')" >>"$TASK/Review.md"
+  expect 0
+}
+
+@test "a Russian "or" pair with a comma between the parts is found too" {
+  # Reads: Either remove the discount code, or keep it for the cart.
+  prose_ways_review "$(ru_text '\u0418\u043b\u0438 \u0443\u0431\u0440\u0430\u0442\u044c \u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434, \u0438\u043b\u0438 \u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0435\u0433\u043e \u0432 \u043a\u043e\u0440\u0437\u0438\u043d\u0435.')"
+  expect 1 'Review.md: finding-ways: ways in prose (m2)'
+}
+
+@test "a lone Russian or, and a pair inside backticks, pass" {
+  # Reads: Check the cart or the promo code.
+  prose_ways_review "$(ru_text '\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043a\u043e\u0440\u0437\u0438\u043d\u0443 \u0438\u043b\u0438 \u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434.') The form \`either a or b\` is shown."
+  expect 0
+}
+
+@test "an English either … or in prose is found" {
+  { printf '[REVIEW_STATUS] = APPROVED\n\n## Findings\n\n'
+    printf '%s\n\n' '- **m2. Discounts unchecked.** Recommendation: not blocking.'
+    printf '%s\n' '- **m3. Cart total drifts.** Either round each line or round the total.'; } | write Review.md
+  expect 1 'Review.md: finding-ways: ways in prose (m3)'
+}
+
+@test "a finding with Ways that also says either … or in prose passes" {
+  { printf '[REVIEW_STATUS] = APPROVED\n\n## Findings\n\n'
+    printf '%s\n\n' '- **m2. Cart total drifts.** Either round each line or round the total.'
+    printf '%s\n' '  **Ways:**' '  - round each line (recommended)' '  - round the total'; } | write Review.md
+  run "$LINT" "$TASK"
+  ! grep -qF 'ways in prose' <<<"$output" || { echo "$output"; return 1; }
+}
