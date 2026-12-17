@@ -11,7 +11,10 @@
 # set writes <status> (accepted | deferred | resolved) and the evidence read from stdin into that row's Status and
 # Evidence / next action cells and leaves every other byte of the file as it was; a `|` in the
 # evidence is written as `\|`. The evidence is the owner's words: stdin keeps the shell from expanding them.
-# Exit 0; 1: a bad status or a row that is not there; 2: usage, a missing file, no table.
+# A heading inside a code fence is an example and is passed over; words after the heading and prose before
+# the table are allowed; a table needs its separator row. Status is read in lower case.
+# Exit 0; 1: a bad status or a row that is not there; 2: usage, a missing file, text that is not UTF-8,
+# no table.
 set -uo pipefail
 
 usage() { echo "usage: estimation-conditions.sh list <Plan.md> | set <Plan.md> <row> <status> < evidence" >&2; exit 2; }
@@ -37,6 +40,9 @@ try:
 except FileNotFoundError:
     print("estimation-conditions: no such file: " + path, file=sys.stderr)
     sys.exit(2)
+except UnicodeDecodeError as e:
+    print("estimation-conditions: %s: not UTF-8 text (byte %d)" % (path, e.start), file=sys.stderr)
+    sys.exit(2)
 
 start, rows, bad = read_table(lines)
 if start is None:
@@ -59,6 +65,9 @@ try:
 except ValueError as e:
     print("estimation-conditions: %s: %s" % (path, e), file=sys.stderr)
     sys.exit(1)
-with open(path, "w", encoding="utf-8", newline="") as f:
+# A temporary file beside the plan, then a rename: an interrupted write never leaves half a Plan.md.
+tmp = os.path.join(os.path.dirname(os.path.abspath(path)), "." + os.path.basename(path) + ".%d.tmp" % os.getpid())
+with open(tmp, "w", encoding="utf-8", newline="") as f:
     f.write("".join(out))
+os.replace(tmp, path)
 PY
