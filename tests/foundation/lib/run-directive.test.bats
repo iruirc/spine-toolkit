@@ -559,3 +559,26 @@ if (bad.length) { console.log(process.argv[1] + ": " + bad.join(", ")); process.
   [ "$(pick "o.result.stages.find((s) => s.stage === 'Edit').decision_conflicts" <<<"$out")" = 'Q2 in Task.md' ] || { pick 'o.result.stages' <<<"$out"; return 1; }
   [ "$(pick "o.result.stages.find((s) => s.stage === 'Edit').directive_declined" <<<"$out")" = 'kept the commit' ] || { pick 'o.result.stages' <<<"$out"; return 1; }
 }
+
+@test "every agent call of every profile builds its prompt with brief(), so every agent gets the host rule" {
+  for f in "$ROOT"/workflows/profile-*.js; do
+    node -e '
+const src = require("fs").readFileSync(process.argv[1], "utf8")
+const bad = [...src.matchAll(/\bagent\(\s*/g)].filter((m) => !/^(done)?[bB]rief\(/.test(src.slice(m.index + m[0].length, m.index + m[0].length + 12))).map((m) => src.slice(0, m.index).split("\n").length)
+if (bad.length) { console.log(process.argv[1] + ": agent( without brief( at line " + bad.join(", ")); process.exit(1) }' "$f" || return 1
+  done
+}
+
+@test "the host rule asks for decision_conflicts only where the return has that field" {
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation"')" | pick "o.calls[0].prompt")"
+  grep -qF 'name the conflict under decision_conflicts where your return has that field.' <<<"$pr" || { echo "$pr"; return 1; }
+}
+
+@test "a Diagnose lens can report a dispute, and the synthesis sees it" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Diagnose"')" \
+    '{"diagnose:diagnostics": {"root_cause": "c", "affected_components": [], "risks": [], "decision_conflicts": "Q2 in Reproduce.md"}}')"
+  [ "$(pick "(o.calls.find((c) => c.schema && c.schema.properties && c.schema.properties.root_cause).schema.properties.decision_conflicts || {}).type" <<<"$out")" = string ] \
+    || { echo "LENS cannot report a dispute"; return 1; }
+  syn="$(pick "(o.calls.find((c) => c.prompt && c.prompt.includes('Merge the panel below')) || {}).prompt" <<<"$out")"
+  grep -qF '"decision_conflicts": "Q2 in Reproduce.md"' <<<"$syn" || { echo "$syn" | tail -20; return 1; }
+}
