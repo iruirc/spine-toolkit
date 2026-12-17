@@ -44,11 +44,13 @@
 #          after that breaker is the next list's lead, which opens its clause as the text before the
 #          first mention opens the first one's: "skip s1; fix m1" gives "fix" to m1 alone.
 #          A mention that is not the first, with words before it, no breaker since the text of the
-#          mention before it began and no "," right before it, and a word right after it - not ":", a
+#          mention before it began and no "," right before it, alone or followed by connectors (and,
+#          but and their Russian kin), and a word right after it - not ":", a
 #          dash, a breaker, another mention or the end - is a reference: it is named, its only words
 #          the text before the first mention, but it never ends or splits the earlier text and never
 #          takes a leave, so "m2: apply the guard M1 has" gives m2 the whole way and names M1 bare, and
-#          "m1: do x and s1 leave" names s1 bare; "m1: rename, m2 fix the test" is two mentions. A
+#          "m1: do x and s1 leave" names s1 bare; "m1: rename, m2 fix the test" and
+#          "m1: rename, and m2 fix the test" are two mentions. A
 #          reference that names no finding is unknown.
 #          bare=1 when neither the text before the first mention nor the text of any list the id is
 #          in holds a word: punctuation, backticks and the fillers (ok, okay, yes, too, also, and,

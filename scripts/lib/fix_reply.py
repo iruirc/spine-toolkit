@@ -5,14 +5,15 @@ backticks, or a range of one letter such as `m1-m3`, which names every finding b
 says which ids the reply names, which of them it leaves as they are ("leave", "skip it" and their
 Russian kin), which tokens are shaped like an id of the review but name no finding in scope, and, for
 each named id, the texts of the reply that are its own words, trimmed of the punctuation that joins them
-to their id (see _trim). An id with no such text is named bare.
+to their id and of the connectors at their ends (see _trim). An id with no such text is named bare.
 
 A mention's own text runs from its end to the next mention or to the end of the reply; the text before
 the first mention belongs to every id. A list is a run of mentions with no words and none of `; . ! ?`
 or a line break between neighbours ("m1, m2 and s1"); the own text of its last mention belongs to every
 id of it, up to its last breaker when another list follows: what comes after that breaker is the next
 list's lead, its words for the ids of that list ("skip s1; fix m1"). An id inside the words of the
-mention before it, not right after a comma, with words right after it, is a reference ("m2: the same
+mention before it, not right after a comma (alone or followed by "and", "but" and their Russian kin),
+with words right after it, is a reference ("m2: the same
 guard as M1 in the parser"): it is named, with only the text before the first mention as its own, but
 it never ends or splits the earlier text and never takes a leave; an id every mention of which is a
 reference is in `refs_only`. Punctuation, backticks and the
@@ -30,6 +31,9 @@ RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|–|…|\.\.)
 BREAKER = re.compile(r'[;.!?\n]')
 FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
            'да', 'ок', 'ага', 'тоже', 'также', 'и', 'а', 'оба', 'обе'}
+# The words that join a piece to the next or the last one ("skip m2 and fix m1"): a piece loses them at
+# its ends, and "," plus them before an id still ends a way, so it is not a reference.
+CONNECTORS = {'and', 'but', 'и', 'а', 'но'}
 # The way out: an id whose words are only one of these phrases is left, not named. Compared after _phrase().
 LEAVE_PHRASES = ('leave', 'leave as is', 'leave it', 'skip', 'leave as it is', 'leave it as it is', 'leave it as is',
                  'skip it', 'leave alone', 'leave it alone', "don't touch", 'do not touch',
@@ -59,6 +63,7 @@ def _words(text):
     return _phrase(text) != ''
 
 
+JOINERS = FILLERS | CONNECTORS
 _LEAVE = {_phrase(p) for p in LEAVE_PHRASES}
 _LONGEST = max(len(p.split()) for p in _LEAVE)
 
@@ -85,10 +90,13 @@ def _cut_leave(text):
 
 def _trim(text):
     """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , on its
-    first line, and trailing whitespace , and ;. A separator after a line break is the owner's own (a
-    list bullet), and a - or – right before a digit is a sign ("-5 pt"): both stay. At the end it loses
-    the fillers that only join it to the next id, with the , before them ("rename, and"), and a list
-    marker - * or • standing alone after whitespace, the bullet of the next line's id."""
+    first line, then the connectors and fillers that open it, with the spaces and commas after each,
+    while words remain after them ("and fix" is "fix", a lone "but" stays); and trailing whitespace , and
+    ;. A separator after a line break is the owner's own (a list bullet), and a - or – right before a
+    digit is a sign ("-5 pt"): both stay. At the end it loses the fillers and connectors that only join
+    it to the next id, with the , before them ("rename, and"), a list marker - * or • standing alone
+    after whitespace, the bullet of the next line's id, and one final period that does not follow another
+    ("rename." is "rename"); an ellipsis, "!" and "?" are the owner's and stay."""
     i, first_line = 0, True
     while i < len(text):
         c = text[i]
@@ -97,15 +105,32 @@ def _trim(text):
         elif not (first_line and c in ':—–,-') or (c in '-–' and text[i + 1:i + 2].isdigit()):
             break
         i += 1
-    text = re.sub(r'[\s;,]+$', '', text[i:])
+    text = text[i:]
     while True:
-        filler = re.search(r'(?<![^\W_])[^\W_]+$', text)
-        if filler and filler.group().casefold() in FILLERS and _words(text[:filler.start()]):
-            text = re.sub(r'[\s;,]+$', '', text[:filler.start()])
+        lead = re.match(r'[^\W_]+', text)
+        rest = re.sub(r'^[\s,]+', '', text[lead.end():]) if lead else ''
+        if lead and lead.group().casefold() in JOINERS and _words(rest):
+            text = rest
+        else:
+            break
+    text = re.sub(r'[\s;,]+$', '', text)
+    while True:
+        word = re.search(r'(?<![^\W_])[^\W_]+$', text)
+        if word and word.group().casefold() in JOINERS and _words(text[:word.start()]):
+            text = re.sub(r'[\s;,]+$', '', text[:word.start()])
         elif re.search(r'\s[-*•]$', text):
             text = re.sub(r'[\s;,]+$', '', text[:-1])
         else:
-            return text
+            break
+    if re.search(r'(?<!\.)\.$', text) and _words(text[:-1]):
+        text = re.sub(r'[\s;,]+$', '', text[:-1])
+    return text
+
+
+def _after_comma(before):
+    """Whether before ends with a comma followed only by whitespace and connectors or fillers."""
+    words = r'|'.join(re.escape(w) for w in sorted(JOINERS, key=len, reverse=True))
+    return re.search(r',(?:\s*(?:%s)(?![^\W_]))*\s*$' % words, before, re.IGNORECASE) is not None
 
 
 def _reference(before, after):
@@ -113,9 +138,10 @@ def _reference(before, after):
     ("m2: apply the guard M1 has"): words stand before it with no breaker since that mention's text
     began, and no leave phrase ends them, and it is followed directly by a word, not by : — – -, a
     breaker, another mention or the end. Fillers are not words on either side. A mention right after a
-    comma is never a reference: "m1: rename, m2 fix the test" names m2."""
+    comma, alone or followed only by connectors and fillers, is never a reference: "m1: rename, m2 fix
+    the test" and "m1: rename, and m2 fix the test" name m2."""
     if BREAKER.search(before) or not _words(before) or _head(before) is not None \
-            or re.search(r',\s*$', before):
+            or _after_comma(before):
         return False
     for m in re.finditer(r'[^\W_]+|\s|.', after):
         g = m.group()

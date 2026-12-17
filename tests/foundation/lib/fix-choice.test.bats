@@ -1407,7 +1407,8 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
 @test "an id named mid-sentence is never dropped, and a reference never takes a leave" {
   fixture4
   expect_parse 'fix m1 and then also m2 please' 'named id=m1 bare=0' 'named id=m2 bare=0 ref=1'
-  expect_parse 'm1: rename, and m2 fix the test' 'named id=m1 bare=0' 'named id=m2 bare=1 ref=1'
+  expect_parse 'm1: rename, and m2 fix the test' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse 'm1: rename, then m2 fix' 'named id=m1 bare=0' 'named id=m2 bare=1 ref=1'
   expect_parse 'm1 fix the parser m2 add a test' 'named id=m1 bare=0' 'named id=m2 bare=1 ref=1'
   expect_parse 'm1 rename then m2 test' 'named id=m1 bare=0' 'named id=m2 bare=1 ref=1'
   expect_parse 'm1: do x and s1 leave' 'named id=m1 bare=0' 'named id=s1 bare=1 ref=1'

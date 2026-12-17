@@ -53,6 +53,8 @@ decide() {
   printf '%s' "$reply" | "$RF" add-decision "$TASK" --review "$R" "$@"
 }
 
+unescape() { python3 -c 'import sys; print(sys.argv[1].encode("ascii").decode("unicode_escape"))' "$1"; }
+
 directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 
 @test "a decision holds only the words said of its ids" {
@@ -73,7 +75,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 
 @test "a leave phrase the next id took is not the earlier id's" {
   decide 'm1: rename. Leave m2'
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename."}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
 @test "a list with a decimal way records it once for both ids" {
@@ -141,11 +143,36 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   rm "$RUN"
   run decide 'fix m1 and then also m2 please'
   [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'named id=m2 bare=0 ref=1')" ] || { echo "$output"; return 1; }
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix\nand then also m2 please"},{"ids":["m2"],"text":"fix"}]' ] \
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix\nthen also m2 please"},{"ids":["m2"],"text":"fix"}]' ] \
     || { jv "$RUN" 'dec(d)'; return 1; }
-  rm "$RUN"
-  decide 'm1: rename, and m2 fix the test'
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename, and m2 fix the test"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a piece loses the connectors it opens or ends with and a lone final period" {
+  decide 'skip m2 and fix m1'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; decide 'leave m2 but fix m1'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; decide "leave m2 $(unescape '\u043d\u043e') fix m1"
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; decide 'm1: rename. Leave m2'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; decide 'm1: rename, and m2 fix the test'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"},{"ids":["m2"],"text":"fix the test"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; decide "m1: rename, $(unescape '\u0430') m2 fix the test"
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"},{"ids":["m2"],"text":"fix the test"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; decide 'm1: rename. m2: rename'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a piece keeps an ellipsis, ! and ?, an inner period and a lone connector" {
+  for reply in 'm1: rename...' 'm1: rename..' 'm1: rename!' 'm1: rename?' 'm1: use v1.2 api' 'm1: rename and move' 'm1: but'; do
+    rm -f "$RUN"; decide "$reply"
+    [ "$(jv "$RUN" 'dec(d)[0]["text"]')" = "\"${reply#m1: }\"" ] || { echo "$reply"; jv "$RUN" 'dec(d)'; return 1; }
+  done
+  rm -f "$RUN"; decide "$(unescape 'm1: rename\u2026')"
+  [ "$(jv "$RUN" 'dec(d)[0]["text"]')" = "\"$(unescape 'rename\u2026')\"" ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
 @test "an id right after a comma names its finding, not a reference" {
