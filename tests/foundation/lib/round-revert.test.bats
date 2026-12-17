@@ -111,6 +111,34 @@ head_of() { git -C "$1" rev-parse HEAD; }
   [ "$(cat "$PROJ/env.local")" = env ]
 }
 
+@test "a revert of deleted, added, renamed and modified files restores the reviewed tree and leaves the environment" {
+  commit "$PROJ" del.txt
+  commit "$PROJ" ren.txt
+  commit "$PROJ" mod.txt
+  "$TR" tips "$TASK" --kind reviewed >"$TASK/Review.md"
+  reviewed="$(head_of "$PROJ")"
+  echo "# env" >>"$PROJ/.gitignore"
+  git -C "$PROJ" add .gitignore
+  echo env >"$PROJ/env.local"
+  "$TR" record "$TASK"
+  git -C "$PROJ" rm -q del.txt
+  echo added >"$PROJ/new.txt"
+  git -C "$PROJ" add new.txt
+  git -C "$PROJ" mv ren.txt ren2.txt
+  echo changed >>"$PROJ/mod.txt"
+  git -C "$PROJ" add mod.txt
+  git -C "$PROJ" -c user.name=t -c user.email=t@t commit -qm round -- del.txt new.txt ren.txt ren2.txt mod.txt
+  commit "$PROJ/Packages/Core" core.txt
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  git -C "$PROJ" diff --quiet "$reviewed" HEAD -- . ':(exclude)Tasks' || { git -C "$PROJ" diff --stat "$reviewed" HEAD; return 1; }
+  [ -f "$PROJ/del.txt" ] && [ -f "$PROJ/ren.txt" ] && [ ! -e "$PROJ/new.txt" ] && [ ! -e "$PROJ/ren2.txt" ]
+  [ "$(git -C "$PROJ" log -1 --format=%s)" = "fix: undo" ]
+  [ -z "$(git -C "$PROJ" show --name-only --format= HEAD | grep -E 'gitignore|env.local')" ]
+  [ "$(git -C "$PROJ" status --porcelain -- .gitignore env.local)" = "$(printf 'M  .gitignore\n?? env.local')" ]
+  [ "$(cat "$PROJ/env.local")" = env ]
+}
+
 @test "uncommitted work in a file the revert touches refuses it" {
   echo env >>"$PROJ/app.txt"
   cp "$PROJ/app.txt" "$BATS_TEST_TMPDIR/held"
