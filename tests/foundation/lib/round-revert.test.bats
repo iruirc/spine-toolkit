@@ -156,17 +156,41 @@ hook() { # $1 repository, $2 script body: a pre-commit hook that runs it and fai
   [ "$(git -C "$PROJ" status --porcelain -- Tasks/ACTIVE/001-x/Notes.md)" = "A  Tasks/ACTIVE/001-x/Notes.md" ]
 }
 
-@test "green picks the newest passing archive" {
+copy() { # $1 archive name, $2 status: a Validation copy whose records are where the repositories stand now
   mkdir -p "$TASK/_archive"
-  printf '[VALIDATION_STATUS] = PASSED\n' >"$TASK/_archive/Validation-2026-12-01T100000.md"
-  printf '[VALIDATION_STATUS] = FAILED\n' >"$TASK/_archive/Validation-2026-12-02T100000.md"
-  printf '[VALIDATION_STATUS] = PASSED_WITH_FLAKES\n' >"$TASK/_archive/Validation-2026-11-30T100000.md"
+  { printf '[VALIDATION_STATUS] = %s\n\n' "$2"; "$TR" tips "$TASK" --kind validated; } >"$TASK/_archive/$1"
+}
+
+@test "green picks the newest passing archive" {
+  copy Validation-2026-12-01T100000.md PASSED
+  copy Validation-2026-12-02T100000.md FAILED
+  copy Validation-2026-11-30T100000.md PASSED_WITH_FLAKES
   run "$RR" green "$TASK"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = "$(cd "$TASK" && pwd -P)/_archive/Validation-2026-12-01T100000.md" ] || { echo "$output"; return 1; }
   rm "$TASK/_archive/Validation-2026-12-01T100000.md" "$TASK/_archive/Validation-2026-11-30T100000.md"
   run "$RR" green "$TASK"
   [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "green passes over a copy that checked other code than the reviewed" {
+  copy Validation-2026-12-01T100000.md PASSED
+  # Task documents committed after it do not make the code another.
+  commit "$PROJ" Tasks/ACTIVE/001-x/Plan.md
+  copy Validation-2026-12-02T100000.md PASSED
+  # A copy from after a commit of code checked code the revert does not put back.
+  commit "$PROJ/Packages/Core" core.txt
+  copy Validation-2026-12-03T100000.md PASSED
+  run "$RR" green "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(cd "$TASK" && pwd -P)/_archive/Validation-2026-12-02T100000.md" ] || { echo "$output"; return 1; }
+  # A copy with no record for a repository of the task confirms nothing about it.
+  grep -v 'Packages/Core' "$TASK/_archive/Validation-2026-12-02T100000.md" >"$TASK/_archive/x"
+  mv "$TASK/_archive/x" "$TASK/_archive/Validation-2026-12-02T100000.md"
+  rm "$TASK/_archive/Validation-2026-12-01T100000.md"
+  run "$RR" green "$TASK"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
   [ -z "$output" ]
 }
 

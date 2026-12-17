@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills workflows
+# changed: sweep skills conventions workflows
 # One round of the fix loop, driven through the scripts with stubbed agents: the findings become
 # one phase, and nothing downstream runs on a phase that did not commit.
 
@@ -508,6 +508,7 @@ manual_out() { # $1 profile, $2 code stage, $3 round_code, $4 prior verdict, $5 
 # A round redone after its own commit failed Validation: the orchestrator adds redo_after_validation,
 # the path of the archived red Validation.md. $1 start stage, $2 the redo member's JSON value.
 REDO_PATH="/p/Tasks/ACTIVE/001-x/_archive/Validation-2026-12-17T100000.md"
+REDO_UNTICK="A fix you cannot keep with its tests passing: take that fix's code back, untick its finding, write why under its checkbox, mark it \"**Left:** owner\", and return it in unfixed."
 redo_contract() { contract "$1" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false$2"; }
 
 @test "a redo after a failed Validation reworks the round's existing phase" {
@@ -518,6 +519,29 @@ redo_contract() { contract "$1" ", \"action\": \"fix-review\", \"fix_findings\":
       grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: the redo brief lost: $f"; return 1; }
     done
     if grep -qF 'not in Plan.md yet' <<<"$ph"; then echo "profile-$p: the redo brief still adds the phase"; return 1; fi
+  done
+}
+
+@test "a redo that cannot keep a fix takes it back and leaves its finding" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    ph="$(run_profile "$p" "$(redo_contract "$s" ", \"redo_after_validation\": \"$REDO_PATH\"")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    for f in "$REDO_UNTICK" 'keep the fixes of these findings, make the named failures pass, and change nothing else' \
+             'set its row to 🔵' 'unless a finding or a named failure asks for it'; do
+      grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: the redo brief lost: $f"; return 1; }
+    done
+    for f in 'fix exactly these findings, nothing else' 'Fixed none of them' 'without undoing the fixes'; do
+      if grep -qF -- "$f" <<<"$ph"; then echo "profile-$p: the redo brief still says: $f"; return 1; fi
+    done
+    ph="$(run_profile "$p" "$(redo_contract "$s" '')" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    grep -qF 'fix exactly these findings, nothing else' <<<"$ph" || { echo "profile-$p: the plain round lost its scope"; return 1; }
+    if grep -qF -- "$REDO_UNTICK" <<<"$ph"; then echo "profile-$p: a plain round got the untick sentence"; return 1; fi
+  done
+}
+
+@test "Method B copies of the redo keep the untick rule" {
+  for f in "$ROOT"/skills/workflow-{feature,bug,refactor,test,quick}/SKILL.md "$ROOT/conventions/stage-dispatch.md"; do
+    grep -qF 'a fix that cannot be kept with its tests passing is taken back' "$f" || { echo "$f: no untick rule"; return 1; }
   done
 }
 
@@ -537,7 +561,7 @@ redo_contract() { contract "$1" ", \"action\": \"fix-review\", \"fix_findings\":
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
     for extra in '' ", \"redo_after_validation\": \"$REDO_PATH\""; do
       ph="$(run_profile "$p" "$(redo_contract "$s" "$extra")" "$(replies "$l" true)" | prompt_of "$l:R2")"
-      for f in 'adds no work to the scope of the fixes, not to their check' 'finding 3'; do
+      for f in 'That sentence limits the scope of the fixes, not their check:' 'finding 3'; do
         grep -qF -- "$f" <<<"$ph" || { echo "profile-$p [$extra]: the round brief lost: $f"; return 1; }
       done
     done

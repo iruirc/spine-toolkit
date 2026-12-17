@@ -4,12 +4,16 @@
 #
 # Usage: scripts/round-revert.sh check <task-dir>                 # per repository with commits: "<repo> <sha>..HEAD"
 #        scripts/round-revert.sh apply <task-dir> -m <message>    # the check, then one revert commit per repository
-#        scripts/round-revert.sh green <task-dir>                 # newest passing _archive/Validation-*.md
+#        scripts/round-revert.sh green <task-dir>                 # newest passing _archive/Validation-*.md that
+#                                                                 # checked the reviewed code in every repository
 # The round is what `task-ranges.sh ranges <task-dir> --since reviewed` reports. The tasks folder is
-# left as it is: a commit of the round that holds task documents keeps them.
+# left as it is: a commit of the round that holds task documents keeps them. green takes a copy only
+# when, in every repository of the round's ranges, its [VALIDATED_COMMIT] sha has the tree of the
+# [REVIEWED_COMMIT] sha outside the tasks folder: the code a revert puts back is the code it checked.
 # Exit:  0; 1 when the revert is refused (stdout `dirty <repo>`, `rewritten <repo>`, `unknown <repo>`,
 #        `apply-failed <repo>`; nothing changed in any repository, or `rollback-failed <repo>` lines after
-#        `apply-failed` for a repository the rollback could not put back, left reverted) or when green finds none; 2 on a usage error.
+#        `apply-failed` for a repository the rollback could not put back, left reverted) or when green finds no copy
+#        that checked the reviewed code; 2 on a usage error.
 set -euo pipefail
 
 usage() { echo "usage: $0 check|green <task-dir> | apply <task-dir> -m <message>" >&2; exit 2; }
@@ -44,11 +48,37 @@ def git(top, *args, stdin=None):
     return subprocess.run(['git', '-C', top] + list(args), capture_output=True, input=stdin)
 
 
+def validated(path):
+    # The [VALIDATED_COMMIT] lines of a copy, the first per repository; a line with no repository is
+    # the project's (conventions/task-ranges.md).
+    out = {}
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            m = re.fullmatch(r'\[VALIDATED_COMMIT\]\s*=\s*(?:(.+?):\s+)?([0-9a-f]{7,40})', line.strip())
+            if m:
+                out.setdefault(m.group(1) or '.', m.group(2))
+    return out
+
+
 def green():
+    tasks, home, repos = reviewed_ranges()
+    if any(info['state'] != 'ok' for info in repos.values()):
+        return 1  # no reviewed sha to compare a copy with
     for path in sorted(glob.glob(os.path.join(TASK, '_archive', 'Validation-*.md')), reverse=True):
         with open(path, encoding='utf-8') as fh:
             first = fh.readline().strip()
-        if re.fullmatch(r'\[VALIDATION_STATUS\]\s*=\s*(PASSED|PASSED_WITH_FLAKES)', first):
+        if not re.fullmatch(r'\[VALIDATION_STATUS\]\s*=\s*(PASSED|PASSED_WITH_FLAKES)', first):
+            continue
+        shas = validated(path)
+        same = True
+        for rel, info in repos.items():
+            top = os.path.realpath(os.path.join(home, rel))
+            reviewed = info['range'].split('..')[0]
+            if rel not in shas or git(top, 'diff', '--quiet', shas[rel], reviewed, '--', '.',
+                                      *exclusion(top, tasks)).returncode != 0:
+                same = False
+                break
+        if same:
             print(path)
             return 0
     return 1
@@ -66,7 +96,7 @@ def dirty(top, tasks):
     return bool(r.stdout.strip())
 
 
-def round_repos():
+def reviewed_ranges():
     config = find_config(TASK_ARG)
     if not config:
         fail('no project config (SPINE.md) at or above %s' % TASK)
@@ -79,7 +109,11 @@ def round_repos():
                        capture_output=True, text=True)
     if r.returncode != 0:
         fail(r.stderr.strip() or 'task-ranges.sh ranges failed')
-    repos = json.loads(r.stdout)['repos']
+    return tasks, home, json.loads(r.stdout)['repos']
+
+
+def round_repos():
+    tasks, home, repos = reviewed_ranges()
     refused, found = [], []
     for rel, info in sorted(repos.items()):
         top = os.path.realpath(os.path.join(home, rel))

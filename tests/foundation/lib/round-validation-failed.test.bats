@@ -63,11 +63,33 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
 @test "a stopped round shows the stop again" {
   i="$(section "$S" 'State Detection' | grep -F '**A round whose Validation failed.**')"
   [ -n "$i" ] || { echo "no State Detection item"; return 1; }
-  for f in '[VALIDATION_STATUS] = FAILED' 'ticked' '⏸️' '**After Validation: a fix round broke it.**'; do
+  for f in '[VALIDATION_STATUS] = FAILED' 'is ticked or already carries a line that starts with `→` or `⏭️`' '⏸️' \
+           '**After Validation: a fix round broke it.**' 'verification checkboxes' 'does not show it again'; do
     grep -qF -- "$f" <<<"$i" || { echo "State Detection item lost: $f"; return 1; }
   done
-  section "$S" 'State Detection' | grep -F '**A paused fix round.**' | grep -qF 'unticked item' \
-    || { echo "item 6 fires on a round whose items are all ticked"; return 1; }
+  # Item 6 takes only a finding the owner has not decided on: one a go-on marked is not its.
+  six="$(section "$S" 'State Detection' | grep -F '**A paused fix round.**')"
+  for f in 'unticked finding item' 'no line that starts with `→` or `⏭️`' 'verification checkboxes'; do
+    grep -qF -- "$f" <<<"$six" || { echo "item 6 lost: $f"; return 1; }
+  done
+}
+
+@test "the revert leaves alone the findings an earlier stop already decided" {
+  p="$(para '**After Validation: a fix round broke it.**')"
+  for f in 'every finding item the round ticked is unticked' \
+           'An item that already carries a line starting with `→` or `⏭️` stays as it is' \
+           'apply` repeats the check' 'go the way of step 1' \
+           'the ids of the ticked finding items' 'verbatim from `Review.md`, as step 6 of **The fix choice.** requires' \
+           'committed as the orchestrator'"'"'s other records are' \
+           'the owner asks for the redo or the revert in words'; do
+    grep -qF -- "$f" <<<"$p" || { echo "the stop lost: $f"; return 1; }
+  done
+  grep -qF '`[VALIDATED_COMMIT]` sha, in every repository of the round' <<<"$p" || { echo "step 4 does not say which copy green takes"; return 1; }
+  grep -F '**Invariant:** workflow-* never receives empty fields' "$S" | grep -qF 'redo_after_validation' \
+    || { echo "the invariant does not let redo_after_validation be empty"; return 1; }
+  for l in en ru; do
+    grep -qF 'REVIEWED_COMMIT' <<<"$(key "$l" round_revert_dirty)" || { echo "$l: round_revert_dirty does not cover unknown"; return 1; }
+  done
 }
 
 @test "the round backs up Validation.md" {

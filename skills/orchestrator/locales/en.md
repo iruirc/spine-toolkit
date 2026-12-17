@@ -456,7 +456,7 @@ Revert R{n}, leave its findings
 Stop
 
 ## round_revert_dirty
-Revert not started: uncommitted changes or a rewritten history in {repos}.
+Revert not started: uncommitted changes, a rewritten history, or no [REVIEWED_COMMIT] line in Review.md for {repos}.
 
 ## round_revert_conflict
 Revert cancelled, nothing changed: the reverse diff does not apply in {repo}.
