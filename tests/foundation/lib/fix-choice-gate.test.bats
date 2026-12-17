@@ -124,6 +124,28 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
   done
 }
 
+@test "the round brief makes the change a checked deferred finding names" {
+  r='is in this list because the owner chose to change it now: make the change its **Not now:** line names, unless an owner'"'"'s decision of this round names another'
+  grep -qF -- "$r" "$ROOT/workflow-src/prelude.js" || { echo "prelude: no Not now rule"; return 1; }
+  for f in "$ROOT"/workflows/profile-*.js; do
+    grep -qF -- "$r" "$f" || { echo "$(basename "$f"): no Not now rule"; return 1; }
+  done
+}
+
+@test "the Method B code stage makes the change a checked deferred finding names" {
+  r='is in this list because the owner chose to change it now: make the change its `**Not now:**` line names'
+  for p in bug feature refactor quick test; do
+    c="$(grep -F 'phase built from `fix_findings` instead' "$ROOT/skills/workflow-$p/SKILL.md")"
+    grep -qF -- "$r" <<<"$c" || { echo "workflow-$p: no Not now rule"; return 1; }
+  done
+}
+
+@test "task-documents says a checked deferred finding is changed now" {
+  t="$ROOT/skills/task-documents/SKILL.md"
+  grep -qF 'a round given one the owner checked makes the change its `**Not now:**` line names' "$t" \
+    || { echo "task-documents: no checked deferred rule"; return 1; }
+}
+
 @test "the Method B Done line names the recommended way when no decision chose one" {
   for p in bug feature refactor quick test; do
     d="$(awk '/^- \*\*Done\*\*/{f=1;print;next} f&&(/^- \*\*/||/^## /){exit} f' "$ROOT/skills/workflow-$p/SKILL.md")"
