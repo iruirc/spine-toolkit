@@ -1049,3 +1049,11 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
     || { echo "the run's own words: the recorded text is not per finding"; return 1; }
   ! grep -qF -- 'verbatim, with the ids' <<<"$g" || { echo "the run's own words still record the reply whole"; return 1; }
 }
+
+@test "a deferred finding a round left passes the check of the first line as checked" {
+  g="$(section "$S" 'Gating')"
+  for f in 'before `fix_choice_prompt` at a stop that shows the findings a round left, `--checked` with the ids of the deferred findings a round left' \
+           'or the bare id for a deferred finding no round left'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
