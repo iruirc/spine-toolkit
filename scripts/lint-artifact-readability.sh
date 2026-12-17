@@ -29,7 +29,8 @@ set -euo pipefail
 #                an open question of a section the open-questions gate reads, with two or more
 #                options and none ending in (recommended), or with more than one: the gate offers
 #                the options as buttons (scripts/lib/open_questions.py reads them, as
-#                scripts/open-questions.sh does)
+#                scripts/open-questions.sh does); a question of Open Questions or Known unknowns
+#                with no options at all: options absent
 #   calque       a phrase of a language file under skills/artifact-reader/languages that reads as a
 #                word-for-word translation or as code jargon (scripts/lib/prose.py calques(), one
 #                finding per phrase and heading; tables and quotes are searched too)
@@ -412,7 +413,7 @@ def finding_not_now_pass(text):
 
 def question_options_pass(path, text):
     records = open_questions(path, text.splitlines(True))[0]
-    return ['question-options: %s (%s)' % (p, r['id']) for r in records for p in [option_problem(r['options'])] if p]
+    return ['question-options: %s (%s)' % (p, r['id']) for r in records for p in [option_problem(r['options'], r['section'])] if p]
 
 
 limit = int(WPS) if WPS else words_per_sentence(os.path.abspath(DIR), 'lint-artifact-readability.sh')

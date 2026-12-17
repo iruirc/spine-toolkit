@@ -36,6 +36,9 @@ BOLD_LETTER = re.compile(r"^\*\*([A-ZА-ЯЁ])[.)]\s+(.*?)\*\*")
 NUMBER = re.compile(r"^\s*(\d+)[.)]\s+")
 OPTIONS_NONE = "options without (recommended)"
 OPTIONS_MANY = "options with more than one (recommended)"
+OPTIONS_ABSENT = "options absent"
+# The sections whose questions the owner answers by picking one of the options.
+DECIDES = {"open questions", "known unknowns"}
 
 
 def indent(line):
@@ -57,6 +60,12 @@ def read_section(title):
         if t == s or (t.startswith(s) and not t[len(s)].isalpha()):
             return title
     return None
+
+
+def _decides(section):
+    """True when the section is Open Questions or Known unknowns, by read_section's prefix rule."""
+    t = section.lower()
+    return any(t == s or (t.startswith(s) and not t[len(s)].isalpha()) for s in DECIDES)
 
 
 def items(path, lines, warns):
@@ -156,8 +165,14 @@ def options(lines, base):
     return out
 
 
-def option_problem(opts):
-    """OPTIONS_NONE or OPTIONS_MANY when two or more options lack exactly one mark, else None."""
+def option_problem(opts, section):
+    """OPTIONS_ABSENT when a question of Open Questions or Known unknowns has no options, OPTIONS_NONE
+    or OPTIONS_MANY when two or more options lack exactly one mark, else None.
+
+    section is the record's section, the heading title as written.
+    """
+    if not opts and _decides(section):
+        return OPTIONS_ABSENT
     marked = sum(o["recommended"] for o in opts)
     if len(opts) >= 2 and marked == 0:
         return OPTIONS_NONE
@@ -191,7 +206,7 @@ def collect(path, lines):
     warns = []
     records = [record(it) for it in items(path, lines, warns) if not CLOSED.match(it["head"])]
     for r in records:
-        problem = option_problem(r["options"])
+        problem = option_problem(r["options"], r["section"])
         if problem:
             warns.append((r["line"], problem))
     return records, sorted(warns)

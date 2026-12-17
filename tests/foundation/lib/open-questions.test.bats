@@ -24,7 +24,7 @@ field() { python3 -c 'import json,sys; [print(eval(sys.argv[1])) for i in json.l
   - ask the user on every conflict
 - [u2] Push payload size
 MD
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(field 'len(i["text"].splitlines())' <<<"$output")" = "$(printf '4\n1')" ] || { echo "$output"; return 1; }
   [ "$(field 'i["text"].splitlines()[-1]' <<<"$output" | head -1)" = '  - ask the user on every conflict' ] \
@@ -42,7 +42,7 @@ MD
 1. Pagination cursor or offset
 * [DEFERRED] Rate limits
 MD
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(field 'i["section"] + ": " + i["text"]' <<<"$output")" = "$(printf '%s\n%s' \
     'Designer questions: 2. Error copy for a lost connection' 'Backend questions: 1. Pagination cursor or offset')" ] \
@@ -60,7 +60,7 @@ MD
 ### Risks
 - a risk
 MD
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(field 'i["section"] + "|" + i["id"]' <<<"$output")" = 'Open Questions|Q1' ] || { echo "$output"; return 1; }
 }
@@ -73,7 +73,7 @@ MD
 Paragraph between two lists.
 - [u2] Second
 MD
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["text"]' <<<"$output")" = "$(printf '%s\n%s\n%s' '- [u1] First' '  - an option' '- [u2] Second')" ] \
     || { echo "$output"; return 1; }
 }
@@ -81,7 +81,7 @@ MD
 @test "the id is the leading token, or the first 80 characters" {
   long="$(printf 'x%.0s' $(seq 1 100))"
   printf '### Open questions\n- D12: pick a store\n- %s\n' "$long" >"$A"
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["id"]' <<<"$output")" = "$(printf 'D12\n%s' "${long:0:80}")" ] || { echo "$output"; return 1; }
 }
 
@@ -107,10 +107,10 @@ MD
   printf '### Open questions\n- Q1 in research\n' >"$A"
   printf '# Reproduce\n### Known unknowns\n- [u1] in reproduce\n' >"$BATS_TEST_TMPDIR/Reproduce.md"
   printf '# Plan\n- nothing here\n' >"$BATS_TEST_TMPDIR/Plan.md"
-  run "$OQ" "$A" "$BATS_TEST_TMPDIR/Reproduce.md"
+  run --separate-stderr "$OQ" "$A" "$BATS_TEST_TMPDIR/Reproduce.md"
   [ "$(field 'i["artifact"].rsplit("/", 1)[1] + " " + i["id"]' <<<"$output")" = "$(printf '%s\n%s' 'Research.md Q1' 'Reproduce.md [u1]')" ] \
     || { echo "$output"; return 1; }
-  run "$OQ" "$BATS_TEST_TMPDIR/Plan.md"
+  run --separate-stderr "$OQ" "$BATS_TEST_TMPDIR/Plan.md"
   [ "$status" -eq 0 ] && [ "$output" = '[]' ] || { echo "$output"; return 1; }
 }
 
@@ -135,25 +135,25 @@ MD
 - not an item
 ```
 MD
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["id"] + " " + str(len(i["text"].splitlines()))' <<<"$output")" = 'Q1 4' ] || { echo "$output"; return 1; }
 }
 
 @test "a file with CRLF line endings is read the same" {
   printf '### Open questions\r\n- Q1 first\r\n  - yes (recommended)\r\n' >"$A"
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$(field 'repr(i["text"]) + " " + i["recommended"]' <<<"$output")" = "'- Q1 first\\n  - yes (recommended)' yes" ] || { echo "$output"; return 1; }
 }
 
 @test "an item the file ends inside is still collected, an unclosed code block included" {
   printf '### Open questions\n- Q1 last\n  ```\n  - key: a\n' >"$A"
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["id"] + " " + str(len(i["text"].splitlines()))' <<<"$output")" = 'Q1 3' ] || { echo "$output"; return 1; }
 }
 
 @test "the Known unknowns template of feature-requirements yields a recommendation" {
   awk '/^```markdown$/{f=1;next} f&&/^```$/{exit} f' "$ROOT/skills/feature-requirements/SKILL.md" >"$A"
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["id"] + " " + str(i["recommended"])' <<<"$output" | grep '^\[u1\]')" = '[u1] <option A> — <why>' ] \
     || { echo "$output"; return 1; }
 }
@@ -176,7 +176,7 @@ MD
   **Rejected:** applying it to every item, because two discounts on one item can break the cap.
   **Decided by:** owner, 2026-11-07
 MD
-  run "$OQ" "$A"
+  run --separate-stderr "$OQ" "$A"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(field 'i["id"]' <<<"$output")" = 'Q3' ] || { echo "$output"; return 1; }
 }
@@ -240,7 +240,7 @@ MD
 @test "a question written as a paragraph under a read heading is reported on its line" {
   printf '## Open Questions\n\n**Q1. Which cache.** text\n\n- LRU (recommended)\n' >"$A"
   run --separate-stderr "$OQ" "$A"
-  [ "$stderr" = "open-questions: $A:3: $W2" ] || { echo "$stderr"; return 1; }
+  [ "$stderr" = "$(printf 'open-questions: %s:3: %s\nopen-questions: %s:5: options absent' "$A" "$W2" "$A")" ] || { echo "$stderr"; return 1; }
   [ "$(field 'i["text"]' <<<"$output")" = '- LRU (recommended)' ] || { echo "$output"; return 1; }
 }
 
@@ -254,7 +254,7 @@ MD
   printf '### Open Questions\n- Q1. a\n## %s\n- A (recommended)\n- B (recommended)\n**Q2. b**\n' "$RU_DECISIONS" >"$A"
   run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["id"]' <<<"$output")" = 'Q1' ] || { echo "$output"; return 1; }
-  [ "$stderr" = "open-questions: $A:3: $W1" ] || { echo "$stderr"; return 1; }
+  [ "$stderr" = "$(printf 'open-questions: %s:2: options absent\nopen-questions: %s:3: %s' "$A" "$A" "$W1")" ] || { echo "$stderr"; return 1; }
 }
 
 @test "a mark with no heading above is reported at its own line" {
@@ -394,7 +394,7 @@ MD
 MD
   run --separate-stderr "$OQ" "$A"
   [ "$(field '" ".join(str(o["label"]) for o in i["options"])' <<<"$output")" = "$(printf 'A B C\n')" ] || { echo "$output"; return 1; }
-  [ "$stderr" = "open-questions: $A:3: options without (recommended)" ] || { echo "$stderr"; return 1; }
+  [ "$stderr" = "$(printf 'open-questions: %s:3: options without (recommended)\nopen-questions: %s:7: options absent' "$A" "$A")" ] || { echo "$stderr"; return 1; }
 }
 
 @test "rule 5 says a question's sub-items are its options, one of two or more recommended" {
@@ -465,6 +465,7 @@ MD
   - memory
   - disk
 - Q4. Still open?
+  - Yes
 MD
   run --separate-stderr "$OQ" "$A"
   [ "$(field 'i["id"]' <<<"$output")" = 'Q4' ] && [ -z "$stderr" ] || { echo "$output $stderr"; return 1; }
@@ -482,4 +483,53 @@ MD
   [ "$(opts <<<"$output")" = 'None:Prefix and suffix (removes the glob and keeps old copies):True|None:Strict parsing (drops copies with an odd label):True|None:startsWith and endsWith:False' ] \
     || { echo "$output"; return 1; }
   [ "$stderr" = "open-questions: $A:2: options with more than one (recommended)" ] || { echo "$stderr"; return 1; }
+}
+
+@test "an open question without options is reported on stderr as options absent" {
+  cat >"$A" <<'MD'
+## Open questions
+
+- **Q1.** Should checkout refuse an expired promo code? Recommendation: refuse.
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(field 'len(i["options"])' <<<"$output")" = 0 ] || { echo "$output"; return 1; }
+  [ "$stderr" = "open-questions: $A:3: options absent" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a known unknown without options is reported too" {
+  cat >"$A" <<'MD'
+## Requirements
+### Known unknowns
+- [u1] Push payload size
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$stderr" = "open-questions: $A:3: options absent" ] || { echo "$stderr"; return 1; }
+}
+
+@test "designer and backend questions without options are not reported" {
+  cat >"$A" <<'MD'
+## Requirements
+### Designer questions
+1. Error copy for a lost connection
+### Backend questions
+1. Rate limit of the cart API
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(field 'i["id"]' <<<"$output" | wc -l | tr -d ' ')" = 2 ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a question with one option is not reported" {
+  cat >"$A" <<'MD'
+## Open questions
+
+- Q1. Should checkout refuse an expired promo code?
+  - Refuse
+MD
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }

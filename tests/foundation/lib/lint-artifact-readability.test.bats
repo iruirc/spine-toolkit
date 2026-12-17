@@ -704,6 +704,15 @@ oq() { # $1 = the marks of A and B, as "  " / "R " / "RR"
   expect 1 'Research.md: question-options: options with more than one (recommended) (Q1)'
 }
 
+@test "a question without options is a question-options finding" {
+  write Research.md <<'MD'
+## Open questions
+
+- **Q1.** Should checkout refuse an expired promo code? Recommendation: refuse.
+MD
+  expect 1 'Research.md: question-options: options absent (Q1)'
+}
+
 @test "a question with exactly one recommended option passes" {
   oq 'R ' | write Reproduce.md
   expect 0
