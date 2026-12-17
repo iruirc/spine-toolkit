@@ -81,7 +81,8 @@ section() { # $1 = file, $2 = heading text without "## "
 @test "the skill stays within its budget and ships no locales" {
   n="$(wc -l < "$SKILL" | tr -d ' ')"
   # 130 until ## Module parts (2026-12): the section is the rule for a declared module, not prose.
-  [ "$n" -le 150 ] || { echo "SKILL.md is $n lines, budget 150"; return 1; }
+  # 160 after the shared-state rule of ## Module parts (2026-12).
+  [ "$n" -le 160 ] || { echo "SKILL.md is $n lines, budget 160"; return 1; }
   [ ! -d "$ROOT/skills/phase-verification/locales" ] || { echo "phase-verification must not carry locales/"; return 1; }
 }
 
@@ -175,4 +176,12 @@ section() { # $1 = file, $2 = heading text without "## "
 
 @test "the forecast says a declared module runs whole only at Validation" {
   grep -qF '`test_scopes`' "$ROOT/skills/run-forecast/SKILL.md" || { echo "run-forecast does not mention test_scopes"; return 1; }
+}
+
+@test "a shared process state across parts runs the module whole" {
+  mp="$(section "$SKILL" 'Module parts')"
+  grep -qF 'state of the whole process' <<<"$mp" || { echo "the section does not name a state of the whole process"; return 1; }
+  grep -qF 'another part' <<<"$mp" || { echo "the section does not name the other part that sets it"; return 1; }
+  grep -qF 'the module whole' <<<"$mp" || { echo "the section does not send such a phase to the module whole"; return 1; }
+  grep -F '`cli`' <<<"$mp" | grep -qF '`i18n`' || { echo "no example row names the parts cli and i18n"; return 1; }
 }

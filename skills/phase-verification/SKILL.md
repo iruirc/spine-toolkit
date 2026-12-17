@@ -58,6 +58,12 @@ Every file of the phase's diff in a declared module is mapped in this order, and
 | `surface` | the same: the module's build already covers every consumer inside it |
 | `behaviour` | + the tests of the parts the usage search finds observing the change, by class |
 
+A state of the whole process — a singleton, a global setting, a static field — breaks the isolation of parts: when code or a test the phase edits reads or sets one that code or a test of another part also sets, a run of the edited part alone can pass while the module run at Validation fails. The usage search looks for such a state as for any rung, and the phase runs the module whole; the **Verification:** line names the state.
+
+| Phase | Rung |
+|---|---|
+| edits a test of part `cli` that checks a message text which a test of part `i18n` configures | the module whole — the state is the message language the `i18n` test sets |
+
 The phase's rung is the higher of what the questions give for its parts and for its dependent modules. A part that has no tests gets no checkbox, and the line says `` `<part>`: no tests ``; the build and the `always` sets still cover it. A run of parts gets no `ran:` line, as a run of named classes gets none, so Validation never carries it and runs the module whole itself.
 
 The platform's `test-frameworks`, its `## Module parts` (topic **testing**), says how parts and `always` names become a command. Where the platform has no such section, the declaration does not apply to its modules: the phase runs the module whole, the line says `` `## TestScopes` does not apply: the platform has no module parts ``, and finding 3 does not follow.
