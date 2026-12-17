@@ -90,10 +90,11 @@ def _cut_leave(text):
 
 def _trim(text):
     """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , on its
-    first line, then the connectors and fillers that open it, with the spaces and commas after each,
-    while words remain after them ("and fix" is "fix", a lone "but" stays); and trailing whitespace , and
-    ;. A separator after a line break is the owner's own (a list bullet), and a - or – right before a
-    digit is a sign ("-5 pt"): both stay. At the end it loses the fillers and connectors that only join
+    first line, then the connectors that open it, with the spaces and commas after each, while words
+    remain after them ("and fix" is "fix", a lone "but" stays; a filler such as "too" or "both" at the
+    start is the owner's words and stays); and trailing whitespace , and ;. A separator after a line
+    break is the owner's own (a list bullet), and a - or – right before a digit is a sign ("-5 pt"):
+    both stay. At the end it loses the fillers and connectors that only join
     it to the next id, with the , before them ("rename, and"), a list marker - * or • standing alone
     after whitespace, the bullet of the next line's id, and one final period that does not follow another
     ("rename." is "rename"); an ellipsis, "!" and "?" are the owner's and stay."""
@@ -109,7 +110,7 @@ def _trim(text):
     while True:
         lead = re.match(r'[^\W_]+', text)
         rest = re.sub(r'^[\s,]+', '', text[lead.end():]) if lead else ''
-        if lead and lead.group().casefold() in JOINERS and _words(rest):
+        if lead and lead.group().casefold() in CONNECTORS and _words(rest):
             text = rest
         else:
             break

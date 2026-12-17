@@ -166,8 +166,8 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
-@test "a piece keeps an ellipsis, ! and ?, an inner period and a lone connector" {
-  for reply in 'm1: rename...' 'm1: rename..' 'm1: rename!' 'm1: rename?' 'm1: use v1.2 api' 'm1: rename and move' 'm1: but'; do
+@test "a piece keeps an ellipsis, ! and ?, an inner period, a lone connector and a leading filler" {
+  for reply in 'm1: too verbose, cut it' 'm1: both need it' 'm1: rename...' 'm1: rename..' 'm1: rename!' 'm1: rename?' 'm1: use v1.2 api' 'm1: rename and move' 'm1: but'; do
     rm -f "$RUN"; decide "$reply"
     [ "$(jv "$RUN" 'dec(d)[0]["text"]')" = "\"${reply#m1: }\"" ] || { echo "$reply"; jv "$RUN" 'dec(d)'; return 1; }
   done

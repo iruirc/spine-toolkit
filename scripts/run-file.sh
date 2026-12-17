@@ -27,8 +27,8 @@
 #          first line, and of a closing ";" or ",", trailing fillers with the "," before them, and a
 #          list marker alone at the end (a dash right before a digit and a separator after a line
 #          break stay), less a leave phrase the next id took. A piece also loses the connectors (and,
-#          but and their Russian kin) and fillers it opens with while words remain, those it ends
-#          with, and a lone final period; "!", "?" and an ellipsis at the end are the owner's. Ids
+#          but and their Russian kin) it opens with while words remain, the fillers and connectors it
+#          ends with, and a lone final period; "!", "?" and an ellipsis at the end are the owner's. Ids
 #          with the same words form one decision, in order of first mention, kept beside each one's
 #          title as fix-choice.sh list prints it; a bare id, with no words of its own, and a left id
 #          get none. A reply with no decision to record - it names none, only leaves, or names only
