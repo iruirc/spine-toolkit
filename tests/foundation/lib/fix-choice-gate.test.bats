@@ -141,6 +141,30 @@ fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dr
   done
 }
 
+@test "the round brief fixes a fix-or-leave finding the owner checked" {
+  r='A finding with neither **Ways:** nor **Not now:** whose recommendation chooses between one change and leaving it as it is, is in this list because the owner chose to change it: make that change, unless an owner'"'"'s decision of this round names another.'
+  grep -qF -- "$r" "$ROOT/workflow-src/prelude.js" || { echo "prelude: no fix-or-leave rule"; return 1; }
+  for f in "$ROOT"/workflows/profile-*.js; do
+    grep -qF -- "$r" "$f" || { echo "$(basename "$f"): no fix-or-leave rule"; return 1; }
+  done
+}
+
+@test "the Method B code stage fixes a fix-or-leave finding the owner checked" {
+  r='A finding with neither `**Ways:**` nor `**Not now:**` whose recommendation chooses between one change and leaving it as it is, is in this list because the owner chose to change it: make that change, unless an owner'"'"'s decision of this round names another.'
+  for p in bug feature refactor quick test; do
+    c="$(grep -F 'phase built from `fix_findings` instead' "$ROOT/skills/workflow-$p/SKILL.md")"
+    grep -qF -- "$r" <<<"$c" || { echo "workflow-$p: no fix-or-leave rule"; return 1; }
+  done
+}
+
+@test "a fix-or-leave choice is no needs_way" {
+  step="$(grep -F '2. The window. Print `fix_choice_auq_intro`' "$S")"
+  [ -n "$step" ] || { echo "orchestrator: no step 2 of the fix choice"; return 1; }
+  grep -qF 'chooses between one change and leaving it as it is' <<<"$step" || { echo "step 2: no fix-or-leave exception"; return 1; }
+  grep -qF 'does not take `fix_choice_reason_needs_way` for that choice' <<<"$step" || { echo "step 2: the exception does not name needs_way"; return 1; }
+  grep -qF 'A finding a round left is not such a finding' <<<"$step" || { echo "step 2: the exception does not exclude a finding a round left"; return 1; }
+}
+
 @test "task-documents says a checked deferred finding is changed now" {
   t="$ROOT/skills/task-documents/SKILL.md"
   grep -qF 'when the owner checks one, the round makes the change its `**Not now:**` line names' "$t" \

@@ -230,6 +230,22 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
   done
 }
 
+@test "every reviewer brief carries the finding format once" {
+  n=0
+  for t in $REVIEW_BRIEFS; do
+    b="$(stage_brief "${t%%:*}" "${t##*:}")"
+    [ "$(count '${FINDING_FORMAT}' <<<"$b")" -eq 1 ] || { echo "profile-${t%%:*}.js ${t##*:}: the finding format is not there exactly once"; return 1; }
+    n=$((n + 1))
+  done
+  [ "$n" -eq 7 ] || { echo "checked $n brief(s), expected 7"; return 1; }
+  f="$(grep -F 'const FINDING_FORMAT = ' "$ROOT/workflow-src/prelude.js")"
+  [ -n "$f" ] || { echo "prelude.js: no FINDING_FORMAT constant"; return 1; }
+  [ "$(grep -c 'const FINDING_FORMAT = ' "$ROOT/workflow-src/prelude.js")" -eq 1 ] || { echo "prelude.js: FINDING_FORMAT declared more than once"; return 1; }
+  for t in '**Ways:**' '**Not now:**' '(recommended)' 'DISCOUNTS' 'CAMPAIGNS'; do
+    grep -qF -- "$t" <<<"$f" || { echo "FINDING_FORMAT does not carry: $t"; return 1; }
+  done
+}
+
 @test "the Reproduce brief lints Reproduce.md once and carries the question format" {
   b="$(stage_brief bug Reproduce)"
   [ "$(count "$(sentence_2 Reproduce)" <<<"$b")" -eq 1 ] || { echo "profile-bug.js Reproduce: the Reproduce.md lint sentence is not there exactly once"; return 1; }
