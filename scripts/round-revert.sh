@@ -7,7 +7,10 @@
 #        scripts/round-revert.sh green <task-dir>                 # newest passing _archive/Validation-*.md that
 #                                                                 # checked the reviewed code in every repository
 # The round is what `task-ranges.sh ranges <task-dir> --since reviewed` reports. The tasks folder is
-# left as it is: a commit of the round that holds task documents keeps them. green takes a copy only
+# left as it is: a commit of the round that holds task documents keeps them. A repository is dirty when
+# `task-ranges.sh dirty` names it (uncommitted work the [BASE_DIRTY] record did not hold) or when an
+# uncommitted path in it is a file the revert rewrites; uncommitted work the base held, in any other
+# file, stays as it is, and the revert commit holds only the files of the reverse diff. green takes a copy only
 # when, in every repository of the round's ranges, its [VALIDATED_COMMIT] sha has the tree of the
 # [REVIEWED_COMMIT] sha outside the tasks folder: the code a revert puts back is the code it checked.
 # Exit:  0; 1 when the revert is refused (stdout `dirty <repo>`, `rewritten <repo>`, `unknown <repo>`,
@@ -89,11 +92,28 @@ def exclusion(top, tasks):
     return [] if rel == '..' or rel.startswith('..' + os.sep) else [':(exclude)' + rel]
 
 
-def dirty(top, tasks):
-    r = git(top, 'status', '--porcelain', '--untracked-files=all', '--', '.', *exclusion(top, tasks))
+def base_dirty_repos():
+    # The repositories task-ranges.sh dirty names: uncommitted work the base did not hold.
+    r = subprocess.run([os.path.join(SCRIPTS, 'task-ranges.sh'), 'dirty', TASK_ARG], capture_output=True, text=True)
+    if r.returncode != 0:
+        fail(r.stderr.strip() or 'task-ranges.sh dirty failed')
+    return set(r.stdout.split('\n')) - {''}
+
+
+def uncommitted_paths(top, tasks):
+    r = git(top, 'status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', '--', '.',
+            *exclusion(top, tasks))
     if r.returncode != 0:
         fail('git status failed in %s' % top)
-    return bool(r.stdout.strip())
+    return {e[3:] for e in r.stdout.split(b'\0') if len(e) > 3}
+
+
+def undo_paths(top, tasks, sha):
+    # The files the reverse diff touches, both sides of a rename; None when git cannot say.
+    r = git(top, 'diff', '--name-only', '-z', '--no-renames', sha, 'HEAD', '--', '.', *exclusion(top, tasks))
+    if r.returncode != 0:
+        return None
+    return sorted(p for p in r.stdout.split(b'\0') if p)
 
 
 def reviewed_ranges():
@@ -115,12 +135,17 @@ def reviewed_ranges():
 def round_repos():
     tasks, home, repos = reviewed_ranges()
     refused, found = [], []
+    held_dirty = base_dirty_repos()
     for rel, info in sorted(repos.items()):
         top = os.path.realpath(os.path.join(home, rel))
         if info['state'] != 'ok':
             refused.append('%s %s' % (info['state'], rel))
         elif info['commits']:
-            if dirty(top, tasks):
+            touched = undo_paths(top, tasks, info['range'].split('..')[0])
+            # A file the revert rewrites cannot hold uncommitted edits, whoever made them.
+            if touched is None:
+                refused.append('apply-failed ' + rel)
+            elif rel in held_dirty or set(touched) & uncommitted_paths(top, tasks):
                 refused.append('dirty ' + rel)
             found.append((rel, top, info['range']))
     return tasks, found, refused
@@ -129,9 +154,10 @@ def round_repos():
 def undo_diff(top, tasks, rng):
     sha = rng.split('..')[0]
     r = git(top, 'diff', '--binary', sha, 'HEAD', '--', '.', *exclusion(top, tasks))
-    if r.returncode != 0:
+    paths = undo_paths(top, tasks, sha)
+    if r.returncode != 0 or paths is None:
         return None
-    return r.stdout
+    return r.stdout, paths
 
 
 if CMD == 'green':
@@ -149,23 +175,25 @@ if CMD == 'check':
 # apply: every reverse patch must fit before any repository changes.
 patches = []
 for rel, top, rng in found:
-    diff = undo_diff(top, tasks, rng)
-    if diff is None or (diff and git(top, 'apply', '-R', '--check', stdin=diff).returncode != 0):
+    undo = undo_diff(top, tasks, rng)
+    if undo is None or (undo[0] and git(top, 'apply', '-R', '--check', stdin=undo[0]).returncode != 0):
         refused.append('apply-failed ' + rel)
-    elif diff:
-        patches.append((rel, top, diff))
+    elif undo[0]:
+        patches.append((rel, top, undo[0], undo[1]))
 if refused:
     print('\n'.join(refused))
     sys.exit(1)
 
 done, left = [], []
-for rel, top, diff in patches:
+for rel, top, diff, paths in patches:
     before = git(top, 'rev-parse', 'HEAD').stdout.decode().strip()
     if git(top, 'apply', '-R', '--index', stdin=diff).returncode != 0:
         committed = False  # git apply is atomic: nothing of this repository changed
     else:
-        # Only the paths of the revert: task documents someone staged stay staged and uncommitted.
-        committed = git(top, 'commit', '-q', '-m', MESSAGE, '--', '.', *exclusion(top, tasks)).returncode == 0
+        # Only the files of the reverse diff: task documents someone staged and the environment the base
+        # held stay as they were, staged or not and uncommitted.
+        committed = git(top, '--literal-pathspecs', 'commit', '-q', '-m', MESSAGE, '--pathspec-from-file=-',
+                        '--pathspec-file-nul', stdin=b'\0'.join(paths) + b'\0').returncode == 0
         if not committed and git(top, 'apply', '--index', stdin=diff).returncode != 0:
             left.append(rel)  # the round's own diff did not put the tree back
     if not committed:

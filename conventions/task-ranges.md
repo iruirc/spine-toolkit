@@ -89,7 +89,7 @@ contract field (its Resolution Algorithm, step 5.6), and Review runs
 `ranges --since <review_since> --fallback base` itself, as its first step — `--fallback` left out at
 `base`. A count taken before a stage that changes code says nothing about what Review reads: the
 range ends at `HEAD`, so a zero there is the state before the commit, never an empty range.
-`scripts/round-revert.sh` reads `ranges --since reviewed` to undo a fix round's code in every repository, all or nothing, leaving the task root as it is; its `green` takes an archived `Validation.md` only when, in each of those repositories, the copy's `[VALIDATED_COMMIT]` sha has the tree of the `[REVIEWED_COMMIT]` sha outside the task root.
+`scripts/round-revert.sh` reads `ranges --since reviewed` to undo a fix round's code in every repository, all or nothing, leaving the task root as it is and refusing a repository that `dirty` names or that holds uncommitted edits in a file the revert rewrites (the revert commit holds only the files of the reverse diff, so uncommitted work the base held stays uncommitted); its `green` takes an archived `Validation.md` only when, in each of those repositories, the copy's `[VALIDATED_COMMIT]` sha has the tree of the `[REVIEWED_COMMIT]` sha outside the task root.
 `validated` reads `Validation.md` and has no fallback: with no `[VALIDATED_COMMIT]` line a
 repository is `unknown`, never measured from a merge base, because a Validation that did not end
 PASSED or PASSED_WITH_FLAKES has validated nothing.

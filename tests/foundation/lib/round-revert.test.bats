@@ -25,11 +25,11 @@ setup() {
 
 repo() { git -C "$1" init -q -b main; commit "$1" "$2"; }
 
-commit() { # $1 repository, $2 file inside it: one commit that touches only that file
+commit() { # $1 repository, $2 file inside it: one commit that holds only that file, whatever else is staged
   mkdir -p "$(dirname "$1/$2")"
   echo "$2 $RANDOM" >>"$1/$2"
   git -C "$1" add -- "$2"
-  git -C "$1" -c user.name=t -c user.email=t@t commit -qm "$2"
+  git -C "$1" -c user.name=t -c user.email=t@t commit -qm "$2" -- "$2"
 }
 
 head_of() { git -C "$1" rev-parse HEAD; }
@@ -91,6 +91,81 @@ head_of() { git -C "$1" rev-parse HEAD; }
   grep -qF "dirty Packages/Core" <<<"$output" || { echo "$output"; return 1; }
   [ "$(head_of "$PROJ")" = "$p" ]
   [ "$(head_of "$PROJ/Packages/Core")" = "$c" ]
+}
+
+@test "uncommitted work the base held does not refuse the revert" {
+  # An environment the project keeps uncommitted: a staged edit and an untracked file, held by the base.
+  echo "# env" >>"$PROJ/.gitignore"
+  git -C "$PROJ" add .gitignore
+  echo env >"$PROJ/env.local"
+  "$TR" record "$TASK"
+  grep -q '^\[BASE_DIRTY\] = \.: ' "$TASK/Base.md"
+  commit "$PROJ" app.txt
+  commit "$PROJ/Packages/Core" core.txt
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(git -C "$PROJ" show "$P0:app.txt")" = "$(cat "$PROJ/app.txt")" ]
+  [ "$(git -C "$PROJ" log -1 --format=%s)" = "fix: undo" ]
+  [ "$(git -C "$PROJ" show --name-only --format= HEAD)" = "app.txt" ] || { git -C "$PROJ" show --stat HEAD; return 1; }
+  [ "$(git -C "$PROJ" status --porcelain -- .gitignore env.local)" = "$(printf 'M  .gitignore\n?? env.local')" ]
+  [ "$(cat "$PROJ/env.local")" = env ]
+}
+
+@test "uncommitted work in a file the revert touches refuses it" {
+  echo env >>"$PROJ/app.txt"
+  cp "$PROJ/app.txt" "$BATS_TEST_TMPDIR/held"
+  "$TR" record "$TASK"
+  git -C "$PROJ" checkout -q -- app.txt
+  commit "$PROJ" app.txt
+  commit "$PROJ/Packages/Core" core.txt
+  # The base held this edit of app.txt (same content as when recorded), but the round changed that file too.
+  cp "$BATS_TEST_TMPDIR/held" "$PROJ/app.txt"
+  [ -z "$("$TR" dirty "$TASK")" ]
+  p="$(head_of "$PROJ")"
+  c="$(head_of "$PROJ/Packages/Core")"
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "dirty ." ] || { echo "$output"; return 1; }
+  [ "$(head_of "$PROJ")" = "$p" ]
+  [ "$(head_of "$PROJ/Packages/Core")" = "$c" ]
+  cmp -s "$PROJ/app.txt" "$BATS_TEST_TMPDIR/held"
+}
+
+@test "uncommitted work the base held, changed since, refuses the revert" {
+  echo env >"$PROJ/env.local"
+  "$TR" record "$TASK"
+  commit "$PROJ" app.txt
+  echo more >>"$PROJ/env.local"
+  p="$(head_of "$PROJ")"
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "dirty ." ] || { echo "$output"; return 1; }
+  [ "$(head_of "$PROJ")" = "$p" ]
+}
+
+@test "a repository with no [REVIEWED_COMMIT] record is unknown and nothing changes" {
+  commit "$PROJ" app.txt
+  commit "$PROJ/Packages/Core" core.txt
+  grep -v 'Packages/Core' "$TASK/Review.md" >"$TASK/Review.tmp"
+  mv "$TASK/Review.tmp" "$TASK/Review.md"
+  p="$(head_of "$PROJ")"
+  c="$(head_of "$PROJ/Packages/Core")"
+  app="$(cat "$PROJ/app.txt")"
+  run "$RR" check "$TASK"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "unknown Packages/Core" ] || { echo "$output"; return 1; }
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "unknown Packages/Core" ] || { echo "$output"; return 1; }
+  [ "$(head_of "$PROJ")" = "$p" ]
+  [ "$(head_of "$PROJ/Packages/Core")" = "$c" ]
+  [ "$(cat "$PROJ/app.txt")" = "$app" ]
+  [ -z "$(git -C "$PROJ" status --porcelain --untracked-files=all -- . ':(exclude)Tasks')" ]
+  # green refuses too: with no reviewed sha for a repository no copy can be compared with it.
+  copy Validation-2026-12-01T100000.md PASSED
+  run "$RR" green "$TASK"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ -z "$output" ]
 }
 
 @test "a rewritten history refuses the revert" {
