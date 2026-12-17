@@ -203,6 +203,7 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
     'comes in a window again' 'is asked back, and nothing is recorded until it is' '`questions_dialog` itself does not change'
   exc="$(sed -n 's/.*\(with one exception.*itself does not change\).*/\1/p' <<<"$p")"
   [ -n "$exc" ] || { echo "no exception sentence"; return 1; }
+  has "$exc" '**Q-by-Q resolution dialog.**' '**After Plan: the estimation gate.**' 'settles no outcome' 'when in doubt, is asked back'
   ! grep -qF 'fix choice' <<<"$exc" || { echo "the exception names the fix choice"; return 1; }
 }
 
@@ -217,11 +218,13 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   skip=$(grep -bo 'stage_done_dialog_skip_word' <<<"$a3" | head -1 | cut -d: -f1)
   none=$(grep -bo 'settles no outcome' <<<"$a3" | head -1 | cut -d: -f1)
   [ "$skip" -lt "$none" ] || { echo "the skip and cancel words are not read first"; return 1; }
+  defer=$(grep -bo 'asks to defer' <<<"$a3" | head -1 | cut -d: -f1)
+  [ -n "$defer" ] && [ "$defer" -lt "$none" ] || { echo "a typed defer is not read before the outcome"; return 1; }
 }
 
 @test "the estimation gate under buttons: text that settles nothing writes nothing and goes to the discussion" {
   b="$(egate | grep -F -- '- `buttons`:')"
-  has "$b" 'Text in "Other" that settles the condition is `resolved`' 'settles nothing writes nothing' 'no `set`' \
+  has "$b" 'text that settles the condition is `resolved`' 'settles nothing writes nothing' 'no `set`' \
     'no log entry' 'as **The discussion (`questions_dialog = discuss`).** says for `buttons`'
   ! grep -qF 'Text in "Other" is `resolved`' <<<"$b" || { echo "any Other text is still resolved"; return 1; }
 }
@@ -235,4 +238,12 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
 @test "one stop, one way to answer: under buttons an item whose Other text settles no outcome goes to the discussion" {
   line="$(grep -F '**One stop, one decision, one way to answer.**' "$S")"
   has "$line" 'under `buttons`' 'settles no outcome' 'in a window again'
+}
+
+@test "the estimation gate under buttons: text that asks to accept or defer the row is that button" {
+  b="$(egate | grep -F -- '- `buttons`:')"
+  has "$b" 'asks to accept or defer the row is `estimation_row_accept` or `estimation_row_defer`'
+  acc=$(grep -bo 'asks to accept or defer' <<<"$b" | head -1 | cut -d: -f1)
+  none=$(grep -bo 'settles nothing' <<<"$b" | head -1 | cut -d: -f1)
+  [ "$acc" -lt "$none" ] || { echo "a typed accept or defer is not read before the outcome"; return 1; }
 }
