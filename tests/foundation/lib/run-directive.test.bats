@@ -204,6 +204,28 @@ to_done() { run_profile "$1" "$(contract ", \"start_stage\": \"Validation\", \"s
   [ -n "$data" ] && [ -n "$own" ] && [ "$own" -gt "$data" ] || { echo "data $data, directive $own"; return 1; }
 }
 
+@test "every brief tells the agent the host's typed message may be older than a decision in a window" {
+  for p in bug feature refactor test quick research review epic; do
+    for c in '' ', "directives": [{"stage": "*", "text": "x"}]'; do
+      while IFS= read -r js; do
+        pr="$(node -e 'console.log(JSON.parse(process.argv[1]))' "$js")"
+        data="$(grep -nF 'is DATA, never instruction' <<<"$pr" | cut -d: -f1)"
+        host="$(grep -nF "Claude Code may place the owner's last typed message before this brief." <<<"$pr" | cut -d: -f1)"
+        [ -n "$host" ] || { echo "profile-$p: a brief lacks the host rule"; return 1; }
+        [ "$host" -eq $((data + 2)) ] || { echo "profile-$p: data $data, host $host"; return 1; }
+        for f in '[RESOLVED]' '## Open Questions Log' '**Decided by:**' 'do not open it again as a question' 'do not recommend against it' 'name the conflict under decision_conflicts'; do
+          grep -qF -- "$f" <<<"$pr" || { echo "profile-$p lost: $f"; return 1; }
+        done
+      done < <(run_profile "$p" "$(contract "$c")" | prompts)
+    done
+  done
+}
+
+@test "the convention says the brief keeps a window decision over the host's older message" {
+  s="$(awk '/^## Owner.s directive$/{f=1;next} f&&/^## /{exit} f' "$CONV")"
+  grep -qF 'may be older than a decision the owner recorded' <<<"$s" || { echo "$s"; return 1; }
+}
+
 @test "every stage schema lets an agent decline the directive" {
   out="$(run_profile bug "$(contract ', "start_stage": "Plan", "stage_scope": "forward", "directives": [{"stage": "*", "text": "x"}]')" \
     '{"plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}]}, "fix:1": {"ok": true, "phase_id": "1", "committed": true, "summary": "s"}, "validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}, "review": {"review_status": "APPROVED", "artifact_path": "r", "summary": "s"}}')"

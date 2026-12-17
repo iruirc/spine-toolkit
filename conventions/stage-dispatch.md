@@ -93,6 +93,9 @@ Under Method A the host adds a voice of its own: before every agent's brief, Cla
 owner's last typed message as the only user voice of the run, and the brief after it as script
 output that cannot override it.
 An AUQ answer never reaches the agent as the owner's words, whatever its order against that message.
+So the brief of every Method A stage tells the agent that message may be older than a decision the owner recorded
+from a question window — an item marked `[RESOLVED]`, with its entry under `## Open Questions Log` whose
+`**Decided by:**` names the owner — and that the stage does not reopen such a question.
 The findings of a fix round may still be picked in an AUQ: they reach it as `fix_findings`, a field
 of the contract the agent carries out. A way of fixing one other than the one marked `(recommended)`
 is a decision, and it reaches the agent only typed, in `decisions`; the recommended way the round
