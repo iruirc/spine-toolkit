@@ -105,6 +105,57 @@ head_of() { git -C "$1" rev-parse HEAD; }
   [ "$(head_of "$PROJ")" = "$p" ]
 }
 
+hook() { # $1 repository, $2 script body: a pre-commit hook that runs it and fails the commit
+  git -C "$1" config core.hooksPath .git/hooks
+  mkdir -p "$1/.git/hooks"
+  printf '#!/bin/sh\n%s\nexit 1\n' "$2" >"$1/.git/hooks/pre-commit"
+  chmod +x "$1/.git/hooks/pre-commit"
+}
+
+@test "a failed commit in a later repository rolls back the earlier ones" {
+  commit "$PROJ" app.txt
+  commit "$PROJ" Tasks/ACTIVE/001-x/Plan.md
+  commit "$PROJ/Packages/Core" core.txt
+  hook "$PROJ/Packages/Core" ':'
+  p="$(head_of "$PROJ")"
+  c="$(head_of "$PROJ/Packages/Core")"
+  app="$(cat "$PROJ/app.txt")"
+  plan="$(cat "$TASK/Plan.md")"
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF "apply-failed Packages/Core" <<<"$output" || { echo "$output"; return 1; }
+  ! grep -q rollback-failed <<<"$output"
+  [ "$(head_of "$PROJ")" = "$p" ]
+  [ "$(head_of "$PROJ/Packages/Core")" = "$c" ]
+  [ "$(cat "$PROJ/app.txt")" = "$app" ]
+  [ "$(cat "$TASK/Plan.md")" = "$plan" ]
+  [ -z "$(git -C "$PROJ" status --porcelain -- app.txt)" ]
+  [ -z "$(git -C "$PROJ/Packages/Core" status --porcelain)" ]
+}
+
+@test "a rollback that fails names the repository left reverted" {
+  commit "$PROJ" app.txt
+  commit "$PROJ/Packages/Core" core.txt
+  # The hook fails the commit in Core and edits a file the revert of the project changed.
+  hook "$PROJ/Packages/Core" "echo late >>'$PROJ/app.txt'"
+  c="$(head_of "$PROJ/Packages/Core")"
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF "apply-failed Packages/Core" <<<"$output" || { echo "$output"; return 1; }
+  grep -qxF "rollback-failed ." <<<"$output" || { echo "$output"; return 1; }
+  [ "$(head_of "$PROJ/Packages/Core")" = "$c" ]
+}
+
+@test "apply commits only the revert, not task documents someone staged" {
+  commit "$PROJ" app.txt
+  echo notes >>"$TASK/Notes.md"
+  git -C "$PROJ" add Tasks/ACTIVE/001-x/Notes.md
+  run "$RR" apply "$TASK" -m "fix: undo"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$(git -C "$PROJ" show --name-only --format= HEAD | grep Notes.md)" ]
+  [ "$(git -C "$PROJ" status --porcelain -- Tasks/ACTIVE/001-x/Notes.md)" = "A  Tasks/ACTIVE/001-x/Notes.md" ]
+}
+
 @test "green picks the newest passing archive" {
   mkdir -p "$TASK/_archive"
   printf '[VALIDATION_STATUS] = PASSED\n' >"$TASK/_archive/Validation-2026-12-01T100000.md"

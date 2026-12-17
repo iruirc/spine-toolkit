@@ -8,7 +8,8 @@
 # The round is what `task-ranges.sh ranges <task-dir> --since reviewed` reports. The tasks folder is
 # left as it is: a commit of the round that holds task documents keeps them.
 # Exit:  0; 1 when the revert is refused (stdout `dirty <repo>`, `rewritten <repo>`, `unknown <repo>`,
-#        `apply-failed <repo>`; nothing changed in any repository) or when green finds none; 2 on a usage error.
+#        `apply-failed <repo>`; nothing changed in any repository, or `rollback-failed <repo>` lines after
+#        `apply-failed` for a repository the rollback could not put back, left reverted) or when green finds none; 2 on a usage error.
 set -euo pipefail
 
 usage() { echo "usage: $0 check|green <task-dir> | apply <task-dir> -m <message>" >&2; exit 2; }
@@ -55,7 +56,7 @@ def green():
 
 def exclusion(top, tasks):
     rel = os.path.relpath(tasks, top)
-    return [] if rel.startswith('..') else [':(exclude)' + rel]
+    return [] if rel == '..' or rel.startswith('..' + os.sep) else [':(exclude)' + rel]
 
 
 def dirty(top, tasks):
@@ -123,20 +124,24 @@ if refused:
     print('\n'.join(refused))
     sys.exit(1)
 
-done = []
+done, left = [], []
 for rel, top, diff in patches:
     before = git(top, 'rev-parse', 'HEAD').stdout.decode().strip()
     if git(top, 'apply', '-R', '--index', stdin=diff).returncode != 0:
-        committed = False
+        committed = False  # git apply is atomic: nothing of this repository changed
     else:
-        committed = git(top, 'commit', '-q', '-m', MESSAGE).returncode == 0
-        if not committed:
-            git(top, 'apply', '--index', stdin=diff)  # the round's own diff puts the tree back
+        # Only the paths of the revert: task documents someone staged stay staged and uncommitted.
+        committed = git(top, 'commit', '-q', '-m', MESSAGE, '--', '.', *exclusion(top, tasks)).returncode == 0
+        if not committed and git(top, 'apply', '--index', stdin=diff).returncode != 0:
+            left.append(rel)  # the round's own diff did not put the tree back
     if not committed:
         # Take back each revert already committed. --keep leaves what the tasks folder holds uncommitted.
-        for _, t, b in done:
-            git(t, 'reset', '-q', '--keep', b)
+        for r, t, b in done:
+            if git(t, 'reset', '-q', '--keep', b).returncode != 0:
+                left.append(r)
         print('apply-failed ' + rel)
+        for r in left:
+            print('rollback-failed ' + r)
         sys.exit(1)
     done.append((rel, top, before))
 for rel, top, _ in done:
