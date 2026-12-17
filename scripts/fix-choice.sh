@@ -2,6 +2,7 @@
 # Reads the findings of a Review.md by their ids, and the owner's typed reply against them.
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → The fix choice.
 # What a finding and its id look like: scripts/lib/review_findings.py.
+# How a reply names, leaves and gives words to ids: scripts/lib/fix_reply.py (the rules are described below).
 #
 # Usage: scripts/fix-choice.sh list <Review.md> [--only <id>…] [--plan <Plan.md> --round <n>]
 #          One line per finding, "finding id=<id> section=<section> ways=<N> deferred=<0|1> title=<title>";
@@ -84,6 +85,7 @@ exec python3 - "$HERE/lib" "$@" <<'PY'
 import os, sys
 sys.path.insert(0, sys.argv[1])
 import re
+from fix_reply import read_reply
 from prompt_echo import strip_echo
 from review_findings import read
 from round_notes import read as read_round, validation_pending
@@ -261,135 +263,28 @@ if cmd == 'list':
             print('decision id=%s recommended=%d text=%s' % (fid, int(d.recommended), d.text))
     sys.exit(2 if problems else 0 if findings else 1)
 
-TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
-RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|\u2013|\u2026|\.\.)\s*`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
 ids = [f.id for f in findings if f.id]
-FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
-           '\u0434\u0430', '\u043e\u043a', '\u0430\u0433\u0430', '\u0442\u043e\u0436\u0435', '\u0442\u0430\u043a\u0436\u0435', '\u0438', '\u0430', '\u043e\u0431\u0430', '\u043e\u0431\u0435'}
-# The way out: an id whose words are only one of these phrases is left, not named. Compared after phrase().
-LEAVE_PHRASES = ('leave', 'leave as is', 'leave it', 'skip', 'leave as it is', 'leave it as it is', 'leave it as is',
-                 'skip it', 'leave alone', 'leave it alone', "don't touch", 'do not touch',
-                 '\u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438', '\u043e\u0441\u0442\u0430\u0432\u044c \u044d\u0442\u043e',
-                 '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u044d\u0442\u043e',
-                 '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c', '\u043e\u0441\u0442\u0430\u0432\u044c',
-                 '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c',
-                 '\u043e\u0441\u0442\u0430\u0432\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c',
-                 '\u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u0442\u044c', '\u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u0439',
-                 '\u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c')
-named, unknown = [], []
 with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
     reply = fh.read()
 if prompt is not None:
     reply, dropped = strip_echo(reply, prompt, review_ids)
     for line in dropped:
         print('dropped text=%s' % line)
-
-# The mentions: a token that names a finding or is reported unknown, or a range of one letter, which
-# also holds the tokens at its ends. Each is (start, end, the ids it names, the tokens it reports), in
-# the order they come; the ids of a range in order, its inside right after its first end.
-def resolve(token):
-    return token if token in ids else next((i for i in ids if i.casefold() == token.casefold()), None)
-
-
-def reported(token):
-    return re.match(r'[A-Za-z]+', token).group().casefold() in letters
-
-
-ranges = [m for m in RANGE.finditer(reply) if m.group(1) == m.group(3)]
-mentions = []
-for m in ranges:
-    first, last = m.group(1) + m.group(2), m.group(3) + m.group(4)
-    tokens = [first] + [m.group(1) + str(k) for k in range(int(m.group(2)) + 1, int(m.group(4)))] + [last]
-    ends = {first, last}
-    hits = [h for h in map(resolve, tokens) if h]
-    bad = [t for t in tokens if t in ends and not resolve(t) and reported(t)]
-    if hits or bad:
-        mentions.append((m.start(), m.end(), hits, bad))
-for m in TOKEN.finditer(reply):
-    if any(s <= m.start() < e for s, e, _, _ in mentions):
-        continue
-    token = m.group(1) + m.group(2)
-    hit = resolve(token)
-    if hit or reported(token):
-        mentions.append((m.start(), m.end(), [hit] if hit else [], [] if hit else [token]))
-mentions.sort()
-
-
-def phrase(text):
-    return ' '.join(w for w in (w.casefold() for w in re.findall(r'[^\W_]+', text)) if w not in FILLERS)
-
-
-def words(text):
-    return phrase(text) != ''
-
-
-LEAVE = {phrase(p) for p in LEAVE_PHRASES}
-LONGEST = max(len(p.split()) for p in LEAVE)
-
-
-def head(text):
-    """The words of text before the leave phrase it ends with, or None when it ends with none."""
-    ws = phrase(text).split()
-    for k in range(min(len(ws), LONGEST), 0, -1):
-        if ' '.join(ws[-k:]) in LEAVE:
-            return ws[:-k]
-    return None
-
-
-intro = reply[:mentions[0][0]] if mentions else ''
-owns = [reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)]
-        for n, (start, end, hits, bad) in enumerate(mentions)]
-# A leave phrase ending the text before a mention is that mention's when the text has words before
-# the phrase, or the reply has words before its first id: "fix m1, leave s1", "m1: rename. Leave s1".
-# Otherwise it is the earlier id's own: "m1: leave s1" leaves m1. The intro's is the first mention's.
-prefix = []
-for n in range(len(mentions)):
-    h = head(intro if n == 0 else owns[n - 1])
-    prefix.append(h is not None and (n == 0 or bool(h) or words(intro)))
-# A mention's own words for leave: its own text, less a leave phrase the next mention took.
-own_words = [head(owns[n]) if n + 1 < len(mentions) and prefix[n + 1] else phrase(owns[n]).split()
-             for n in range(len(mentions))]
-# marked: the mention says leave - its own words are a leave phrase, or it has no words of its own and
-# a leave phrase stands before it, or before the run of such mentions it ends.
-marked, way, chain = [], [], False
-for n in range(len(mentions)):
-    said = ' '.join(own_words[n])
-    chain = not said and (prefix[n] or chain)
-    marked.append(said in LEAVE or chain)
-    way.append(bool(said) and said not in LEAVE)
-texts = {}
-left = set()
-spoken_way = set()
-for n, (start, end, hits, bad) in enumerate(mentions):
-    for hit in hits:
-        if hit not in named:
-            named.append(hit)
-            texts[hit] = [intro] if words(intro) else []
-        if words(owns[n]):
-            texts[hit].append(owns[n])
-        if marked[n]:
-            left.add(hit)
-        if way[n]:
-            spoken_way.add(hit)
-    for token in bad:
-        if token not in unknown:
-            unknown.append(token)
-# An id is left when a mention of it says leave and none gives it a way; else named as before.
-leaves = {i for i in named if i in left and i not in spoken_way}
+result = read_reply(reply, ids, letters)
 if cmd == 'check-line':
     by_id = {f.id: f for f in findings if f.id}
-    deferred = [i for i in named if i not in leaves and by_id[i].not_now is not None]
+    deferred = [i for i in result.named if i not in result.leaves and by_id[i].not_now is not None]
     for i in deferred:
         print('deferred id=%s text=%s' % (i, by_id[i].not_now))
-    for t in unknown:
+    for t in result.unknown:
         print('unknown token=%s' % t)
-    sys.exit(4 if deferred else 3 if unknown else 0)
-for i in named:
-    if i in leaves:
+    sys.exit(4 if deferred else 3 if result.unknown else 0)
+for i in result.named:
+    if i in result.leaves:
         print('leave id=%s' % i)
     else:
-        print('named id=%s bare=%d' % (i, 0 if texts[i] else 1))
-for t in unknown:
+        print('named id=%s bare=%d' % (i, 0 if result.pieces[i] else 1))
+for t in result.unknown:
     print('unknown token=%s' % t)
-sys.exit(3 if unknown else 0 if named else 1)
+sys.exit(3 if result.unknown else 0 if result.named else 1)
 PY
