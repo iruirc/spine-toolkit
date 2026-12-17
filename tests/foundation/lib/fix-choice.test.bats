@@ -1414,6 +1414,20 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
   expect_parse 'm1: do x and s1 leave' 'named id=m1 bare=0' 'named id=s1 bare=1 ref=1'
 }
 
+@test "a connector alone in a lead or after a leave phrase is no word of the id" {
+  fixture4
+  expect_parse 'fix m1 but leave s1' 'named id=m1 bare=0' 'leave id=s1'
+  expect_parse 'leave s1 but m1' 'leave id=s1' 'named id=m1 bare=1'
+  expect_parse 'm1; but m2' 'named id=m1 bare=1' 'named id=m2 bare=1'
+  expect_parse 'm1: rename. But m2: rename' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse 'm1: but' 'named id=m1 bare=0'
+}
+
+@test "a comma and fillers or connectors before an id end a way" {
+  fixture4
+  expect_parse 'm1: rename, also m2 fix the test' 'named id=m1 bare=0' 'named id=m2 bare=0'
+}
+
 @test "parse leaves on the phrasing the prompts use" {
   grouped
   for p in 'leave as it is' 'leave it as it is' 'leave it as is' 'skip it' 'leave alone' 'leave it alone' "don't touch" 'do not touch'; do

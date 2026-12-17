@@ -12,13 +12,15 @@ the first mention belongs to every id. A list is a run of mentions with no words
 or a line break between neighbours ("m1, m2 and s1"); the own text of its last mention belongs to every
 id of it, up to its last breaker when another list follows: what comes after that breaker is the next
 list's lead, its words for the ids of that list ("skip s1; fix m1"). An id inside the words of the
-mention before it, not right after a comma (alone or followed by "and", "but" and their Russian kin),
-with words right after it, is a reference ("m2: the same
+mention before it, not right after a comma (alone or followed by connectors or fillers: "and", "but",
+"also" and their Russian kin), with words right after it, is a reference ("m2: the same
 guard as M1 in the parser"): it is named, with only the text before the first mention as its own, but
 it never ends or splits the earlier text and never takes a leave; an id every mention of which is a
 reference is in `refs_only`. Punctuation, backticks and the
-fillers (ok, yes, both and their Russian kin) are not words. The rules in full are in the header of
-scripts/fix-choice.sh.
+fillers (ok, yes, both and their Russian kin) are not words. `!`, `?` and an ellipsis at the end are the
+owner's; a lone final period is dropped. A lead, or the text left after a leave phrase is cut from a list's
+own text, that holds only connectors and fillers has no words: "m1; but m2" names m2 bare. The rules in
+full are in the header of scripts/fix-choice.sh.
 
 Read by scripts/fix-choice.sh (parse, check-line) and scripts/run-file.sh (add-decision).
 """
@@ -67,6 +69,11 @@ def _words(text):
 JOINERS = FILLERS | CONNECTORS
 _LEAVE = {_phrase(p) for p in LEAVE_PHRASES}
 _LONGEST = max(len(p.split()) for p in _LEAVE)
+
+
+def _only_joiners(text):
+    """Whether text holds no word but connectors and fillers: nothing the owner said of an id."""
+    return all(w.casefold() in JOINERS for w in re.findall(r'[^\W_]+', text))
 
 
 def _head(text):
@@ -238,8 +245,11 @@ def read_reply(reply, ids, letters):
             h = _head(gap)
             took = h is not None and (bool(h) or _words(intro))
             mine = _cut_leave(mine) if took else mine
+            mine = '' if took and _only_joiners(mine) else mine
         own.append(mine)
-        lead.append(_cut_leave(ahead) if took and ahead else ahead)
+        ahead = _cut_leave(ahead) if took and ahead else ahead
+        # A lead of only connectors ("m1; but m2") is no words of the next list.
+        lead.append('' if _only_joiners(ahead) else ahead)
         taken.append(took)
     # The intro goes to every id, less a leave phrase the first mention took:
     # "leave m1; m2" gives m2 no words.

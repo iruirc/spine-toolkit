@@ -44,17 +44,22 @@
 #          after that breaker is the next list's lead, which opens its clause as the text before the
 #          first mention opens the first one's: "skip s1; fix m1" gives "fix" to m1 alone.
 #          A mention that is not the first, with words before it, no breaker since the text of the mention
-#          before it began and no "," right before it, alone or followed by connectors (and, but and their
-#          Russian kin), and a word right after it - not ":", a dash, a breaker, another mention or the end -
-#          is a reference: it is named, its only words the text before the first mention, but it never ends or
-#          splits the earlier text and never takes a leave, so "m2: apply the guard M1 has" gives m2 the whole
-#          way and names M1 bare, and "m1: do x and s1 leave" names s1 bare; "m1: rename, m2 fix the test" and
-#          "m1: rename, and m2 fix the test" are two mentions. A reference that names no finding is unknown.
+#          before it began and no "," right before it, alone or followed by connectors or fillers (and,
+#          but, also and their Russian kin), and a word right after it - not ":", a dash, a breaker,
+#          another mention or the end - is a reference: it is named, its only words the text before the
+#          first mention, but it never ends or splits the earlier text and never takes a leave, so
+#          "m2: apply the guard M1 has" gives m2 the whole way and names M1 bare, and "m1: do x and s1
+#          leave" names s1 bare; "m1: rename, m2 fix the test" and "m1: rename, and m2 fix the test"
+#          are two mentions. A reference that names no finding is unknown.
 #          bare=1 when neither the text before the first mention nor the text of any list the id is
 #          in holds a word: punctuation, backticks and the fillers (ok, okay, yes, too, also, and,
 #          both and their Russian kin) are not words, a verb like "fix" is. A leave phrase that ends
 #          the text before the first mention is that mention's, not words of the others: "leave m1;
-#          m2" leaves m1 and names m2 bare, "please leave m1; m2" names m2 with "please".
+#          m2" leaves m1 and names m2 bare, "please leave m1; m2" names m2 with "please". A lead, or
+#          the text left once a leave phrase is cut from a list's own text, that holds only connectors
+#          and fillers has no words: "m1; but m2" and "leave s1 but m1" name m2 and m1 bare.
+#          A mention's own text loses a lone final period; "!", "?" and an ellipsis at its end are the
+#          owner's (the header of run-file.sh says how a piece is trimmed).
 #          "unknown token=<t>" for a word shaped like an id whose letters some id of the file has,
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
 #          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,

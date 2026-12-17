@@ -1070,4 +1070,13 @@ fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dr
   for l in en ru; do
     key "$l" info_fix_choice_reference_dropped | grep -qF '{ids}' || { echo "$l: no {ids}"; return 1; }
   done
+  grep -qF -- 'In every typed reply of the fix choice that `parse` reads' <<<"$g" || { echo "the rule opening lost"; return 1; }
+  ! grep -qF -- 'In every typed reply `parse` reads at this step' <<<"$g" || { echo "the rule opening is the old one"; return 1; }
+}
+
+@test "the reply to fix_choice_done_only drops a reference-only deferred finding too" {
+  g="$(section "$S" 'Gating')"
+  grep -qF -- 'a bare id included — except a finding the rule on `ref=1` above drops, announced with `info_fix_choice_reference_dropped` —' <<<"$g" \
+    || { echo "done_only paragraph: no exception"; return 1; }
+  ! grep -qF -- 'a finding of the rule above on `ref=1` aside' <<<"$g" || { echo "exit-1 bullet keeps the hedge"; return 1; }
 }

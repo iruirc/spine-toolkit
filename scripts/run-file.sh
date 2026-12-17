@@ -20,8 +20,8 @@
 #          before its first id and, for each list of ids it is in (fix-choice.sh, the list rules), the
 #          list's lead - the text after the last breaker before it, "fix" in "skip m6; fix m1" - and its
 #          own text, up to the last breaker before the next list; an id inside a way with words on both
-#          sides and no "," right before it, alone or followed by connectors (and, but and their
-#          Russian kin), is a reference: named, with only the text before the first id as its words,
+#          sides and no "," right before it, alone or followed by connectors or fillers (and, but,
+#          also and their Russian kin), is a reference: named, with only the text before the first id as its words,
 #          it never splits that way, which stays whole ("m2: reuse the helper m6 adds"), and never
 #          takes a leave. Each part is trimmed of the ":", dash and "," that join it to the id on its
 #          first line, and of a closing ";" or ",", trailing fillers with the "," before them, and a

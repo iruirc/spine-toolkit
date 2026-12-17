@@ -166,6 +166,22 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
+@test "a connector alone in a lead or after a leave phrase is no piece of the id" {
+  decide 'fix m1 but leave m2'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; decide "$(unescape '\u0438\u0441\u043f\u0440\u0430\u0432\u044c') m1, $(unescape '\u043d\u043e \u043e\u0441\u0442\u0430\u0432\u044c') m2"
+  [ "$(jv "$RUN" 'dec(d)')" = "[{\"ids\":[\"m1\"],\"text\":\"$(unescape '\u0438\u0441\u043f\u0440\u0430\u0432\u044c')\"}]" ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"; run decide 'leave m2 but m1'
+  [ "$output" = "$(printf '%s\n' 'leave id=m2' 'named id=m1 bare=1')" ] || { echo "$output"; return 1; }
+  [ ! -e "$RUN" ]
+  run decide 'm1; but m2'
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'named id=m2 bare=1')" ] || { echo "$output"; return 1; }
+  [ ! -e "$RUN" ]
+  decide 'm1: rename. But m2: rename'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
 @test "a piece keeps an ellipsis, ! and ?, an inner period, a lone connector and a leading filler" {
   for reply in 'm1: too verbose, cut it' 'm1: both need it' 'm1: rename...' 'm1: rename..' 'm1: rename!' 'm1: rename?' 'm1: use v1.2 api' 'm1: rename and move' 'm1: but'; do
     rm -f "$RUN"; decide "$reply"
