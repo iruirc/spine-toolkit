@@ -4,7 +4,8 @@
 backticks, or a range of one letter such as `m1-m3`, which names every finding between its ends. It
 says which ids the reply names, which of them it leaves as they are ("leave", "skip it" and their
 Russian kin), which tokens are shaped like an id of the review but name no finding in scope, and, for
-each named id, the texts of the reply that are its own words. An id with no such text is named bare.
+each named id, the texts of the reply that are its own words, trimmed of the punctuation that joins them
+to their id. An id with no such text is named bare.
 
 A mention's own text runs from its end to the next mention or to the end of the reply; the text before
 the first mention belongs to every id. A list is a run of mentions with no words and none of `; . ! ?`
@@ -40,7 +41,7 @@ class Reply:
     named: list[str]                # every id the reply names or leaves, in order of first mention
     leaves: set[str]                # ids left (a subset of named)
     unknown: list[str]              # tokens shaped like an id of the review that name no finding here
-    pieces: dict[str, list[str]]    # per id in named: the intro and the text of each list it is in, when they have words
+    pieces: dict[str, list[str]]    # per id in named: the intro and the text of each list it is in, when they have words, trimmed
 
 
 def _phrase(text):
@@ -73,6 +74,12 @@ def _cut_leave(text):
         if ' '.join(w for w, _ in words[-k:]) in _LEAVE:
             return text[:words[-k][1]]
     return text
+
+
+def _trim(text):
+    """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , and
+    trailing whitespace and ;."""
+    return re.sub(r'[\s;]+$', '', re.sub(r'^[\s:—–,-]+', '', text))
 
 
 def _mentions(reply, ids, letters):
@@ -141,6 +148,9 @@ def read_reply(reply, ids, letters):
             marked[n] = said in _LEAVE or (not said and prefix[members[0]])
             way[n] = bool(said) and said not in _LEAVE
             text[n] = owns[members[-1]]
+            # A leave phrase the next mention took off the end of the list's text is not the list's.
+            if members[-1] + 1 < len(mentions) and prefix[members[-1] + 1]:
+                text[n] = _cut_leave(text[n])
     # The intro goes to every id, less a leave phrase the first mention took: "leave m1; m2" gives m2 no words.
     given_intro = _cut_leave(intro) if mentions and prefix[0] else intro
     named, unknown, texts = [], [], {}
@@ -151,9 +161,9 @@ def read_reply(reply, ids, letters):
             for hit in mentions[n][2]:
                 if hit not in named:
                     named.append(hit)
-                    texts[hit] = [given_intro] if _words(given_intro) else []
+                    texts[hit] = [_trim(given_intro)] if _words(given_intro) else []
                 if hit not in given and _words(text[n]):
-                    texts[hit].append(text[n])
+                    texts[hit].append(_trim(text[n]))
                 given.add(hit)
                 if marked[n]:
                     left.add(hit)

@@ -15,11 +15,15 @@
 #        scripts/run-file.sh add-decision <task dir> --review <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
 #          Runs fix-choice.sh parse with the review, --only and --prompt, the reply on its stdin, and
 #          passes its output on, the "dropped" lines of an echoed prompt included. On exit 0 the ids
-#          it names - "named" and "leave" alike - leave every older decision, a decision left with no
-#          id is dropped, and the reply is appended with the "named" ids and, kept beside them, each
-#          one's title as fix-choice.sh list prints it; a reply that names none, only leaves, records
-#          nothing new, creates no file, and exits 0; with --prompt it records only the lines parse kept, without the blank lines
-#          the echo left at either end. Exit: that of parse (0; 1
+#          it names - "named" and "leave" alike - leave every older decision, and a decision left with
+#          no id is dropped. Each named id is then recorded with only its own words: the reply's text
+#          before its first id and the text of each list of ids it is in (fix-choice.sh, the list rules),
+#          trimmed of the ":", dash and "," that join it to the id and of a closing ";", less a leave
+#          phrase the next id took. Ids with the same words form one decision, in order of first
+#          mention, kept beside each one's title as fix-choice.sh list prints it; a bare id, with no
+#          words of its own, and a left id get none. A reply with no decision to record - it names
+#          none, only leaves, or names only bare ids - creates no file and exits 0; with --prompt the
+#          words come from the lines parse kept. Exit: that of parse (0; 1
 #          no id named; 3 an unknown id; 2 usage, a missing review or prompt); the file changes only
 #          on 0.
 #        scripts/run-file.sh round <task dir> --review <Review.md> --n <N> --findings <id>…
@@ -51,10 +55,11 @@ HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # The program is python's stdin, so the typed text goes in on fd 3.
 exec 3<&0
 exec python3 - "$HERE" "$@" <<'PY'
-import datetime, json, os, subprocess, sys, tempfile
+import datetime, json, os, re, subprocess, sys, tempfile
 
 HERE = sys.argv[1]
 sys.path.insert(0, os.path.join(HERE, 'lib'))
+from fix_reply import read_reply
 from prompt_echo import strip_echo
 from review_findings import read as read_findings
 USAGE = ('usage: run-file.sh init|set-range|add-directive|add-decision|round|contract|show|delete '
@@ -312,7 +317,7 @@ elif cmd == 'add-decision':
     out = done.stdout.decode('utf-8', errors='replace').splitlines()
     named = [line.split()[1][len('id='):] for line in out if line.startswith('named ')]
     left = [line.split()[1][len('id='):] for line in out if line.startswith('leave ')]
-    # A reply that only leaves findings starts no round: it takes them off older decisions, records
+    # A reply that names nothing starts no round: it takes the left ids off older decisions, records
     # nothing new, and creates no file.
     if not named and not os.path.exists(path):
         sys.exit(0)
@@ -328,16 +333,24 @@ elif cmd == 'add-decision':
         sys.exit(0)
     listed = review_titles(opt['--review'])
     titles = {i: listed[i][0] for i in named if i in listed}
+    # Each named id is recorded with only its own words: the reply's text before the first id and the
+    # text of each list of ids it is in. Ids with the same words share one decision, in order of first
+    # mention; an id with no words of its own, or left, gets none.
+    scope = [i for i in listed if '--only' not in opt or i in opt['--only']]
     text = reply
     if '--prompt' in opt:
         with open(opt['--prompt'], encoding='utf-8', errors='replace') as fh:
-            lines = strip_echo(reply, fh.read(), list(listed))[0].split('\n')
-        while lines and not lines[0].strip():
-            lines.pop(0)
-        while lines and not lines[-1].strip():
-            lines.pop()
-        text = '\n'.join(lines)
-    save(doc, directives_of(doc), kept + [decision(named, text, titles)])
+            text = strip_echo(reply, fh.read(), list(listed))[0]
+    letters = {re.sub(r'\d', '', i).casefold() for i in listed}
+    read = read_reply(text, scope, letters)
+    groups = {}
+    for i in read.named:
+        if i not in read.leaves and read.pieces[i]:
+            groups.setdefault('\n'.join(read.pieces[i]), []).append(i)
+    made = [decision(group, words, titles) for words, group in groups.items()]
+    if not made and not os.path.exists(path):
+        sys.exit(0)
+    save(doc, directives_of(doc), kept + made)
 
 elif cmd == 'round':
     opt = parse(rest, {'--review': 'one', '--n': 'one', '--findings': 'many'})

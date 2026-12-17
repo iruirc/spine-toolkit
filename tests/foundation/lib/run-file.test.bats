@@ -55,16 +55,47 @@ decide() {
 
 directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 
+@test "a decision holds only the words said of its ids" {
+  decide 'fix m1 m2: add a test; m6; m7: leave'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"fix\nadd a test"},{"ids":["m6"],"text":"fix"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a bare id gets no decision and a left id's words reach none" {
+  decide 'm1; m2: rename; m6: leave'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "an id in two lists gets both pieces, each list its own decision" {
+  decide 'm1 m2: a; m1: b'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"a\nb"},{"ids":["m2"],"text":"a"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a leave phrase the next id took is not the earlier id's" {
+  decide 'm1: rename. Leave m2'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename."}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a list with a decimal way records it once for both ids" {
+  decide 'm1 m2: move it 1.5 cm'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"move it 1.5 cm"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a leave phrase a mention took reaches no piece, the reply's opening one included" {
+  decide 'leave m1 m2; m6: rename'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m6"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
 @test "a new decision on an id takes it off the older one" {
   decide 'm1 m2: a'
   decide 'm1: b'
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1 m2: a"},{"ids":["m1"],"text":"m1: b"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"a"},{"ids":["m1"],"text":"b"}]' ]
 }
 
 @test "a decision left with no id is dropped" {
   decide 'm1: a'
   decide 'm1 m2: b'
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"m1 m2: b"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"b"}]' ]
 }
 
 @test "contract keeps only the decisions of the round, each with its live ids" {
@@ -74,7 +105,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   run "$RF" contract "$TASK"
   [ "$status" -eq 0 ]
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
-  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m6"],"text":"m6 m7: c"}]' ]
+  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m6"],"text":"c"}]' ]
   [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["directives"]')" = '[]' ]
 }
 
@@ -98,14 +129,14 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 @test "a left id leaves its older decision" {
   decide 'm1 m2: a'
   decide 'm1: leave. m2: b'
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1: leave. m2: b"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"b"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
 @test "a reply that only leaves takes its ids off older decisions and records nothing new" {
   decide 'm1 m2: a'
   run decide 'm1: leave'
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1 m2: a"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"a"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
 @test "a reply that only leaves creates no file" {
@@ -125,7 +156,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$status" -eq 3 ]
   run decide 'm1: a' --only m1 m2
   [ "$status" -eq 0 ]
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"a"}]' ]
 }
 
 @test "the same directive at the same stage is not added twice; another stage is" {
@@ -184,7 +215,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(jv "$RUN" 'd["range"]')" = '{"a":2}' ]
   [ "$(jv "$RUN" 'd["run_settings"]')" = '{"drive_app":"off"}' ]
   [ "$(jv "$RUN" 'd["directives"]')" = '[{"stage":"Validation","text":"no build"}]' ]
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m6","m7"],"text":"m6 m7: c"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m6","m7"],"text":"c"}]' ]
   [ "$(jv "$RUN" 'd["round"]')" = '{"n":2,"findings":["m6","m7"]}' ]
 }
 
@@ -227,7 +258,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   "$RF" round "$TASK" --review "$R" --n 2 --findings m6
   run "$RF" contract "$TASK"
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
-  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m6"],"text":"m6: b"}]' ]
+  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m6"],"text":"b"}]' ]
   [ "$(jv "$RUN" 'len(d["decisions"])')" = '2' ]
 }
 
@@ -301,13 +332,13 @@ assert got == [{'stage': '*', 'text': sys.argv[2]}], got
 PY
 }
 
-@test "a decision's text is kept verbatim too" {
+@test "a decision's own words are kept verbatim too" {
   reply=$'m6 m7: up by 14 pt,\n"as is" «ok»'
   decide "$reply"
   python3 - "$RUN" "$reply" <<'PY'
 import json, sys
 got = json.load(open(sys.argv[1], encoding='utf-8'))['decisions']
-assert [{'ids': x['ids'], 'text': x['text']} for x in got] == [{'ids': ['m6', 'm7'], 'text': sys.argv[2]}], got
+assert [{'ids': x['ids'], 'text': x['text']} for x in got] == [{'ids': ['m6', 'm7'], 'text': sys.argv[2].split(': ', 1)[1]}], got
 PY
 }
 
@@ -352,7 +383,7 @@ PY
   [ "$(jv "$RUN" 'd["decisions"][0]["titles"]')" = '{"m1":"Label overlaps the price","m2":"Icon is a pixel off"}' ]
   "$RF" round "$TASK" --review "$R" --n 1 --findings m1 m2
   run "$RF" contract "$TASK"
-  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1", "m2"], "text": "m1 m2: a"}]}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1", "m2"], "text": "a"}]}' ] || { echo "$output"; return 1; }
   run "$RF" show "$TASK"
   [[ "$output" != *titles* ]] || { echo "$output"; return 1; }
 }
@@ -361,10 +392,10 @@ PY
   decide 'm1 m2: a'
   retitle m1 'Price is clipped'
   "$RF" round "$TASK" --review "$R" --n 2 --findings m1 m2
-  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m2"],"titles":{"m2":"Icon is a pixel off"},"text":"m1 m2: a"}]' ]
+  [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m2"],"titles":{"m2":"Icon is a pixel off"},"text":"a"}]' ]
   run "$RF" contract "$TASK"
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
-  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m2"],"text":"m1 m2: a"}]' ]
+  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m2"],"text":"a"}]' ]
 }
 
 @test "a re-review whose new id names another finding brings no decision to the round" {
@@ -382,7 +413,7 @@ PY
   "$RF" round "$TASK" --review "$R" --n 2 --findings m1
   run "$RF" contract "$TASK"
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
-  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
+  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m1"],"text":"a"}]' ]
 }
 
 @test "a re-review that no longer lists an id drops its decision" {
@@ -421,11 +452,11 @@ PY
   "$RF" round "$TASK" --review "$R" --n 1 --findings m1
   run "$RF" contract "$TASK" --directives-from "$EPIC"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": [{"ids": ["m1"], "text": "m1: a"}]}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": [{"ids": ["m1"], "text": "a"}]}' ] || { echo "$output"; return 1; }
   run "$RF" show "$TASK" --directives-from "$EPIC"
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/s.json"
   [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["directives"]')" = '[{"stage":"*","text":"leave Net"}]' ]
-  [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["decisions"]')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
+  [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["decisions"]')" = '[{"ids":["m1"],"text":"a"}]' ]
 }
 
 @test "--directives-from with no file on either side gives that side empty" {
@@ -434,7 +465,7 @@ PY
   decide 'm1: a'
   "$RF" round "$TASK" --review "$R" --n 1 --findings m1
   run "$RF" contract "$TASK" --directives-from "$EPIC"
-  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1"], "text": "m1: a"}]}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1"], "text": "a"}]}' ] || { echo "$output"; return 1; }
   printf '%s' 'leave Net' | "$RF" add-directive "$EPIC" --stage '*'
   rm "$RUN"
   run "$RF" contract "$TASK" --directives-from "$EPIC"
@@ -482,7 +513,7 @@ PY
 @test "a decision under --only still takes its id off another entry" {
   decide 'm1 m2: a'
   decide 'm1: b' --only m1 m6
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m1 m2: a"},{"ids":["m1"],"text":"m1: b"}]' ] \
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"a"},{"ids":["m1"],"text":"b"}]' ] \
     || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
@@ -502,7 +533,7 @@ shown_prompt() {
   run decide "$(printf '%s\n' "$own" "- ${PROMPT_LINES[0]}" "- ${PROMPT_LINES[1]}" "- ${PROMPT_LINES[2]}")" \
     --prompt "$BATS_TEST_TMPDIR/prompt"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"D4: rewrite the check on cell count, family and start strength"}]' ]
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"rewrite the check on cell count, family and start strength"}]' ]
   [ "$output" = "$(printf '%s\n' "dropped text=- ${PROMPT_LINES[0]}" "dropped text=- ${PROMPT_LINES[1]}" \
     "dropped text=- ${PROMPT_LINES[2]}" 'named id=D4 bare=0')" ] || { echo "$output"; return 1; }
 }
@@ -527,7 +558,7 @@ shown_prompt() {
     run decide "$(printf '%s\n%s' 'm2:' "$way")" --prompt "$BATS_TEST_TMPDIR/prompt"
     [ "$status" -eq 0 ] || { echo "$p: $output"; return 1; }
     [ "$output" = 'named id=m2 bare=0' ] || { echo "$p: $output"; return 1; }
-    [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"m2:\n'"$way"'"}]' ] || { echo "$p: $(cat "$RUN")"; return 1; }
+    [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"'"$way"'"}]' ] || { echo "$p: $(cat "$RUN")"; return 1; }
   done
 }
 
@@ -555,7 +586,7 @@ shown_prompt() {
   run decide "$(printf 'D4: rewrite the check\r\n- %s\r\nsecond line of mine\r\n' "${PROMPT_LINES[2]}")" \
     --prompt "$BATS_TEST_TMPDIR/prompt"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"D4: rewrite the check\nsecond line of mine"}]' ] \
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"rewrite the check\nsecond line of mine"}]' ] \
     || { cat "$RUN"; return 1; }
   [[ "$(cat "$RUN")" != *'\r'* ]] || { cat "$RUN"; return 1; }
 }
@@ -565,5 +596,5 @@ shown_prompt() {
   reply="$(printf '%s\n' "- ${PROMPT_LINES[0]}" '' 'D4: first' '' 'second' '' "- ${PROMPT_LINES[2]}" '')"
   run decide "$reply" --prompt "$BATS_TEST_TMPDIR/prompt"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"D4: first\n\nsecond"}]' ] || { cat "$RUN"; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"first\n\nsecond"}]' ] || { cat "$RUN"; return 1; }
 }
