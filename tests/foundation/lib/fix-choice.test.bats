@@ -41,6 +41,11 @@ The cart total is right again.
 MD
 }
 
+# A review of four findings, m1 to m3 and s1, one line each.
+fixture4() {
+  printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**m3. C**\n\n**s1. D**\n' >"$R"
+}
+
 @test "list reads bold findings under severity groups and For Done" {
   grouped
   run "$FC" list "$R"
@@ -282,10 +287,10 @@ expect_parse() {
   done
 }
 
-@test "parse gives the words after an id to it until the next id" {
+@test "parse gives the words after a list to every id of it" {
   grouped
-  expect_parse 'm1 m2: record it in Done.md' 'named id=m1 bare=1' 'named id=m2 bare=0'
-  expect_parse "m2, m1 $(unescape '\u2014') fix the test" 'named id=m2 bare=1' 'named id=m1 bare=0'
+  expect_parse 'm1 m2: record it in Done.md' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse "m2, m1 $(unescape '\u2014') fix the test" 'named id=m2 bare=0' 'named id=m1 bare=0'
 }
 
 @test "parse gives the words before the first id to every id" {
@@ -309,12 +314,12 @@ expect_parse() {
 
 @test "parse marks a repeated id bare only when no mention has words" {
   grouped
-  expect_parse "m2 m1 $(unescape '\u2014') m2 record it in Done.md" 'named id=m2 bare=0' 'named id=m1 bare=1'
+  expect_parse "m2 m1; m2 record it in Done.md" 'named id=m2 bare=0' 'named id=m1 bare=1'
 }
 
 @test "the bare flag leaves exit codes and unknown lines as they were" {
   grouped
-  run "$FC" parse "$R" <<<'m1 m7 fix'
+  run "$FC" parse "$R" <<<'m1; m7 fix'
   [ "$status" -eq 3 ] || { echo "$output"; return 1; }
   [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'unknown token=m7')" ] || { echo "$output"; return 1; }
 }
@@ -1263,15 +1268,15 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
   expect_parse "$(unescape '\u043e\u0441\u0442\u0430\u0432\u044c') m2" 'leave id=m2'
 }
 
-@test "parse keeps the text after an id to that id" {
+@test "parse leaves both ids of a list said with leave" {
   grouped
-  expect_parse 'm1 m2: leave' 'named id=m1 bare=1' 'leave id=m2'
+  expect_parse 'm1 m2: leave' 'leave id=m1' 'leave id=m2'
 }
 
 @test "parse reads more than a leave phrase as a way" {
   grouped
   expect_parse 'm2: leave as is, but rename the test' 'named id=m2 bare=0'
-  expect_parse 'leave m1, m2: move the check' 'leave id=m1' 'named id=m2 bare=0'
+  expect_parse 'leave m1; m2: move the check' 'leave id=m1' 'named id=m2 bare=0'
 }
 
 @test "parse reads an id said with a way and with leave as a way" {
@@ -1302,9 +1307,44 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
 @test "parse keeps a pasted offered line with leave" {
   grouped
   prompt "$(printf '%s\n' 'Your decision is needed for m1, m2: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:' '- m2 — Plan count is off')"
-  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'m1 m2: leave'
+  run "$FC" parse "$R" --prompt "$BATS_TEST_TMPDIR/prompt" <<<'m1; m2: leave'
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
   [ "$output" = "$(printf '%s\n' 'named id=m1 bare=1' 'leave id=m2')" ] || { echo "$output"; return 1; }
+}
+
+@test "parse gives a list's words to every id in it" {
+  fixture4
+  expect_parse 'm1 m2 m3: fix now' 'named id=m1 bare=0' 'named id=m2 bare=0' 'named id=m3 bare=0'
+  expect_parse "m1 m2 m3: $(unescape '\u0438\u0441\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u0441\u0435\u0439\u0447\u0430\u0441')" \
+    'named id=m1 bare=0' 'named id=m2 bare=0' 'named id=m3 bare=0'
+  expect_parse 'm1 m2: move it 1.5 cm' 'named id=m1 bare=0' 'named id=m2 bare=0'
+}
+
+@test "parse leaves every id of a list said with leave, in every form" {
+  fixture4
+  expect_parse 'm1 m2 s1: leave' 'leave id=m1' 'leave id=m2' 'leave id=s1'
+  expect_parse 'm1, m2 and s1 - leave' 'leave id=m1' 'leave id=m2' 'leave id=s1'
+  expect_parse '`m1`, `m2`: leave' 'leave id=m1' 'leave id=m2'
+  expect_parse 'leave m1 m2 s1' 'leave id=m1' 'leave id=m2' 'leave id=s1'
+  ru_leave="$(unescape '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c')"
+  ru_and="$(unescape '\u0438')"
+  expect_parse "m1 m2 s1: $ru_leave" 'leave id=m1' 'leave id=m2' 'leave id=s1'
+  expect_parse "m1, m2 $ru_and s1 $(unescape '\u2014') $ru_leave" 'leave id=m1' 'leave id=m2' 'leave id=s1'
+  expect_parse "$ru_leave m1 m2 s1" 'leave id=m1' 'leave id=m2' 'leave id=s1'
+}
+
+@test "a semicolon, a sentence end or a line break ends a list" {
+  fixture4
+  for reply in 'm1; m2; s1: leave' 'm1. m2. s1: leave' "$(printf 'm1\nm2\ns1: leave')"; do
+    expect_parse "$reply" 'named id=m1 bare=1' 'named id=m2 bare=1' 'leave id=s1' || return 1
+  done
+  expect_parse "$(printf 'm1\nm2: rename')" 'named id=m1 bare=1' 'named id=m2 bare=0'
+  expect_parse 'leave m1 m2; m3: rename' 'leave id=m1' 'leave id=m2' 'named id=m3 bare=0'
+}
+
+@test "a range and an id beside it are one list" {
+  fixture4
+  expect_parse 'm1-m2 m3: leave' 'leave id=m1' 'leave id=m2' 'leave id=m3'
 }
 
 # A leave phrase is read where it stands: before an id with no words of its own it is that id's, and it

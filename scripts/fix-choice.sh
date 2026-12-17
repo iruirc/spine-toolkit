@@ -35,9 +35,12 @@
 #          the order of its first mention: an exact id first, else the one id equal to it but for case.
 #          A mention's own text runs from its end to the next mention (named or unknown, a range
 #          being one) or to the end of the reply; the text before the first mention belongs to every
-#          id. bare=1 when neither holds a word for any mention of the id: punctuation, backticks and
-#          the fillers (ok, okay, yes, too, also, and, both and their Russian kin) are not words, a verb
-#          like "fix" is.
+#          id. A list is mentions with no words between them and none of ";", ".", "!", "?" or a line
+#          break ("m1 m2", "m1, m2 and s1", "m1-m2 m3"); the own text of its last mention belongs to
+#          every id of it, so "m1 m2: rename" gives "rename" to both, while "m1; m2: rename" gives
+#          it to m2 alone. bare=1 when neither the text before the first mention nor the text of any
+#          list the id is in holds a word: punctuation, backticks and the fillers (ok, okay, yes,
+#          too, also, and, both and their Russian kin) are not words, a verb like "fix" is.
 #          "unknown token=<t>" for a word shaped like an id whose letters some id of the file has,
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
 #          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,
@@ -45,9 +48,9 @@
 #          "leave id=<id>" in place of its named line for an id the reply leaves as it is, so no round
 #          takes it: once punctuation, case and the fillers are set aside, a mention of it says one
 #          phrase of LEAVE_PHRASES ("leave", "leave as is", "skip it", "don't touch" and their Russian
-#          kin) and no mention gives it other words. A mention says the phrase when its own text is the
-#          phrase ("s1: leave"), or it has no words of its own and the phrase ends the text before it -
-#          the intro ("leave s1 s2"), or an earlier id's text that has words before the phrase, or any
+#          kin) and no list it is in gives it other words. A list says the phrase when its text is the
+#          phrase ("s1: leave", "m1 m2: leave"), or it has no words of its own and the phrase ends
+#          the text before it - the intro ("leave s1 s2"), or an earlier id's text that has words before the phrase, or any
 #          text when the reply has words before its first id ("m1: rename. Leave s1", "fix m1, leave
 #          s1"); such a phrase is then not the earlier id's. "s1: leave, but rename the test" is a way.
 #          Exit 0 a finding named or left and nothing unknown; 1 nothing named or left; 3 something unknown;

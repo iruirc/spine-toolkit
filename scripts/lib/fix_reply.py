@@ -7,7 +7,9 @@ Russian kin), which tokens are shaped like an id of the review but name no findi
 each named id, the texts of the reply that are its own words. An id with no such text is named bare.
 
 A mention's own text runs from its end to the next mention or to the end of the reply; the text before
-the first mention belongs to every id. Punctuation, backticks and the fillers (ok, yes, both and their
+the first mention belongs to every id. A list is a run of mentions with no words and none of `; . ! ?`
+or a line break between neighbours ("m1, m2 and s1"); the own text of its last mention belongs to every
+id of it. Punctuation, backticks and the fillers (ok, yes, both and their
 Russian kin) are not words. The rules in full are in the header of scripts/fix-choice.sh.
 
 Read by scripts/fix-choice.sh (parse, check-line).
@@ -17,6 +19,8 @@ from dataclasses import dataclass
 
 TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
 RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|–|…|\.\.)\s*`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
+# What ends a list of ids: a gap between two mentions that holds one of these is not a list's inside.
+BREAKER = re.compile(r'[;.!?\n]')
 FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
            'да', 'ок', 'ага', 'тоже', 'также', 'и', 'а', 'оба', 'обе'}
 # The way out: an id whose words are only one of these phrases is left, not named. Compared after _phrase().
@@ -33,10 +37,10 @@ LEAVE_PHRASES = ('leave', 'leave as is', 'leave it', 'skip', 'leave as it is', '
 
 @dataclass
 class Reply:
-    named: list     # every id the reply names or leaves, in order of first mention
-    leaves: set     # ids left (a subset of named)
-    unknown: list   # tokens shaped like an id of the review that name no finding here
-    pieces: dict    # per id in named: the texts that are its own words
+    named: list[str]                # every id the reply names or leaves, in order of first mention
+    leaves: set[str]                # ids left (a subset of named)
+    unknown: list[str]              # tokens shaped like an id of the review that name no finding here
+    pieces: dict[str, list[str]]    # per id in named: the intro and the text of each list it is in, when they have words
 
 
 def _phrase(text):
@@ -109,30 +113,42 @@ def read_reply(reply, ids, letters):
     # A mention's own words for leave: its own text, less a leave phrase the next mention took.
     own_words = [_head(owns[n]) if n + 1 < len(mentions) and prefix[n + 1] else _phrase(owns[n]).split()
                  for n in range(len(mentions))]
-    # marked: the mention says leave - its own words are a leave phrase, or it has no words of its own
-    # and a leave phrase stands before it, or before the run of such mentions it ends.
-    marked, way, chain = [], [], False
+    # A list is a run of mentions with no words and no breaker between neighbours; it shares the own
+    # text of its last mention, so it shares what that text says: leave or a way.
+    lists = []
     for n in range(len(mentions)):
-        said = ' '.join(own_words[n])
-        chain = not said and (prefix[n] or chain)
-        marked.append(said in _LEAVE or chain)
-        way.append(bool(said) and said not in _LEAVE)
+        if n > 0 and not _words(owns[n - 1]) and not BREAKER.search(owns[n - 1]):
+            lists[-1].append(n)
+        else:
+            lists.append([n])
+    # marked: the list says leave - its words are a leave phrase, or it has no words and a leave phrase
+    # stands before it. way: it says anything else. Both go to every mention of the list.
+    marked, way, text = {}, {}, {}
+    for members in lists:
+        said = ' '.join(own_words[members[-1]])
+        for n in members:
+            marked[n] = said in _LEAVE or (not said and prefix[members[0]])
+            way[n] = bool(said) and said not in _LEAVE
+            text[n] = owns[members[-1]]
     named, unknown, texts = [], [], {}
     left, spoken_way = set(), set()
-    for n, (start, end, hits, bad) in enumerate(mentions):
-        for hit in hits:
-            if hit not in named:
-                named.append(hit)
-                texts[hit] = [intro] if _words(intro) else []
-            if _words(owns[n]):
-                texts[hit].append(owns[n])
-            if marked[n]:
-                left.add(hit)
-            if way[n]:
-                spoken_way.add(hit)
-        for token in bad:
-            if token not in unknown:
-                unknown.append(token)
-    # An id is left when a mention of it says leave and none gives it a way; else named as before.
+    for members in lists:
+        given = set()
+        for n in members:
+            for hit in mentions[n][2]:
+                if hit not in named:
+                    named.append(hit)
+                    texts[hit] = [intro] if _words(intro) else []
+                if hit not in given and _words(text[n]):
+                    texts[hit].append(text[n])
+                given.add(hit)
+                if marked[n]:
+                    left.add(hit)
+                if way[n]:
+                    spoken_way.add(hit)
+            for token in mentions[n][3]:
+                if token not in unknown:
+                    unknown.append(token)
+    # An id is left when a list it is in says leave and none gives it a way; else named as before.
     leaves = {i for i in named if i in left and i not in spoken_way}
     return Reply(named, leaves, unknown, texts)
