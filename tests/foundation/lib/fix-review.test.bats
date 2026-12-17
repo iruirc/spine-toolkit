@@ -504,3 +504,52 @@ manual_out() { # $1 profile, $2 code stage, $3 round_code, $4 prior verdict, $5 
     [ "$(pick "len(o['result']['unfixed_findings'])" <<<"$out")" = 1 ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
   done
 }
+
+# A round redone after its own commit failed Validation: the orchestrator adds redo_after_validation,
+# the path of the archived red Validation.md. $1 start stage, $2 the redo member's JSON value.
+REDO_PATH="/p/Tasks/ACTIVE/001-x/_archive/Validation-2026-12-17T100000.md"
+redo_contract() { contract "$1" ", \"action\": \"fix-review\", \"fix_findings\": $FINDINGS, \"fix_round\": 2, \"after_done\": false$2"; }
+
+@test "a redo after a failed Validation reworks the round's existing phase" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    ph="$(run_profile "$p" "$(redo_contract "$s" ", \"redo_after_validation\": \"$REDO_PATH\"")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    for f in "$REDO_PATH" 'Redo after Validation:' 'already in Plan.md' '## Regression set' 'the set where it failed' 'a race in the cache'; do
+      grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: the redo brief lost: $f"; return 1; }
+    done
+    if grep -qF 'not in Plan.md yet' <<<"$ph"; then echo "profile-$p: the redo brief still adds the phase"; return 1; fi
+  done
+}
+
+@test "without redo_after_validation the round brief is as before" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    for extra in ', "redo_after_validation": ""' ', "redo_after_validation": "  "' ''; do
+      ph="$(run_profile "$p" "$(redo_contract "$s" "$extra")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+      grep -qF 'not in Plan.md yet' <<<"$ph" || { echo "profile-$p [$extra]: the round brief lost its phase-adding sentence"; return 1; }
+      if grep -qF 'Redo after Validation:' <<<"$ph"; then echo "profile-$p [$extra]: a plain round got the redo brief"; return 1; fi
+    done
+  done
+}
+
+@test "the round brief keeps the phase's verification under phase-verification" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    for extra in '' ", \"redo_after_validation\": \"$REDO_PATH\""; do
+      ph="$(run_profile "$p" "$(redo_contract "$s" "$extra")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+      for f in 'adds no work to the scope of the fixes, not to their check' 'finding 3'; do
+        grep -qF -- "$f" <<<"$ph" || { echo "profile-$p [$extra]: the round brief lost: $f"; return 1; }
+      done
+    done
+  done
+}
+
+@test "the redo brief keeps its marks in English at ru" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    ph="$(run_profile "$p" "$(redo_contract "$s" ", \"redo_after_validation\": \"$REDO_PATH\"" | sed 's/"lang": "en"/"lang": "ru"/')" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    for f in 'Redo after Validation:' '**Left:**' "$REDO_PATH"; do
+      grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: the ru redo brief lost: $f"; return 1; }
+    done
+  done
+}
