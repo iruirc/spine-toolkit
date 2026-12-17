@@ -103,9 +103,10 @@ def _trim(text):
     start is the owner's words and stays); and trailing whitespace , and ;. A separator after a line
     break is the owner's own (a list bullet), and a - or – right before a digit is a sign ("-5 pt"):
     both stay. At the end it loses the fillers and connectors that only join
-    it to the next id, with the , before them ("rename, and"), a list marker - * or • standing alone
-    after whitespace, the bullet of the next line's id, and one final period that does not follow another
-    ("rename." is "rename"); an ellipsis, "!" and "?" are the owner's and stay."""
+    it to the next id, with the , before them ("rename, and"), and a list marker - * or • standing alone
+    after whitespace, the bullet of the next line's id. Before those it loses one final period that does
+    not follow another, so "rename." is "rename" and "rename, and." is "rename"; an ellipsis, "!" and "?"
+    are the owner's and stay, and a period after one of them goes ("rename?." is "rename?")."""
     i, first_line = 0, True
     while i < len(text):
         c = text[i]
@@ -123,6 +124,8 @@ def _trim(text):
         else:
             break
     text = re.sub(r'[\s;,]+$', '', text)
+    if re.search(r'(?<!\.)\.$', text) and _words(text[:-1]):
+        text = re.sub(r'[\s;,]+$', '', text[:-1])
     while True:
         word = re.search(r'(?<![^\W_])[^\W_]+$', text)
         if word and word.group().casefold() in JOINERS and _words(text[:word.start()]):
@@ -131,8 +134,6 @@ def _trim(text):
             text = re.sub(r'[\s;,]+$', '', text[:-1])
         else:
             break
-    if re.search(r'(?<!\.)\.$', text) and _words(text[:-1]):
-        text = re.sub(r'[\s;,]+$', '', text[:-1])
     return text
 
 

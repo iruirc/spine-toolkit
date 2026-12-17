@@ -191,6 +191,17 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(jv "$RUN" 'dec(d)[0]["text"]')" = "\"$(unescape 'rename\u2026')\"" ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
+# The period goes first, so a joining word before it goes too; after "!", "?" or an ellipsis the
+# period goes and the mark stays.
+@test "a piece loses a final period before the words that join it, and one after ! or ?" {
+  for pair in 'm1: rename, and.|rename' 'm1: fix, ok.|fix' 'm1: rename?.|rename?' 'm1: rename!.|rename!'; do
+    rm -f "$RUN"; decide "${pair%%|*}"
+    [ "$(jv "$RUN" 'dec(d)[0]["text"]')" = "\"${pair#*|}\"" ] || { echo "$pair"; jv "$RUN" 'dec(d)'; return 1; }
+  done
+  rm -f "$RUN"; decide "$(unescape 'm1: rename\u2026.')"
+  [ "$(jv "$RUN" 'dec(d)[0]["text"]')" = "\"$(unescape 'rename\u2026')\"" ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
 @test "an id right after a comma names its finding, not a reference" {
   decide 'm1: rename, m2 fix the test'
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"},{"ids":["m2"],"text":"fix the test"}]' ] \
