@@ -42,10 +42,11 @@
 #          When another list follows, a list's text runs only to the last breaker before it; the text
 #          after that breaker is the next list's lead, which opens its clause as the text before the
 #          first mention opens the first one's: "skip s1; fix m1" gives "fix" to m1 alone.
-#          A mention that is not the first, with words before it and no breaker since the text of the
-#          mention before it began, and a word right after it - not ":", a dash, a breaker, another
-#          mention or the end - is a reference: "m2: apply the guard M1 has" gives m2 the whole way and
-#          prints no line for M1, which ends no text; a reference that names no finding is still unknown.
+#          A mention that is not the first, with words before it, no breaker since the text of the
+#          mention before it began and no "," right before it, and a word right after it - not ":", a
+#          dash, a breaker, another mention or the end - is a reference: "m2: apply the guard M1 has"
+#          gives m2 the whole way and prints no line for M1, which ends no text, while "m1: rename, m2
+#          fix the test" names both; a reference that names no finding is still unknown.
 #          bare=1 when neither the text before the first mention nor the text of any list the id is
 #          in holds a word: punctuation, backticks and the fillers (ok, okay, yes, too, also, and,
 #          both and their Russian kin) are not words, a verb like "fix" is. A leave phrase that ends

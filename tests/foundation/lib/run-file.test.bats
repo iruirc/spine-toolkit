@@ -133,6 +133,16 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
     || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
+@test "an id right after a comma names its finding, not a reference" {
+  decide 'm1: rename, m2 fix the test'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"},{"ids":["m2"],"text":"fix the test"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"
+  run decide 'm1: rename, m2 leave'
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'leave id=m2')" ] || { echo "$output"; return 1; }
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
 @test "a piece loses a trailing filler and a trailing list marker" {
   decide 'm2 and m6: rename, and m7: leave'
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2","m6"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }

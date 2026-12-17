@@ -1397,6 +1397,8 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
   printf '## Findings\n\n**M1. A**\n\n**m2. B**\n\n**m3. C**\n' >"$R"
   expect_parse 'm2: apply the same guard as M1 in the parser; m3' 'named id=m2 bare=0' 'named id=m3 bare=1'
   expect_parse 'm2: reuse the helper m3 adds, then drop the copy' 'named id=m2 bare=0'
+  expect_parse 'm2: rename, m3 fix the test' 'named id=m2 bare=0' 'named id=m3 bare=0'
+  expect_parse 'm2: rename, m3 leave' 'named id=m2 bare=0' 'leave id=m3'
   run "$FC" parse "$R" <<<'m2: apply the guard m7 has here'
   [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
   [ "$output" = "$(printf '%s\n' 'named id=m2 bare=0' 'unknown token=m7')" ] || { echo "$output"; return 1; }

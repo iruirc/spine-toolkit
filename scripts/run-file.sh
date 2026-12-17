@@ -20,9 +20,9 @@
 #          before its first id and, for each list of ids it is in (fix-choice.sh, the list rules), the
 #          list's lead - the text after the last breaker before it, "fix" in "skip m6; fix m1" - and its
 #          own text, up to the last breaker before the next list; an id inside a way with words on both
-#          sides is a reference and leaves that way whole ("m2: reuse the helper m6 adds"). Each part is
-#          trimmed of the ":", dash and "," that join it to the id on its first line, and of a closing
-#          ";", trailing fillers with the "," before them, and a list marker alone at the end (a dash
+#          sides and no "," right before it is a reference and leaves that way whole ("m2: reuse the
+#          helper m6 adds"). Each part is trimmed of the ":", dash and "," that join it to the id on its
+#          first line, and of a closing ";" or ",", trailing fillers with the "," before them, and a list marker alone at the end (a dash
 #          right before a digit and a separator after a line break stay), less a leave phrase the next
 #          id took. Ids with the same words form one decision, in order of first
 #          mention, kept beside each one's title as fix-choice.sh list prints it; a bare id, with no

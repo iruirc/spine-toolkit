@@ -12,7 +12,7 @@ the first mention belongs to every id. A list is a run of mentions with no words
 or a line break between neighbours ("m1, m2 and s1"); the own text of its last mention belongs to every
 id of it, up to its last breaker when another list follows: what comes after that breaker is the next
 list's lead, its words for the ids of that list ("skip s1; fix m1"). An id inside the words of the
-mention before it, with words right after it, is a reference ("m2: the same guard as M1 in the
+mention before it, not right after a comma, with words right after it, is a reference ("m2: the same guard as M1 in the
 parser"): it names nothing and ends no text. Punctuation, backticks and the fillers (ok, yes, both and
 their Russian kin) are not words. The rules in full are in the header of scripts/fix-choice.sh.
 
@@ -81,7 +81,7 @@ def _cut_leave(text):
 
 def _trim(text):
     """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , on its
-    first line, and trailing whitespace and ;. A separator after a line break is the owner's own (a list
+    first line, and trailing whitespace , and ;. A separator after a line break is the owner's own (a list
     bullet), and a - or – right before a digit is a sign ("-5 pt"): both stay. At the end it also loses
     the fillers that only join it to the next id, with the , before them ("rename, and"), and a list
     marker - * or • standing alone after whitespace, the bullet of the next line's id."""
@@ -93,13 +93,13 @@ def _trim(text):
         elif not (first_line and c in ':—–,-') or (c in '-–' and text[i + 1:i + 2].isdigit()):
             break
         i += 1
-    text = re.sub(r'[\s;]+$', '', text[i:])
+    text = re.sub(r'[\s;,]+$', '', text[i:])
     while True:
         filler = re.search(r'(?<![^\W_])[^\W_]+$', text)
         if filler and filler.group().casefold() in FILLERS and _words(text[:filler.start()]):
             text = re.sub(r'[\s;,]+$', '', text[:filler.start()])
         elif re.search(r'\s[-*•]$', text):
-            text = re.sub(r'[\s;]+$', '', text[:-1])
+            text = re.sub(r'[\s;,]+$', '', text[:-1])
         else:
             return text
 
@@ -108,8 +108,10 @@ def _reference(before, after):
     """Whether a mention that is not the first is only named inside the text of the mention before it
     ("m2: apply the guard M1 has"): words stand before it with no breaker since that mention's text
     began, and no leave phrase ends them, and it is followed directly by a word, not by : — – -, a
-    breaker, another mention or the end. Fillers are not words on either side."""
-    if BREAKER.search(before) or not _words(before) or _head(before) is not None:
+    breaker, another mention or the end. Fillers are not words on either side. A mention right after a
+    comma is never a reference: "m1: rename, m2 fix the test" names m2."""
+    if BREAKER.search(before) or not _words(before) or _head(before) is not None \
+            or re.search(r',\s*$', before):
         return False
     for m in re.finditer(r'[^\W_]+|\s|.', after):
         g = m.group()
