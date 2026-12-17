@@ -85,9 +85,11 @@ qbyq() { awk '/^\*\*Q-by-Q resolution dialog\.\*\*/{f=1} f&&/^After the dialog f
 import sys
 p = sys.argv[1]
 order = ["`{line}`", "check-line", "`discuss_fix_confirm`", "`discuss_confirm_word`", "parse", "step 5"]
-pos = [p.find(t) for t in order]
-assert all(x >= 0 for x in pos), dict(zip(order, pos))
-assert pos == sorted(pos), dict(zip(order, pos))
+at = 0
+for t in order:
+    at = p.find(t, at)
+    assert at >= 0, "not found in order: " + t
+    at += len(t)
 PY
 }
 
@@ -153,4 +155,43 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   p="$(egate)"
   has "$p" 'any line on stderr' 'on its stdin'
   ! grep -qF '"owner, <ISO date>:' <<<"$p" || { echo "the evidence is still a quoted argument"; return 1; }
+}
+
+@test "fix choice under discuss: nothing to fix at CHANGES_REQUESTED asks no confirmation" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'no line is offered' 'the discussion starts again from the first finding'
+}
+
+@test "fix choice under discuss: a waiting finding left goes into the line, so the record sees it" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'waits for the owner' '`<id>: ` and `fix_choice_leave_word`' '`info_fix_choice_left_by_owner`' '`add-decision`'
+}
+
+@test "fix choice under discuss: the confirmed line is the line it offered, parsed without the prompt file" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'without `--prompt`' 'with `--prompt`' 'everything printed at this stop' '**The line it offered.**'
+  grep -qF '`discuss_confirm_word` and `discuss_rest_word` are words of this stop' <<<"$p" || return 1
+}
+
+@test "open questions under discuss: accepting the recommendation and an option of the orchestrator's own have their answers" {
+  p="$(qbyq | awk 'index($0, "Under `questions_dialog = discuss`")==1{f=1} f&&/^$/{exit} f')"
+  has "$p" 'answer 2' 'k = 0 or k ≥ 4' "an option of the orchestrator's own" '`none offered`'
+}
+
+@test "the discussion: a non-empty extra follows the hint after a space, and the hint has no leading space" {
+  has "$(para '**The discussion (`questions_dialog = discuss`).**')" 'after one space'
+  for lang in en ru; do
+    v="$(key "$lang" discuss_rest_hint | sed '/^$/d')"
+    [ "${v# }" = "$v" ] || { echo "$lang discuss_rest_hint starts with a space"; return 1; }
+  done
+}
+
+@test "the English discussion keys quote with straight quotes, as en.md does" {
+  for k in discuss_answer_hint discuss_fix_confirm discuss_rest_hint; do
+    ! key en "$k" | grep -qF '«' || { echo "en $k uses guillemets"; return 1; }
+  done
+}
+
+@test "the estimation gate creates Questions.md when it is absent" {
+  has "$(egate)" '`Questions.md` (created if absent)'
 }

@@ -748,7 +748,7 @@ Run forecast: {best}–{worst}, gates {gates}, confidence {confidence}.
 `Walkthrough.md` of {path} is older than the task's records ({files}). Refresh it with task-walkthrough → After Done, or ask to refresh the walkthrough.
 
 ## discuss_answer_hint
-Answer in your own words: pick an option, propose another, or write «{defer_word}», «{skip_word}» or «{cancel_word}».{extra}
+Answer in your own words: pick an option, propose another, or write "{defer_word}", "{skip_word}" or "{cancel_word}".{extra}
 
 ## discuss_defer_word
 defer
@@ -767,7 +767,7 @@ Outcome by finding:
 {outcomes}
 
 The line for the round: `{line}`
-Send «{confirm_word}» to take it, or send a line of your own.
+Send "{confirm_word}" to take it, or send a line of your own.
 
 ## discuss_confirm_word
 yes
@@ -776,7 +776,7 @@ yes
 the rest as recommended
 
 ## discuss_rest_hint
- «{rest_word}» decides every finding left by the recommendation.
+"{rest_word}" decides every finding left by the recommendation.
 
 ## estimation_row_question
 Plan condition {n}/{total}: {condition}. Owner: {owner}. Next action: {evidence}
