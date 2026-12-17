@@ -1508,6 +1508,36 @@ MD
   [ "$output" = 'unknown token=s1' ] || { echo "$output"; return 1; }
 }
 
+@test "check-line --checked accepts a checked deferred finding bare or with a way" {
+  not_now_review
+  for line in 'm1' 'm1: narrow the wording now' "$(printf 'm1: narrow it; m2')"; do
+    run "$FC" check-line "$R" --checked m1 m2 <<<"$line"
+    [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$line: $status $output"; return 1; }
+  done
+}
+
+@test "check-line --checked still rejects a deferred finding it does not name" {
+  not_now_review
+  run "$FC" check-line "$R" --checked m2 <<<'m1: narrow it; m2'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'deferred id=m1 text=as is' ] || { echo "$output"; return 1; }
+  run "$FC" check-line "$R" --checked s1 <<<'m1 s1'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'deferred id=m1 text=as is' ] || { echo "$output"; return 1; }
+  run "$FC" check-line "$R" --checked <<<'m2'
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+}
+
+@test "check-line --checked and --only come in any order, and --checked belongs to check-line" {
+  not_now_review
+  run "$FC" check-line "$R" --checked m1 --only m1 m2 <<<'m1: fix'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  run "$FC" check-line "$R" --only m1 m2 --checked m1 <<<'m1: fix'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  run "$FC" parse "$R" --checked m1 <<<'m1'
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+}
+
 @test "check-line exits 2 on a missing file and on a parse-only flag" {
   run "$FC" check-line "$BATS_TEST_TMPDIR/none.md" <<<'s1'
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }

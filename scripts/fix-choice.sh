@@ -60,11 +60,14 @@
 #          Exit 0 a finding named or left and nothing unknown; 1 nothing named or left; 3 something unknown;
 #          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
 #          problems of the file go to stderr as for list.
-#        scripts/fix-choice.sh check-line <Review.md> [--only <id>…]   (the offered line on stdin)
+#        scripts/fix-choice.sh check-line <Review.md> [--only <id>…] [--checked <id>…]   (the offered line on stdin)
 #          Checks the line the orchestrator offers before it prints it. Reads it as parse does, without
 #          --prompt, and prints "deferred id=<id> text=<not now>" for each finding with **Not now:**
 #          the line names - bare or with a way - in the order of its first mention, then parse's
-#          "unknown token=<t>" lines. A finding the line leaves, or does not name, is fine.
+#          "unknown token=<t>" lines. A finding the line leaves, or does not name, is fine. --checked
+#          names the ids the owner checked: a finding with **Not now:** whose id is among them is not
+#          printed as deferred and does not make exit 4, bare or with a way, because the owner asked
+#          for it. The flags come in any order; --checked with no id is usage, as --only is.
 #          Exit 0 nothing deferred named and nothing unknown, an empty line included; 4 a deferred
 #          finding named, whatever else; 3 something unknown; 2 usage, a missing file.
 #        scripts/fix-choice.sh pending <Plan.md>
@@ -100,7 +103,7 @@ import for_done_carry
 
 USAGE = ('usage: fix-choice.sh list <Review.md> [--only <id>...] [--plan <Plan.md> --round <n>]'
          ' | parse <Review.md> [--only <id>...] [--prompt <file>]'
-         ' | check-line <Review.md> [--only <id>...] | pending <Plan.md>'
+         ' | check-line <Review.md> [--only <id>...] [--checked <id>...] | pending <Plan.md>'
          ' | carry-check <old Review.md> <new Review.md> [--done <Done.md>] [--restore]')
 
 
@@ -187,6 +190,7 @@ if len(args) < 2 or args[0] not in ('list', 'parse', 'check-line'):
     usage()
 cmd, path, rest = args[0], args[1], args[2:]
 only = None
+checked = set()
 prompt_file = None
 plan_file = None
 round_n = None
@@ -201,6 +205,14 @@ while i < len(rest):
             i += 1
         if not only:
             usage()
+    elif flag == '--checked' and cmd == 'check-line':
+        got = []
+        while i < len(rest) and not rest[i].startswith('--'):
+            got.append(rest[i])
+            i += 1
+        if not got:
+            usage()
+        checked.update(got)
     elif flag == '--prompt' and cmd == 'parse':
         if i >= len(rest):
             usage()
@@ -280,7 +292,7 @@ if prompt is not None:
 result = read_reply(reply, ids, letters)
 if cmd == 'check-line':
     by_id = {f.id: f for f in findings if f.id}
-    deferred = [i for i in result.named if i not in result.leaves and by_id[i].not_now is not None]
+    deferred = [i for i in result.named if i not in result.leaves and i not in checked and by_id[i].not_now is not None]
     for i in deferred:
         print('deferred id=%s text=%s' % (i, by_id[i].not_now))
     for t in result.unknown:
