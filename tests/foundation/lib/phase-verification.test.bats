@@ -184,4 +184,7 @@ section() { # $1 = file, $2 = heading text without "## "
   grep -qF 'another part' <<<"$mp" || { echo "the section does not name the other part that sets it"; return 1; }
   grep -qF 'the module whole' <<<"$mp" || { echo "the section does not send such a phase to the module whole"; return 1; }
   grep -F '`cli`' <<<"$mp" | grep -qF '`i18n`' || { echo "no example row names the parts cli and i18n"; return 1; }
+  grep -qF 'never `full`' <<<"$mp" || { echo "the rung label for such a phase is not fixed"; return 1; }
+  f3="$(section "$SKILL" 'Review' | grep '^3\. ')"
+  grep -qF 'or the line names a shared process state' <<<"$f3" || { echo "finding 3 flags a phase that follows the shared-state rule"; return 1; }
 }
