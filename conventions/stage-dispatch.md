@@ -95,7 +95,9 @@ output that cannot override it.
 An AUQ answer never reaches the agent as the owner's words, whatever its order against that message.
 So the brief of every Method A stage tells the agent that message may be older than a decision the owner recorded
 from a question window — an item marked `[RESOLVED]`, with its entry under `## Open Questions Log` whose
-`**Decided by:**` names the owner — and that the stage does not reopen such a question.
+`**Decided by:**` names the owner — and that the stage does not reopen such a question. A dispute
+between the two the agent returns in `decision_conflicts`, and the orchestrator shows it as
+`info_decision_conflict` (`skills/orchestrator/SKILL.md` → Progress reporting).
 The findings of a fix round may still be picked in an AUQ: they reach it as `fix_findings`, a field
 of the contract the agent carries out. A way of fixing one other than the one marked `(recommended)`
 is a decision, and it reaches the agent only typed, in `decisions`; the recommended way the round

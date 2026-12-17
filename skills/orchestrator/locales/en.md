@@ -725,6 +725,9 @@ or
 ## info_directive_declined
 {stage} did not do part of the owner's directive: {what}
 
+## info_decision_conflict
+{stage} kept a decision you made in a question window, though your last typed message disputes it: {what}. If the message is the newer word, type it again as a directive for the next stage.
+
 ## warn_run_scale_kept
 The task's `Task.md` already says `[SCALE] = [full]`, so "lite for this run" is not applied and the run goes at `full`. To run it lite, remove that line yourself.
 

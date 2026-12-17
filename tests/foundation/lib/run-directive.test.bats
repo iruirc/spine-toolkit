@@ -443,7 +443,7 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
   r="$(S_OF 'Resolution Algorithm')"
   grep -qF -- '--set <field>=<value>' <<<"$r" || { echo "step 3 does not pass --set"; return 1; }
   p="$(S_OF 'Progress reporting')"
-  for f in 'warn_run_scale_kept' 'warn_run_setting_refused' 'info_directive_declined' 'every `run_settings` entry'; do
+  for f in 'warn_run_scale_kept' 'warn_run_setting_refused' 'info_directive_declined' 'info_decision_conflict' 'every `run_settings` entry'; do
     grep -qF -- "$f" <<<"$p" || { echo "progress reporting lost: $f"; return 1; }
   done
 }
@@ -459,7 +459,7 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 
 @test "every run key exists in both locales" {
   for k in auq_run_resume_question auq_run_resume_apply auq_run_resume_discard info_run_resumed \
-           info_directive_declined warn_run_scale_kept warn_run_setting_refused; do
+           info_directive_declined info_decision_conflict warn_run_scale_kept warn_run_setting_refused; do
     for l in en ru; do
       grep -qx "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md lacks $k"; return 1; }
     done
@@ -524,5 +524,19 @@ closing() { awk '/^## Closing block$/{f=1;next} f&&/^## /{exit} f' "$CONV"; }
     pr="$(run_profile "$p" "$(contract ', "run_settings": {"drive_app": "off"}')" | pick 'o.calls.filter((c) => c.prompt)[0].prompt')"
     [[ "$pr" == *'carries the line "**Run:** drive_app=off" in its closing block, after any marker lines this brief tells you to write there.'* ]] || { echo "profile-$p: $pr"; return 1; }
     [[ "$pr" != *'directly below its first line'* ]] || { echo "profile-$p still asks for line 2"; return 1; }
+  done
+}
+
+@test "a dispute is announced at every progress value and the convention names it" {
+  p="$(S_OF 'Progress reporting')"
+  para="$(awk -v RS= '/decision_conflicts/' <<<"$p")"
+  for f in 'info_decision_conflict' '`{stage}`' '`{what}`' '`quiet` included'; do
+    grep -qF -- "$f" <<<"$para" || { echo "progress reporting lost: $f"; return 1; }
+  done
+  t="$(S_OF "The run's own words")"
+  grep -qF 'decision_conflicts' <<<"$t" || { echo "A choice that must be typed does not name decision_conflicts"; return 1; }
+  s="$(awk '/^## Owner.s directive$/{f=1;next} f&&/^## /{exit} f' "$CONV")"
+  for f in 'decision_conflicts' 'info_decision_conflict'; do
+    grep -qF -- "$f" <<<"$s" || { echo "the convention lost: $f"; return 1; }
   done
 }

@@ -158,7 +158,9 @@ never reach the contract: a directive or a decision not in the file is not the r
 **A choice that must be typed.** Before the brief of every agent of a `Workflow` run, Claude Code
 places the owner's last typed message as the only user voice, and the brief after it as script
 output that cannot override it; an answer picked in an AUQ is not in it
-(`conventions/stage-dispatch.md` → Owner's directive). Under Method A the agent still fixes the
+(`conventions/stage-dispatch.md` → Owner's directive). So the brief of every Method A stage tells the
+agent that an owner's decision from a window, recorded in the task's files, is not reopened by that
+voice, and that a dispute with it comes back in `decision_conflicts` (Progress reporting). Under Method A the agent still fixes the
 findings the contract's `fix_findings` names, but it declines a decision on a finding that only the
 brief carries. So an AUQ answer never carries a decision on a finding and reaches neither
 `directives` nor `decisions`. Picking findings in the window of **The fix choice.** (Gating) is not
@@ -1130,6 +1132,12 @@ A stage that declined part of the directive — a non-empty `directive_declined`
 record under Method A, a refusal in `notes` under Method B or in an epic's notes for its steps — gets `info_directive_declined`
 (`{stage}`, `{what}`) right after its report, at every `progress` value, `quiet` included: it is a
 refusal, not progress.
+
+A stage that kept an owner's decision from a question window against the owner's last typed message
+— a non-empty `decision_conflicts` in its `stages[]` record under Method A — gets
+`info_decision_conflict` (`{stage}`, `{what}`) right after its report, at every `progress` value,
+`quiet` included: the brief's rule may have been wrong, and the owner must see it. An epic passes a
+step's in its `notes`, shown with them. Method B has no such field: its agents get no host voice.
 
 **Metrics — Method A only.** Method B has no `runId` to pass, so this whole block does not
 apply there: under Method B the orchestrator prints no metrics line and no totals line.
