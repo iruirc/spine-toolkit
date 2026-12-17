@@ -225,3 +225,14 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
     'no log entry' 'as **The discussion (`questions_dialog = discuss`).** says for `buttons`'
   ! grep -qF 'Text in "Other" is `resolved`' <<<"$b" || { echo "any Other text is still resolved"; return 1; }
 }
+
+@test "open questions under buttons: free text naming an option is that option's answer, not rejected with the rest" {
+  a3="$(qbyq | grep -F '3. The user'"'"'s own words')"
+  has "$a3" 'answer 1' 'answer 2' "a decision of the owner's own is the answer"
+  ! grep -qF "one of the options, a decision of the owner's own — is the answer" <<<"$a3" || { echo "an option typed in Other is still answer 3"; return 1; }
+}
+
+@test "one stop, one way to answer: under buttons an item whose Other text settles no outcome goes to the discussion" {
+  line="$(grep -F '**One stop, one decision, one way to answer.**' "$S")"
+  has "$line" 'under `buttons`' 'settles no outcome' 'in a window again'
+}
