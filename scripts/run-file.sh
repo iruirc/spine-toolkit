@@ -18,7 +18,8 @@
 #          it names - "named" and "leave" alike - leave every older decision, and a decision left with
 #          no id is dropped. Each named id is then recorded with only its own words: the reply's text
 #          before its first id and the text of each list of ids it is in (fix-choice.sh, the list rules),
-#          trimmed of the ":", dash and "," that join it to the id and of a closing ";", less a leave
+#          trimmed of the ":", dash and "," that join it to the id on its first line, and of a closing
+#          ";" (a dash right before a digit and a separator after a line break stay), less a leave
 #          phrase the next id took. Ids with the same words form one decision, in order of first
 #          mention, kept beside each one's title as fix-choice.sh list prints it; a bare id, with no
 #          words of its own, and a left id get none. A reply with no decision to record - it names
@@ -333,6 +334,10 @@ elif cmd == 'add-decision':
         sys.exit(0)
     listed = review_titles(opt['--review'])
     titles = {i: listed[i][0] for i in named if i in listed}
+    # The reading below must stay in step with fix-choice.sh, whose parse printed the lines above:
+    # the scope after --only (findings with an id, in --only), the letters of every id of the review,
+    # and the echo strip (strip_echo with every id of the review) - else a piece would disagree with
+    # what parse reported.
     # Each named id is recorded with only its own words: the reply's text before the first id and the
     # text of each list of ids it is in. Ids with the same words share one decision, in order of first
     # mention; an id with no words of its own, or left, gets none.

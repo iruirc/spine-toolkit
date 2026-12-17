@@ -5,7 +5,7 @@ backticks, or a range of one letter such as `m1-m3`, which names every finding b
 says which ids the reply names, which of them it leaves as they are ("leave", "skip it" and their
 Russian kin), which tokens are shaped like an id of the review but name no finding in scope, and, for
 each named id, the texts of the reply that are its own words, trimmed of the punctuation that joins them
-to their id. An id with no such text is named bare.
+to their id (see _trim). An id with no such text is named bare.
 
 A mention's own text runs from its end to the next mention or to the end of the reply; the text before
 the first mention belongs to every id. A list is a run of mentions with no words and none of `; . ! ?`
@@ -77,9 +77,18 @@ def _cut_leave(text):
 
 
 def _trim(text):
-    """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , and
-    trailing whitespace and ;."""
-    return re.sub(r'[\s;]+$', '', re.sub(r'^[\s:—–,-]+', '', text))
+    """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , on its
+    first line, and trailing whitespace and ;. A separator after a line break is the owner's own (a list
+    bullet), and a - or – right before a digit is a sign ("-5 pt"): both stay."""
+    i, first_line = 0, True
+    while i < len(text):
+        c = text[i]
+        if c.isspace():
+            first_line = first_line and c != '\n'
+        elif not (first_line and c in ':—–,-') or (c in '-–' and text[i + 1:i + 2].isdigit()):
+            break
+        i += 1
+    return re.sub(r'[\s;]+$', '', text[i:])
 
 
 def _mentions(reply, ids, letters):

@@ -81,6 +81,29 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1","m2"],"text":"move it 1.5 cm"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
+@test "a sign before a digit stays and a leading separator after a line break stays" {
+  decide 'm1: -5 pt'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"-5 pt"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  decide "$(printf 'm2:\n- raise it\n- and lower')"
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"-5 pt"},{"ids":["m2"],"text":"- raise it\n- and lower"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"
+  decide 'm1 — rename'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a reply of only bare ids takes them off older decisions and records nothing" {
+  decide 'm1 m2: a'
+  decide 'm1'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"a"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a reply of only bare ids with no file creates none and exits 0" {
+  run decide 'm1 m2'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$RUN" ]
+}
+
 @test "a leave phrase a mention took reaches no piece, the reply's opening one included" {
   decide 'leave m1 m2; m6: rename'
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m6"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
