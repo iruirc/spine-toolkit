@@ -218,3 +218,10 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   none=$(grep -bo 'settles no outcome' <<<"$a3" | head -1 | cut -d: -f1)
   [ "$skip" -lt "$none" ] || { echo "the skip and cancel words are not read first"; return 1; }
 }
+
+@test "the estimation gate under buttons: text that settles nothing writes nothing and goes to the discussion" {
+  b="$(egate | grep -F -- '- `buttons`:')"
+  has "$b" 'Text in "Other" that settles the condition is `resolved`' 'settles nothing writes nothing' 'no `set`' \
+    'no log entry' 'as **The discussion (`questions_dialog = discuss`).** says for `buttons`'
+  ! grep -qF 'Text in "Other" is `resolved`' <<<"$b" || { echo "any Other text is still resolved"; return 1; }
+}
