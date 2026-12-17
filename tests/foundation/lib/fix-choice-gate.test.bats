@@ -937,3 +937,21 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
     awk '/^## warn_for_done_reworded$/ { getline; print; exit }' "$L/$l.md" | grep -qF '{changed}' || { echo "$l.md: no warn_for_done_reworded"; return 1; }
   done
 }
+
+@test "the offered line joins its findings with a semicolon" {
+  g="$(section "$S" 'Gating')"
+  for f in 'each finding a piece of its own, the pieces joined by `; `' \
+           'the other checked findings, each a piece of its own, joined as step 3 joins them' \
+           'the ids of the checked options, space-separated'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  d="$(grep -F '**The fix choice under `discuss`.**' "$S")"
+  grep -qF 'the pieces joined by `; `' <<<"$d" || { echo "discuss: no separator"; return 1; }
+}
+
+@test "a typed reply that opens a round is recorded finding by finding with only its own words" {
+  g="$(section "$S" "The run's own words")"
+  grep -qF -- 'each finding `fix-choice.sh parse` names in it recorded with only the words said of it' <<<"$g" \
+    || { echo "the run's own words: the recorded text is not per finding"; return 1; }
+  ! grep -qF -- 'verbatim, with the ids' <<<"$g" || { echo "the run's own words still record the reply whole"; return 1; }
+}
