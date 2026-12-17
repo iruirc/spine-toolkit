@@ -321,6 +321,7 @@ skipped_of() { pick "' '.join(s['stage'] for s in o['result']['stages'] if s.get
     [ -n "$(prompt_of done <<<"$out")" ] || { echo "profile-$p: Done did not run"; return 1; }
     [ "$(skipped_of <<<"$out")" = 'Validation Review' ] || { echo "profile-$p: $(pick "o['result']['stages']" <<<"$out")"; return 1; }
     [ "$(pick "next((s for s in o['result']['stages'] if s['stage'] == 'Review'), None)['summary']" <<<"$out")" = 'skipped: round R2 touched no code' ] || { echo "profile-$p: skip summary"; return 1; }
+    [ "$(pick "repr(next((s for s in o['result']['stages'] if s['stage'] == 'Review'), None).get('decision_conflicts'))" <<<"$out")" = "''" ] || { echo "profile-$p: skipped Review lacks an empty decision_conflicts"; return 1; }
     [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = stop ] || { echo "profile-$p: $(pick "o['result']" <<<"$out")"; return 1; }
     grep -qF 'Review skipped: round R2 touched no code (task-ranges.sh untouched printed none).' <<<"$(pick "o['result']['notes']" <<<"$out")" || { echo "profile-$p: no note"; return 1; }
   done

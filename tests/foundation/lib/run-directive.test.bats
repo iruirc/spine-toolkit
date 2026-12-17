@@ -249,6 +249,41 @@ to_done() { run_profile "$1" "$(contract ", \"start_stage\": \"Validation\", \"s
   [ "$(pick "JSON.stringify(o.result.stages[0].directive_declined)" <<<"$out")" = '""' ] || { pick 'o.result.stages' <<<"$out"; return 1; }
 }
 
+@test "every stage schema lets an agent report a dispute with a window decision" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Plan", "stage_scope": "forward"')" \
+    '{"plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}]}, "fix:1": {"ok": true, "phase_id": "1", "committed": true, "summary": "s"}, "validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}, "review": {"review_status": "APPROVED", "artifact_path": "r", "summary": "s"}}')"
+  for l in plan fix:1 validation review done; do
+    [ "$(pick "(o.calls.find((c) => c.label === '$l').schema.properties.decision_conflicts || {}).type" <<<"$out")" = string ] \
+      || { echo "$l cannot report a dispute"; return 1; }
+    pick "JSON.stringify(o.calls.find((c) => c.label === '$l').schema.required || [])" <<<"$out" | grep -qv decision_conflicts \
+      || { echo "$l requires decision_conflicts"; return 1; }
+  done
+}
+
+@test "a dispute reaches stages[], a phase's under its id, apart from a refusal" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Fix", "stage_scope": "forward", "end_stage": "Validation"')" \
+    '{"fix:read-plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}, {"id": "2", "title": "u", "kind": "code"}]}, "fix:1": {"ok": true, "phase_id": "1", "committed": true, "summary": "s", "decision_conflicts": "Q2 in Reproduce.md: kept no config"}, "fix:2": {"ok": true, "phase_id": "2", "committed": true, "summary": "s"}, "validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s", "directive_declined": "ran the full regression", "decision_conflicts": "Q2 in Reproduce.md"}}')"
+  [ "$(pick "o.result.stages.find((s) => s.stage === 'Fix').decision_conflicts" <<<"$out")" = '1: Q2 in Reproduce.md: kept no config' ] \
+    || { pick 'o.result.stages' <<<"$out"; return 1; }
+  [ "$(pick "o.result.stages.find((s) => s.stage === 'Validation').decision_conflicts" <<<"$out")" = 'Q2 in Reproduce.md' ] \
+    || { pick 'o.result.stages' <<<"$out"; return 1; }
+  [ "$(pick "o.result.stages.find((s) => s.stage === 'Validation').directive_declined" <<<"$out")" = 'ran the full regression' ] \
+    || { pick 'o.result.stages' <<<"$out"; return 1; }
+}
+
+@test "a stage with no dispute reports an empty one, not a missing one" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Validation"')" '{"validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}}')"
+  [ "$(pick "JSON.stringify(o.result.stages[0].decision_conflicts)" <<<"$out")" = '""' ] || { pick 'o.result.stages' <<<"$out"; return 1; }
+}
+
+@test "an auto epic reports the disputes of its pushed steps" {
+  out="$(run_profile epic "$(contract ', "start_stage": "Execute", "mode": "auto"')" \
+    '{"execute:read-steps": {"branch": "decomposition", "steps": [{"step_id": "1-a.step", "task_id": "001.1", "task_type": "FEATURE", "status": "PENDING"}]}, "workflow:spine-toolkit:profile-feature": {"status": "ok", "last_completed_stage": "Done", "stages": [{"stage": "Plan", "decision_conflicts": "Q2 in Research.md"}, {"stage": "Done", "decision_conflicts": ""}]}}')"
+  n="$(pick 'o.result.notes' <<<"$out")"
+  grep -qF "Step 1-a.step, Plan kept an owner's decision the owner's last typed message disputes: Q2 in Research.md" <<<"$n" || { echo "$n"; return 1; }
+  ! grep -qF 'Done kept' <<<"$n" || { echo "$n"; return 1; }
+}
+
 # An epic at Execute, auto, pushing its one step to the feature workflow.
 epic_run() { # $1 extra contract members, $2 the step record's own fields (leading comma)
   run_profile epic "$(contract ", \"start_stage\": \"Execute\", \"mode\": \"auto\", \"scale\": \"lite\", \"models\": {\"reviewer\": \"session\"}$1")" \

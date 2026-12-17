@@ -352,6 +352,8 @@ Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS
 
 // Every stage may decline part of the owner's directive, and says so here rather than in prose.
 const DECLINED = { type: 'string', description: "what of the owner's directive this stage would not do, and why; empty when it declined nothing" }
+// A stage that kept an owner's window decision against the host's older typed message says so here.
+const CONFLICTS = { type: 'string', description: "each owner's decision recorded in the task's files that the owner's message before this brief disputes: the question's id, the file, and that this stage followed the decision; empty when there is none" }
 
 const ARTIFACT = {
   type: 'object',
@@ -362,6 +364,7 @@ const ARTIFACT = {
     artifact_path: { type: 'string', description: 'path to the artifact this stage wrote' },
     summary: { type: 'string', description: 'two or three sentences for the next stage' },
     directive_declined: DECLINED,
+    decision_conflicts: CONFLICTS,
   },
 }
 // Done also says which of Review's done_findings it closed.
@@ -402,6 +405,7 @@ const PHASE = {
     commit_subject: { type: 'string' },
     summary: { type: 'string' },
     directive_declined: DECLINED,
+    decision_conflicts: CONFLICTS,
     unfixed: { type: 'array', items: { type: 'string' }, description: 'fix-review only: each finding left unfixed, verbatim, then " — " and why' },
     round_code: { type: 'string', description: 'fix-review only: what task-ranges.sh untouched printed after the commit, verbatim' },
     manual_checks_changed: { type: 'boolean', description: 'fix-review only: this phase added, removed or rewrote a case of ManualChecks.md; moving [COVERS] alone is no change' },
@@ -440,6 +444,7 @@ const VALIDATION = {
     driver_status: { type: 'string', enum: ['ok', 'none', 'unavailable', 'incompatible'], description: 'the driver state, per conventions/driver-contract.md' },
     summary: { type: 'string' },
     directive_declined: DECLINED,
+    decision_conflicts: CONFLICTS,
   },
 }
 
@@ -455,6 +460,7 @@ const REVIEW = {
     ranges_fallback: { type: 'array', items: { type: 'string' }, description: "repositories the ranges command measured from the task's base" },
     summary: { type: 'string' },
     directive_declined: DECLINED,
+    decision_conflicts: CONFLICTS,
   },
 }
 
@@ -541,7 +547,7 @@ const ROUND_NAME = FIX_REVIEW ? `round R${FIX_ROUND}` : 'the last fix round'
 const runsAfterRound = (stage) => {
   if (!runs(stage)) return false
   if (!roundNoCode() || VALIDATION_PENDING || !(stage === 'Validation' || (stage === 'Review' && PRIOR_REVIEW_STATUS === 'APPROVED'))) return true
-  result.stages.push({ stage, agent: AGENT_OF[stage] || 'unnamed', ok: true, artifact_path: null, summary: `skipped: ${ROUND_NAME} touched no code`, status: null, directive_declined: '', skipped: 'round_no_code' })
+  result.stages.push({ stage, agent: AGENT_OF[stage] || 'unnamed', ok: true, artifact_path: null, summary: `skipped: ${ROUND_NAME} touched no code`, status: null, directive_declined: '', decision_conflicts: '', skipped: 'round_no_code' })
   result.notes.push(`${stage} skipped: ${ROUND_NAME} touched no code (task-ranges.sh untouched printed none).`)
   return false
 }
@@ -565,6 +571,8 @@ const finish = (next, extra) => ({
 // stage failed.
 // A phase's refusal, kept under its id until the stage that ran the phases is recorded.
 const declinedIn = {}
+// A phase's dispute with a window decision, kept the same way.
+const conflictsIn = {}
 // Why the last runPhases stopped, when the phase named a reason that leaves the profile; null otherwise.
 let phaseStopReason = null
 // fix-review findings the phase left unfixed: the range ends before Validation and returns them.
@@ -581,6 +589,7 @@ const record = (stage, r) => {
     summary: (r && r.summary) || null,
     status: (r && (r.review_status || r.validation_status)) || null,
     directive_declined: (r && r.directive_declined) || declinedIn[stage] || '',
+    decision_conflicts: (r && r.decision_conflicts) || conflictsIn[stage] || '',
   })
 }
 
@@ -651,6 +660,7 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
       { label: `${stage.toLowerCase()}:${ph.id}`, phase: stage, agentType: A.agents[role], schema: PHASE, ...tuning(role, 'stage') },
     )
     if (done && done.directive_declined) declinedIn[stage] = [declinedIn[stage], `${ph.id}: ${done.directive_declined}`].filter(Boolean).join('; ')
+    if (done && done.decision_conflicts) conflictsIn[stage] = [conflictsIn[stage], `${ph.id}: ${done.decision_conflicts}`].filter(Boolean).join('; ')
     if (FIX_REVIEW && done) {
       roundCode = typeof done.round_code === 'string' ? done.round_code : ''
       if (done.committed && done.manual_checks_changed === true && MANUAL_CHECKS_CHECK === 'on') {
