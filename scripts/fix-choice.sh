@@ -8,9 +8,9 @@
 #          One line per finding, "finding id=<id> section=<section> ways=<N> deferred=<0|1> title=<title>";
 #          deferred=1 when it carries **Not now:**, and then the next line is "not_now text=<text>",
 #          the text after the label; then one line per way its **Ways:** label lists,
-#          "way id=<id> recommended=<0|1> text=<text>" (ways=0 and no way line without the label); a bold finding
-#          without an id is printed with id=?, so "all" can still take it; --only keeps the findings
-#          it names.
+#          "way id=<id> recommended=<0|1> text=<text>" (ways=0 and no way line without the label); a bold
+#          finding without an id is printed with id=?, so "all" can still take it; --only keeps the
+#          findings it names.
 #          --plan and --round come together: the mark round <n> left in Plan.md under the section
 #          "Review fixes <n>" (scripts/lib/round_notes.py). The finding line then carries
 #          "left=<left>" before deferred: validation, done or owner as the round marked it, "-"
@@ -33,6 +33,7 @@
 #          echo left names nothing, so exit 1.
 #          "named id=<id> bare=<0|1>" for each finding the reply names as a word of its own, once, in
 #          the order of its first mention: an exact id first, else the one id equal to it but for case.
+#          " ref=1" ends the line of an id the reply names only as references: no mention of it is its own.
 #          A mention's own text runs from its end to the next mention (named or unknown, a range
 #          being one) or to the end of the reply; the text before the first mention belongs to every
 #          id. A list is mentions with no words between them and none of ";", ".", "!", "?" or a line
@@ -42,18 +43,23 @@
 #          When another list follows, a list's text runs only to the last breaker before it; the text
 #          after that breaker is the next list's lead, which opens its clause as the text before the
 #          first mention opens the first one's: "skip s1; fix m1" gives "fix" to m1 alone.
-#          A mention that is not the first, with words before it, no breaker since the text of the
-#          mention before it began and no "," right before it, and a word right after it - not ":", a
-#          dash, a breaker, another mention or the end - is a reference: it is named, its only words
-#          the text before the first mention, but it never ends or splits the earlier text and never
-#          takes a leave, so "m2: apply the guard M1 has" gives m2 the whole way and names M1 bare, and
-#          "m1: do x and s1 leave" names s1 bare; "m1: rename, m2 fix the test" is two mentions. A
-#          reference that names no finding is unknown.
+#          A mention that is not the first, with words before it, no breaker since the text of the mention
+#          before it began and no "," right before it, alone or followed by connectors or fillers (and,
+#          but, also and their Russian kin), and a word right after it - not ":", a dash, a breaker,
+#          another mention or the end - is a reference: it is named, its only words the text before the
+#          first mention, but it never ends or splits the earlier text and never takes a leave, so
+#          "m2: apply the guard M1 has" gives m2 the whole way and names M1 bare, and "m1: do x and s1
+#          leave" names s1 bare; "m1: rename, m2 fix the test" and "m1: rename, and m2 fix the test"
+#          are two mentions. A reference that names no finding is unknown.
 #          bare=1 when neither the text before the first mention nor the text of any list the id is
 #          in holds a word: punctuation, backticks and the fillers (ok, okay, yes, too, also, and,
 #          both and their Russian kin) are not words, a verb like "fix" is. A leave phrase that ends
 #          the text before the first mention is that mention's, not words of the others: "leave m1;
-#          m2" leaves m1 and names m2 bare, "please leave m1; m2" names m2 with "please".
+#          m2" leaves m1 and names m2 bare, "please leave m1; m2" names m2 with "please". A lead, or
+#          the text left once a leave phrase is cut from a list's own text, that holds only connectors
+#          and fillers has no words: "m1; but m2" and "leave s1 but m1" name m2 and m1 bare.
+#          A mention's own text loses a lone final period; "!", "?" and an ellipsis at its end are the
+#          owner's (the header of run-file.sh says how a piece is trimmed).
 #          "unknown token=<t>" for a word shaped like an id whose letters some id of the file has,
 #          but which names no finding here (m7 beside m1…m3; one outside --only). Words of other
 #          letters (R2, phase 2) are not ids and are not reported. A range of one letter - m1-m3,
@@ -73,14 +79,19 @@
 #          Exit 0 a finding named or left and nothing unknown; 1 nothing named or left; 3 something unknown;
 #          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
 #          problems of the file go to stderr as for list.
-#        scripts/fix-choice.sh check-line <Review.md> [--only <id>…] [--checked <id>…]   (the offered line on stdin)
+#        scripts/fix-choice.sh check-line <Review.md> [--only <id>…] [--checked <id>…]
+#          (the offered line on stdin)
 #          Checks the line the orchestrator offers before it prints it. Reads it as parse does, without
 #          --prompt, and prints "deferred id=<id> text=<not now>" for each finding with **Not now:**
 #          the line names - bare or with a way - in the order of its first mention, then parse's
 #          "unknown token=<t>" lines. A finding the line leaves, or does not name, is fine. --checked
 #          names the ids the owner checked: a finding with **Not now:** whose id is among them is not
 #          printed as deferred and does not make exit 4, bare or with a way, because the owner asked
-#          for it. The flags come in any order; --checked with no id is usage, as --only is.
+#          for it. A --checked id matches only an id of the review written the same way, case included; one
+#          that matches none is ignored, so a mistyped id never lets a deferred finding through.
+#          The flags come in any order; --checked with no id is usage, as --only is.
+#          A finding the line names only as references is not deferred: a round never takes it for that
+#          (skills/orchestrator/SKILL.md, step 5).
 #          Exit 0 nothing deferred named and nothing unknown, an empty line included; 4 a deferred
 #          finding named, whatever else; 3 something unknown; 2 usage, a missing file.
 #        scripts/fix-choice.sh pending <Plan.md>
@@ -187,7 +198,8 @@ if args[:1] == ['carry-check']:
             do_restore = False
         else:
             target = files[1]
-            tmp = os.path.join(os.path.dirname(os.path.abspath(target)), '.%s.carry' % os.path.basename(target))
+            tmp = os.path.join(os.path.dirname(os.path.abspath(target)),
+                               '.%s.carry' % os.path.basename(target))
             with open(tmp, 'w', encoding='utf-8') as fh:
                 fh.write(result)
             os.replace(tmp, target)
@@ -305,7 +317,8 @@ if prompt is not None:
 result = read_reply(reply, ids, letters)
 if cmd == 'check-line':
     by_id = {f.id: f for f in findings if f.id}
-    deferred = [i for i in result.named if i not in result.leaves and i not in checked and by_id[i].not_now is not None]
+    deferred = [i for i in result.named if i not in result.leaves and i not in checked
+                and i not in result.refs_only and by_id[i].not_now is not None]
     for i in deferred:
         print('deferred id=%s text=%s' % (i, by_id[i].not_now))
     for t in result.unknown:
@@ -315,7 +328,8 @@ for i in result.named:
     if i in result.leaves:
         print('leave id=%s' % i)
     else:
-        print('named id=%s bare=%d' % (i, 0 if result.pieces[i] else 1))
+        print('named id=%s bare=%d%s'
+              % (i, 0 if result.pieces[i] else 1, ' ref=1' if i in result.refs_only else ''))
 for t in result.unknown:
     print('unknown token=%s' % t)
 sys.exit(3 if result.unknown else 0 if result.named else 1)

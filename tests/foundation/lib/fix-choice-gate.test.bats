@@ -27,12 +27,13 @@ fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_ac
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
 fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
 info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint
-fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choice_not_now_ways"
+fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dropped fix_choice_not_now fix_choice_not_now_ways"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
   for f in '**A choice that must be typed.**' 'Method A' '`fix_findings`' 'fix-choice.sh parse' 'Only typed text carries a decision' \
-           '**The fix choice.**' 'goes to `run-file.sh add-decision`, never to a directive'; do
+           '**The fix choice.**' 'goes to `run-file.sh add-decision`, never to a directive' \
+           '`add-decision` records each finding `fix-choice.sh parse` names in it with only the words said of it'; do
     grep -qF -- "$f" <<<"$w" || { echo "run's own words lost: $f"; return 1; }
   done
   for f in 'never starts a `fix-review`' '| only AUQ choices of findings |' 'When it is asked:'; do
@@ -142,7 +143,7 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
 
 @test "task-documents says a checked deferred finding is changed now" {
   t="$ROOT/skills/task-documents/SKILL.md"
-  grep -qF 'a round given one the owner checked makes the change its `**Not now:**` line names' "$t" \
+  grep -qF 'when the owner checks one, the round makes the change its `**Not now:**` line names' "$t" \
     || { echo "task-documents: no checked deferred rule"; return 1; }
 }
 
@@ -807,13 +808,15 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
 @test "a deferred finding's own way is given in findings and carried by the line only when checked" {
   g="$(section "$S" 'Gating')"
   for f in 'at `fix_choice_prompt` the line leaves a deferred finding out' \
-           "at \`fix_choice_ways_prompt\`, which a deferred finding reaches only checked and only when its advice names no change, or when a round left it, the line carries the orchestrator's way of its own for it, given in \`{findings}\` with \`fix_choice_not_now_ways\`, or its bare id when it has none" \
+           'at `fix_choice_ways_prompt` the line carries a deferred finding a round left by the rules for a finding a round left, as step 2 says, and a deferred finding no round left — which reaches that prompt only checked and only when its advice names no change — with the orchestrator'"'"'s way of its own, given in `{findings}` with `fix_choice_not_now_ways`, or its bare id when it has none' \
            "For a deferred finding no round left, a way of the orchestrator's own for it is given in \`{findings}\` with \`fix_choice_not_now_ways\` (step 4), which says it is the orchestrator's, and is never announced with \`fix_choice_own_way\` or \`fix_choice_own_way_none\`." \
            'and, before `fix_choice_ways_prompt`, `--checked` with the ids checked in the window'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   for f in 'never into the line and never announced with `fix_choice_own_way`' \
-           'at `fix_choice_ways_prompt` the line carries it as `<id>: ` followed by `fix_choice_leave_word`'; do
+           'at `fix_choice_ways_prompt` the line carries it as `<id>: ` followed by `fix_choice_leave_word`' \
+           'which a deferred finding reaches only checked and only when its advice names no change, or when a round left it' \
+           'for one a round left, the line follows the rules for a finding a round left'; do
     ! grep -qF -- "$f" <<<"$g" || { echo "Gating still holds the old rule: $f"; return 1; }
   done
   ! grep -qF 'announced with `fix_choice_own_way`, `{reviewer}` being that recommendation verbatim' <<<"$g" \
@@ -899,8 +902,7 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
 @test "a deferred finding a round left follows the rules for a finding a round left" {
   g="$(section "$S" 'Gating')"
   for f in 'deferred finding a round left is named as any finding a round left, and its line and `{findings}` follow the rules for a finding a round left' \
-           'which a deferred finding reaches only checked and only when its advice names no change, or when a round left it' \
-           'for one a round left, the line follows the rules for a finding a round left' \
+           'at `fix_choice_ways_prompt` the line carries a deferred finding a round left by the rules for a finding a round left, as step 2 says, and a deferred finding no round left — which reaches that prompt only checked and only when its advice names no change — with the orchestrator'"'"'s way of its own, given in `{findings}` with `fix_choice_not_now_ways`, or its bare id when it has none' \
            'For a deferred finding no round left, the rest of this paragraph' \
            'For a deferred finding no round left, why it waits is `fix_choice_not_now`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
@@ -1045,8 +1047,9 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
 
 @test "a typed reply that opens a round is recorded finding by finding with only its own words" {
   g="$(section "$S" "The run's own words")"
-  grep -qF -- 'each finding `fix-choice.sh parse` names in it recorded with only the words said of it' <<<"$g" \
+  grep -qF -- '`add-decision` records each finding `fix-choice.sh parse` names in it with only the words said of it' <<<"$g" \
     || { echo "the run's own words: the recorded text is not per finding"; return 1; }
+  ! grep -qF -- 'each finding `fix-choice.sh parse` names in it recorded with only' <<<"$g" || { echo "the run's own words keep the old sentence"; return 1; }
   ! grep -qF -- 'verbatim, with the ids' <<<"$g" || { echo "the run's own words still record the reply whole"; return 1; }
 }
 
@@ -1056,4 +1059,24 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
            'or the bare id for a deferred finding no round left'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
+}
+
+@test "a deferred finding named only as a reference drops out of the round" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a finding `list` prints with `deferred=1` and `parse` with `ref=1` drops out of the round' \
+           'print `info_fix_choice_reference_dropped` with `{ids}`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    key "$l" info_fix_choice_reference_dropped | grep -qF '{ids}' || { echo "$l: no {ids}"; return 1; }
+  done
+  grep -qF -- 'In every typed reply of the fix choice that `parse` reads' <<<"$g" || { echo "the rule opening lost"; return 1; }
+  ! grep -qF -- 'In every typed reply `parse` reads at this step' <<<"$g" || { echo "the rule opening is the old one"; return 1; }
+}
+
+@test "the reply to fix_choice_done_only drops a reference-only deferred finding too" {
+  g="$(section "$S" 'Gating')"
+  grep -qF -- 'a bare id included — except a finding the rule on `ref=1` above drops, announced with `info_fix_choice_reference_dropped` —' <<<"$g" \
+    || { echo "done_only paragraph: no exception"; return 1; }
+  ! grep -qF -- 'a finding of the rule above on `ref=1` aside' <<<"$g" || { echo "exit-1 bullet keeps the hedge"; return 1; }
 }

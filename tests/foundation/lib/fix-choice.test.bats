@@ -1395,8 +1395,8 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
 # only the reply's opening words as its own, but it does not cut the way in two and never takes a leave.
 @test "an id inside another finding's way is a reference: named, but it splits no way" {
   printf '## Findings\n\n**M1. A**\n\n**m2. B**\n\n**m3. C**\n\n**s1. D**\n' >"$R"
-  expect_parse 'm2: apply the same guard as M1 in the parser; m3' 'named id=m2 bare=0' 'named id=M1 bare=1' 'named id=m3 bare=1'
-  expect_parse 'm2: reuse the helper m3 adds, then drop the copy' 'named id=m2 bare=0' 'named id=m3 bare=1'
+  expect_parse 'm2: apply the same guard as M1 in the parser; m3' 'named id=m2 bare=0' 'named id=M1 bare=1 ref=1' 'named id=m3 bare=1'
+  expect_parse 'm2: reuse the helper m3 adds, then drop the copy' 'named id=m2 bare=0' 'named id=m3 bare=1 ref=1'
   expect_parse 'm2: rename, m3 fix the test' 'named id=m2 bare=0' 'named id=m3 bare=0'
   expect_parse 'm2: rename, m3 leave' 'named id=m2 bare=0' 'leave id=m3'
   run "$FC" parse "$R" <<<'m2: apply the guard m7 has here'
@@ -1406,11 +1406,26 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
 
 @test "an id named mid-sentence is never dropped, and a reference never takes a leave" {
   fixture4
-  expect_parse 'fix m1 and then also m2 please' 'named id=m1 bare=0' 'named id=m2 bare=0'
-  expect_parse 'm1: rename, and m2 fix the test' 'named id=m1 bare=0' 'named id=m2 bare=1'
-  expect_parse 'm1 fix the parser m2 add a test' 'named id=m1 bare=0' 'named id=m2 bare=1'
-  expect_parse 'm1 rename then m2 test' 'named id=m1 bare=0' 'named id=m2 bare=1'
-  expect_parse 'm1: do x and s1 leave' 'named id=m1 bare=0' 'named id=s1 bare=1'
+  expect_parse 'fix m1 and then also m2 please' 'named id=m1 bare=0' 'named id=m2 bare=0 ref=1'
+  expect_parse 'm1: rename, and m2 fix the test' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse 'm1: rename, then m2 fix' 'named id=m1 bare=0' 'named id=m2 bare=1 ref=1'
+  expect_parse 'm1 fix the parser m2 add a test' 'named id=m1 bare=0' 'named id=m2 bare=1 ref=1'
+  expect_parse 'm1 rename then m2 test' 'named id=m1 bare=0' 'named id=m2 bare=1 ref=1'
+  expect_parse 'm1: do x and s1 leave' 'named id=m1 bare=0' 'named id=s1 bare=1 ref=1'
+}
+
+@test "a connector alone in a lead or after a leave phrase is no word of the id" {
+  fixture4
+  expect_parse 'fix m1 but leave s1' 'named id=m1 bare=0' 'leave id=s1'
+  expect_parse 'leave s1 but m1' 'leave id=s1' 'named id=m1 bare=1'
+  expect_parse 'm1; but m2' 'named id=m1 bare=1' 'named id=m2 bare=1'
+  expect_parse 'm1: rename. But m2: rename' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse 'm1: but' 'named id=m1 bare=0'
+}
+
+@test "a comma and fillers or connectors before an id end a way" {
+  fixture4
+  expect_parse 'm1: rename, also m2 fix the test' 'named id=m1 bare=0' 'named id=m2 bare=0'
 }
 
 @test "parse leaves on the phrasing the prompts use" {
@@ -1447,6 +1462,24 @@ MD
   run "$FC" list "$R" --only m2
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$output" = 'finding id=m2 section=Findings ways=0 deferred=0 title=Total is off' ] || { echo "$output"; return 1; }
+}
+
+@test "parse marks an id named only as a reference with ref=1" {
+  not_now_review
+  expect_parse 'm2: the same guard as s1 in the parser' 'named id=m2 bare=0' 'named id=s1 bare=1 ref=1'
+  expect_parse 's1; m2: the same guard as s1 in the parser' 'named id=s1 bare=1' 'named id=m2 bare=0'
+}
+
+@test "check-line passes a deferred finding named only as a reference" {
+  not_now_review
+  run "$FC" check-line "$R" <<<'m2: the same guard as s1 in the parser'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  run "$FC" check-line "$R" <<<'m2: fix; s1'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  run "$FC" check-line "$R" <<<'s1; m2: the same guard as s1 in the parser'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  run "$FC" check-line "$R" --only m2 <<<'m2: the same guard as s1 in the parser'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
 }
 
 @test "list prints deferred=1 and the not_now text right after the finding" {
@@ -1565,6 +1598,19 @@ MD
   [ "$output" = 'deferred id=m1 text=as is' ] || { echo "$output"; return 1; }
   run "$FC" check-line "$R" --checked <<<'m2'
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+}
+
+@test "check-line --checked with an unknown token beside a checked deferred finding is unknown" {
+  not_now_review
+  run "$FC" check-line "$R" --checked m1 <<<'m1: narrow it; m7'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'unknown token=m7' ] || { echo "$output"; return 1; }
+}
+
+@test "check-line --checked passes a deferred finding that is only a reference and is checked too" {
+  not_now_review
+  run "$FC" check-line "$R" --checked s1 <<<'m2: the same guard as s1 in the parser'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
 }
 
 @test "check-line --checked and --only come in any order, and --checked belongs to check-line" {
