@@ -897,3 +897,21 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
     awk '/^## warn_for_done_restored_after_done$/ { getline; print; exit }' "$L/$l.md" | grep -qF '{ids}' || { echo "$l.md: no warn_for_done_restored_after_done"; return 1; }
   done
 }
+
+@test "Method B carries For Done in a re-review and restores it at Done" {
+  for s in bug feature refactor test quick research review; do
+    grep -qF 'A re-review first copies the earlier `Review.md` into `_archive/Review-<timestamp>.md`, unless the orchestrator already did' "$ROOT/skills/workflow-$s/SKILL.md" \
+      || { echo "workflow-$s: no carry in a re-review"; return 1; }
+  done
+  for s in bug feature refactor test quick research epic; do
+    grep -qF 'carry-check <the newest copy> Review.md --restore' "$ROOT/skills/workflow-$s/SKILL.md" \
+      || { echo "workflow-$s: Done restores nothing"; return 1; }
+  done
+}
+
+@test "a rewording with nothing restored is still announced" {
+  grep -qF '`warn_for_done_reworded`' "$S" || { echo "SKILL.md lacks warn_for_done_reworded"; return 1; }
+  for l in en ru; do
+    awk '/^## warn_for_done_reworded$/ { getline; print; exit }' "$L/$l.md" | grep -qF '{changed}' || { echo "$l.md: no warn_for_done_reworded"; return 1; }
+  done
+}

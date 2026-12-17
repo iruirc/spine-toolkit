@@ -572,6 +572,9 @@ Review fixes {n}: остались неисправленные находки: 
 ## warn_for_done_restored_after_done
 Done уже прошёл, а в Review.md не было этих пунктов ## For Done прошлого ревью: {ids}. Они возвращены дословно и останутся открытыми, пока Done не пройдёт снова.
 
+## warn_for_done_reworded
+Ревью переформулировало эти пункты ## For Done прошлого ревью без отметки **Dropped:**: {changed}. Done закроет их в нынешней формулировке Review.md.
+
 ## info_fix_choice_left_by_owner
 {ids} оставлены как есть, раунд их не берёт.
 

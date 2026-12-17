@@ -6,7 +6,8 @@ commits made moot stays, with one line `**Dropped:** <why>` under it. An item is
 opens an entry of `## Review findings closed` in a Done.md.
 
 A finding and its id are as scripts/lib/review_findings.py reads them. A finding's block runs from
-its own line to the next finding, the next heading of any level, or the closing block - the first
+its own line to the next finding, the next heading (for a finding that is a heading, the next one
+of its level or above), a rule, or the closing block - the first
 run of marker lines that ends the file, such as `[REVIEWED_COMMIT]`, outside code fences - whichever comes first,
 trailing blank lines left out.
 
@@ -16,13 +17,15 @@ Read by scripts/fix-choice.sh carry-check.
 import collections
 import re
 
-from review_findings import LABEL, _HEADING, _LIST, _plain, read
+from review_findings import LABEL, _HEADING, _LIST, _heading, _plain, read
 
-Block = collections.namedtuple('Block', 'id title start end dropped')
+Block = collections.namedtuple('Block', 'id title start end dropped last')
 
 _DROPPED = '**Dropped:**'
 _FENCE = re.compile(r'^\s*(```|~~~)')
 _MARKER = re.compile(r'^\[[A-Z_]+\]')
+_RULE = re.compile(r'^ {0,3}([-*_])(?:\s*\1){2,}\s*$')
+_TABLE_ENTRY = re.compile(r'^\s*\|\s*(?:\*\*)?`?(%s)`?(?:\*\*)?\s*\|' % LABEL)
 _CLOSED_ENTRY = re.compile(r'^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*)?`?(%s)`?' % LABEL)
 
 
@@ -91,24 +94,36 @@ def _trim(lines, start, end):
 
 def blocks(text):
     """The For Done findings of a Review.md as Block, in file order; start and end are 0-based,
-    end exclusive."""
+    end exclusive. A finding that is a heading runs over the headings below its own level. last is
+    True when no finding follows the block: what ends it is a heading, a rule, the closing block or
+    the end of the file, so prose after the last item may belong to the section rather than to it."""
     lines = text.splitlines()
     findings, _ = read(text)
-    bounds = sorted({f.line - 1 for f in findings} | {i for i, _, _ in _headings(lines)} | {_closing(lines)})
+    fenced = _fenced(lines)
+    heads = _headings(lines)
+    starts = {f.line - 1 for f in findings}
+    rules = {i for i, line in enumerate(lines) if not fenced[i] and _RULE.match(line)}
+    closing = _closing(lines)
     out = []
     for f in findings:
         if f.section != 'For Done' or f.id is None:
             continue
         start = f.line - 1
-        end = next((b for b in bounds if b > start), len(lines))
-        end = _trim(lines, start, end)
+        own = next((lv for i, lv, _ in heads if i == start), 7)
+        stops = sorted({i for i in starts if i > start}
+                       | {i for i, lv, _ in heads if i > start and lv <= own}
+                       | {i for i in rules if i > start} | {closing})
+        end = stops[0] if stops else len(lines)
+        last = end not in starts
+        end = _trim(lines, start, min(end, len(lines)))
         dropped = any(_is_dropped(line) for line in lines[start + 1:end])
-        out.append(Block(f.id, f.title, start, end, dropped))
+        out.append(Block(f.id, f.title, start, end, dropped, last))
     return out
 
 
 def closed_ids(done_text):
-    """The ids opening the entries of `Review findings closed` in a Done.md."""
+    """The ids opening the entries of `Review findings closed` in a Done.md: a list item or a line,
+    a heading, or the first cell of a table row."""
     lines = done_text.splitlines()
     heads = _headings(lines)
     ids = set()
@@ -117,8 +132,12 @@ def closed_ids(done_text):
             continue
         end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
         for line in lines[i + 1:end]:
-            m = _CLOSED_ENTRY.match(line)
-            if m:
+            h = _HEADING.match(line)
+            hit = _heading(h.group(2)) if h else None
+            m = _TABLE_ENTRY.match(line) or (None if h else _CLOSED_ENTRY.match(line))
+            if hit:
+                ids.add(hit[0])
+            elif m:
                 ids.add(m.group(1))
     return ids
 
@@ -128,6 +147,17 @@ def _normal(lines, b):
     while kept and not kept[-1]:
         kept.pop()
     return kept
+
+
+def _same(a, b, last):
+    """Equal texts; for the last item of a section, also one text that is the other plus whole
+    paragraphs after it, which may be the section's own prose."""
+    if a == b:
+        return True
+    if not last:
+        return False
+    short, long_ = (a, b) if len(a) < len(b) else (b, a)
+    return long_[:len(short)] == short and long_[len(short)] == ''
 
 
 def compare(old, new, closed):
@@ -141,13 +171,14 @@ def compare(old, new, closed):
         n = now.get(b.id)
         if n is None:
             out.append(('lost', b))
-        elif _normal(old_lines, b) != _normal(new_lines, n):
+        elif not _same(_normal(old_lines, b), _normal(new_lines, n), b.last or n.last):
             out.append(('changed', b))
     return out
 
 
 def restore(new, old, lost):
-    """new with the lines of each lost block of old appended to its For Done section; without the
+    """new with the lines of each lost block of old put after the last item of its For Done section,
+    or right under its heading when it has none, so a subheading of the section stays below; without the
     section, a `## For Done` with them goes before the closing block, or at the end."""
     if not lost:
         return new
@@ -160,8 +191,9 @@ def restore(new, old, lost):
     section = next(((k, i, lv) for k, (i, lv, t) in enumerate(heads) if t == 'for done' and i < closing), None)
     if section:
         k, i, level = section
-        end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
-        at = _trim(lines, i + 1, min(end, closing))
+        end = min(next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines)), closing)
+        mine = [b for b in blocks(new) if i < b.start < end]
+        at = mine[-1].end if mine else i + 1
         tail = lines[at:]
         if tail and tail[0].strip():
             chunk.append('')

@@ -1643,3 +1643,43 @@ PY
   grep -qF 'lost id=F1' <<<"$output" || { echo "$output"; return 1; }
   grep -qF 'finding without an id' <<<"$stderr" || { echo "$stderr"; return 1; }
 }
+
+@test "restore puts the items after the last item, above a subheading of the section" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F5. New item**' '' 'Body five.' '' '### Ops risks' '' '- none triggered' >"$N"
+  run "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  f1=$(grep -n '^\*\*F1\.' "$N" | cut -d: -f1)
+  ops=$(grep -n '^### Ops risks$' "$N" | cut -d: -f1)
+  [ -n "$f1" ] && [ "$f1" -lt "$ops" ] || { cat "$N"; return 1; }
+}
+
+@test "Done entries as headings or table rows count as closed" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' >"$N"
+  D="$BATS_TEST_TMPDIR/Done.md"
+  printf '%s\n' '# Done' '' '## Review findings closed' '' '### F1. Moved' '' '| Id | How |' '|---|---|' '| F2 | recorded |' >"$D"
+  run "$FC" carry-check "$O" "$N" --done "$D"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "a heading item keeps its subheadings, and prose after the last item does not make it changed" {
+  O="$BATS_TEST_TMPDIR/Old.md"
+  N="$BATS_TEST_TMPDIR/New.md"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '### F2. Record the limit' '' 'The limit.' '' '#### Why' '' 'WHY-MARK' '' '## Summary' '' 'Fine.' >"$O"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' >"$N"
+  run "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  grep -qxF 'WHY-MARK' "$N" || { cat "$N"; return 1; }
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F1. A**' '' 'Body A.' '' 'None of these block.' >"$O"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F1. A**' '' 'Body A.' >"$N"
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F1. A**' '' 'Body A.' '' '---' '' 'Closing words.' >"$O"
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F1. A**' '' 'Body B.' >"$N"
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 5 ] || { echo "a real rewording passed: $status $output"; return 1; }
+}

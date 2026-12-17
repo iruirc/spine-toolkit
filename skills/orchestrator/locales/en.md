@@ -572,6 +572,9 @@ Review rewrote Review.md without these ## For Done items of the previous review:
 ## warn_for_done_restored_after_done
 Done already ran, yet Review.md lacked these ## For Done items of the previous review: {ids}. They are restored word for word; they stay open until Done runs again.
 
+## warn_for_done_reworded
+Review reworded these ## For Done items of the previous review without a **Dropped:** mark: {changed}. Done closes them as Review.md now words them.
+
 ## info_fix_choice_left_by_owner
 {ids} left as they are; no round takes them.
 

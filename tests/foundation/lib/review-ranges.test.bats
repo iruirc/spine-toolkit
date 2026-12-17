@@ -71,7 +71,7 @@ count_js() { printf 'o.calls.filter((c) => c.label === "%s").length' "$1"; }
   for p in $RANGED quick; do
     rp "$p" "$(contract Review ', "review_since": "reviewed"')" '{}' "$(prompt_js review)"
     r="${V[0]}"
-    for f in 'copy /p/Tasks/ACTIVE/001-x/Review.md to /p/Tasks/ACTIVE/001-x/_archive/Review-<timestamp>.md' 'name that path under ### Scope'; do
+    for f in 'Before you overwrite Review.md, copy /p/Tasks/ACTIVE/001-x/Review.md to /p/Tasks/ACTIVE/001-x/_archive/Review-<timestamp>.md' 'name that path under ### Scope'; do
       grep -qF -- "$f" <<<"$r" || { echo "profile-$p: no self-backup: $f"; return 1; }
     done
   done

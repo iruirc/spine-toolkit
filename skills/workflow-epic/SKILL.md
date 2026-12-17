@@ -140,7 +140,7 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
   - Objections (aggregated from each step's `Done.md` if the user insisted on a contested decision in any of them).
   - For branch B (pure_research) — Done.md is short, points at `Research.md` as the final artifact; the steps section is empty; no estimate retrospective is required.
   - When `Done.md` already exists — a redo, a restart, a continue after a hand-back — every claim in it is checked against the current artifacts and the `git log` of every repository the task touched before it is kept, and the report says how many claims were corrected, or that every claim held.
-  - Last, run scripts/lint-artifact-readability.sh on the file once, with `--words-per-sentence` taken from the contract's `words_per_sentence`; fix each finding once and name what is left in the stage summary.
+  - Last, run scripts/lint-artifact-readability.sh on the file once, with `--words-per-sentence` taken from the contract's `words_per_sentence`; fix each finding once and name what is left in the stage summary. When `_archive/` holds a copy of the previous review, Done first runs `<core root>/scripts/fix-choice.sh carry-check <the newest copy> Review.md --restore` (with `--done Done.md` when it exists) and closes the restored items too.
 
   When `manual_checks_pass` is `end` on branch A, the report waits on the collective pass. Before anything else, run `scripts/manual-checks-pass.sh marks <epic dir>`:
   - no pass file, no agent verdicts and no case left in `collect` — the report is written as above;
