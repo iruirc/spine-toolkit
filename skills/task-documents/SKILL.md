@@ -100,7 +100,7 @@ At `lite` the folded research section is the first section under `## For the imp
 3. `## What is left and risks` — what the task did not do and what could still go wrong, written as what a user would see; when nothing is left, one sentence says so.
 4. `## Objections` — a contested decision the owner insisted on, with the alternative the agents proposed; only when there is one.
 5. `## Estimate retrospective` — when `Plan.md` carries `## Estimation`, in the unit of the axis: by the `run-forecast` skill at `agent-run`, by the `feature-estimation` skill at `days`, one section for both at `both`.
-6. The service sections. First the phase table, whose `What` column is words with the identifier in brackets. Then what the profile's Done stage adds, such as the regression test or the coverage reached. Last the artifacts the task produced, the validation status and `## Review findings closed`. When the task has a report (`task-report` skill), these sections link to it and repeat no number from it: the report holds the numbers, `Done.md` the link and the conclusion.
+6. The service sections. First the phase table, whose `What` column is words with the identifier in brackets. Then what the profile's Done stage adds, such as the regression test or the coverage reached. Last the artifacts the task produced, the validation status and `## Review findings closed`. Each entry of `## Review findings closed` opens with the item's id; an item with a `**Dropped:**` line is recorded as dropped by the review, with its reason. When the task has a report (`task-report` skill), these sections link to it and repeat no number from it: the report holds the numbers, `Done.md` the link and the conclusion.
 7. The closing block: the `[DONE_COMMIT]` and `[REVIEW_FIXES]` lines, `**Run:**`, `**Device:**` (`conventions/stage-dispatch.md` → Closing block).
 
 At `lite` the sections stay in the same order. `## Objections` and `## Estimate retrospective` are left out when they would be empty. The phase table keeps one line per phase, and each section is a few sentences, never a list of commits.
@@ -132,7 +132,7 @@ The status line `[REVIEW_STATUS] = …` stays line 1, and the verdict is unchang
   **Not now:** narrow the wording at the next edit of this section
   ```
 - Where the profile applies `ops-risks`, `## Ops risks` holds one line per triggered risk, `- <label> — <the proof in words> (<ref>)`, or the single line `- none triggered — the diff touches <X>`, by that skill's `## Review`.
-- A recommendation that concerns only future tasks and changes nothing in this one goes under `## For Done`. A finding that also describes a code defect of this task stays in `Findings`, and its lesson is a separate `## For Done` item.
+- A recommendation that concerns only future tasks and changes nothing in this one goes under `## For Done`. A finding that also describes a code defect of this task stays in `Findings`, and its lesson is a separate `## For Done` item. A re-review carries every open item of the previous review's `## For Done`: one whose id opens no entry of `## Review findings closed` in `Done.md`. It copies the item word for word, with the same id, and numbers its new items after the highest id in use. A moot item keeps its text and gets one line `**Dropped:**`, literally at any `[LANG]`, followed by the reason in the task's language. `scripts/fix-choice.sh carry-check` names an item lost or reworded.
 
 ## Questions.md
 

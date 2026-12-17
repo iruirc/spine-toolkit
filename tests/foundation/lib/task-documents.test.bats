@@ -209,3 +209,9 @@ doc_section() { # $1 = heading text
   done
   grep -qE '^ *\*\*Not now:\*\* .+' <<<"$s" || { echo "Review.md: no example with a Not now line"; return 1; }
 }
+
+@test "a re-review carries For Done items and Done records them by id" {
+  for f in "A re-review carries every open item of the previous review's" '**Dropped:**' 'literally at any `[LANG]`, followed by the reason' "opens with the item's id"; do
+    grep -qF -- "$f" "$SKILL" || { echo "task-documents lacks: $f"; return 1; }
+  done
+}
