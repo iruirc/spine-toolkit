@@ -109,6 +109,41 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m6"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
 }
 
+@test "words after a left id go to the next id, never to the left one" {
+  for reply in 'skip m6; fix m1' 'leave m6. fix m1' 'leave m6, fix m1'; do
+    rm -f "$RUN"
+    decide "$reply"
+    [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix"}]' ] || { echo "$reply"; jv "$RUN" 'dec(d)'; return 1; }
+  done
+}
+
+@test "a leave phrase before a breaker stays in the earlier id's way" {
+  decide 'm2: rename the helper, the test can stay, leave it; m6'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"rename the helper, the test can stay, leave it"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a way that names another finding is recorded whole" {
+  decide 'm2: apply the same guard as D4 in the parser; m6'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"apply the same guard as D4 in the parser"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"
+  decide 'm2: reuse the helper m6 adds, then drop the copy'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"reuse the helper m6 adds, then drop the copy"}]' ] \
+    || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
+@test "a piece loses a trailing filler and a trailing list marker" {
+  decide 'm2 and m6: rename, and m7: leave'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2","m6"],"text":"rename"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"
+  decide "$(printf 'm1: foo\n- m2: bar')"
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"foo"},{"ids":["m2"],"text":"bar"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+  rm "$RUN"
+  decide 'm1: rename it -'
+  [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"rename it"}]' ] || { jv "$RUN" 'dec(d)'; return 1; }
+}
+
 @test "a new decision on an id takes it off the older one" {
   decide 'm1 m2: a'
   decide 'm1: b'

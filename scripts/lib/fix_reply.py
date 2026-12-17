@@ -10,10 +10,13 @@ to their id (see _trim). An id with no such text is named bare.
 A mention's own text runs from its end to the next mention or to the end of the reply; the text before
 the first mention belongs to every id. A list is a run of mentions with no words and none of `; . ! ?`
 or a line break between neighbours ("m1, m2 and s1"); the own text of its last mention belongs to every
-id of it. Punctuation, backticks and the fillers (ok, yes, both and their Russian kin) are not words.
-The rules in full are in the header of scripts/fix-choice.sh.
+id of it, up to its last breaker when another list follows: what comes after that breaker is the next
+list's lead, its words for the ids of that list ("skip s1; fix m1"). An id inside the words of the
+mention before it, with words right after it, is a reference ("m2: the same guard as M1 in the
+parser"): it names nothing and ends no text. Punctuation, backticks and the fillers (ok, yes, both and
+their Russian kin) are not words. The rules in full are in the header of scripts/fix-choice.sh.
 
-Read by scripts/fix-choice.sh (parse, check-line).
+Read by scripts/fix-choice.sh (parse, check-line) and scripts/run-file.sh (add-decision).
 """
 import re
 from dataclasses import dataclass
@@ -79,7 +82,9 @@ def _cut_leave(text):
 def _trim(text):
     """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , on its
     first line, and trailing whitespace and ;. A separator after a line break is the owner's own (a list
-    bullet), and a - or – right before a digit is a sign ("-5 pt"): both stay."""
+    bullet), and a - or – right before a digit is a sign ("-5 pt"): both stay. At the end it also loses
+    the fillers that only join it to the next id, with the , before them ("rename, and"), and a list
+    marker - * or • standing alone after whitespace, the bullet of the next line's id."""
     i, first_line = 0, True
     while i < len(text):
         c = text[i]
@@ -88,7 +93,32 @@ def _trim(text):
         elif not (first_line and c in ':—–,-') or (c in '-–' and text[i + 1:i + 2].isdigit()):
             break
         i += 1
-    return re.sub(r'[\s;]+$', '', text[i:])
+    text = re.sub(r'[\s;]+$', '', text[i:])
+    while True:
+        filler = re.search(r'(?<![^\W_])[^\W_]+$', text)
+        if filler and filler.group().casefold() in FILLERS and _words(text[:filler.start()]):
+            text = re.sub(r'[\s;,]+$', '', text[:filler.start()])
+        elif re.search(r'\s[-*•]$', text):
+            text = re.sub(r'[\s;]+$', '', text[:-1])
+        else:
+            return text
+
+
+def _reference(before, after):
+    """Whether a mention that is not the first is only named inside the text of the mention before it
+    ("m2: apply the guard M1 has"): words stand before it with no breaker since that mention's text
+    began, and no leave phrase ends them, and it is followed directly by a word, not by : — – -, a
+    breaker, another mention or the end. Fillers are not words on either side."""
+    if BREAKER.search(before) or not _words(before) or _head(before) is not None:
+        return False
+    for m in re.finditer(r'[^\W_]+|\s|.', after):
+        g = m.group()
+        if g == '\n':
+            return False
+        if g.isspace() or g.casefold() in FILLERS:
+            continue
+        return bool(re.fullmatch(r'[^\W_]+', g))
+    return False
 
 
 def _mentions(reply, ids, letters):
@@ -126,20 +156,17 @@ def _mentions(reply, ids, letters):
 def read_reply(reply, ids, letters):
     """Read `reply` against `ids`, the findings in scope; `letters` are the casefolded letter parts
     of every id of the review, so a token of such letters that names no finding here is unknown."""
-    mentions = _mentions(reply, ids, letters)
+    found = _mentions(reply, ids, letters)
+    # A reference - an id inside the words of the mention before it - names nothing and ends no text;
+    # only a token of it that names no finding is still reported unknown.
+    mentions = []
+    for n, m in enumerate(found):
+        after = reply[m[1]:found[n + 1][0] if n + 1 < len(found) else len(reply)]
+        if not (mentions and _reference(reply[mentions[-1][1]:m[0]], after)):
+            mentions.append(m)
     intro = reply[:mentions[0][0]] if mentions else ''
     owns = [reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)]
             for n, (start, end, hits, bad) in enumerate(mentions)]
-    # A leave phrase ending the text before a mention is that mention's when the text has words before
-    # the phrase, or the reply has words before its first id: "fix m1, leave s1", "m1: rename. Leave s1".
-    # Otherwise it is the earlier id's own: "m1: leave s1" leaves m1. The intro's is the first mention's.
-    prefix = []
-    for n in range(len(mentions)):
-        h = _head(intro if n == 0 else owns[n - 1])
-        prefix.append(h is not None and (n == 0 or bool(h) or _words(intro)))
-    # A mention's own words for leave: its own text, less a leave phrase the next mention took.
-    own_words = [_head(owns[n]) if n + 1 < len(mentions) and prefix[n + 1] else _phrase(owns[n]).split()
-                 for n in range(len(mentions))]
     # A list is a run of mentions with no words and no breaker between neighbours; it shares the own
     # text of its last mention, so it shares what that text says: leave or a way.
     lists = []
@@ -148,39 +175,64 @@ def read_reply(reply, ids, letters):
             lists[-1].append(n)
         else:
             lists.append([n])
-    # marked: the list says leave - its words are a leave phrase, or it has no words and a leave phrase
-    # stands before it. way: it says anything else. Both go to every mention of the list.
-    marked, way, text = {}, {}, {}
-    for members in lists:
-        said = ' '.join(own_words[members[-1]])
-        for n in members:
-            marked[n] = said in _LEAVE or (not said and prefix[members[0]])
-            way[n] = bool(said) and said not in _LEAVE
-            text[n] = owns[members[-1]]
-            # A leave phrase the next mention took off the end of the list's text is not the list's.
-            if members[-1] + 1 < len(mentions) and prefix[members[-1] + 1]:
-                text[n] = _cut_leave(text[n])
+    # The text after a list up to the next list is split in two: up to its last breaker it is the
+    # list's own text; after it, the next list's lead, which opens that list's clause as the intro
+    # opens the first one's. taken[k]: a leave phrase in front of list k is its own - one that ends
+    # its lead or the intro, or one that ends a text with no breaker when that text has words before
+    # the phrase or the reply has words before its first id ("fix m1, leave s1", "m1: rename. Leave
+    # s1"); otherwise it is the earlier list's own ("m1: leave s1" leaves m1). A list such a phrase
+    # took that is followed by another list with no breaker between gives all its text to that list's
+    # lead ("leave s1, fix m1"). A phrase a list took is cut from the text it ended.
+    taken = [_head(intro) is not None] if mentions else []
+    own, lead = [], ['']
+    for k, members in enumerate(lists):
+        gap = owns[members[-1]]
+        if k + 1 == len(lists):
+            own.append(gap)
+            break
+        breakers = list(BREAKER.finditer(gap))
+        if breakers:
+            mine, ahead = gap[:breakers[-1].end()], gap[breakers[-1].end():]
+            took = _head(ahead) is not None
+        elif taken[k]:
+            mine, ahead = '', gap
+            took = _head(ahead) is not None
+        else:
+            mine, ahead = gap, ''
+            h = _head(gap)
+            took = h is not None and (bool(h) or _words(intro))
+            mine = _cut_leave(mine) if took else mine
+        own.append(mine)
+        lead.append(_cut_leave(ahead) if took and ahead else ahead)
+        taken.append(took)
     # The intro goes to every id, less a leave phrase the first mention took: "leave m1; m2" gives m2 no words.
-    given_intro = _cut_leave(intro) if mentions and prefix[0] else intro
+    given_intro = _cut_leave(intro) if mentions and taken[0] else intro
     named, unknown, texts = [], [], {}
     left, spoken_way = set(), set()
-    for members in lists:
+    for k, members in enumerate(lists):
+        # marked: the list says leave - its own words are a leave phrase, or it has none and a leave
+        # phrase stands before it. way: its own words say anything else. Both go to every mention of it.
+        said = _phrase(own[k])
+        marked = said in _LEAVE or (not said and taken[k])
+        way = bool(said) and said not in _LEAVE
+        parts = [_trim(t) for t in (lead[k], own[k]) if _words(t)]
         given = set()
         for n in members:
             for hit in mentions[n][2]:
                 if hit not in named:
                     named.append(hit)
                     texts[hit] = [_trim(given_intro)] if _words(given_intro) else []
-                if hit not in given and _words(text[n]):
-                    texts[hit].append(_trim(text[n]))
+                if hit not in given:
+                    texts[hit].extend(parts)
                 given.add(hit)
-                if marked[n]:
+                if marked:
                     left.add(hit)
-                if way[n]:
+                if way:
                     spoken_way.add(hit)
-            for token in mentions[n][3]:
-                if token not in unknown:
-                    unknown.append(token)
+    for m in found:
+        for token in m[3]:
+            if token not in unknown:
+                unknown.append(token)
     # An id is left when a list it is in says leave and none gives it a way; else named as before.
     leaves = {i for i in named if i in left and i not in spoken_way}
     return Reply(named, leaves, unknown, texts)

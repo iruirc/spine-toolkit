@@ -1367,11 +1367,39 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
 # never leaves an id that the reply gives a way.
 @test "parse gives a leave phrase before an id to that id, never to another" {
   printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**s1. C**\n\n**s2. D**\n' >"$R"
-  expect_parse 'leave s1, fix m1' 'named id=s1 bare=0' 'named id=m1 bare=1'
+  expect_parse 'leave s1, fix m1' 'leave id=s1' 'named id=m1 bare=0'
   expect_parse 'fix m1, leave s1' 'named id=m1 bare=0' 'leave id=s1'
   expect_parse 'm1: accept the risk, leave s1' 'named id=m1 bare=0' 'leave id=s1'
   expect_parse 'm1: rename. Leave s1 and s2.' 'named id=m1 bare=0' 'leave id=s1' 'leave id=s2'
   expect_parse 'm1: leave s1' 'leave id=m1' 'named id=s1 bare=1'
+}
+
+# The text after a gap's last breaker opens the next id's clause, as the reply's opening text opens the
+# first one's: a leave phrase in front of an id never hands that id the words meant for the next one.
+@test "words after a left id and before the next id are the next id's" {
+  printf '## Findings\n\n**m1. A**\n\n**m2. B**\n\n**s1. C**\n' >"$R"
+  for reply in 'skip s1; fix m1' 'leave s1. fix m1' 'leave s1, fix m1' \
+               "$(unescape '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c') s1; $(unescape '\u0438\u0441\u043f\u0440\u0430\u0432\u044c') m1"; do
+    expect_parse "$reply" 'leave id=s1' 'named id=m1 bare=0' || return 1
+  done
+  expect_parse 'leave m1, m2: move the check' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse 'leave m1, m2: move the check; s1' 'named id=m1 bare=0' 'named id=m2 bare=0' 'named id=s1 bare=1'
+}
+
+@test "a leave phrase before a breaker is the earlier id's own words" {
+  fixture4
+  expect_parse 'm2: rename the helper, the test can stay, leave it; m3' 'named id=m2 bare=0' 'named id=m3 bare=1'
+}
+
+# An id written inside another finding's way, words on both sides, is part of that way: it names no
+# finding of its own and does not cut the way in two.
+@test "an id inside another finding's way is a reference, not a mention" {
+  printf '## Findings\n\n**M1. A**\n\n**m2. B**\n\n**m3. C**\n' >"$R"
+  expect_parse 'm2: apply the same guard as M1 in the parser; m3' 'named id=m2 bare=0' 'named id=m3 bare=1'
+  expect_parse 'm2: reuse the helper m3 adds, then drop the copy' 'named id=m2 bare=0'
+  run "$FC" parse "$R" <<<'m2: apply the guard m7 has here'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m2 bare=0' 'unknown token=m7')" ] || { echo "$output"; return 1; }
 }
 
 @test "parse leaves on the phrasing the prompts use" {

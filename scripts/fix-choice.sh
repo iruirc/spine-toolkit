@@ -39,6 +39,13 @@
 #          break ("m1 m2", "m1, m2 and s1", "m1-m2 m3"); the own text of its last mention belongs to
 #          every id of it, so "m1 m2: rename" gives "rename" to both, while "m1; m2: rename" gives
 #          it to m2 alone; a colon is not a breaker, so "m1: m2: rename" gives "rename" to both.
+#          When another list follows, a list's text runs only to the last breaker before it; the text
+#          after that breaker is the next list's lead, which opens its clause as the text before the
+#          first mention opens the first one's: "skip s1; fix m1" gives "fix" to m1 alone.
+#          A mention that is not the first, with words before it and no breaker since the text of the
+#          mention before it began, and a word right after it - not ":", a dash, a breaker, another
+#          mention or the end - is a reference: "m2: apply the guard M1 has" gives m2 the whole way and
+#          prints no line for M1, which ends no text; a reference that names no finding is still unknown.
 #          bare=1 when neither the text before the first mention nor the text of any list the id is
 #          in holds a word: punctuation, backticks and the fillers (ok, okay, yes, too, also, and,
 #          both and their Russian kin) are not words, a verb like "fix" is. A leave phrase that ends
@@ -54,9 +61,12 @@
 #          kin) and no list it is in gives it other words. A list says the phrase when its text is the
 #          phrase ("s1: leave", "m1 m2: leave"), or it has no words of its own and the phrase ends
 #          the text before it - the intro ("leave s1 s2"), or an earlier id's text that has words
-#          before the phrase, or any text when the reply has words before its first id ("m1: rename.
-#          Leave s1", "fix m1, leave s1"); such a phrase is then not the earlier id's. "s1: leave,
-#          but rename the test" is a way.
+#          before the phrase, or any text when the reply has words before its first id ("fix m1, leave
+#          s1"), or a lead ("m1: rename. Leave s1"); such a phrase is then not the earlier id's. A list
+#          such a phrase took that has words and no breaker before the next list gives those words to
+#          the next list's lead: "leave s1, fix m1" leaves s1 and gives m1 "fix". "s1: leave, but
+#          rename the test" is a way, and so is "m2: rename, leave it; m3", whose phrase stands before
+#          a breaker.
 #          Exit 0 a finding named or left and nothing unknown; 1 nothing named or left; 3 something unknown;
 #          2 usage, a missing file, a --prompt with no value or a file that cannot be read. The
 #          problems of the file go to stderr as for list.

@@ -17,10 +17,14 @@
 #          passes its output on, the "dropped" lines of an echoed prompt included. On exit 0 the ids
 #          it names - "named" and "leave" alike - leave every older decision, and a decision left with
 #          no id is dropped. Each named id is then recorded with only its own words: the reply's text
-#          before its first id and the text of each list of ids it is in (fix-choice.sh, the list rules),
+#          before its first id and, for each list of ids it is in (fix-choice.sh, the list rules), the
+#          list's lead - the text after the last breaker before it, "fix" in "skip m6; fix m1" - and its
+#          own text, up to the last breaker before the next list; an id inside a way with words on both
+#          sides is a reference and leaves that way whole ("m2: reuse the helper m6 adds"). Each part is
 #          trimmed of the ":", dash and "," that join it to the id on its first line, and of a closing
-#          ";" (a dash right before a digit and a separator after a line break stay), less a leave
-#          phrase the next id took. Ids with the same words form one decision, in order of first
+#          ";", trailing fillers with the "," before them, and a list marker alone at the end (a dash
+#          right before a digit and a separator after a line break stay), less a leave phrase the next
+#          id took. Ids with the same words form one decision, in order of first
 #          mention, kept beside each one's title as fix-choice.sh list prints it; a bare id, with no
 #          words of its own, and a left id get none. A reply with no decision to record - it names
 #          none, only leaves, or names only bare ids - creates no file and exits 0; with --prompt the
