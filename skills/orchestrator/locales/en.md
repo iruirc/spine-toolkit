@@ -440,6 +440,30 @@ Review fixes {n} left findings unfixed: {findings}
 ## info_round_no_code
 Round R{n} touched no code; skipped {skipped}. To run the full check, use redo Validation.
 
+## round_validation_failed_info
+Validation after round R{n} did not pass: {failures}. For a way of your own, pick Stop and type a redo of phase R{n} with that way.
+
+## round_validation_failed_prompt
+Round R{n} broke the task's tests. What next?
+
+## round_validation_failed_redo
+Redo R{n} with these failures
+
+## round_validation_failed_revert
+Revert R{n}, leave its findings
+
+## round_validation_failed_stop
+Stop
+
+## round_revert_dirty
+Revert not started: uncommitted changes or a rewritten history in {repos}.
+
+## round_revert_conflict
+Revert cancelled, nothing changed: the reverse diff does not apply in {repo}.
+
+## info_round_reverted
+Round R{n} reverted: {commits}. Its findings are left by the owner.
+
 ## fix_choice_prompt
 {verdict}
 {findings}

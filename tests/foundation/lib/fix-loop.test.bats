@@ -341,6 +341,14 @@ no_code_block() {
     || { echo "Resolution step 5.6 does not compute validation_pending"; return 1; }
 }
 
+@test "the contract carries redo_after_validation" {
+  c="$(section "$S" 'Outbound Contract')"
+  grep -qx 'redo_after_validation=""' <<<"$c" || { echo "example block: no redo_after_validation"; return 1; }
+  grep -qE '^`redo_after_validation` — ' <<<"$c" || { echo "no redo_after_validation paragraph"; return 1; }
+  grep -qF 'redo_after_validation := ""' <<<"$(section "$S" 'Resolution Algorithm')" \
+    || { echo "Resolution step 5.6 does not set redo_after_validation"; return 1; }
+}
+
 @test "every place that may skip Validation reads a check left to it in any Review fixes section" {
   d='no unticked item in any `Review fixes <n>` section of `Plan.md` carries a line `→ Validation`'
   grep -qF -- "$d" <<<"$(no_code_block)" || { echo "the no-code paragraph"; return 1; }
