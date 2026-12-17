@@ -41,7 +41,8 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
            round_validation_failed_revert round_validation_failed_stop 'round-revert.sh" check' \
            'round-revert.sh" apply' 'round-revert.sh" green' redo_after_validation '⏭️ left by owner' 'Questions.md' \
            round_revert_dirty round_revert_conflict round_revert_rollback_failed info_round_reverted stage_done_prompt known_failures_outside \
-           'status_cancelled_user_no' 'rollback-failed'; do
+           'status_cancelled_user_no' 'rollback-failed' 'Exit 2 from any of the three `round-revert.sh` calls' \
+           'line 1 of `<task dir>/Review.md`'; do
     grep -qF -- "$f" <<<"$p" || { echo "the stop lost: $f"; return 1; }
   done
   # The paragraph sits right after the stop for failures outside the task.
@@ -72,13 +73,18 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
 @test "the round backs up Validation.md" {
   grep -E '^\| `fix-review` \|' "$ROOT/skills/orchestrator/references/restart.md" | grep -qF '`Validation.md`' \
     || { echo "the fix-review row does not archive Validation.md"; return 1; }
+  d="$(section "$S" 'Gating' | grep -F 'A `fix-review` carries `fix_findings`')"
+  grep -qF 'when they exist, `Validation.md` and `Done.md` into `_archive/`' <<<"$d" \
+    || { echo "the step before a fix-review dispatch does not back up Validation.md"; return 1; }
+  grep -qF 'put all their paths in `archive_paths`' <<<"$d" || { echo "the backup paths are not all in archive_paths"; return 1; }
 }
 
 @test "a typed redo of the round phase carries the failure only while the stop holds" {
   m="$(section "$S" 'Stage Management')"
   r="$(grep -F 'redo phase R2' <<<"$m")"
   [ -n "$r" ] || { echo "no trigger row for redo phase R2"; return 1; }
-  for f in '`fix-review`' 'redo_after_validation' 'otherwise as `redo` of a phase'; do
+  for f in '`fix-review`' 'redo_after_validation' 'otherwise as `redo` of a phase' 'otherwise `<stage>:phase=R2`' \
+           'otherwise `single` (at the phase level)'; do
     grep -qF -- "$f" <<<"$r" || { echo "trigger row lost: $f"; return 1; }
   done
 }

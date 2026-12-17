@@ -1023,8 +1023,8 @@ fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dr
 
 @test "the orchestrator backs Review.md up before a round and restores what a re-review lost" {
   for f in '**After Review: For Done carried.**' 'carry-check' '--restore' '`info_for_done_restored`' \
-           'Right before the dispatch, in this order. First, copy `Review.md` and, when it exists, `Done.md` into `_archive/`' \
-           'a `catch-up` takes the same backup before its dispatch'; do
+           'Right before the dispatch, in this order. First, copy `Review.md` and, when they exist, `Validation.md` and `Done.md` into `_archive/`' \
+           'a `catch-up` takes the backup of `Review.md` and `Done.md` alone before its dispatch'; do
     grep -qF -- "$f" "$S" || { echo "SKILL.md lacks: $f"; return 1; }
   done
   awk '/^\*\*After Review: For Done carried\.\*\*/ { a = NR } /^\*\*The fix choice\.\*\*/ { b = NR } END { exit !(a && b && a < b) }' "$S" \
