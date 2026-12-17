@@ -195,3 +195,26 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
 @test "the estimation gate creates Questions.md when it is absent" {
   has "$(egate)" '`Questions.md` (created if absent)'
 }
+
+@test "under buttons, free text that settles no outcome goes to the discussion at two stops" {
+  p="$(para '**The discussion (`questions_dialog = discuss`).**')"
+  has "$p" 'Under `buttons`, the default' '**Q-by-Q resolution dialog.**' '**After Plan: the estimation gate.**' \
+    'settles no outcome' 'is not recorded' 'every item left' 'shows no more windows' 'scope is unclear' \
+    'comes in a window again' 'is asked back, and nothing is recorded until it is' '`questions_dialog` itself does not change'
+  exc="$(sed -n 's/.*\(with one exception.*itself does not change\).*/\1/p' <<<"$p")"
+  [ -n "$exc" ] || { echo "no exception sentence"; return 1; }
+  ! grep -qF 'fix choice' <<<"$exc" || { echo "the exception names the fix choice"; return 1; }
+}
+
+@test "open questions under buttons: one item per window, the next only once this one is read" {
+  has "$(qbyq | head -1)" 'exactly one item, never several' 'once the answer to this one is read'
+}
+
+@test "open questions under buttons: free text that settles no outcome records nothing" {
+  a3="$(qbyq | grep -F '3. The user'"'"'s own words')"
+  has "$a3" 'free-text option' '`stage_done_dialog_skip_word`' '`stage_done_dialog_defer`' 'settles no outcome' \
+    'nothing is recorded' '[RESOLVED]' 'as **The discussion (`questions_dialog = discuss`).** says for `buttons`'
+  skip=$(grep -bo 'stage_done_dialog_skip_word' <<<"$a3" | head -1 | cut -d: -f1)
+  none=$(grep -bo 'settles no outcome' <<<"$a3" | head -1 | cut -d: -f1)
+  [ "$skip" -lt "$none" ] || { echo "the skip and cancel words are not read first"; return 1; }
+}
