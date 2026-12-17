@@ -163,6 +163,10 @@ fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dr
   grep -qF 'chooses between one change and leaving it as it is' <<<"$step" || { echo "step 2: no fix-or-leave exception"; return 1; }
   grep -qF 'does not take `fix_choice_reason_needs_way` for that choice' <<<"$step" || { echo "step 2: the exception does not name needs_way"; return 1; }
   grep -qF 'A finding a round left is not such a finding' <<<"$step" || { echo "step 2: the exception does not exclude a finding a round left"; return 1; }
+  grep -qF 'is not read as deferred' <<<"$step" || { echo "step 2: the exception does not rank the fix-or-leave reading before the deferral"; return 1; }
+  grep -qF 'that change in the finding'"'"'s words; when any finding the window shows has ways' <<<"$step" || { echo "step 2: {recommendation} does not name the change of a fix-or-leave finding"; return 1; }
+  # The six-reason list stays one list: the cosmetic reason follows the needs_way one after a semicolon.
+  grep -qF 'its advice verbatim; `fix_choice_reason_cosmetic`' <<<"$step" || { echo "step 2: the reason list is split"; return 1; }
 }
 
 @test "task-documents says a checked deferred finding is changed now" {

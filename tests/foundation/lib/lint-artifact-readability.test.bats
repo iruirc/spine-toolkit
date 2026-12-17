@@ -817,13 +817,14 @@ prose_ways_review() {
 }
 
 @test "the same finding with Not now passes" {
-  # Reads: leave it until the discount config; then add a check of the keys.
-  prose_ways_review "Recommendation: not blocking."
+  # The prose carries a choice pair, so only the Not now line keeps it silent.
+  # Reads: Either add a check of the discount keys, or leave it until the discount config.
+  prose_ways_review "$(ru_text '\u041b\u0438\u0431\u043e \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439 \u0441\u043a\u0438\u0434\u043e\u043a, \u043b\u0438\u0431\u043e \u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a.')"
   printf '%s\n' "- **Not now:** $(ru_text '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a; \u0442\u043e\u0433\u0434\u0430 \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439.')" >>"$TASK/Review.md"
   expect 0
 }
 
-@test "a Russian "or" pair with a comma between the parts is found too" {
+@test "a Russian or pair with a comma between the parts is found too" {
   # Reads: Either remove the discount code, or keep it for the cart.
   prose_ways_review "$(ru_text '\u0418\u043b\u0438 \u0443\u0431\u0440\u0430\u0442\u044c \u043f\u0440\u043e\u043c\u043e\u043a\u043e\u0434, \u0438\u043b\u0438 \u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0435\u0433\u043e \u0432 \u043a\u043e\u0440\u0437\u0438\u043d\u0435.')"
   expect 1 'Review.md: finding-ways: ways in prose (m2)'
@@ -838,8 +839,18 @@ prose_ways_review() {
 @test "an English either … or in prose is found" {
   { printf '[REVIEW_STATUS] = APPROVED\n\n## Findings\n\n'
     printf '%s\n\n' '- **m2. Discounts unchecked.** Recommendation: not blocking.'
-    printf '%s\n' '- **m3. Cart total drifts.** Either round each line or round the total.'; } | write Review.md
+    printf '%s\n' '- **m3. Cart total drifts.** Recommendation: either round each line or round the total.'; } | write Review.md
   expect 1 'Review.md: finding-ways: ways in prose (m3)'
+}
+
+@test "an English either inside a descriptive sentence is not a choice" {
+  prose_ways_review "The view crashes when either the cart or the total is empty. Recommendation: guard the empty cart."
+  expect 0
+}
+
+@test "an English either that opens a sentence is found" {
+  prose_ways_review "The view crashes on an empty cart. Either guard the cart or hide the view."
+  expect 1 'Review.md: finding-ways: ways in prose (m2)'
 }
 
 @test "a finding with Ways that also says either … or in prose passes" {

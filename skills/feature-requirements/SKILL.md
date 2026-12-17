@@ -105,6 +105,8 @@ Walk Steps 2–4. Every **Pending** Secondary item and every unanswered Designer
 - [unknown-id] <one-line description> — owner: <designer|backend|product|self> — blocks: <which next step>
 ```
 
+Each entry carries option sub-items, one marked `(recommended)`, as the Output artifact template below shows — for example the assumptions to proceed on.
+
 Unknown unknowns are **not listed** — they're absorbed by the buffer applied in `feature-estimation`. This list is only for things you *know* you don't know.
 
 ## Output artifact
