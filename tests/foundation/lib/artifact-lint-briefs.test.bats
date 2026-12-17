@@ -210,10 +210,30 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
     || { echo "task-walkthrough: the refresh lint does not take the run's words-per-sentence"; return 1; }
 }
 
-@test "the Reproduce brief lints Reproduce.md once and points its open questions at rule 5" {
+@test "every research-style writer brief carries the question format once" {
+  n=0
+  for t in $RESEARCH_BRIEFS research:Research bug:Reproduce; do
+    b="$(stage_brief "${t%%:*}" "${t##*:}")"
+    [ "$(count '${QUESTION_FORMAT}' <<<"$b")" -eq 1 ] || { echo "profile-${t%%:*}.js ${t##*:}: the question format is not there exactly once"; return 1; }
+    n=$((n + 1))
+  done
+  [ "$n" -eq 7 ] || { echo "checked $n brief(s), expected 7"; return 1; }
+}
+
+@test "the question format names rule 5, the options and the defect" {
+  f="$(grep -F 'const QUESTION_FORMAT = ' "$ROOT/workflow-src/prelude.js")"
+  [ -n "$f" ] || { echo "prelude.js: no QUESTION_FORMAT constant"; return 1; }
+  [ "$(grep -c 'const QUESTION_FORMAT = ' "$ROOT/workflow-src/prelude.js")" -eq 1 ] || { echo "prelude.js: QUESTION_FORMAT declared more than once"; return 1; }
+  grep -qF 'Open questions follow rule 5 of the spine-toolkit:task-documents skill:' <<<"$f" || { echo "QUESTION_FORMAT does not open with rule 5"; return 1; }
+  for t in '(recommended' 'Known unknowns' 'Open Questions' 'expired promo code'; do
+    grep -qF -- "$t" <<<"$f" || { echo "QUESTION_FORMAT does not carry: $t"; return 1; }
+  done
+}
+
+@test "the Reproduce brief lints Reproduce.md once and carries the question format" {
   b="$(stage_brief bug Reproduce)"
   [ "$(count "$(sentence_2 Reproduce)" <<<"$b")" -eq 1 ] || { echo "profile-bug.js Reproduce: the Reproduce.md lint sentence is not there exactly once"; return 1; }
-  [ "$(count 'rule 5 of the spine-toolkit:task-documents skill' <<<"$b")" -eq 1 ] || { echo "profile-bug.js Reproduce: rule 5 is not named once"; return 1; }
+  [ "$(count '${QUESTION_FORMAT}' <<<"$b")" -eq 1 ] || { echo "profile-bug.js Reproduce: the question format is not named once"; return 1; }
   item="$(grep -F -- '- **Reproduce** —' "$ROOT/skills/workflow-bug/SKILL.md")"
   for t in 'lint-artifact-readability.sh' 'Reproduce.md' 'rule 5'; do
     grep -qF -- "$t" <<<"$item" || { echo "workflow-bug Reproduce does not name $t"; return 1; }

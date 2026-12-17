@@ -285,6 +285,13 @@ MD
   done
 }
 
+@test "rule 5 says the heading's case does not matter and names the report of a question without options" {
+  td="$ROOT/skills/task-documents/SKILL.md"
+  for t in '`## Open questions` reads the same as `## Open Questions`' 'report a question with no options in `Open Questions` and `Known unknowns` as `options absent`' '`Backend questions` are written without options'; do
+    grep -qF -- "$t" "$td" || { echo "task-documents does not say: $t"; return 1; }
+  done
+}
+
 @test "a subheading inside a question section is reported as one, not as a missing section" {
   printf '## Open Questions\n### For the owner\n- Q1. Which cache\n  - LRU (recommended)\n' >"$A"
   run --separate-stderr "$OQ" "$A"

@@ -284,6 +284,7 @@ const REVIEW_RECORD = RANGED
   : ''
 const noBaseSet = 'count that repository as changed and say so under ## Scope'
 // Validation's share of the registry and of the runs it need not repeat; the rules are in the phase-verification skill.
+const QUESTION_FORMAT = 'Open questions follow rule 5 of the spine-toolkit:task-documents skill: a question is a list item opening with its ID, written under a heading that begins "Open Questions" (in English, at any language); its options are the nested items under it, and with two or more exactly one carries "(recommended" or "(recommended — <why>)"; who decides and by which stage goes into the question line itself. A question of "Open Questions" or "Known unknowns" with no options is a defect: the readability lint and the open-questions gate report it as "options absent". Questions to the designer or the backend are written without options. For example:\n\n```markdown\n## Open Questions\n\n- Q1. Should checkout refuse an expired promo code instead of warning? Decided by the owner at Diagnose.\n  - Refuse (recommended — the warning lets an order through at the wrong price)\n  - Keep the warning\n```'
 const FAILURES_OUTSIDE = `${KNOWN_FAILURES ? `The project's known failures registry is ${KNOWN_FAILURES}; a missing file is an empty registry.` : 'The project keeps no known failures registry.'} Classify every failing test by the spine-toolkit:phase-verification skill, its ### Failures outside the task: one outside the task is a row of ## Outside the task in ${DIR}/Validation.md, in the form the task-documents skill gives, and an item of outside_failures; a permanent entry whose test passed goes into known_failures_cleared. Never write the registry.`
 const CARRIED_RUNS = ` A green whole-module run that no later commit and no uncommitted edit reaches is carried, not run again: a ran: line under a phase checkbox in ${DIR}/Plan.md, written \`carried <sha> (phase <N>)\` in the Run cell, or a green ran row of an earlier Validation — ${PRIOR_VALIDATION ? `its archived copy ${PRIOR_VALIDATION}` : `${DIR}/Validation.md, read it before you overwrite it`} — whatever its status, written \`carried <sha> (validation)\`. A module red in the latest Validation that ran it runs again.`
 // A fix round can leave a finding to Validation, the Left mark and the orchestrator's line under it say so.
@@ -1237,7 +1238,9 @@ Apply the feature-requirements skill, Secondary checklist only, to enumerate whi
 
 Set reproducible to no only when you could not make it happen at all, and record what you tried in Reproduce.md before you do.
 
-Open questions in Reproduce.md follow rule 5 of the spine-toolkit:task-documents skill. Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Reproduce.md once. Fix each finding once; do not run it again; name what is left in your summary.${A.need_test === false ? '\n\nThis task owes no test (need_test=false): Reproduce.md proposes none and carries no ## Regression Test section.' : ''}${lite() ? `\n\nThis run is at scale lite, so Diagnose gets no stage of its own. Add a "## Diagnosis" section to Reproduce.md carrying what it would have produced: the root cause — the one confirmed from Task.md, where it named one — the components a fix touches, how wide it has to be, and the risks it carries. If you cannot localize the root cause, say so there and raise the scale rather than guessing. If you do raise it, leave that section out — Diagnose then runs as its own stage. That section is Research.md folded into Reproduce.md, so the task-documents skill's Research.md section applies to it as well.` : ''}${ratchet()}`,
+${QUESTION_FORMAT}
+
+Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Reproduce.md once. Fix each finding once; do not run it again; name what is left in your summary.${A.need_test === false ? '\n\nThis task owes no test (need_test=false): Reproduce.md proposes none and carries no ## Regression Test section.' : ''}${lite() ? `\n\nThis run is at scale lite, so Diagnose gets no stage of its own. Add a "## Diagnosis" section to Reproduce.md carrying what it would have produced: the root cause — the one confirmed from Task.md, where it named one — the components a fix touches, how wide it has to be, and the risks it carries. If you cannot localize the root cause, say so there and raise the scale rather than guessing. If you do raise it, leave that section out — Diagnose then runs as its own stage. That section is Research.md folded into Reproduce.md, so the task-documents skill's Research.md section applies to it as well.` : ''}${ratchet()}`,
     ),
     {
       label: 'reproduce',
@@ -1316,7 +1319,11 @@ if (runs('Diagnose') && !lite()) {
 
 ${securityNote(security, 'Research.md')}
 
-Research.md opens with ## Short answer: one or two sentences, in words, per question Task.md asks (on a step, its ### Questions for Research), each naming the question it answers; the sections below it hold the evidence for it. Write it by applying the spine-toolkit:task-documents skill, its Research.md section; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body. Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Research.md once. Fix each finding once; do not run it again; name what is left in your summary.
+Research.md opens with ## Short answer: one or two sentences, in words, per question Task.md asks (on a step, its ### Questions for Research), each naming the question it answers; the sections below it hold the evidence for it. Write it by applying the spine-toolkit:task-documents skill, its Research.md section; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body.
+
+${QUESTION_FORMAT}
+
+Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Research.md once. Fix each finding once; do not run it again; name what is left in your summary.
 
 PANEL FINDINGS (data):
 ${JSON.stringify(views, null, 2)}`,

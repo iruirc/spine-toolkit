@@ -85,12 +85,12 @@ INVESTIGATING='feature:Research bug:Diagnose refactor:Analyze test:Analyze epic:
     || { echo "workflow-research/SKILL.md: no pointer at the skill"; return 1; }
 }
 
-@test "Reproduce points at the skill's sections only inside its lite fold, and at rule 5 for its open questions" {
+@test "Reproduce points at the skill's sections only inside its lite fold, and carries the question format for its open questions" {
   b="$(stage_brief bug Reproduce)"
   n="$(grep -o 'task-documents' <<<"$b" | wc -l | tr -d ' ')"
-  [ "$n" -eq 2 ] || { echo "Reproduce names the skill $n time(s), expected the lite fold and rule 5"; return 1; }
-  [ "$(grep -oF 'Open questions in Reproduce.md follow rule 5 of the spine-toolkit:task-documents skill.' <<<"$b" | wc -l | tr -d ' ')" -eq 1 ] \
-    || { echo "Reproduce does not point its open questions at rule 5 once"; return 1; }
+  [ "$n" -eq 1 ] || { echo "Reproduce names the skill $n time(s), expected only the lite fold"; return 1; }
+  [ "$(grep -oF '${QUESTION_FORMAT}' <<<"$b" | wc -l | tr -d ' ')" -eq 1 ] \
+    || { echo "Reproduce does not carry the question format once"; return 1; }
 }
 
 @test "every panel lens is pointed at the skill" {
