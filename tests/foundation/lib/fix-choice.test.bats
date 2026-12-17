@@ -1466,3 +1466,144 @@ MD
   [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 deferred=1 title=Changelog promises export' 'not_now text=later')" ] \
     || { echo "$output"; return 1; }
 }
+
+# carry-check: the For Done items of a previous review against the review that replaced it.
+carry_old() {
+  O="$BATS_TEST_TMPDIR/Old.md"
+  N="$BATS_TEST_TMPDIR/New.md"
+  cat >"$O" <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## Summary
+
+Approved with two items for Done.
+
+## For Done
+
+**F1. Move the Q6 decision**
+
+Move the decision on Q6 into Questions.md.
+
+**F2. Record the adverb limit**
+
+Record that the command reads the file past the shared reader.
+
+[REVIEWED_COMMIT] . = abc1234
+MD
+}
+
+@test "carry-check names a For Done item the new review lost" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## Summary' '' 'Fine.' >"$N"
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 5 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'lost id=F1 title=Move the Q6 decision' 'lost id=F2 title=Record the adverb limit')" ] || { echo "$output"; return 1; }
+}
+
+@test "carry-check accepts an item carried word for word or dropped" {
+  carry_old
+  python3 - "$O" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read().replace('[REVIEWED_COMMIT]', '- **F3 — Name the follow-up**\n  Open a case for the channel.\n\n[REVIEWED_COMMIT]')
+open(p, 'w').write(t)
+PY
+  cat >"$N" <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## For Done
+
+**F1. Move the Q6 decision**
+
+Move the decision on Q6 into Questions.md.
+
+**F2. Record the adverb limit**
+
+Record that the command reads the file past the shared reader.
+
+**Dropped:** the fix round moved the command onto the shared reader.
+
+- **F3 — Name the follow-up**
+  Open a case for the channel.
+  **Dropped:** the case already exists.
+MD
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "carry-check names an item reworded" {
+  carry_old
+  sed 's/into Questions.md/into the log/' "$O" >"$N"
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 5 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'changed id=F1 title=Move the Q6 decision' ] || { echo "$output"; return 1; }
+  sed 's/Questions.md\.$/Questions.md.   /' "$O" >"$N"
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+}
+
+@test "an item Done closed is not open" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' >"$N"
+  D="$BATS_TEST_TMPDIR/Done.md"
+  printf '%s\n' '# Done' '' '## Review findings closed' '' '- `F1` — moved into Questions.md' '- **F2** — recorded under Limits' >"$D"
+  run "$FC" carry-check "$O" "$N" --done "$D"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "restore writes a missing section before the closing block" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## Summary' '' 'Fine.' '' '[REVIEWED_COMMIT] . = def5678' >"$N"
+  run "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'restored id=F1 title=Move the Q6 decision' 'restored id=F2 title=Record the adverb limit')" ] || { echo "$output"; return 1; }
+  [ "$(head -1 "$N")" = '[REVIEW_STATUS] = APPROVED' ] || { cat "$N"; return 1; }
+  sec=$(grep -n '^## For Done$' "$N" | cut -d: -f1)
+  rc=$(grep -n '^\[REVIEWED_COMMIT\]' "$N" | cut -d: -f1)
+  [ -n "$sec" ] && [ "$sec" -lt "$rc" ] || { cat "$N"; return 1; }
+  run "$FC" list "$N"
+  grep -qF 'id=F1' <<<"$output" && grep -qF 'id=F2' <<<"$output" || { echo "$output"; return 1; }
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+}
+
+@test "restore appends to an existing section and keeps list indentation" {
+  O="$BATS_TEST_TMPDIR/Old.md"
+  N="$BATS_TEST_TMPDIR/New.md"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '- **F1 — Record the limit**' '  The command hangs on a named pipe.' '  Write a follow-up.' >"$O"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F3. New item**' '' 'Body of the new item.' >"$N"
+  run "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  grep -qxF '  The command hangs on a named pipe.' "$N" || { cat "$N"; return 1; }
+  grep -qxF 'Body of the new item.' "$N" || { cat "$N"; return 1; }
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "a heading finding ends at the next heading" {
+  O="$BATS_TEST_TMPDIR/Old.md"
+  N="$BATS_TEST_TMPDIR/New.md"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '### F2. Record the limit' '' 'The limit text.' '' '## Summary' '' 'SUMMARY-MARK' >"$O"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' >"$N"
+  run "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  grep -qxF 'The limit text.' "$N" || { cat "$N"; return 1; }
+  [ "$(grep -c SUMMARY-MARK "$N")" -eq 0 ] || { cat "$N"; return 1; }
+}
+
+@test "carry-check refuses bad usage and a missing file" {
+  carry_old
+  run "$FC" carry-check
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  run "$FC" carry-check "$O"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  run "$FC" carry-check "$O" "$O" --bogus
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  run "$FC" carry-check "$BATS_TEST_TMPDIR/none.md" "$O"
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+  run "$FC" carry-check "$O" "$O" --done
+  [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
+}

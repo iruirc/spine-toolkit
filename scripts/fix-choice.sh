@@ -63,6 +63,17 @@
 #          "true" when an unticked item of any "Review fixes <n>" section carries a line
 #          "→ Validation" (scripts/lib/round_notes.py), else "false"; a missing Plan.md is "false".
 #          The orchestrator sends it as the contract's validation_pending. Exit 0; 2 usage.
+#        scripts/fix-choice.sh carry-check <old Review.md> <new Review.md> [--done <Done.md>] [--restore]
+#          The For Done items of the previous review a re-review must carry (scripts/lib/for_done_carry.py):
+#          an item is open unless its id opens an entry of "Review findings closed" in the Done.md --done
+#          names. One line per open item, in the order of the old file: "lost id=<id> title=<title>" when
+#          the new file has no item with its id, "changed id=<id> title=<title>" when its text differs, a
+#          "**Dropped:**" line and trailing spaces aside; an item carried with a "**Dropped:**" line is
+#          fine. --restore appends each lost item word for word to the new file's For Done section, or
+#          writes the section before the closing block, and prints "restored id=<id> title=<title>" in
+#          place of its lost line. Exit 0 nothing lost or changed (after --restore, nothing changed);
+#          5 a lost or changed line; 2 usage, a file that cannot be read, a problem of either file (on
+#          stderr as for list).
 set -uo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,10 +86,12 @@ import re
 from prompt_echo import strip_echo
 from review_findings import read
 from round_notes import read as read_round, validation_pending
+import for_done_carry
 
 USAGE = ('usage: fix-choice.sh list <Review.md> [--only <id>...] [--plan <Plan.md> --round <n>]'
          ' | parse <Review.md> [--only <id>...] [--prompt <file>]'
-         ' | check-line <Review.md> [--only <id>...] | pending <Plan.md>')
+         ' | check-line <Review.md> [--only <id>...] | pending <Plan.md>'
+         ' | carry-check <old Review.md> <new Review.md> [--done <Done.md>] [--restore]')
 
 
 def usage():
@@ -100,6 +113,59 @@ if args[:1] == ['pending']:
         usage()
     print('true' if validation_pending(plan_text) else 'false')
     sys.exit(0)
+if args[:1] == ['carry-check']:
+    files, done_path, do_restore = [], None, False
+    rest = args[1:]
+    i = 0
+    while i < len(rest):
+        if rest[i] == '--restore':
+            do_restore = True
+        elif rest[i] == '--done':
+            if i + 1 >= len(rest):
+                usage()
+            done_path = rest[i + 1]
+            i += 1
+        elif rest[i].startswith('--'):
+            usage()
+        else:
+            files.append(rest[i])
+        i += 1
+    if len(files) != 2:
+        usage()
+
+    def slurp(p):
+        try:
+            with open(p, encoding='utf-8', errors='replace') as fh:
+                return fh.read()
+        except OSError:
+            print('fix-choice: cannot read %s' % p, file=sys.stderr)
+            sys.exit(2)
+
+    old_text, new_text = slurp(files[0]), slurp(files[1])
+    bad = False
+    for p, text in ((files[0], old_text), (files[1], new_text)):
+        for n, msg in read(text)[1]:
+            print('fix-choice: %s:%d: %s' % (p, n, msg), file=sys.stderr)
+            bad = True
+    if bad:
+        sys.exit(2)
+    closed = for_done_carry.closed_ids(slurp(done_path)) if done_path else set()
+    found = for_done_carry.compare(old_text, new_text, closed)
+    lost = [b for kind, b in found if kind == 'lost']
+    if do_restore and lost:
+        target = files[1]
+        tmp = os.path.join(os.path.dirname(os.path.abspath(target)), '.%s.carry' % os.path.basename(target))
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            fh.write(for_done_carry.restore(new_text, old_text, lost))
+        os.replace(tmp, target)
+    left = False
+    for kind, b in found:
+        if kind == 'lost' and do_restore:
+            kind = 'restored'
+        else:
+            left = True
+        print('%s id=%s title=%s' % (kind, b.id, b.title))
+    sys.exit(5 if left else 0)
 if len(args) < 2 or args[0] not in ('list', 'parse', 'check-line'):
     usage()
 cmd, path, rest = args[0], args[1], args[2:]
