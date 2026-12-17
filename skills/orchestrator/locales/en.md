@@ -569,6 +569,9 @@ The round left {ids} to the stage that closes each; they do not go to a fix roun
 ## info_for_done_restored
 Review rewrote Review.md without these ## For Done items of the previous review: {ids}. They are restored word for word; Done closes them. Reworded without a **Dropped:** mark: {changed}.
 
+## warn_for_done_restored_after_done
+Done already ran, yet Review.md lacked these ## For Done items of the previous review: {ids}. They are restored word for word; they stay open until Done runs again.
+
 ## info_fix_choice_left_by_owner
 {ids} left as they are; no round takes them.
 

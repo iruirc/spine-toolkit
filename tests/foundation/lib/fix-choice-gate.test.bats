@@ -888,3 +888,12 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
     awk '/^## info_for_done_restored$/ { getline; print; exit }' "$L/$l.md" | grep -qF '{changed}' || { echo "$l.md: info_for_done_restored without {changed}"; return 1; }
   done
 }
+
+@test "a carry check after Done in the same dispatch warns instead of promising Done" {
+  for f in '`warn_for_done_restored_after_done`' 'with `--done <task dir>/Done.md` when it holds no archived one'; do
+    grep -qF -- "$f" "$S" || { echo "SKILL.md lacks: $f"; return 1; }
+  done
+  for l in en ru; do
+    awk '/^## warn_for_done_restored_after_done$/ { getline; print; exit }' "$L/$l.md" | grep -qF '{ids}' || { echo "$l.md: no warn_for_done_restored_after_done"; return 1; }
+  done
+}

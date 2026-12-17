@@ -1607,3 +1607,39 @@ MD
   run "$FC" carry-check "$O" "$O" --done
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
 }
+
+@test "restore never writes into a code fence and checks what it wrote" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## Findings' '' '**m1. The marker is quoted**' '' '```' '[TASK_TYPE] = FEATURE' '```' >"$N"
+  run "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+  run "$FC" list "$N"
+  grep -qF 'id=F1' <<<"$output" && grep -qF 'id=F2' <<<"$output" || { echo "$output"; cat "$N"; return 1; }
+  run "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+}
+
+@test "a marker near the top is not the closing block" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '[REVIEW_SCOPE] = whole task' '' '## Summary' '' 'Fine.' >"$N"
+  run "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  sec=$(grep -n '^## For Done$' "$N" | cut -d: -f1)
+  sum=$(grep -n '^## Summary$' "$N" | cut -d: -f1)
+  [ -n "$sec" ] && [ "$sec" -gt "$sum" ] || { cat "$N"; return 1; }
+}
+
+@test "a problem of the old review warns and does not switch carry-check off" {
+  carry_old
+  python3 - "$O" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read().replace('## For Done', '## Findings\n\n**The total goes below zero on removal.**\n\n## For Done')
+open(p, 'w').write(t)
+PY
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' >"$N"
+  run --separate-stderr "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 5 ] || { echo "$status $output $stderr"; return 1; }
+  grep -qF 'lost id=F1' <<<"$output" || { echo "$output"; return 1; }
+  grep -qF 'finding without an id' <<<"$stderr" || { echo "$stderr"; return 1; }
+}

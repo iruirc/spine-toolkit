@@ -72,8 +72,9 @@
 #          fine. --restore appends each lost item word for word to the new file's For Done section, or
 #          writes the section before the closing block, and prints "restored id=<id> title=<title>" in
 #          place of its lost line. Exit 0 nothing lost or changed (after --restore, nothing changed);
-#          5 a lost or changed line; 2 usage, a file that cannot be read, a problem of either file (on
-#          stderr as for list).
+#          5 a lost or changed line, or a restore that would not take (the file is left as it was);
+#          2 usage, a file that cannot be read, a problem of the new file (on stderr as for list). A
+#          problem of the old file is only a warning on stderr: the archive is not the reviewer's to fix.
 set -uo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -142,22 +143,29 @@ if args[:1] == ['carry-check']:
             sys.exit(2)
 
     old_text, new_text = slurp(files[0]), slurp(files[1])
+    for n, msg in read(old_text)[1]:
+        print('fix-choice: warning: %s:%d: %s' % (files[0], n, msg), file=sys.stderr)
     bad = False
-    for p, text in ((files[0], old_text), (files[1], new_text)):
-        for n, msg in read(text)[1]:
-            print('fix-choice: %s:%d: %s' % (p, n, msg), file=sys.stderr)
-            bad = True
+    for n, msg in read(new_text)[1]:
+        print('fix-choice: %s:%d: %s' % (files[1], n, msg), file=sys.stderr)
+        bad = True
     if bad:
         sys.exit(2)
     closed = for_done_carry.closed_ids(slurp(done_path)) if done_path else set()
     found = for_done_carry.compare(old_text, new_text, closed)
     lost = [b for kind, b in found if kind == 'lost']
     if do_restore and lost:
-        target = files[1]
-        tmp = os.path.join(os.path.dirname(os.path.abspath(target)), '.%s.carry' % os.path.basename(target))
-        with open(tmp, 'w', encoding='utf-8') as fh:
-            fh.write(for_done_carry.restore(new_text, old_text, lost))
-        os.replace(tmp, target)
+        result = for_done_carry.restore(new_text, old_text, lost)
+        still = {b.id for kind, b in for_done_carry.compare(old_text, result, closed) if kind == 'lost'}
+        if still:
+            print('fix-choice: the restore did not take, the file is left as it was', file=sys.stderr)
+            do_restore = False
+        else:
+            target = files[1]
+            tmp = os.path.join(os.path.dirname(os.path.abspath(target)), '.%s.carry' % os.path.basename(target))
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                fh.write(result)
+            os.replace(tmp, target)
     left = False
     for kind, b in found:
         if kind == 'lost' and do_restore:

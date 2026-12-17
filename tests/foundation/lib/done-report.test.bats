@@ -59,8 +59,18 @@ setup() {
 @test "Done restores what a re-review lost and records a dropped item" {
   for f in "$ROOT"/workflows/profile-*.js; do
     grep -qF 'const doneRecord = (handed) =>' "$f" || continue
-    for token in 'carry-check ${PRIOR_REVIEW} ${DIR}/Review.md' '--restore' 'the items it prints as restored are ## For Done items like the others' \
+    for token in 'carry-check ${PRIOR_REVIEW || '"'"'<that copy>'"'"'} ${DIR}/Review.md' '--restore' 'Close the items it prints as restored like the other ## For Done items' \
                  'opens with the item'"'"'s id' 'An item with a **Dropped:** line is recorded as dropped by the review'; do
+      grep -qF -- "$token" "$f" || { echo "$(basename "$f"): the Done brief lacks: $token"; return 1; }
+    done
+  done
+}
+
+@test "Done finds the reviewer's own copy, and keeps restored items out of the count" {
+  for f in "$ROOT"/workflows/profile-*.js; do
+    grep -qF 'const doneRecord = (handed) =>' "$f" || continue
+    for token in 'When ### Scope of ${DIR}/Review.md names a copy of the previous review under ${DIR}/_archive/, first run' \
+                 'keep the restored items out of closed_findings' 'return each restored item you did not close in left_open'; do
       grep -qF -- "$token" "$f" || { echo "$(basename "$f"): the Done brief lacks: $token"; return 1; }
     done
   done

@@ -7,7 +7,7 @@ opens an entry of `## Review findings closed` in a Done.md.
 
 A finding and its id are as scripts/lib/review_findings.py reads them. A finding's block runs from
 its own line to the next finding, the next heading of any level, or the closing block - the first
-line after line 1 that opens with a marker such as `[REVIEWED_COMMIT]` - whichever comes first,
+run of marker lines that ends the file, such as `[REVIEWED_COMMIT]`, outside code fences - whichever comes first,
 trailing blank lines left out.
 
 Read by scripts/fix-choice.sh carry-check.
@@ -48,12 +48,39 @@ def _headings(lines):
     return out
 
 
+def _fenced(lines):
+    """[bool] per line: True inside a code fence, its fence lines included."""
+    out, fence = [], None
+    for line in lines:
+        f = _FENCE.match(line)
+        if fence:
+            out.append(True)
+            if f and f.group(1) == fence:
+                fence = None
+            continue
+        if f:
+            fence = f.group(1)
+            out.append(True)
+            continue
+        out.append(False)
+    return out
+
+
 def _closing(lines):
-    """Index of the first line of the closing block, len(lines) without one."""
-    for i in range(1, len(lines)):
-        if _MARKER.match(lines[i]):
-            return i
-    return len(lines)
+    """Index of the first line of the closing block - the trailing run of marker lines, blank lines
+    between them, outside code fences and after line 1 - or len(lines) without one."""
+    fenced = _fenced(lines)
+    start = len(lines)
+    i = len(lines) - 1
+    while i >= 1:
+        if not lines[i].strip():
+            i -= 1
+            continue
+        if fenced[i] or not _MARKER.match(lines[i]):
+            break
+        start = i
+        i -= 1
+    return start
 
 
 def _trim(lines, start, end):
