@@ -49,6 +49,43 @@ count_js() { printf 'o.calls.filter((c) => c.label === "%s").length' "$1"; }
   done
 }
 
+@test "a re-review carries the open For Done items and checks the carry" {
+  for p in $RANGED quick; do
+    rp "$p" "$(contract Review ', "review_since": "reviewed", "archive_paths": ["/p/Tasks/ACTIVE/001-x/_archive/Review-2026-09-24T100000.md"]')" '{}' "$(prompt_js review)"
+    r="${V[0]}"
+    for f in 'Third, carry the open items of its ## For Done' 'word for word, with the same id' '**Dropped:**' \
+             '"/core/scripts/fix-choice.sh" carry-check /p/Tasks/ACTIVE/001-x/_archive/Review-2026-09-24T100000.md /p/Tasks/ACTIVE/001-x/Review.md' \
+             'into done_findings'; do
+      grep -qF -- "$f" <<<"$r" || { echo "profile-$p: re-review prompt lost: $f"; return 1; }
+    done
+    if grep -qF -- 'copy /p/Tasks/ACTIVE/001-x/Review.md to' <<<"$r"; then echo "profile-$p: an archived copy exists, yet the reviewer is told to make one"; return 1; fi
+    rp "$p" "$(contract Review ', "review_since": "base"')" '{}' "$(prompt_js review)"
+    r="${V[0]}"
+    for f in 'carry-check' '**Dropped:**'; do
+      if grep -qF -- "$f" <<<"$r"; then echo "profile-$p: a first pass got: $f"; return 1; fi
+    done
+  done
+}
+
+@test "a re-review with no archived copy backs Review.md up itself" {
+  for p in $RANGED quick; do
+    rp "$p" "$(contract Review ', "review_since": "reviewed"')" '{}' "$(prompt_js review)"
+    r="${V[0]}"
+    for f in 'copy /p/Tasks/ACTIVE/001-x/Review.md to /p/Tasks/ACTIVE/001-x/_archive/Review-<timestamp>.md' 'name that path under ### Scope'; do
+      grep -qF -- "$f" <<<"$r" || { echo "profile-$p: no self-backup: $f"; return 1; }
+    done
+  done
+}
+
+@test "every profile's prelude carries For Done in a re-review" {
+  n=0
+  for f in "$ROOT"/workflows/profile-*.js; do
+    grep -qF 'Third, carry the open items of its ## For Done' "$f" || { echo "$(basename "$f"): no carry"; return 1; }
+    n=$((n + 1))
+  done
+  [ "$n" -eq 8 ] || { echo "checked $n profile(s), expected 8"; return 1; }
+}
+
 @test "a restart from Review is not told to restart from Review" {
   for p in $RANGED quick; do
     rp "$p" "$(contract Review ', "review_since": "base", "archive_paths": ["/p/Tasks/ACTIVE/001-x/_archive/Review-2026-09-24T100000.md"]')" '{}' "$(prompt_js review)"

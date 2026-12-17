@@ -55,3 +55,13 @@ setup() {
     [ -n "$claims" ] && [ -n "$lint" ] && [ "$lint" -gt "$claims" ] || { echo "$(basename "$f"): the lint sentence does not come after the claims check"; return 1; }
   done
 }
+
+@test "Done restores what a re-review lost and records a dropped item" {
+  for f in "$ROOT"/workflows/profile-*.js; do
+    grep -qF 'const doneRecord = (handed) =>' "$f" || continue
+    for token in 'carry-check ${PRIOR_REVIEW} ${DIR}/Review.md' '--restore' 'the items it prints as restored are ## For Done items like the others' \
+                 'opens with the item'"'"'s id' 'An item with a **Dropped:** line is recorded as dropped by the review'; do
+      grep -qF -- "$token" "$f" || { echo "$(basename "$f"): the Done brief lacks: $token"; return 1; }
+    done
+  done
+}
