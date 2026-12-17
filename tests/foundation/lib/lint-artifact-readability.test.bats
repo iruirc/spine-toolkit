@@ -843,6 +843,24 @@ prose_ways_review() {
   expect 1 'Review.md: finding-ways: ways in prose (m3)'
 }
 
+@test "an English Either right after a bold title is found" {
+  { printf '[REVIEW_STATUS] = APPROVED\n\n## Findings\n\n'
+    printf '%s\n' '- **m3. Cart total drifts.** Either round each line or round the total.'; } | write Review.md
+  expect 1 'Review.md: finding-ways: ways in prose (m3)'
+}
+
+@test "an English Either right after a bold Recommendation label is found" {
+  { printf '[REVIEW_STATUS] = APPROVED\n\n## Findings\n\n'
+    printf '%s\n' '- **m3. Cart total drifts.** **Recommendation:** Either round each line or round the total.'; } | write Review.md
+  expect 1 'Review.md: finding-ways: ways in prose (m3)'
+}
+
+@test "an English either on a continuation line after a bold label is found" {
+  { printf '[REVIEW_STATUS] = APPROVED\n\n## Findings\n\n'
+    printf '%s\n' '- **m3. Cart total drifts.** The total is off by a cent.' '  **Recommendation:** either round each line or round the total.'; } | write Review.md
+  expect 1 'Review.md: finding-ways: ways in prose (m3)'
+}
+
 @test "an English either inside a descriptive sentence is not a choice" {
   prose_ways_review "The view crashes when either the cart or the total is empty. Recommendation: guard the empty cart."
   expect 0

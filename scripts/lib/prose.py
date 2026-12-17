@@ -219,8 +219,8 @@ CALQUES_HEADING = re.compile(r'^##\s+Calques\s*$')
 CHOICE_HEADING = re.compile(r'^##\s+Choice\s*$')
 # The English pair of connectives: English is the repository's source language and has no language file.
 # "either" must open a clause: at the start of the searched unit, or after a full stop, colon, semicolon or
-# dash and a space; mid-sentence ("crashes when either the cart or the total is empty") it only describes.
-CHOICE_EN = [('either \u2026 or', r'(?:^|(?<=[.:;\u2014\u2013]\s))either\s.{1,200}?\sor\s')]
+# dash and a space, or after a closing bold title or label (two asterisks) and a space; mid-sentence ("crashes when either the cart or the total is empty") it only describes.
+CHOICE_EN = [('either \u2026 or', r'(?:^|(?<=[.:;\u2014\u2013]\s)|(?<=\*\*\s))either\s.{1,200}?\sor\s')]
 TABLE_SEPARATOR = re.compile(r'^:?-{1,}:?$')
 
 
