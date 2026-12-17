@@ -585,6 +585,9 @@ Review reworded these ## For Done items of the previous review without a **Dropp
 ## info_fix_choice_left_by_owner
 {ids} left as they are; no round takes them.
 
+## info_fix_choice_reference_dropped
+{ids} are named only inside another finding's way, and their advice is not to change them now, so no round takes them; to take one, name it on its own.
+
 ## fix_choice_leave_word
 leave
 

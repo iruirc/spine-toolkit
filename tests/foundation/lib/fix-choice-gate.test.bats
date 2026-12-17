@@ -27,7 +27,7 @@ fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_ac
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
 fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
 info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint
-fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choice_not_now_ways"
+fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dropped fix_choice_not_now fix_choice_not_now_ways"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -1055,5 +1055,16 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
   for f in 'before `fix_choice_prompt` at a stop that shows the findings a round left, `--checked` with the ids of the deferred findings a round left' \
            'or the bare id for a deferred finding no round left'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a deferred finding named only as a reference drops out of the round" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a finding `list` prints with `deferred=1` and `parse` with `ref=1` drops out of the round' \
+           'print `info_fix_choice_reference_dropped` with `{ids}`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for l in en ru; do
+    key "$l" info_fix_choice_reference_dropped | grep -qF '{ids}' || { echo "$l: no {ids}"; return 1; }
   done
 }
