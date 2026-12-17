@@ -874,3 +874,17 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
+
+@test "the orchestrator backs Review.md up before a round and restores what a re-review lost" {
+  for f in '**After Review: For Done carried.**' 'carry-check' '--restore' '`info_for_done_restored`' \
+           'Right before the dispatch, in this order. First, copy `Review.md` and, when it exists, `Done.md` into `_archive/`' \
+           'a `catch-up` takes the same backup before its dispatch'; do
+    grep -qF -- "$f" "$S" || { echo "SKILL.md lacks: $f"; return 1; }
+  done
+  awk '/^\*\*After Review: For Done carried\.\*\*/ { a = NR } /^\*\*The fix choice\.\*\*/ { b = NR } END { exit !(a && b && a < b) }' "$S" \
+    || { echo "the carry check does not come before the fix choice"; return 1; }
+  for l in en ru; do
+    awk '/^## info_for_done_restored$/ { getline; print; exit }' "$L/$l.md" | grep -qF '{ids}' || { echo "$l.md: info_for_done_restored without {ids}"; return 1; }
+    awk '/^## info_for_done_restored$/ { getline; print; exit }' "$L/$l.md" | grep -qF '{changed}' || { echo "$l.md: info_for_done_restored without {changed}"; return 1; }
+  done
+}

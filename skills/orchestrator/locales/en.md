@@ -566,6 +566,9 @@ The Done stage closes all of Review's findings, {ids}; a fix round would leave t
 ## info_fix_choice_left_next_stage
 The round left {ids} to the stage that closes each; they do not go to a fix round.
 
+## info_for_done_restored
+Review rewrote Review.md without these ## For Done items of the previous review: {ids}. They are restored word for word; Done closes them. Reworded without a **Dropped:** mark: {changed}.
+
 ## info_fix_choice_left_by_owner
 {ids} left as they are; no round takes them.
 
