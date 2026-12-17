@@ -540,3 +540,22 @@ closing() { awk '/^## Closing block$/{f=1;next} f&&/^## /{exit} f' "$CONV"; }
     grep -qF -- "$f" <<<"$s" || { echo "the convention lost: $f"; return 1; }
   done
 }
+
+@test "every schema that lets an agent decline the directive lets it report a dispute too" {
+  for f in "$ROOT"/workflows/profile-*.js; do
+    node -e '
+const src = require("fs").readFileSync(process.argv[1], "utf8")
+let bad = []
+for (const m of src.matchAll(/^const (\w+) = \{\n([\s\S]*?)^\}/gm)) {
+  if (/directive_declined: DECLINED/.test(m[2]) && !/decision_conflicts: CONFLICTS/.test(m[2])) bad.push(m[1])
+}
+if (bad.length) { console.log(process.argv[1] + ": " + bad.join(", ")); process.exit(1) }' "$f" || return 1
+  done
+}
+
+@test "a quick Edit outside a fix round passes its refusal and its dispute on to stages[]" {
+  out="$(run_profile quick "$(contract ', "start_stage": "Edit", "stage_scope": "single"')" \
+    '{"edit": {"ok": true, "phase_id": "1", "committed": true, "summary": "s", "directive_declined": "kept the commit", "decision_conflicts": "Q2 in Task.md"}}')"
+  [ "$(pick "o.result.stages.find((s) => s.stage === 'Edit').decision_conflicts" <<<"$out")" = 'Q2 in Task.md' ] || { pick 'o.result.stages' <<<"$out"; return 1; }
+  [ "$(pick "o.result.stages.find((s) => s.stage === 'Edit').directive_declined" <<<"$out")" = 'kept the commit' ] || { pick 'o.result.stages' <<<"$out"; return 1; }
+}

@@ -1762,6 +1762,7 @@ const ACCEPTANCE = {
     driver_status: VALIDATION.properties.driver_status,
     summary: { type: 'string' },
     directive_declined: DECLINED,
+    decision_conflicts: CONFLICTS,
   },
 }
 

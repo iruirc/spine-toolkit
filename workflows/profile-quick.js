@@ -1309,7 +1309,7 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
       // gate: edit-stalled
       return finish('ask_user', { status: 'interrupted' })
     }
-    record('Edit', { artifact_path: `${DIR}/Plan.md`, summary: edit.summary })
+    record('Edit', { artifact_path: `${DIR}/Plan.md`, summary: edit.summary, directive_declined: edit.directive_declined, decision_conflicts: edit.decision_conflicts })
   }
   await writeReport('Edit')
   await writeWalkthrough('Edit')
