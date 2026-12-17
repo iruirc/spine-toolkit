@@ -20,17 +20,18 @@
 #          before its first id and, for each list of ids it is in (fix-choice.sh, the list rules), the
 #          list's lead - the text after the last breaker before it, "fix" in "skip m6; fix m1" - and its
 #          own text, up to the last breaker before the next list; an id inside a way with words on both
-#          sides and no "," right before it is a reference and leaves that way whole ("m2: reuse the
-#          helper m6 adds"). Each part is trimmed of the ":", dash and "," that join it to the id on its
-#          first line, and of a closing ";" or ",", trailing fillers with the "," before them, and a list marker alone at the end (a dash
-#          right before a digit and a separator after a line break stay), less a leave phrase the next
-#          id took. Ids with the same words form one decision, in order of first
-#          mention, kept beside each one's title as fix-choice.sh list prints it; a bare id, with no
-#          words of its own, and a left id get none. A reply with no decision to record - it names
-#          none, only leaves, or names only bare ids - creates no file and exits 0; with --prompt the
-#          words come from the lines parse kept. Exit: that of parse (0; 1
-#          no id named; 3 an unknown id; 2 usage, a missing review or prompt); the file changes only
-#          on 0.
+#          sides and no "," right before it is a reference: named, with only the text before the first
+#          id as its words, it never splits that way, which stays whole ("m2: reuse the helper m6
+#          adds"), and never takes a leave. Each part is trimmed of the ":", dash and "," that join it
+#          to the id on its first line, and of a closing ";" or ",", trailing fillers with the ","
+#          before them, and a list marker alone at the end (a dash right before a digit and a separator
+#          after a line break stay), less a leave phrase the next id took. Ids with the same words form
+#          one decision, in order of first mention, kept beside each one's title as fix-choice.sh list
+#          prints it; a bare id, with no words of its own, and a left id get none. A reply with no
+#          decision to record - it names none, only leaves, or names only bare ids - creates no file
+#          and exits 0; with --prompt the words come from the lines parse kept. Exit: that of parse
+#          (0; 1 no id named; 3 an unknown id; 2 usage, a missing review or prompt); the file changes
+#          only on 0.
 #        scripts/run-file.sh round <task dir> --review <Review.md> --n <N> --findings <id>…
 #          Records the current fix round. First every decision loses each id whose kept title the
 #          review now gives to another finding, or that it no longer lists - a re-review may reuse

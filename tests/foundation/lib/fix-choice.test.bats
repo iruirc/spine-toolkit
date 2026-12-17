@@ -1391,17 +1391,26 @@ RU_LEAVE='\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c
   expect_parse 'm2: rename the helper, the test can stay, leave it; m3' 'named id=m2 bare=0' 'named id=m3 bare=1'
 }
 
-# An id written inside another finding's way, words on both sides, is part of that way: it names no
-# finding of its own and does not cut the way in two.
-@test "an id inside another finding's way is a reference, not a mention" {
-  printf '## Findings\n\n**M1. A**\n\n**m2. B**\n\n**m3. C**\n' >"$R"
-  expect_parse 'm2: apply the same guard as M1 in the parser; m3' 'named id=m2 bare=0' 'named id=m3 bare=1'
-  expect_parse 'm2: reuse the helper m3 adds, then drop the copy' 'named id=m2 bare=0'
+# An id written inside another finding's way, words on both sides, is a reference: it is named, with
+# only the reply's opening words as its own, but it does not cut the way in two and never takes a leave.
+@test "an id inside another finding's way is a reference: named, but it splits no way" {
+  printf '## Findings\n\n**M1. A**\n\n**m2. B**\n\n**m3. C**\n\n**s1. D**\n' >"$R"
+  expect_parse 'm2: apply the same guard as M1 in the parser; m3' 'named id=m2 bare=0' 'named id=M1 bare=1' 'named id=m3 bare=1'
+  expect_parse 'm2: reuse the helper m3 adds, then drop the copy' 'named id=m2 bare=0' 'named id=m3 bare=1'
   expect_parse 'm2: rename, m3 fix the test' 'named id=m2 bare=0' 'named id=m3 bare=0'
   expect_parse 'm2: rename, m3 leave' 'named id=m2 bare=0' 'leave id=m3'
   run "$FC" parse "$R" <<<'m2: apply the guard m7 has here'
   [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
   [ "$output" = "$(printf '%s\n' 'named id=m2 bare=0' 'unknown token=m7')" ] || { echo "$output"; return 1; }
+}
+
+@test "an id named mid-sentence is never dropped, and a reference never takes a leave" {
+  fixture4
+  expect_parse 'fix m1 and then also m2 please' 'named id=m1 bare=0' 'named id=m2 bare=0'
+  expect_parse 'm1: rename, and m2 fix the test' 'named id=m1 bare=0' 'named id=m2 bare=1'
+  expect_parse 'm1 fix the parser m2 add a test' 'named id=m1 bare=0' 'named id=m2 bare=1'
+  expect_parse 'm1 rename then m2 test' 'named id=m1 bare=0' 'named id=m2 bare=1'
+  expect_parse 'm1: do x and s1 leave' 'named id=m1 bare=0' 'named id=s1 bare=1'
 }
 
 @test "parse leaves on the phrasing the prompts use" {

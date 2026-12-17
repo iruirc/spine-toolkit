@@ -12,9 +12,11 @@ the first mention belongs to every id. A list is a run of mentions with no words
 or a line break between neighbours ("m1, m2 and s1"); the own text of its last mention belongs to every
 id of it, up to its last breaker when another list follows: what comes after that breaker is the next
 list's lead, its words for the ids of that list ("skip s1; fix m1"). An id inside the words of the
-mention before it, not right after a comma, with words right after it, is a reference ("m2: the same guard as M1 in the
-parser"): it names nothing and ends no text. Punctuation, backticks and the fillers (ok, yes, both and
-their Russian kin) are not words. The rules in full are in the header of scripts/fix-choice.sh.
+mention before it, not right after a comma, with words right after it, is a reference ("m2: the same
+guard as M1 in the parser"): it is named, with only the text before the first mention as its own, but
+it never ends or splits the earlier text and never takes a leave. Punctuation, backticks and the
+fillers (ok, yes, both and their Russian kin) are not words. The rules in full are in the header of
+scripts/fix-choice.sh.
 
 Read by scripts/fix-choice.sh (parse, check-line) and scripts/run-file.sh (add-decision).
 """
@@ -81,8 +83,8 @@ def _cut_leave(text):
 
 def _trim(text):
     """A piece without the punctuation that joins it to its id: leading whitespace and : — – - , on its
-    first line, and trailing whitespace , and ;. A separator after a line break is the owner's own (a list
-    bullet), and a - or – right before a digit is a sign ("-5 pt"): both stay. At the end it also loses
+    first line, and trailing whitespace , and ;. A separator after a line break is the owner's own (a
+    list bullet), and a - or – right before a digit is a sign ("-5 pt"): both stay. At the end it loses
     the fillers that only join it to the next id, with the , before them ("rename, and"), and a list
     marker - * or • standing alone after whitespace, the bullet of the next line's id."""
     i, first_line = 0, True
@@ -105,7 +107,7 @@ def _trim(text):
 
 
 def _reference(before, after):
-    """Whether a mention that is not the first is only named inside the text of the mention before it
+    """Whether a mention that is not the first stands inside the text of the mention before it
     ("m2: apply the guard M1 has"): words stand before it with no breaker since that mention's text
     began, and no leave phrase ends them, and it is followed directly by a word, not by : — – -, a
     breaker, another mention or the end. Fillers are not words on either side. A mention right after a
@@ -159,12 +161,14 @@ def read_reply(reply, ids, letters):
     """Read `reply` against `ids`, the findings in scope; `letters` are the casefolded letter parts
     of every id of the review, so a token of such letters that names no finding here is unknown."""
     found = _mentions(reply, ids, letters)
-    # A reference - an id inside the words of the mention before it - names nothing and ends no text;
-    # only a token of it that names no finding is still reported unknown.
-    mentions = []
+    # A reference - an id inside the words of the mention before it - ends no text and takes no leave;
+    # it is named below with the intro as its only words, and a token of it naming no finding is unknown.
+    mentions, refs = [], []
     for n, m in enumerate(found):
         after = reply[m[1]:found[n + 1][0] if n + 1 < len(found) else len(reply)]
-        if not (mentions and _reference(reply[mentions[-1][1]:m[0]], after)):
+        if mentions and _reference(reply[mentions[-1][1]:m[0]], after):
+            refs.append(m)
+        else:
             mentions.append(m)
     intro = reply[:mentions[0][0]] if mentions else ''
     owns = [reply[end:mentions[n + 1][0] if n + 1 < len(mentions) else len(reply)]
@@ -231,6 +235,12 @@ def read_reply(reply, ids, letters):
                     left.add(hit)
                 if way:
                     spoken_way.add(hit)
+    for m in refs:
+        for hit in m[2]:
+            if hit not in texts:
+                texts[hit] = [_trim(given_intro)] if _words(given_intro) else []
+    # Named in the order of first mention, references included.
+    named = list(dict.fromkeys(hit for m in found for hit in m[2]))
     for m in found:
         for token in m[3]:
             if token not in unknown:

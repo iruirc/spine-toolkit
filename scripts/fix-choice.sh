@@ -44,9 +44,11 @@
 #          first mention opens the first one's: "skip s1; fix m1" gives "fix" to m1 alone.
 #          A mention that is not the first, with words before it, no breaker since the text of the
 #          mention before it began and no "," right before it, and a word right after it - not ":", a
-#          dash, a breaker, another mention or the end - is a reference: "m2: apply the guard M1 has"
-#          gives m2 the whole way and prints no line for M1, which ends no text, while "m1: rename, m2
-#          fix the test" names both; a reference that names no finding is still unknown.
+#          dash, a breaker, another mention or the end - is a reference: it is named, its only words
+#          the text before the first mention, but it never ends or splits the earlier text and never
+#          takes a leave, so "m2: apply the guard M1 has" gives m2 the whole way and names M1 bare, and
+#          "m1: do x and s1 leave" names s1 bare; "m1: rename, m2 fix the test" is two mentions. A
+#          reference that names no finding is unknown.
 #          bare=1 when neither the text before the first mention nor the text of any list the id is
 #          in holds a word: punctuation, backticks and the fillers (ok, okay, yes, too, also, and,
 #          both and their Russian kin) are not words, a verb like "fix" is. A leave phrase that ends
