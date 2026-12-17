@@ -33,6 +33,7 @@
 #          echo left names nothing, so exit 1.
 #          "named id=<id> bare=<0|1>" for each finding the reply names as a word of its own, once, in
 #          the order of its first mention: an exact id first, else the one id equal to it but for case.
+#          " ref=1" ends the line of an id the reply names only as references: no mention of it is its own.
 #          A mention's own text runs from its end to the next mention (named or unknown, a range
 #          being one) or to the end of the reply; the text before the first mention belongs to every
 #          id. A list is mentions with no words between them and none of ";", ".", "!", "?" or a line
@@ -81,6 +82,8 @@
 #          names the ids the owner checked: a finding with **Not now:** whose id is among them is not
 #          printed as deferred and does not make exit 4, bare or with a way, because the owner asked
 #          for it. The flags come in any order; --checked with no id is usage, as --only is.
+#          A finding the line names only as references is not deferred: a round never takes it for that
+#          (skills/orchestrator/SKILL.md, step 5).
 #          Exit 0 nothing deferred named and nothing unknown, an empty line included; 4 a deferred
 #          finding named, whatever else; 3 something unknown; 2 usage, a missing file.
 #        scripts/fix-choice.sh pending <Plan.md>
@@ -305,7 +308,8 @@ if prompt is not None:
 result = read_reply(reply, ids, letters)
 if cmd == 'check-line':
     by_id = {f.id: f for f in findings if f.id}
-    deferred = [i for i in result.named if i not in result.leaves and i not in checked and by_id[i].not_now is not None]
+    deferred = [i for i in result.named if i not in result.leaves and i not in checked
+                and i not in result.refs_only and by_id[i].not_now is not None]
     for i in deferred:
         print('deferred id=%s text=%s' % (i, by_id[i].not_now))
     for t in result.unknown:
@@ -315,7 +319,8 @@ for i in result.named:
     if i in result.leaves:
         print('leave id=%s' % i)
     else:
-        print('named id=%s bare=%d' % (i, 0 if result.pieces[i] else 1))
+        print('named id=%s bare=%d%s'
+              % (i, 0 if result.pieces[i] else 1, ' ref=1' if i in result.refs_only else ''))
 for t in result.unknown:
     print('unknown token=%s' % t)
 sys.exit(3 if result.unknown else 0 if result.named else 1)

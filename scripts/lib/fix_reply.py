@@ -14,14 +14,15 @@ id of it, up to its last breaker when another list follows: what comes after tha
 list's lead, its words for the ids of that list ("skip s1; fix m1"). An id inside the words of the
 mention before it, not right after a comma, with words right after it, is a reference ("m2: the same
 guard as M1 in the parser"): it is named, with only the text before the first mention as its own, but
-it never ends or splits the earlier text and never takes a leave. Punctuation, backticks and the
+it never ends or splits the earlier text and never takes a leave; an id every mention of which is a
+reference is in `refs_only`. Punctuation, backticks and the
 fillers (ok, yes, both and their Russian kin) are not words. The rules in full are in the header of
 scripts/fix-choice.sh.
 
 Read by scripts/fix-choice.sh (parse, check-line) and scripts/run-file.sh (add-decision).
 """
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
 RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|–|…|\.\.)\s*`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
@@ -47,6 +48,7 @@ class Reply:
     leaves: set[str]                # ids left (a subset of named)
     unknown: list[str]              # tokens shaped like an id of the review that name no finding here
     pieces: dict[str, list[str]]    # per id in named: the intro and the text of each list it is in, when they have words, trimmed
+    refs_only: set[str] = field(default_factory=set)    # ids in named that every mention names as a reference
 
 
 def _phrase(text):
@@ -247,4 +249,5 @@ def read_reply(reply, ids, letters):
                 unknown.append(token)
     # An id is left when a list it is in says leave and none gives it a way; else named as before.
     leaves = {i for i in named if i in left and i not in spoken_way}
-    return Reply(named, leaves, unknown, texts)
+    refs_only = {hit for m in refs for hit in m[2]} - {hit for m in mentions for hit in m[2]}
+    return Reply(named, leaves, unknown, texts, refs_only)

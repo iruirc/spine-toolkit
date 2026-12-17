@@ -135,12 +135,12 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 
 @test "a reference is named but records only the way it stands in" {
   run decide 'm2: apply the same guard as D4 in the parser; m6'
-  [ "$output" = "$(printf '%s\n' 'named id=m2 bare=0' 'named id=D4 bare=1' 'named id=m6 bare=1')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m2 bare=0' 'named id=D4 bare=1 ref=1' 'named id=m6 bare=1')" ] || { echo "$output"; return 1; }
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m2"],"text":"apply the same guard as D4 in the parser"}]' ] \
     || { jv "$RUN" 'dec(d)'; return 1; }
   rm "$RUN"
   run decide 'fix m1 and then also m2 please'
-  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'named id=m2 bare=0')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'named id=m1 bare=0' 'named id=m2 bare=0 ref=1')" ] || { echo "$output"; return 1; }
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["m1"],"text":"fix\nand then also m2 please"},{"ids":["m2"],"text":"fix"}]' ] \
     || { jv "$RUN" 'dec(d)'; return 1; }
   rm "$RUN"
