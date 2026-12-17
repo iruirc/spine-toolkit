@@ -26,7 +26,8 @@ import re
 from dataclasses import dataclass, field
 
 TOKEN = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
-RANGE = re.compile(r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|–|…|\.\.)\s*`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
+RANGE = re.compile(
+    r'(?<![\w`])`?([A-Za-z]{1,2})(\d{1,3})`?\s*(?:-|–|…|\.\.)\s*`?([A-Za-z]{1,2})(\d{1,3})`?(?!\w)')
 # What ends a list of ids: a gap between two mentions that holds one of these is not a list's inside.
 BREAKER = re.compile(r'[;.!?\n]')
 FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
@@ -34,16 +35,15 @@ FILLERS = {'ok', 'okay', 'yes', 'too', 'also', 'and', 'both',
 # The words that join a piece to the next or the last one ("skip m2 and fix m1"): a piece loses them at
 # its ends, and "," plus them before an id still ends a way, so it is not a reference.
 CONNECTORS = {'and', 'but', 'и', 'а', 'но'}
-# The way out: an id whose words are only one of these phrases is left, not named. Compared after _phrase().
-LEAVE_PHRASES = ('leave', 'leave as is', 'leave it', 'skip', 'leave as it is', 'leave it as it is', 'leave it as is',
-                 'skip it', 'leave alone', 'leave it alone', "don't touch", 'do not touch',
-                 'пропусти', 'оставь это',
-                 'оставить это',
-                 'оставить', 'оставь',
-                 'оставить как есть',
-                 'оставь как есть',
-                 'не трогать', 'не трогай',
-                 'пропустить')
+# The way out: an id whose words are only one of these phrases is left, not named.
+# Compared after _phrase().
+LEAVE_PHRASES = (
+    'leave', 'leave as is', 'leave it', 'skip', 'leave as it is', 'leave it as it is', 'leave it as is',
+    'skip it', 'leave alone', 'leave it alone', "don't touch", 'do not touch',
+    'пропусти', 'пропустить', 'оставь', 'оставить',
+    'оставь это', 'оставить это',
+    'оставь как есть', 'оставить как есть',
+    'не трогай', 'не трогать')
 
 
 @dataclass
@@ -51,7 +51,8 @@ class Reply:
     named: list[str]                # every id the reply names or leaves, in order of first mention
     leaves: set[str]                # ids left (a subset of named)
     unknown: list[str]              # tokens shaped like an id of the review that name no finding here
-    pieces: dict[str, list[str]]    # per id in named: the intro and the text of each list it is in, when they have words, trimmed
+    # per id in named: the intro and the text of each list it is in, when they have words, trimmed
+    pieces: dict[str, list[str]]
     refs_only: set[str] = field(default_factory=set)    # ids in named that every mention names as a reference
 
 
@@ -240,7 +241,8 @@ def read_reply(reply, ids, letters):
         own.append(mine)
         lead.append(_cut_leave(ahead) if took and ahead else ahead)
         taken.append(took)
-    # The intro goes to every id, less a leave phrase the first mention took: "leave m1; m2" gives m2 no words.
+    # The intro goes to every id, less a leave phrase the first mention took:
+    # "leave m1; m2" gives m2 no words.
     given_intro = _cut_leave(intro) if mentions and taken[0] else intro
     named, unknown, texts = [], [], {}
     left, spoken_way = set(), set()

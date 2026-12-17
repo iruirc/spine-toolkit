@@ -1586,6 +1586,19 @@ MD
   [ "$status" -eq 2 ] || { echo "$status $output"; return 1; }
 }
 
+@test "check-line --checked with an unknown token beside a checked deferred finding is unknown" {
+  not_now_review
+  run "$FC" check-line "$R" --checked m1 <<<'m1: narrow it; m7'
+  [ "$status" -eq 3 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'unknown token=m7' ] || { echo "$output"; return 1; }
+}
+
+@test "check-line --checked passes a deferred finding that is only a reference and is checked too" {
+  not_now_review
+  run "$FC" check-line "$R" --checked s1 <<<'m2: the same guard as s1 in the parser'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
 @test "check-line --checked and --only come in any order, and --checked belongs to check-line" {
   not_now_review
   run "$FC" check-line "$R" --checked m1 --only m1 m2 <<<'m1: fix'
