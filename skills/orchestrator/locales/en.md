@@ -482,6 +482,9 @@ the Done stage closes it
 ## fix_choice_reason_validation_closes
 the Validation stage checks it
 
+## fix_choice_reason_not_now
+the reviewer advises not now; checked, the round does it now:
+
 ## fix_choice_auq_findings_header
 Findings {n}/{total}
 
@@ -522,8 +525,9 @@ Stop
 Stop the run here
 
 ## fix_choice_ways_prompt
-Your decision is needed for {ids}: send the line below as it is, your own, or «<id>: leave» to leave a finding as it is:
+Your decision is needed for {ids}: the round's agent takes a way only from your typed reply, a checkbox is not enough for it. Send the line below as it is, your own, or «<id>: leave» to leave a finding as it is.
 {findings}
+The reply you can send as it is:
 {line}
 
 ## fix_choice_done_closes_hint
@@ -541,8 +545,11 @@ To fix a finding in a way other than the recommended one, send a message instead
 ## fix_choice_not_now
 The reviewer advises not now: «{not_now}».
 
+## fix_choice_not_now_view
+My view, not the reviewer's: {view}.
+
 ## fix_choice_not_now_ways
-Ways: leave (recommended — the reviewer's advice) or {mine}, because {why}.
+Ways: {mine}, because {why}; or leave — the reviewer's advice.
 
 ## info_fix_choice_echo_dropped
 These lines repeat my prompt and are not taken as your words:

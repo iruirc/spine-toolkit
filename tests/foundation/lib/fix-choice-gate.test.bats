@@ -324,15 +324,16 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
   done
 }
 
-@test "advice not to fix a finding names one of five reasons" {
+@test "advice not to fix a finding names one of six reasons" {
   g="$(section "$S" 'Gating')"
-  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic fix_choice_reason_done_closes fix_choice_reason_validation_closes; do
+  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic fix_choice_reason_done_closes fix_choice_reason_validation_closes fix_choice_reason_not_now; do
     grep -qF -- "\`$k\`" <<<"$g" || { echo "Gating: no $k"; return 1; }
     for l in en ru; do grep -qx "## $k" "$L/$l.md" || { echo "$l: no $k"; return 1; }; done
   done
-  grep -qF 'A finding none of the five fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
-  grep -qF 'names one of five reasons' <<<"$g" || { echo "Gating: the reasons are not counted five"; return 1; }
-  ! grep -qF 'names one of four reasons' <<<"$g" || { echo "Gating: still four reasons"; return 1; }
+  grep -qF 'A finding none of the six fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
+  grep -qF 'names one of six reasons' <<<"$g" || { echo "Gating: the reasons are not counted six"; return 1; }
+  ! grep -qF 'names one of five reasons' <<<"$g" || { echo "Gating: still five reasons"; return 1; }
+  ! grep -qF 'none of the five fits' <<<"$g" || { echo "Gating: still none of the five"; return 1; }
 }
 
 @test "a checked finding that waits for the owner's decision asks it typed" {
@@ -758,14 +759,14 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
   done
 }
 
-@test "the ways prompt is one sentence before its colon and names the way out" {
+@test "the ways prompt opens with its ids, says a checkbox is not enough and names the way out" {
   for l in en ru; do
     first="$(key "$l" fix_choice_ways_prompt | sed -n 1p)"
     word="$(key "$l" fix_choice_leave_word | sed '/^$/d')"
-    [ "${first: -1}" = ':' ] || { echo "$l: $first"; return 1; }
     grep -qF '{ids}' <<<"$first" || { echo "$l: no {ids}"; return 1; }
-    ! grep -qF '. ' <<<"$first" || { echo "$l: more than one sentence"; return 1; }
     ! grep -qF ' — ' <<<"$first" || { echo "$l: an aside in dashes"; return 1; }
+    case $l in en) w='a checkbox is not enough' ;; ru) w="$(unescape '\u0433\u0430\u043b\u043e\u0447\u043a\u0438 \u0435\u043c\u0443 \u043d\u0435\u0434\u043e\u0441\u0442\u0430\u0442\u043e\u0447\u043d\u043e')" ;; esac
+    grep -qF -- "$w" <<<"$first" || { echo "$l: the prompt does not say a checkbox is not enough"; return 1; }
     grep -qF "«<id>: $word" <<<"$first" || { echo "$l: no way out «<id>: $word»"; return 1; }
   done
 }
@@ -803,13 +804,17 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
   done
 }
 
-@test "a deferred finding's own way stays out of the line and out of fix_choice_own_way" {
+@test "a deferred finding's own way is given in findings and carried by the line only when checked" {
   g="$(section "$S" 'Gating')"
   for f in 'at `fix_choice_prompt` the line leaves a deferred finding out' \
-           'at `fix_choice_ways_prompt` the line carries it as `<id>: ` followed by `fix_choice_leave_word`' \
-           'goes only into `{findings}`, with `fix_choice_not_now_ways`' \
-           'never into the line and never announced with `fix_choice_own_way`'; do
+           "at \`fix_choice_ways_prompt\`, which a deferred finding reaches only checked and only when its advice names no change, the line carries the orchestrator's way of its own for it, given in \`{findings}\` with \`fix_choice_not_now_ways\`, or its bare id when it has none" \
+           "A way of the orchestrator's own for it is given in \`{findings}\` with \`fix_choice_not_now_ways\` (step 4), which says it is the orchestrator's, and is never announced with \`fix_choice_own_way\` or \`fix_choice_own_way_none\`." \
+           'and, before `fix_choice_ways_prompt`, `--checked` with the ids checked in the window'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for f in 'never into the line and never announced with `fix_choice_own_way`' \
+           'at `fix_choice_ways_prompt` the line carries it as `<id>: ` followed by `fix_choice_leave_word`'; do
+    ! grep -qF -- "$f" <<<"$g" || { echo "Gating still holds the old rule: $f"; return 1; }
   done
   ! grep -qF 'announced with `fix_choice_own_way`, `{reviewer}` being that recommendation verbatim' <<<"$g" \
     || { echo "Gating still announces a deferred finding's own way with fix_choice_own_way"; return 1; }
@@ -851,8 +856,67 @@ fix_choice_leave_word info_fix_choice_left_by_owner fix_choice_not_now fix_choic
 
 @test "a finding whose advice asks no change now is not advised: whether to change it now is the owner's" {
   g="$(section "$S" 'Gating')"
-  grep -qF "a deferred finding takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" <<<"$g" \
+  grep -qF "a deferred finding whose advice names no change — «as it is», «don't touch it», a reason only — takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" <<<"$g" \
     || { echo "Gating: no-change advice is advised by default"; return 1; }
+}
+
+@test "a checked deferred finding goes to the round, and the window says so" {
+  g="$(section "$S" 'Gating')"
+  grep -qF 'A deferred finding whose advice names a change waits for nothing: the window names it with `fix_choice_reason_not_now`, and a check sends it to the round, whose brief makes that change now.' <<<"$g" \
+    || { echo "Gating: the opening paragraph does not send a checked deferred finding to the round"; return 1; }
+}
+
+@test "a deferred finding whose advice names a change takes the not-now reason and the orchestrator's view is its own" {
+  g="$(section "$S" 'Gating')"
+  for f in 'one of six reasons' 'A finding none of the six fits' \
+           "a deferred finding whose advice names no change — «as it is», «don't touch it», a reason only — takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" \
+           'A deferred finding whose advice names a change — an edit of code or a document, with a condition or without — is not advised and takes `fix_choice_reason_not_now`, followed by its advice verbatim' \
+           'when the orchestrator holds a view of its own on it, `fix_choice_not_now_view` follows at once' \
+           "that is the only place the window gives the orchestrator's view of a deferred finding"; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  ! grep -qF 'a deferred finding takes `fix_choice_reason_needs_way`:' <<<"$g" || { echo "Gating: every deferred finding still needs a way"; return 1; }
+}
+
+@test "the ways prompt gives its findings as a list and no Done hint" {
+  g="$(section "$S" 'Gating')"
+  for f in '`{findings}` is a list: for each finding a line `- <id> — <title>`, and under it, each as an item of its own, why it waits and then its ways' \
+           '`fix_choice_done_closes_hint` is never printed with `fix_choice_ways_prompt`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "under discuss a deferred finding chosen to fix goes as at the ways prompt" {
+  d="$(grep -F '**The fix choice under `discuss`.**' "$S")"
+  for f in 'a deferred finding the owner chose to fix goes as at `fix_choice_ways_prompt`, and one the owner left as `<id>: ` and `fix_choice_leave_word`' \
+           '`--checked` with the findings whose outcome is a fix'; do
+    grep -qF -- "$f" <<<"$d" || { echo "discuss lost: $f"; return 1; }
+  done
+  ! grep -qF 'at a stop where `fix_choice_ways_prompt` would carry a deferred finding' <<<"$d" || { echo "discuss: still the old rule"; return 1; }
+}
+
+@test "in auto a deferred blocking finding goes to the round with the rest" {
+  a="$(grep -F -- '- `auto`: a finding the Done stage closes, as **The fix choice.** defines it' "$S")"
+  grep -qF 'A deferred blocking finding goes to the round with the rest: the brief makes the change its `**Not now:**` line names.' <<<"$a" \
+    || { echo "auto bullet: no rule for a deferred blocking finding"; return 1; }
+}
+
+@test "the not-now keys and the ways prompt hold their placeholders in both locales" {
+  for l in en ru; do
+    grep -qx '## fix_choice_reason_not_now' "$L/$l.md" || { echo "$l: no fix_choice_reason_not_now"; return 1; }
+    [ -n "$(key "$l" fix_choice_reason_not_now | sed '/^$/d')" ] || { echo "$l: fix_choice_reason_not_now is empty"; return 1; }
+    key "$l" fix_choice_not_now_view | grep -qF '{view}' || { echo "$l fix_choice_not_now_view: no {view}"; return 1; }
+    w="$(key "$l" fix_choice_leave_word | sed '/^$/d')"
+    for p in '{mine}' '{why}' "$w"; do
+      key "$l" fix_choice_not_now_ways | grep -qF -- "$p" || { echo "$l fix_choice_not_now_ways: no $p"; return 1; }
+    done
+    case $l in en) r='recommended' ;; ru) r="$(unescape '\u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0443\u044e')" ;; esac
+    ! key "$l" fix_choice_not_now_ways | grep -qF -- "$r" || { echo "$l fix_choice_not_now_ways: still recommends leave"; return 1; }
+    p="$(key "$l" fix_choice_ways_prompt | sed '/^$/d')"
+    for x in '{ids}' '{findings}' '{line}'; do grep -qF -- "$x" <<<"$p" || { echo "$l ways prompt: no $x"; return 1; }; done
+    before="$(key "$l" fix_choice_ways_prompt | awk '$0=="{line}"{print prev; exit} {prev=$0}')"
+    [ -n "$before" ] && [ "$before" != '{findings}' ] || { echo "$l ways prompt: no line of its own before {line}"; return 1; }
+  done
 }
 
 @test "a reply that left a finding never asks stage_done_prompt when nothing goes" {
