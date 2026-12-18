@@ -106,3 +106,17 @@ key_body() {   # <file> <key>
     grep -qE '^[^|]+ \| [^|]+$' <<<"$ru" && [ "$ru" != 'Yes | No' ] || { echo "ru.md: $k is not two Russian labels: $ru"; return 1; }
   done
 }
+
+@test "What the orchestrator noticed marks the option its advice leads to" {
+  block="$(manual_block)"
+  item="$(grep -F -- '- **What the orchestrator noticed.**' <<<"$block")"
+  [ -n "$item" ] || { echo "no What the orchestrator noticed item"; return 1; }
+  for s in '`auq_stage_recovery_recommended_suffix`' 'never by looking for' 'keep their order' 'no mark' \
+           '`stage_done_option_continue_gated`' '`round_validation_failed_prompt`' \
+           '`leftovers_prompt`' '`fix_choice_auq_action_question`' '`fix_choice_auq_recommended`'; do
+    grep -qF -- "$s" <<<"$item" || { echo "the item lost: $s"; return 1; }
+  done
+  manual="$(grep -F -- '**Manual** (default)' <<<"$block")"
+  grep -qF '**What the orchestrator noticed.**' <<<"$manual" || { echo "Manual does not point at the item"; return 1; }
+  grep -qF 'none of them carries a recommended mark' "$SKILL" || { echo "fix_choice lost its ban on marked actions"; return 1; }
+}
