@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # A session whose core is older than its platform needs: scripts/lib/core_compat.py reads the
 # platform's spine-toolkit range, resolve-settings.sh puts the verdict into json and open, and the
-# orchestrator stops on it at step 5.7.
+# orchestrator stops on it at step 5.8.
 
 bats_require_minimum_version 1.5.0
 
@@ -191,13 +191,13 @@ opening() { SPINE_PLUGIN_REGISTRY="$REG" "$ROOT/scripts/resolve-settings.sh" ope
   [ -n "$(body_of en open_core_lag)" ] && [ -n "$(body_of ru open_core_lag)" ]
 }
 
-# ── the stop at step 5.7 ─────────────────────────────────────────────────────────────────────
+# ── the stop at step 5.8 ─────────────────────────────────────────────────────────────────────
 
-@test "step 5.7 stops on an incompatible core with its own key" {
+@test "step 5.8 stops on an incompatible core with its own key" {
   step="$(awk '/^5\.7\. /{p=1} /^6\. /{p=0} p' "$ROOT/skills/orchestrator/SKILL.md")"
-  [ -n "$step" ] || { echo "no step 5.7"; return 1; }
+  [ -n "$step" ] || { echo "no step 5.8"; return 1; }
   for s in core_compat.status incompatible error_core_older_than_platform; do
-    grep -qF "$s" <<<"$step" || { echo "step 5.7 does not name $s"; return 1; }
+    grep -qF "$s" <<<"$step" || { echo "step 5.8 does not name $s"; return 1; }
   done
 }
 

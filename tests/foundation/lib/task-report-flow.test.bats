@@ -16,7 +16,7 @@ setup() {
 contract() {
   local report=''
   [ -n "$1" ] && report=", \"report\": \"$1\""
-  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "Plan", "end_stage": "Done", "stage_scope": "forward", "walkthrough": "%s", "walkthrough_when": "stage"%s}' \
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "Plan", "end_stage": "Done", "stage_scope": "forward", "walkthrough": "%s", "walkthrough_when": "stage", "done_review_status": "APPROVED"%s}' \
     "$AGENTS" "${2:-off}" "$report"
 }
 

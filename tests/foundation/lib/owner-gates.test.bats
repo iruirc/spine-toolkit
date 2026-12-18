@@ -124,7 +124,7 @@ labels() { pick 'o.calls.map((c) => c.label).join("\n")'; }
 
 @test "a Done stopped at a gate gets no artifact check, report or walkthrough" {
   r='"done": {"ok": true, "artifact_path": "d", "summary": "s", "committed_outside_tasks": true%s}'
-  c="$(contract ', "start_stage": "Done", "stage_scope": "forward", "done_check": "on", "walkthrough": "deep", "report": "on"')"
+  c="$(contract ', "start_stage": "Done", "done_review_status": "APPROVED", "stage_scope": "forward", "done_check": "on", "walkthrough": "deep", "report": "on"')"
   labels <<<"$(run_profile bug "$c" "{$(printf "$r" '')}")" | grep -E '^(artifact:check|walkthrough)' >/dev/null || { echo "nothing follows Done without a gate"; return 1; }
   out="$(run_profile bug "$c" "{$(printf "$r" ', "gate_needed": "ask me before the phone"')}")"
   [ "$(pick 'o.result.gate_needed.stage' <<<"$out")" = Done ] || { echo "$out"; return 1; }
@@ -135,7 +135,7 @@ labels() { pick 'o.calls.map((c) => c.label).join("\n")'; }
 @test "a Done stopped at a gate does not say its walkthrough writer was idle" {
   r='"done": {"ok": true, "artifact_path": "d", "summary": "s", "committed_outside_tasks": false%s}'
   for p in bug feature refactor test quick; do
-    c="$(contract ', "start_stage": "Done", "stage_scope": "forward", "walkthrough": "deep", "walkthrough_current": true')"
+    c="$(contract ', "start_stage": "Done", "done_review_status": "APPROVED", "stage_scope": "forward", "walkthrough": "deep", "walkthrough_current": true')"
     pick 'String(o.result.notes)' <<<"$(run_profile "$p" "$c" "{$(printf "$r" '')}")" | grep -qF 'already names the task' \
       || { echo "profile-$p: no idle note without a gate"; return 1; }
     out="$(run_profile "$p" "$c" "{$(printf "$r" ', "gate_needed": "ask me before the phone"')}")"

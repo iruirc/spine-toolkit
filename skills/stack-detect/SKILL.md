@@ -42,7 +42,7 @@ step 3, where every other axis of the catalog is needed by default.
 ```
 0. platform := first non-empty line of ## Platform in the project config
               # absent or empty → the orchestrator already stopped at Routing check 4
-              #                   or step 5.7; this skill is never reached without it
+              #                   or step 5.8; this skill is never reached without it
    catalog  := ## Axes of <platform>:manifest       # axis → allowed values
    rules    := ## Heuristics of the same manifest
    axes     := keys of catalog − ecosystem

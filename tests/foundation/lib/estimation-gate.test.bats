@@ -32,7 +32,7 @@ plan_only() {
 
 # done_only <scale> <estimation> <unit> <from>: the Done brief.
 done_only() {
-  rp feature "$(contract "$1" "$2" "$3" "$4" Done ', "stage_scope": "single"')" '{}' \
+  rp feature "$(contract "$1" "$2" "$3" "$4" Done ', "stage_scope": "single", "done_review_status": "APPROVED"')" '{}' \
     "o.calls.find((c) => c.label === 'done').prompt"
 }
 
@@ -171,7 +171,7 @@ done_only() {
       "{\"plan\": {\"ok\": true, \"artifact_path\": \"p\", \"summary\": \"s\", $PHASES}}" \
       "o.calls.find((c) => c.label === 'plan').prompt"
     grep -qF "This run's mode is $m." <<<"${V[0]}" || { echo "$m: the raised-plan instruction does not carry the mode"; return 1; }
-    rp feature "$(contract full on agent-run project Done ", \"stage_scope\": \"single\", \"mode\": \"$m\"")" '{}' \
+    rp feature "$(contract full on agent-run project Done ", \"stage_scope\": \"single\", \"mode\": \"$m\", \"done_review_status\": \"APPROVED\"")" '{}' \
       "o.calls.find((c) => c.label === 'done').prompt"
     grep -qF "This run's mode is $m." <<<"${V[0]}" || { echo "$m: the Done brief does not carry the mode"; return 1; }
   done
@@ -180,7 +180,7 @@ done_only() {
 }
 
 @test "the Done brief of a fix-review run measures its live run as a fix round, a plain run's does not" {
-  rp feature "$(contract full on agent-run project Done ', "stage_scope": "single", "mode": "auto", "action": "fix-review", "fix_findings": ["a finding"]')" '{}' \
+  rp feature "$(contract full on agent-run project Done ', "stage_scope": "single", "mode": "auto", "done_review_status": "APPROVED", "action": "fix-review", "fix_findings": ["a finding"]')" '{}' \
     "o.calls.find((c) => c.label === 'done').prompt"
   grep -qF -- '--project-sessions --live-action fix-review' <<<"${V[0]}" || { echo "the fix-review Done brief has no --live-action fix-review"; return 1; }
   done_only full on agent-run project

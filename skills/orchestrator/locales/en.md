@@ -437,6 +437,9 @@ Nothing to catch up: no repository of `{task_id}` has commits after its Done.
 ## error_fix_review_nothing
 Task `{task_id}` has nothing for fix-review to fix: Review.md is missing, its verdict is DISCUSSION, or it lists no finding.
 
+## error_review_status_missing
+Task `{task_id}` cannot go to Done: line 1 of `{path}` holds no `[REVIEW_STATUS]`, or one other than APPROVED, CHANGES_REQUESTED or DISCUSSION, so the verdict of its Review is unknown. Fix the line or redo Review.
+
 ## info_fix_incomplete
 Review fixes {n} left findings unfixed: {findings}
 
@@ -481,7 +484,7 @@ Round R{n} reverted: {commits}. Its findings are left by the owner.
 Send the line as it is or your own; "all" fixes every finding but those Done closes; "go on" goes to Done; "stop" stops here:
 
 ## fix_choice_outcomes_blocking
-Send the line as it is or your own; "all" fixes every finding but those Done closes; "stop" stops here. Done waits until the blocking findings are fixed:
+Send the line as it is or your own; "all" fixes every finding but those Done closes; "stop" stops here. Review is not approved, so the task goes on to Done only after the fixes or through the option "Close with findings open"; a typed word does not close it:
 
 ## fix_choice_outcomes_incomplete
 Send the line as it is or your own; "all" fixes all of them but those Done closes in a new round; "go on" leaves them and goes on to Validation; "stop" stops here:
@@ -490,7 +493,7 @@ Send the line as it is or your own; "all" fixes all of them but those Done close
 Send the line as it is or your own; "all" runs one more round on them, but not on those Done closes; "go on" leaves them for you to fix; "stop" stops here:
 
 ## fix_choice_blocking_needs_fix
-The review asks for changes, so the run cannot go on to Done: name the findings to fix, or "stop".
+Review is not approved, so the run does not go on to Done by itself: name the findings to fix, pick "Close with findings open" to close the task with them open, or send "stop".
 
 ## fix_choice_unknown
 The review has no finding {tokens}. Nothing was started; send the line again with the ids from the list.
@@ -533,6 +536,9 @@ What do we do?
 ## fix_choice_auq_action_fix
 Fix the checked findings
 
+## fix_choice_auq_action_name_findings
+Name the findings to fix
+
 ## fix_choice_auq_action_fix_desc
 A fix round on the findings checked above
 
@@ -554,11 +560,41 @@ Go on: leave them to me
 ## fix_choice_auq_action_go_on_rounds_spent_desc
 No more rounds; you fix the findings yourself
 
+## fix_choice_auq_action_close_unresolved
+Close with findings open
+
+## fix_choice_auq_action_close_unresolved_desc
+Done runs now, and Done.md records the findings left open: {ids}
+
 ## fix_choice_auq_action_stop
 Stop
 
 ## fix_choice_auq_action_stop_desc
 Stop the run here
+
+## review_not_approved_prompt
+Review returned {verdict}, so the task does not go on to Done as it is. Findings still open:
+{findings}
+What do we do?
+
+## review_not_approved_resolve
+Resolve the Review's questions and findings
+
+## review_not_approved_resolve_desc
+You decide each finding, then Research reworks its report and Review runs again
+
+## review_not_approved_close
+Close with findings open
+
+## review_not_approved_close_desc
+Done runs now, and Done.md records the findings left open: {ids}
+
+## review_not_approved_close_unreadable_desc
+Done runs now, and Done.md records the findings left open: {ids}. Findings without an id are not listed here
+
+## warn_done_open_findings_missing
+Done.md does not name every finding left open under ## Open review findings. The check found:
+{missing}
 
 ## fix_choice_ways_prompt
 Your decision is needed for {ids}: the round's agent takes a way only from your typed reply, a checkbox is not enough for it. Send the line below as it is, your own, or «<id>: leave» to leave a finding as it is.

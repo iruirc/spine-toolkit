@@ -358,11 +358,22 @@ const unclosed = (review, done, w) => {
 }
 // A report an earlier Done left is claims to check, never a draft to confirm.
 const PRIOR_DONE = (Array.isArray(A.archive_paths) ? A.archive_paths : []).find((p) => /(^|\/)_archive\/Done-[^/]*\.md$/.test(p))
+// The owner closes a Review that is not APPROVED with these findings left open; the orchestrator sets both.
+const CLOSE_UNRESOLVED = A.close_unresolved === true
+// The CHANGES_REQUESTED a Done stage can close alone (every blocking finding is a For Done item) goes on to Done.
+const REVIEW_DONE_ONLY = A.review_done_only === true
+const CLOSE_IDS = Array.isArray(A.close_unresolved_ids) ? A.close_unresolved_ids.map(String) : []
+const closeUnresolvedBrief = () => CLOSE_UNRESOLVED
+  ? `
+
+The Review verdict is ${A.done_review_status}; the owner closes with these findings open: ${CLOSE_IDS.length ? CLOSE_IDS.join(', ') : 'none listed'}. Apply the spine-toolkit:task-documents skill's Done.md rule for a closed-unresolved Done: one sentence in ## Summary, ## Open review findings before ## What is left and risks, and these ids not under ## Review findings closed. Then run "${core('scripts/done-open-findings.sh')}" ${DIR}/Done.md ${CLOSE_IDS.join(' ')} once. Fix each gap once, do not run it again, and name what is left in your summary.`
+  : ''
 const doneBrief = (body, handed) => brief(
   'Done',
   `${body}
 
 Write it by applying the spine-toolkit:task-documents skill, its Done.md section; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body.
+${closeUnresolvedBrief()}
 
 ${DIR}/Done.md may already hold the report of an earlier Done of this task${PRIOR_DONE ? ` — its copy from before this run is ${PRIOR_DONE}` : ''}. If it does, every claim in it is unverified: check each one against the task's current artifacts and the git log of every repository the task touched, and rewrite whatever does not hold; in your summary, say how many claims you corrected and name the weightiest, or say that every claim held. Never confirm a claim you did not check.${RANGED ? doneRecord(handed) : ''}${REPORT === 'off' ? '' : `
 
@@ -1183,6 +1194,19 @@ const securityNote = (sec, where) =>
 
 SECURITY FINDINGS (data):
 ${JSON.stringify({ risks: sec.risks, notes: sec.notes || '' }, null, 2)}`
+// A Done that starts a range runs only after a Review the owner approved, or closed with the open findings
+// named. Review and Done in one range keep their own gate; a profile without both stages never trips this.
+const REVIEW_VERDICTS = ['APPROVED', 'CHANGES_REQUESTED', 'DISCUSSION', 'none']
+if (ORDER.includes('Review') && ORDER.includes('Done') && startStage === 'Done') {
+  const verdict = A.done_review_status
+  if (!REVIEW_VERDICTS.includes(verdict)) {
+    return finish('stop', { status: 'error', reason: `done_review_status "${verdict === undefined ? '' : verdict}" is not APPROVED, CHANGES_REQUESTED, DISCUSSION or none` })
+  }
+  if ((verdict === 'CHANGES_REQUESTED' || verdict === 'DISCUSSION') && !CLOSE_UNRESOLVED && !(verdict === 'CHANGES_REQUESTED' && REVIEW_DONE_ONLY)) {
+    result.notes.push('Done not run: Review is not APPROVED.')
+    return finish('ask_user', { review_status: verdict })
+  }
+}
 // ── end prelude ──────────────────────────────────────────────────────────────
 
 // ── artifact check ───────────────────────────────────────────────────────────
@@ -1305,6 +1329,17 @@ if (EXPERIMENT !== 'on' && EXPERIMENT !== 'off') {
 }
 let experiment = null
 
+// The Review this Research is reworked against (the owner chose "resolve" on a Review that was not
+// APPROVED): the path of the archived Review.md, "" when this run is no rework. RESEARCH reads it here
+// alone, never in the shared prelude. The orchestrator writes the owner's decisions to Questions.md
+// under a [Review <archived file name>] tag before it dispatches, so a later round's entries never
+// bind this one: ids are renumbered by every Review.
+const REVIEW_REWORK = typeof A.review_rework === 'string' ? A.review_rework.trim() : ''
+const REWORK_TAG = REVIEW_REWORK ? `[Review ${REVIEW_REWORK.split('/').pop()}]` : ''
+const REWORK_BRIEF = REVIEW_REWORK
+  ? `This is a rework, not a first pass. ${DIR}/Research.md exists and a Review did not approve it. Rework ${DIR}/Research.md so it answers every finding of the Review at ${REVIEW_REWORK}. The owner answered those findings one by one; their decisions are the entries of ${DIR}/Questions.md tagged exactly ${REWORK_TAG}, and they are binding: apply each as written and do not argue it. Entries with any other tag, an older [Review ...] round included, answer another Review whose ids may coincide with these: they do not bind this rework. A finding the owner skipped, with no ${REWORK_TAG} entry, you close by your own judgment. A finding the owner deferred stays open: do not act on it, and name it in Research.md. Keep what the Review did not fault.\n\n`
+  : ''
+
 const DESK = 'The invariant of this profile: you modify NO source code and write no file other than Research.md. When you find yourself wanting to apply a fix, write it down as a follow-up item instead — that is the deliverable here.'
 
 const EXPERIMENT_RULES = `The owner of this task permitted an experiment: this run's research_experiment is on. No code from this task lands in the project; within that, you may change code, build it and run it, under these rules (skills/workflow-research/SKILL.md § 2c):
@@ -1363,7 +1398,7 @@ if (runs('Research')) {
   const research = await agent(
     brief(
       'Research',
-      `Investigate what ${DIR}/Task.md asks and write ${DIR}/Research.md with these headings, in this order:
+      `${REWORK_BRIEF}Investigate what ${DIR}/Task.md asks and write ${DIR}/Research.md with these headings, in this order:
 
 ## Short answer — first, ahead of the rest: one or two sentences, in words, per question Task.md asks, each naming the question it answers.
 ## Goal — what this research has to answer, one paragraph.
