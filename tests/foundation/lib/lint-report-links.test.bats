@@ -158,6 +158,29 @@ build() {
   [ "$output" = "report: Documents/Topic/Report.md: names the task address-form.step" ]
 }
 
+@test "a name whose letters are not Latin is searched" {
+  T="$P/Tasks/ACTIVE/042-$(ru '\u0437\u0430\u043c\u0435\u0440')"; mkdir -p "$T"
+  printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](%s)\n' "$REPORT_REL" "$LINK" > "$T/Plan.md"
+  printf '# Done\n\n[r](%s)\n' "$LINK" > "$T/Done.md"
+  { printf '# Report\n\nFrom %s.\n\n## Where sources disagree\n' "$(basename "$T")"; } > "$P/$REPORT_REL"
+  run "$LINT" "$T"
+  [ "$status" -eq 1 ]
+  [ "$output" = "report: Documents/Topic/Report.md: names the task $(basename "$T")" ]
+}
+
+@test "outside the tasks root a parent named like a status does not widen the search" {
+  T="$BATS_TEST_TMPDIR/DONE/proj/loose/042-measure"; mkdir -p "$T"
+  l="$(python3 -c 'import os,sys;r=os.path.realpath;print(os.path.relpath(r(sys.argv[1]),r(sys.argv[2])))' "$P/$REPORT_REL" "$T")"
+  printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](%s)\n' "$REPORT_REL" "$l" > "$T/Plan.md"
+  printf '# Done\n\n[r](%s)\n' "$l" > "$T/Done.md"
+  printf '# Report\n\nThe loose proj folder.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$T" --root "$P"
+  [ "$status" -eq 0 ]
+  printf '# Report\n\nFrom 042-measure.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$T" --root "$P"
+  [ "$status" -eq 1 ]
+}
+
 @test "a folder name with no letter is not searched" {
   T="$P/Tasks/ACTIVE/042"; mkdir -p "$T"
   printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](%s)\n' "$REPORT_REL" "$LINK" > "$T/Plan.md"

@@ -105,6 +105,9 @@ layouts() {
     l="$(python3 -c 'import os,sys;r=os.path.realpath;print(os.path.relpath(r(sys.argv[1]),r(sys.argv[2])))' "$P/Docs/Report.md" "$t")"
     printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = Docs/Report.md\n\n[r](%s)\n' "$l" >"$t/Plan.md"
     printf '# Done\n\n[r](%s)\n' "$l" >"$t/Done.md"
+    # The folders above the status folder are not the task's: the walk stops at ACTIVE.
+    printf '# Report\n\nKept in %s, %s and %s.\n\n## Where sources disagree\n\nNothing.\n' \
+      "$(basename "$R")" "$(basename "$G")" "$(basename "$T")" >"$P/Docs/Report.md"
     run --separate-stderr "$S/lint-report-links.sh" "$t"
     [ "$status" -eq 0 ] || { echo "$P: $status $output $stderr"; return 1; }
   done < <(layouts)

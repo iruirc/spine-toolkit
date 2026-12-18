@@ -14,9 +14,10 @@ set -euo pipefail
 #             ("[x]: target"), stripped of "#anchor", URL-decoded, resolved against the folder of
 #             the artifact itself, equals <root>/<REPORT_PATH> after normalising the path;
 #   name      the report names no task: neither the task folder nor a folder above it inside the
-#             tasks root (up to, not including, the status folder), a numbered step also without
-#             its trailing ".step", matched as a whole token; a name with no letter is a number and is not
-#             searched. A folder outside any status folder is searched by its own name only;
+#             project's tasks root (up to, not including, the status folder), a numbered step
+#             also without its trailing ".step", matched as a whole token; a name with no letter,
+#             in any script, is a number and is not searched. A folder outside the tasks root, or
+#             a tasks root that cannot be read, is searched by its own name only;
 #   section   the report has a heading "Where sources disagree" (any level, any case, a number
 #             prefix is fine), or its Russian form.
 #
@@ -48,7 +49,7 @@ from urllib.parse import unquote
 task, root, scripts = sys.argv[1], sys.argv[2], sys.argv[3]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(scripts, 'lib'))
-from tasks import ROOT_STATUSES
+from tasks import ROOT_STATUSES, TasksRootError, find_config, tasks_root
 # The resolver gets the folder as given (GIVEN): it finds the project config along that path, and a task
 # behind a linked task root has none above its physical one.
 GIVEN, task = task, os.path.realpath(task)
@@ -123,25 +124,26 @@ report = os.path.normpath(os.path.join(root, path))
 
 def task_names(folder):
     """[[form, ...]] per folder, deepest first: the task folder and every folder above it up to the
-    status folder, each as written and, for a step whose name starts with a digit, without its
-    trailing ".step"; forms with no letter dropped."""
-    chain, here = [], folder
-    while True:
-        chain.append(os.path.basename(here))
-        parent = os.path.dirname(here)
-        if os.path.basename(parent) in ROOT_STATUSES:
-            break
-        if parent == here:
-            chain = chain[:1]
-            break
-        here = parent
+    status folder of the project's tasks root, each as written and, for a step whose name starts with
+    a digit, without its trailing ".step"; forms with no letter dropped. A folder outside the tasks
+    root, or a tasks root that cannot be read, gives the folder's own name only."""
+    chain = [os.path.basename(folder)]
+    config = find_config(GIVEN) or find_config(root)
+    try:
+        troot = os.path.realpath(tasks_root(config)) if config else None
+    except TasksRootError:
+        troot = None
+    if troot:
+        rel = os.path.relpath(folder, troot).split(os.sep)
+        if rel[0] != '..' and len(rel) > 1 and rel[0] in ROOT_STATUSES:
+            chain = rel[:0:-1]
     out = []
     for n in chain:
         # A numbered step (02-baseline.step, 2.perf.step) is also written without ".step"; a step
         # named by a word alone (address-form.step) is not, since the word is the report's topic.
         bare = n[:-len('.step')] if n.endswith('.step') else ''
         forms = [n] + ([bare] if bare[:1].isdigit() else [])
-        forms = [f for f in forms if re.search(r'[a-z]', f, re.I)]
+        forms = [f for f in forms if re.search(r'[^\W\d_]', f)]
         if forms:
             out.append(forms)
     return out
