@@ -13,7 +13,10 @@ set -euo pipefail
 #             link to the report: a Markdown link target ("](target)") or a reference definition
 #             ("[x]: target"), stripped of "#anchor", URL-decoded, resolved against the folder of
 #             the artifact itself, equals <root>/<REPORT_PATH> after normalising the path;
-#   name      the report names the task folder, by its name;
+#   name      the report names no task: neither the task folder nor a folder above it inside the
+#             tasks root (up to, not including, the status folder), each also without a trailing
+#             ".step", matched as a whole token; a name with no letter is a number and is not
+#             searched. A folder outside any status folder is searched by its own name only;
 #   section   the report has a heading "Where sources disagree" (any level, any case, a number
 #             prefix is fine), or its Russian form.
 #
@@ -43,6 +46,9 @@ import json, os, re, subprocess, sys
 from urllib.parse import unquote
 
 task, root, scripts = sys.argv[1], sys.argv[2], sys.argv[3]
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(scripts, 'lib'))
+from tasks import ROOT_STATUSES
 # The resolver gets the folder as given (GIVEN): it finds the project config along that path, and a task
 # behind a linked task root has none above its physical one.
 GIVEN, task = task, os.path.realpath(task)
@@ -113,7 +119,28 @@ if not root:
     root = os.path.dirname(config)
 root = os.path.realpath(root)
 report = os.path.normpath(os.path.join(root, path))
-name = os.path.basename(task)
+
+
+def task_names(folder):
+    """[[form, ...]] per folder, deepest first: the task folder and every folder above it up to the
+    status folder, each as written and without a trailing ".step"; forms with no letter dropped."""
+    chain, here = [], folder
+    while True:
+        chain.append(os.path.basename(here))
+        parent = os.path.dirname(here)
+        if os.path.basename(parent) in ROOT_STATUSES:
+            break
+        if parent == here:
+            chain = chain[:1]
+            break
+        here = parent
+    out = []
+    for n in chain:
+        forms = [n] + ([n[:-len('.step')]] if n.endswith('.step') else [])
+        forms = [f for f in forms if re.search(r'[a-z]', f, re.I)]
+        if forms:
+            out.append(forms)
+    return out
 
 
 def links(artifact):
@@ -144,8 +171,10 @@ for artifact in ('Done.md', 'Plan.md', 'Research.md'):
 
 if have:
     body = read(report)
-    if name not in body:
-        found.append('report: %s: does not name the task %s' % (path, name))
+    for forms in task_names(task):
+        hit = next((f for f in forms if re.search(r'(?<![\w.-])%s(?![\w-])' % re.escape(f), body)), None)
+        if hit:
+            found.append('report: %s: names the task %s' % (path, hit))
     if not SECTION.search(body):
         found.append('report: %s: no "Where sources disagree" section' % path)
 

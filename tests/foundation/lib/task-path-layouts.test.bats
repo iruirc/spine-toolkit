@@ -39,7 +39,7 @@ build() {
   printf '# Project\n' >"$p/SPINE.md"
   [ -z "${6:-}" ] || printf '\n## Paths\n\n%s\n' "$6" >>"$p/SPINE.md"
   printf '%s\n' "$3" >"$p/.gitignore"
-  printf '# Report\n\nTask 007-alpha.\n\n## Where sources disagree\n\nNothing.\n' >"$p/Docs/Report.md"
+  printf '# Report\n\nThe topic.\n\n## Where sources disagree\n\nNothing.\n' >"$p/Docs/Report.md"
   git -C "$p" init -q -b main
   git -C "$p" add SPINE.md .gitignore Docs
   git -C "$p" -c user.name=t -c user.email=t@t commit -qm init
@@ -101,10 +101,12 @@ layouts() {
 @test "lint-report-links.sh finds the project root through the link" {
   while IFS='|' read -r P R T G; do
     t="$T/ACTIVE/007-alpha"
-    printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = Docs/Report.md\n' >"$t/Plan.md"
+    # The lint resolves links from the task's physical folder against the physical project root.
+    l="$(python3 -c 'import os,sys;r=os.path.realpath;print(os.path.relpath(r(sys.argv[1]),r(sys.argv[2])))' "$P/Docs/Report.md" "$t")"
+    printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = Docs/Report.md\n\n[r](%s)\n' "$l" >"$t/Plan.md"
+    printf '# Done\n\n[r](%s)\n' "$l" >"$t/Done.md"
     run --separate-stderr "$S/lint-report-links.sh" "$t"
-    [ "$status" -ne 2 ] || { echo "$P: $status $output $stderr"; return 1; }
-    ! grep -qF 'no project config' <<<"$output$stderr" || { echo "$P: $output $stderr"; return 1; }
+    [ "$status" -eq 0 ] || { echo "$P: $status $output $stderr"; return 1; }
   done < <(layouts)
 }
 

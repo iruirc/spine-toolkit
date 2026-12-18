@@ -143,16 +143,22 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   ! LC_ALL=C grep -q "$(printf '\xd0')\|$(printf '\xd1')" "$en" || { echo "report.en.md carries Cyrillic"; return 1; }
   for f in "$en" "$ruf"; do
     ! grep -qE 'Tasks/(ACTIVE|DONE|BACKLOG)' "$f" || { echo "$f: names a task by its path"; return 1; }
+    ! grep -qE '(^|[^0-9])[0-9]{2,3}-[a-z]|sub-epic|Source task' "$f" || { echo "$f: refers to a task"; return 1; }
   done
-  # The lint's own checks: a task that links to the example from Done.md and Plan.md passes.
-  slug=02-notes-perf-app-baseline.step
+  ! grep -qiE 'step `[0-9]' "$en" || { echo "report.en.md: refers to a step by number"; return 1; }
+  # Russian: sub-epic, source task, and the word step in any ending before a backticked number.
+  ! grep -qE "$(ru '\u043f\u043e\u0434-\u044d\u043f\u0438\u043a')|$(ru '\u0417\u0430\u0434\u0430\u0447\u0430-\u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a')|($(ru '\u0448\u0430\u0433')|$(ru '\u0428\u0430\u0433'))[^ ]* \`[0-9]" "$ruf" \
+    || { echo "report.ru.md: refers to a task"; return 1; }
+  # The lint's own checks: a step inside an epic that links to the example from Done.md and Plan.md
+  # passes, so the example names neither the step nor the epics above it.
+  slug=58-notes-list-rework/2.list-performance.step/02-notes-perf-app-baseline.step
   for f in "$en" "$ruf"; do
     proj="$BATS_TEST_TMPDIR/$(basename "$f")"
     mkdir -p "$proj/Documents" "$proj/Tasks/ACTIVE/$slug"
     cp "$f" "$proj/Documents/PerfBaseline.md"
-    printf '# Plan\n\n[PerfBaseline](../../../Documents/PerfBaseline.md)\n\n## For the owner\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = Documents/PerfBaseline.md\n' \
+    printf '# Plan\n\n[PerfBaseline](../../../../../Documents/PerfBaseline.md)\n\n## For the owner\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = Documents/PerfBaseline.md\n' \
       >"$proj/Tasks/ACTIVE/$slug/Plan.md"
-    printf '# Done\n\n[PerfBaseline](../../../Documents/PerfBaseline.md)\n' >"$proj/Tasks/ACTIVE/$slug/Done.md"
+    printf '# Done\n\n[PerfBaseline](../../../../../Documents/PerfBaseline.md)\n' >"$proj/Tasks/ACTIVE/$slug/Done.md"
     run "$ROOT/scripts/lint-report-links.sh" "$proj/Tasks/ACTIVE/$slug" --root "$proj"
     [ "$status" -eq 0 ] || { echo "$f: $output"; return 1; }
   done

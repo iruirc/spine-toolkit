@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # A task whose results spread over several artifacts leaves one report in a documentation place, and
 # every artifact of the task links to it. This lint is the measurement: the report is there, it names
-# the task, it has the section where sources disagree, and Done.md (Plan.md, Research.md when they
+# no task, it has the section where sources disagree, and Done.md (Plan.md, Research.md when they
 # exist) holds a link that resolves to it.
 
 setup() {
@@ -23,7 +23,7 @@ build() {
   rm -rf "$P"
   mkdir -p "$P/$REPORT_DIR" "$T"
   printf '# Project\n' > "$P/SPINE.md"
-  printf '# Report\n\nTask 042-measure.\n\n## 5. Where sources disagree\n\nNothing yet.\n' > "$P/$REPORT_REL"
+  printf '# Report\n\nThe topic.\n\n## 5. Where sources disagree\n\nNothing yet.\n' > "$P/$REPORT_REL"
   printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\nSee [the report](%s).\n' "$REPORT_REL" "$LINK" > "$T/Plan.md"
   printf '# Done\n\nSee [the report](%s#summary).\n' "$LINK" > "$T/Done.md"
 }
@@ -124,36 +124,79 @@ build() {
   [ -z "$output" ]
 }
 
-@test "the report does not name the task" {
-  printf '# Report\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+@test "the report names the task" {
+  printf '# Report\n\nFrom 042-measure.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
   run "$LINT" "$T"
   [ "$status" -eq 1 ]
-  [ "$output" = "report: Documents/Topic/Report.md: does not name the task 042-measure" ]
+  [ "$output" = "report: Documents/Topic/Report.md: names the task 042-measure" ]
+}
+
+@test "the report names the epic above a step, and the step without .step" {
+  S="$P/Tasks/ACTIVE/058-rework/2.perf.step/02-baseline.step"
+  mkdir -p "$S"
+  printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](../../../../../%s)\n' "$REPORT_REL" "$REPORT_REL" > "$S/Plan.md"
+  printf '# Done\n\n[r](../../../../../%s)\n' "$REPORT_REL" > "$S/Done.md"
+  printf '# Report\n\nSee 02-baseline and 058-rework.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$S"
+  [ "$status" -eq 1 ]
+  [ "$output" = "$(printf '%s\n%s' \
+    'report: Documents/Topic/Report.md: names the task 02-baseline' \
+    'report: Documents/Topic/Report.md: names the task 058-rework')" ]
+}
+
+@test "a folder name with no letter is not searched" {
+  T="$P/Tasks/ACTIVE/042"; mkdir -p "$T"
+  printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](%s)\n' "$REPORT_REL" "$LINK" > "$T/Plan.md"
+  printf '# Done\n\n[r](%s)\n' "$LINK" > "$T/Done.md"
+  printf '# Report\n\n| 042 | 7 ms |\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$T"
+  [ "$status" -eq 0 ]
+}
+
+@test "the name is matched as a whole token" {
+  printf '# Report\n\nSee 1042-measure and 042-measure-v2.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$T"
+  [ "$status" -eq 0 ]
+  printf '# Report\n\n[d](../Tasks/DONE/042-measure/Done.md)\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$T"
+  [ "$status" -eq 1 ]
+  printf '# Report\n\nAs measured by 042-measure.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$T"
+  [ "$status" -eq 1 ]
+}
+
+@test "outside a status folder only the task's own name is searched" {
+  T="$P/loose/042-measure"; mkdir -p "$T"
+  printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](../../%s)\n' "$REPORT_REL" "$REPORT_REL" > "$T/Plan.md"
+  printf '# Done\n\n[r](../../%s)\n' "$REPORT_REL" > "$T/Done.md"
+  printf '# Report\n\nThe loose folder.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$T" --root "$P"
+  [ "$status" -eq 0 ]
 }
 
 @test "the report has no section where sources disagree" {
-  printf '# Report\n\nTask 042-measure.\n\n## Results\n' > "$P/$REPORT_REL"
+  printf '# Report\n\nThe topic.\n\n## Results\n' > "$P/$REPORT_REL"
   run "$LINT" "$T"
   [ "$status" -eq 1 ]
   [ "$output" = 'report: Documents/Topic/Report.md: no "Where sources disagree" section' ]
 }
 
 @test "the phrase in running text is not a section" {
-  printf '# Report\n\nTask 042-measure.\n\nWhere sources disagree: nowhere.\n' > "$P/$REPORT_REL"
+  printf '# Report\n\nThe topic.\n\nWhere sources disagree: nowhere.\n' > "$P/$REPORT_REL"
   run "$LINT" "$T"
   [ "$status" -eq 1 ]
   [ "$output" = 'report: Documents/Topic/Report.md: no "Where sources disagree" section' ]
 }
 
 @test "the heading is matched without regard to case and level" {
-  printf '# Report\n\nTask 042-measure.\n\n### where Sources DISAGREE\n' > "$P/$REPORT_REL"
+  printf '# Report\n\nThe topic.\n\n### where Sources DISAGREE\n' > "$P/$REPORT_REL"
   run "$LINT" "$T"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
 
 @test "the Russian divergence heading counts" {
-  { printf '# Report\n\nTask 042-measure.\n\n## 5. '; ru '\u0413\u0434\u0435 \u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438 \u0440\u0430\u0441\u0445\u043e\u0434\u044f\u0442\u0441\u044f'; printf '\n'; } > "$P/$REPORT_REL"
+  { printf '# Report\n\nThe topic.\n\n## 5. '; ru '\u0413\u0434\u0435 \u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438 \u0440\u0430\u0441\u0445\u043e\u0434\u044f\u0442\u0441\u044f'; printf '\n'; } > "$P/$REPORT_REL"
   run "$LINT" "$T"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
