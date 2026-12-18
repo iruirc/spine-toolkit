@@ -86,7 +86,7 @@ MD
   [ -z "$output" ]
 }
 
-@test "list exits 2 on a finding without an id and on a duplicate, and lists the one without an id as id=?" {
+@test "list exits 2 on a finding without an id and on a duplicate, and lists both" {
   cat >"$R" <<'MD'
 ## Findings
 
@@ -101,7 +101,51 @@ MD
   grep -qF 'fix-choice: 3: finding without an id' <<<"$stderr" || { echo "$stderr"; return 1; }
   grep -qF 'fix-choice: 7: duplicate id M1' <<<"$stderr" || { echo "$stderr"; return 1; }
   [ "$output" = "$(printf '%s\n' 'finding id=? section=Findings ways=0 deferred=0 title=Total goes below zero' \
-    'finding id=M1 section=Findings ways=0 deferred=0 title=Coupon applies twice')" ] || { echo "$output"; return 1; }
+    'finding id=M1 section=Findings ways=0 deferred=0 title=Coupon applies twice' \
+    'finding id=M1 section=Findings ways=0 deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+}
+
+# Two findings share M1; only the second carries ways and a Not now mark.
+repeated() {
+  cat >"$R" <<'MD'
+## Findings
+
+**M1. First**
+
+**M1. Second**
+
+**Ways:**
+- rename
+- drop it (recommended)
+
+**Not now:** after the config lands
+
+**M2. Third**
+MD
+}
+
+@test "list prints a repeated id's ways and not_now under the finding that carries them" {
+  repeated
+  run --separate-stderr "$FC" list "$R"
+  [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
+  grep -qF 'duplicate id M1' <<<"$stderr" || { echo "$stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 title=First' \
+    'finding id=M1 section=Findings ways=2 deferred=1 title=Second' \
+    'not_now text=after the config lands' \
+    'way id=M1 recommended=0 text=rename' \
+    'way id=M1 recommended=1 text=drop it' \
+    'finding id=M2 section=Findings ways=0 deferred=0 title=Third')" ] || { echo "$output"; return 1; }
+}
+
+@test "list --only keeps every finding of a repeated id" {
+  repeated
+  run --separate-stderr "$FC" list "$R" --only M1
+  [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 title=First' \
+    'finding id=M1 section=Findings ways=2 deferred=1 title=Second' \
+    'not_now text=after the config lands' \
+    'way id=M1 recommended=0 text=rename' \
+    'way id=M1 recommended=1 text=drop it')" ] || { echo "$output"; return 1; }
 }
 
 @test "a label inside a finding is not a finding" {
@@ -1853,4 +1897,29 @@ PY
   printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F1. A**' '' 'Body B.' >"$N"
   run "$FC" carry-check "$O" "$N"
   [ "$status" -eq 5 ] || { echo "a real rewording passed: $status $output"; return 1; }
+}
+
+@test "carry-check reads a repeat of the old review as a warning and of the new one as exit 2" {
+  carry_old
+  python3 - "$O" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read().replace('**F2. Record the adverb limit**', '**F1. Record the adverb limit**')
+open(p, 'w').write(t)
+PY2
+  cp "$O" "$N"
+  run --separate-stderr "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
+  carry_old
+  cp "$O" "$N"
+  python3 - "$O" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read().replace('**F2. Record the adverb limit**', '**F1. Record the adverb limit**')
+open(p, 'w').write(t)
+PY2
+  run --separate-stderr "$FC" carry-check "$O" "$N"
+  grep -qF 'fix-choice: warning: ' <<<"$stderr" || { echo "$stderr"; return 1; }
+  grep -qF 'duplicate id F1' <<<"$stderr" || { echo "$stderr"; return 1; }
+  [ "$status" -ne 2 ] || { echo "$status $output $stderr"; return 1; }
 }

@@ -116,8 +116,9 @@ def read_choices(lines, start, stops=()):
 def read(text):
     """The findings of a Review.md and the problems met on the way.
 
-    Returns (findings, problems): findings in file order, the first of each id only, a bold finding
-    without an id among them with id None; problems as (line, message) with message
+    Returns (findings, problems): findings in file order, a repeat of an id included, each a finding
+    of its own with its own ways and not_now, its line also a `duplicate id <id>` problem; a bold
+    finding without an id among them with id None; problems as (line, message) with message
     `finding without an id` or `duplicate id <id>`. A finding's ways are a tuple of Way, empty
     without a `**Ways:**` line, and ways_line is that line's number, 0 without one; not_now and
     not_now_count as the module says.
@@ -135,8 +136,6 @@ def read(text):
         nonlocal cur
         if fid in seen:
             problems.append((n, 'duplicate id %s' % fid))
-            cur = None
-            return
         seen.add(fid)
         findings.append(Finding(fid, section, title, n, (), 0, None, 0))
         cur = len(findings) - 1

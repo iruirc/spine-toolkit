@@ -9,8 +9,8 @@
 #          deferred=1 when it carries **Not now:**, and then the next line is "not_now text=<text>",
 #          the text after the label; then one line per way its **Ways:** label lists,
 #          "way id=<id> recommended=<0|1> text=<text>" (ways=0 and no way line without the label); a bold
-#          finding without an id is printed with id=?, so "all" can still take it; --only keeps the
-#          findings it names.
+#          finding without an id is printed with id=?, so "all" can still take it; findings that share
+#          an id are printed each on its own line; --only keeps the findings it names.
 #          --plan and --round come together: the mark round <n> left in Plan.md under the section
 #          "Review fixes <n>" (scripts/lib/round_notes.py). The finding line then carries
 #          "left=<left>" before deferred: validation, done or owner as the round marked it, "-"
