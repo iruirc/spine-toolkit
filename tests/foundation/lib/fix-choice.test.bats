@@ -148,6 +148,31 @@ MD
     'way id=M1 recommended=1 text=drop it')" ] || { echo "$output"; return 1; }
 }
 
+@test "parse names an id two findings share once" {
+  repeated
+  run --separate-stderr "$FC" parse "$R" <<<'m1: rename'
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = 'named id=M1 bare=0' ] || { echo "$output"; return 1; }
+  grep -qF 'duplicate id M1' <<<"$stderr" || { echo "$stderr"; return 1; }
+}
+
+@test "check-line defers an id two findings share when its second finding is deferred" {
+  repeated
+  run --separate-stderr "$FC" check-line "$R" <<<'M1'
+  [ "$status" -eq 4 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = 'deferred id=M1 text=after the config lands' ] || { echo "$output"; return 1; }
+  run --separate-stderr "$FC" check-line "$R" --checked M1 <<<'M1'
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "check-line defers an id two findings share when its first finding is deferred" {
+  printf '%s\n' '## Findings' '' '**M1. First**' '' '**Not now:** after the device numbers' '' '**M1. Second**' >"$R"
+  run --separate-stderr "$FC" check-line "$R" <<<'M1'
+  [ "$status" -eq 4 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = 'deferred id=M1 text=after the device numbers' ] || { echo "$output"; return 1; }
+}
+
 @test "a label inside a finding is not a finding" {
   cat >"$R" <<'MD'
 ## Findings

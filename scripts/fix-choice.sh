@@ -32,7 +32,8 @@
 #          is printed first as "dropped text=<line>", and the ids are read from the lines left. Only
 #          echo left names nothing, so exit 1.
 #          "named id=<id> bare=<0|1>" for each finding the reply names as a word of its own, once, in
-#          the order of its first mention: an exact id first, else the one id equal to it but for case.
+#          the order of its first mention (an id findings share is named once and stands for each of
+#          them): an exact id first, else the one id equal to it but for case.
 #          " ref=1" ends the line of an id the reply names only as references: no mention of it is its own.
 #          A mention's own text runs from its end to the next mention (named or unknown, a range
 #          being one) or to the end of the reply; the text before the first mention belongs to every
@@ -83,7 +84,7 @@
 #          (the offered line on stdin)
 #          Checks the line the orchestrator offers before it prints it. Reads it as parse does, without
 #          --prompt, and prints "deferred id=<id> text=<not now>" for each finding with **Not now:**
-#          the line names - bare or with a way - in the order of its first mention, then parse's
+#          the line names (an id findings share, when any of them has it, with the first one's text) - bare or with a way - in the order of its first mention, then parse's
 #          "unknown token=<t>" lines. A finding the line leaves, or does not name, is fine. --checked
 #          names the ids the owner checked: a finding with **Not now:** whose id is among them is not
 #          printed as deferred and does not make exit 4, bare or with a way, because the owner asked
@@ -282,7 +283,8 @@ with open(path, encoding='utf-8', errors='replace') as fh:
 for n, message in problems:
     print('fix-choice: %d: %s' % (n, message), file=sys.stderr)
 letters = {re.sub(r'\d', '', f.id).casefold() for f in findings if f.id}
-review_ids = [f.id for f in findings if f.id]
+# An id two findings share is one id to name; it stands for both.
+review_ids = list(dict.fromkeys(f.id for f in findings if f.id))
 if only is not None:
     findings = [f for f in findings if f.id in only]
 
@@ -307,7 +309,7 @@ if cmd == 'list':
             print('decision id=%s recommended=%d text=%s' % (fid, int(d.recommended), d.text))
     sys.exit(2 if problems else 0 if findings else 1)
 
-ids = [f.id for f in findings if f.id]
+ids = list(dict.fromkeys(f.id for f in findings if f.id))
 with open(3, encoding='utf-8', errors='replace', closefd=False) as fh:
     reply = fh.read()
 if prompt is not None:
@@ -316,11 +318,15 @@ if prompt is not None:
         print('dropped text=%s' % line)
 result = read_reply(reply, ids, letters)
 if cmd == 'check-line':
-    by_id = {f.id: f for f in findings if f.id}
+    # An id is deferred when any finding with it carries **Not now:**; the first such gives the text.
+    not_now = {}
+    for f in findings:
+        if f.id and f.not_now is not None:
+            not_now.setdefault(f.id, f.not_now)
     deferred = [i for i in result.named if i not in result.leaves and i not in checked
-                and i not in result.refs_only and by_id[i].not_now is not None]
+                and i not in result.refs_only and i in not_now]
     for i in deferred:
-        print('deferred id=%s text=%s' % (i, by_id[i].not_now))
+        print('deferred id=%s text=%s' % (i, not_now[i]))
     for t in result.unknown:
         print('unknown token=%s' % t)
     sys.exit(4 if deferred else 3 if result.unknown else 0)
