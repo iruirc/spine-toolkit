@@ -124,16 +124,25 @@ RESEARCH_REPLY='{"research": {"ok": true, "artifact_path": "r", "summary": "s", 
   rp research "$(contract_rework /p/Tasks/ACTIVE/001-x/_archive/Review-x.md)" "$RESEARCH_REPLY" \
     '(o.calls.find((c) => c.label === "research:architect") || {prompt: ""}).prompt' 'o.result.status'
   [ "${V[1]}" != error ] || { echo "status error"; return 1; }
-  for f in '/p/Tasks/ACTIVE/001-x/_archive/Review-x.md' 'Questions.md' '[Review]' '/p/Tasks/ACTIVE/001-x/Research.md'; do
+  for f in '/p/Tasks/ACTIVE/001-x/_archive/Review-x.md' 'Questions.md' '[Review Review-x.md]' '/p/Tasks/ACTIVE/001-x/Research.md'; do
     grep -qF -- "$f" <<<"${V[0]}" || { echo "Research prompt lacks: $f"; return 1; }
   done
+}
+
+@test "the rework binds only the entries tagged with its own archived Review" {
+  rp research "$(contract_rework /p/Tasks/ACTIVE/001-x/_archive/Review-2026-04-25T143022.md)" "$RESEARCH_REPLY" \
+    '(o.calls.find((c) => c.label === "research:architect") || {prompt: ""}).prompt'
+  grep -qF 'tagged exactly [Review Review-2026-04-25T143022.md]' <<<"${V[0]}" || { echo "the brief does not scope the tag: ${V[0]}"; return 1; }
+  grep -qF 'with no [Review Review-2026-04-25T143022.md] entry' <<<"${V[0]}" || { echo "the skipped finding is not scoped to the tag"; return 1; }
+  grep -qF 'do not bind this rework' <<<"${V[0]}" || { echo "the brief does not say other tags do not bind"; return 1; }
+  grep -qF '`[Review <name>]`' "$ROOT/skills/workflow-research/SKILL.md" || { echo "workflow-research does not name the tag"; return 1; }
 }
 
 @test "no review_rework, no paragraph" {
   for c in "$(contract_rework)" "$(contract_rework '')"; do
     rp research "$c" "$RESEARCH_REPLY" '(o.calls.find((c) => c.label === "research:architect") || {prompt: ""}).prompt' 'o.result.status'
     [ -n "${V[0]}" ] || { echo "no Research dispatch"; return 1; }
-    if grep -qF '[Review]' <<<"${V[0]}"; then echo "Research prompt carries [Review] without a rework: $c"; return 1; fi
+    if grep -qF '[Review ' <<<"${V[0]}"; then echo "Research prompt carries [Review without a rework: $c"; return 1; fi
   done
 }
 
@@ -230,6 +239,52 @@ gating() { awk '/^## Gating/{p=1; next} /^## /{p=0} p' "$ROOT/skills/orchestrato
            review_not_approved_close review_rework '[Review]'; do
     grep -qF -- "$s" <<<"$g" || { echo "Gating lacks: $s"; return 1; }
   done
+}
+
+@test "the RESEARCH resolve backs up at the dialog's start and tags each entry" {
+  g="$(gating)"
+  b="$(grep -F '1. The backup. Before the first window' <<<"$g")"
+  [ -n "$b" ] || { echo "no backup step before the dialog"; return 1; }
+  grep -qF '`<tag>` below is `Review <name>`' <<<"$b" || { echo "the backup step does not define the tag"; return 1; }
+  d="$(grep -F '2. The dialog. Each finding of the stop' <<<"$g")"
+  grep -qF -- '- [<tag>] <id> — **Question:**' <<<"$d" || { echo "the dialog entry is not tagged"; return 1; }
+  grep -qF 'and so does the backup of step 1' <<<"$d" || { echo "cancel does not say the backup stays"; return 1; }
+  if grep -qF -- '- [Review] <id> — **Question:** <the finding' <<<"$g"; then echo "the untagged entry form is still there"; return 1; fi
+  x="$(grep -F '3. The dispatch. Put the two paths of step 1' <<<"$g")"
+  for s in 'review_rework' 'stage_done_prompt' 'shows this window again' '`auto` goes on to Done'; do
+    grep -qF -- "$s" <<<"$x" || { echo "the dispatch step lacks: $s"; return 1; }
+  done
+}
+
+@test "an unreadable Review still shows the RESEARCH window" {
+  g="$(gating)"
+  p="$(grep -F '**After Review: RESEARCH not approved.**' <<<"$g")"
+  if grep -qF 'stops the run with nothing dispatched' <<<"$p"; then echo "exit 2 still stops the run"; return 1; fi
+  for s in 'Exit 2 does not stop the run' warn_fix_choice_unreadable review_not_approved_close_unreadable_desc; do
+    grep -qF -- "$s" <<<"$p" || { echo "the RESEARCH stop lacks: $s"; return 1; }
+  done
+  for l in en ru; do
+    grep -qxF '## review_not_approved_close_unreadable_desc' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md lacks the key"; return 1; }
+  done
+}
+
+@test "the single-choice question before the typed line names findings, not checked ones" {
+  g="$(gating)"
+  p="$(grep -F '**The close option.**' <<<"$g")"
+  grep -qF 'its options are `fix_choice_auq_action_name_findings`' <<<"$p" || { echo "the question still offers fix_choice_auq_action_fix"; return 1; }
+  grep -qF 'the single-choice question below again' <<<"$p" || { echo "a stop with no window does not show the question again"; return 1; }
+  for l in en ru; do
+    grep -qxF '## fix_choice_auq_action_name_findings' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md lacks the key"; return 1; }
+  done
+}
+
+@test "the review-status error covers an unknown value and the contract names review_done_only" {
+  for l in en ru; do
+    t="$(awk '$0=="## error_review_status_missing"{getline; print}' "$ROOT/skills/orchestrator/locales/$l.md")"
+    grep -qF 'APPROVED, CHANGES_REQUESTED' <<<"$t" || { echo "$l error does not name the known values"; return 1; }
+  done
+  grep -E '^`done_review_status` — ' "$ROOT/skills/orchestrator/SKILL.md" | grep -qF '`CHANGES_REQUESTED` with `review_done_only` aside' \
+    || { echo "the contract paragraph lacks the review_done_only exception"; return 1; }
 }
 
 @test "closing records and checks" {

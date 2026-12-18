@@ -438,7 +438,7 @@ Review прочитал {repos} от базы задачи: их запись п
 У задачи `{task_id}` fix-review нечего исправлять: нет Review.md, его вердикт DISCUSSION или в нём нет ни одной находки.
 
 ## error_review_status_missing
-Задачу `{task_id}` нельзя вести в Done: в первой строке `{path}` нет `[REVIEW_STATUS]`, и вердикт её Review неизвестен. Исправь строку или переделай Review.
+Задачу `{task_id}` нельзя вести в Done: в первой строке `{path}` нет `[REVIEW_STATUS]` или там значение не из APPROVED, CHANGES_REQUESTED и DISCUSSION, и вердикт её Review неизвестен. Исправь строку или переделай Review.
 
 ## info_fix_incomplete
 Review fixes {n}: остались неисправленные находки: {findings}
@@ -536,6 +536,9 @@ Review не одобрен, поэтому сам прогон к Done не пе
 ## fix_choice_auq_action_fix
 Исправить отмеченные
 
+## fix_choice_auq_action_name_findings
+Назвать находки, которые исправить
+
 ## fix_choice_auq_action_fix_desc
 Раунд исправлений по находкам, отмеченным выше
 
@@ -585,6 +588,9 @@ Review вернул {verdict}, поэтому просто перейти к Don
 
 ## review_not_approved_close_desc
 Done запускается сейчас, а Done.md записывает находки, которые остаются открытыми: {ids}
+
+## review_not_approved_close_unreadable_desc
+Done запускается сейчас, а Done.md записывает находки, которые остаются открытыми: {ids}. Находки без id здесь не перечислены
 
 ## warn_done_open_findings_missing
 В разделе ## Open review findings файла Done.md названы не все находки, оставленные открытыми. Проверка нашла:

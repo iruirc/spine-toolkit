@@ -1332,10 +1332,12 @@ let experiment = null
 // The Review this Research is reworked against (the owner chose "resolve" on a Review that was not
 // APPROVED): the path of the archived Review.md, "" when this run is no rework. RESEARCH reads it here
 // alone, never in the shared prelude. The orchestrator writes the owner's decisions to Questions.md
-// under [Review] before it dispatches.
+// under a [Review <archived file name>] tag before it dispatches, so a later round's entries never
+// bind this one: ids are renumbered by every Review.
 const REVIEW_REWORK = typeof A.review_rework === 'string' ? A.review_rework.trim() : ''
+const REWORK_TAG = REVIEW_REWORK ? `[Review ${REVIEW_REWORK.split('/').pop()}]` : ''
 const REWORK_BRIEF = REVIEW_REWORK
-  ? `This is a rework, not a first pass. ${DIR}/Research.md exists and a Review did not approve it. Rework ${DIR}/Research.md so it answers every finding of the Review at ${REVIEW_REWORK}. The owner answered those findings one by one; their decisions are the [Review] entries of ${DIR}/Questions.md, and they are binding: apply each as written and do not argue it. A finding the owner skipped, with no [Review] entry, you close by your own judgment. A finding the owner deferred stays open: do not act on it, and name it in Research.md. Keep what the Review did not fault.\n\n`
+  ? `This is a rework, not a first pass. ${DIR}/Research.md exists and a Review did not approve it. Rework ${DIR}/Research.md so it answers every finding of the Review at ${REVIEW_REWORK}. The owner answered those findings one by one; their decisions are the entries of ${DIR}/Questions.md tagged exactly ${REWORK_TAG}, and they are binding: apply each as written and do not argue it. Entries with any other tag, an older [Review ...] round included, answer another Review whose ids may coincide with these: they do not bind this rework. A finding the owner skipped, with no ${REWORK_TAG} entry, you close by your own judgment. A finding the owner deferred stays open: do not act on it, and name it in Research.md. Keep what the Review did not fault.\n\n`
   : ''
 
 const DESK = 'The invariant of this profile: you modify NO source code and write no file other than Research.md. When you find yourself wanting to apply a fix, write it down as a follow-up item instead — that is the deliverable here.'
