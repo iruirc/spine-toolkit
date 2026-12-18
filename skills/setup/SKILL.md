@@ -249,7 +249,7 @@ anything — which is what lets F, G and C take the language and the platform fr
         entirely, and one that has it means something else, because the pre-split stack axis
         was itself called `Platform` and held a deployment target. Filling from the template
         default, or carrying the source's section over, writes a config that passes every
-        existence check and fails at the orchestrator's step 5.7.
+        existence check and fails at the orchestrator's step 5.8.
      f. Hand `## Stack` to the platform half (step 5) — a migrated `## Stack` was written
         against an older axis catalog, exactly as in state E.
      g. Build the new CLAUDE.md (preamble [stub or preserved] + @import line + user_sections
@@ -789,7 +789,7 @@ the source lacks the section (the normal case — the block did not exist before
 one (the pre-split stack axis was also called `Platform`, so such a section holds a version string,
 not a plugin name). Its template default is a placeholder, not a value, so neither source can
 supply it. A config carrying the placeholder is worse than one carrying nothing:
-Routing check 4 sees a config, so the run proceeds to step 5.7 and fails there naming a plugin that
+Routing check 4 sees a config, so the run proceeds to step 5.8 and fails there naming a plugin that
 does not exist.
 
 A `[MOBILE_MCP]` line in a Task.md of a task already in flight is **not** migrated

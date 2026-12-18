@@ -437,6 +437,9 @@ Nothing to catch up: no repository of `{task_id}` has commits after its Done.
 ## error_fix_review_nothing
 Task `{task_id}` has nothing for fix-review to fix: Review.md is missing, its verdict is DISCUSSION, or it lists no finding.
 
+## error_review_status_missing
+Task `{task_id}` cannot go to Done: line 1 of `{path}` holds no `[REVIEW_STATUS]`, so the verdict of its Review is unknown. Fix the line or redo Review.
+
 ## info_fix_incomplete
 Review fixes {n} left findings unfixed: {findings}
 

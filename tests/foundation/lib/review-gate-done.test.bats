@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep workflows
+# changed: sweep workflows skills
 # A Done that starts a range refuses a Review that is not APPROVED, unless the owner closes with the
 # open findings named — driven through the scripts with stubbed agents.
 
@@ -143,4 +143,53 @@ RESEARCH_REPLY='{"research": {"ok": true, "artifact_path": "r", "summary": "s", 
     case "$f" in */profile-research.js) continue ;; esac
     if grep -qF 'review_rework' "$f"; then echo "$f reads review_rework"; return 1; fi
   done
+}
+
+# ── the text: Method B, the Done.md rule, the orchestrator contract and Resolution ────────────
+
+@test "every profile skill names the Done guard" {
+  for p in $PROFILES; do
+    f="$ROOT/skills/workflow-$p/SKILL.md"
+    for s in done_review_status close_unresolved 'Done not run: Review is not APPROVED'; do
+      grep -qF -- "$s" "$f" || { echo "workflow-$p lacks: $s"; return 1; }
+    done
+  done
+}
+
+@test "the research skill names review_rework in its Research bullet" {
+  f="$ROOT/skills/workflow-research/SKILL.md"
+  grep -qF 'review_rework' "$f"
+  r="$(awk '/^- \*\*Research\*\*/{p=1; print; next} /^- \*\*Review\*\*/{p=0} p' "$f")"
+  grep -qF 'review_rework' <<<"$r" || { echo "the Research bullet does not name review_rework"; return 1; }
+}
+
+@test "task-documents places the open findings section" {
+  s="$(awk '/^## Done\.md/{p=1; next} /^## /{p=0} p' "$ROOT/skills/task-documents/SKILL.md")"
+  grep -qF '## Open review findings' <<<"$s"
+  grep -qF 'before `## What is left and risks`' <<<"$s"
+  grep -qF 'done-open-findings.sh' <<<"$s"
+}
+
+@test "the orchestrator contract describes the four fields" {
+  f="$ROOT/skills/orchestrator/SKILL.md"
+  for k in done_review_status close_unresolved close_unresolved_ids review_rework; do
+    grep -qE "^\`$k\`.* — " "$f" || { echo "no description line for $k"; return 1; }
+  done
+  for s in 'done_review_status=""' 'close_unresolved=false' 'close_unresolved_ids=[]' 'review_rework=""'; do
+    grep -qxF -- "$s" "$f" || { echo "the example block lacks $s"; return 1; }
+  done
+  inv="$(grep -F '**Invariant:** workflow-* never receives empty fields' "$f")"
+  for k in close_unresolved_ids review_rework done_review_status; do
+    grep -qF "$k" <<<"$inv" || { echo "the Invariant paragraph lacks $k"; return 1; }
+  done
+}
+
+@test "Resolution step 5.7 reads the verdict for Done, and the agents step moved to 5.8" {
+  f="$ROOT/skills/orchestrator/SKILL.md"
+  step="$(awk '/^5\.7\. /{p=1; print; next} /^[0-9]+\.[0-9]*\. |^6\. /{p=0} p' "$f")"
+  grep -qF 'done_review_status' <<<"$step" || { echo "5.7 does not name done_review_status"; return 1; }
+  grep -qF 'Review.md' <<<"$step"
+  grep -qF 'RESEARCH' <<<"$step" || { echo "5.7 does not cover RESEARCH"; return 1; }
+  [ "$(grep -c '^5\.7\. ' "$f")" = 1 ] || { echo "5.7 is not unique"; return 1; }
+  grep -q '^5\.8\. Resolve agents' "$f"
 }

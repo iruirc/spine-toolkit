@@ -437,6 +437,9 @@ Review прочитал {repos} от базы задачи: их запись п
 ## error_fix_review_nothing
 У задачи `{task_id}` fix-review нечего исправлять: нет Review.md, его вердикт DISCUSSION или в нём нет ни одной находки.
 
+## error_review_status_missing
+Задачу `{task_id}` нельзя вести в Done: в первой строке `{path}` нет `[REVIEW_STATUS]`, и вердикт её Review неизвестен. Исправьте строку или переделайте Review.
+
 ## info_fix_incomplete
 Review fixes {n}: остались неисправленные находки: {findings}
 

@@ -281,7 +281,7 @@ The orchestrator does not activate on every user request — light commands bypa
 2. **Task management** — "create task" / "new task" / "ft" / "create sub-task for N" → skill `task-new`. "Move task" / "to DONE" / "step N of epic M to <STATUS>" → skill `task-move`. Orchestrator does not run.
 3. **Micro-edit** — "fix" / "rename" / "change" + ≤2 files with no interface changes → execute directly with a quick build check. Orchestrator does not run.
 4. **Otherwise** — this is task work. The orchestrator runs:
-   - Is there a project config (`SPINE.md`, or the pre-multi-runtime name)? No → answer with key `error_no_project_config` and stop. This precedes every question of the Resolution Algorithm on purpose: with no config there is no `## Platform`, so no manifest and no `agents` map, and nothing this branch resolves could be dispatched — asking about stack axes first would spend the user's answers on a dispatch that cannot happen. `error_no_platform_manifest` at step 5.7 is the neighbouring case, a config that exists but names no usable platform.
+   - Is there a project config (`SPINE.md`, or the pre-multi-runtime name)? No → answer with key `error_no_project_config` and stop. This precedes every question of the Resolution Algorithm on purpose: with no config there is no `## Platform`, so no manifest and no `agents` map, and nothing this branch resolves could be dispatched — asking about stack axes first would spend the user's answers on a dispatch that cannot happen. `error_no_platform_manifest` at step 5.8 is the neighbouring case, a config that exists but names no usable platform.
    - Is there a `Task.md` for `task_id`? Yes → read `[TASK_TYPE]`, `[WORKFLOW_MODE]` (if present), `## 4. [Stack]` (if present), `[STATUS]` (for steps).
    - No → Resolution step 1 stops with `error_task_not_found`. A task id with no task is more likely a typo or the wrong project than a request to create one, and check 4 never creates it: creating a task is check 2's, on an explicit request.
    - Determine the profile from `[TASK_TYPE]` (see Dispatch).
@@ -643,7 +643,28 @@ Algorithm:
                           `gate_needed`.**); otherwise resume_after_gate := ""
    ↓ exit 2 from any call above is a stop, as for resolve-settings.sh: report its stderr, dispatch nothing
 
-5.7. Resolve agents (per-role) — the map every stage dispatches through:
+5.7. Read the verdict for Done — FEATURE, BUG, REFACTOR, TEST, QUICK and RESEARCH (every other profile gets
+     done_review_status="", close_unresolved=false, close_unresolved_ids=[] and review_rework=""). It runs at every
+     dispatch, so it covers each way into a Done that starts the range: a `continue`, a typed "only Done" or
+     "from Done", a `redo` of Done, the continue to Done after a fix round with no code, a catch-up, and a
+     pending step of an epic that is dispatched at Done (its `<task dir>` is the step's folder):
+   • start_stage == Done:
+       if <task dir>/Review.md does not exist:
+           done_review_status := "none"      # a run with need_review=false, or Review never ran
+       else:
+           done_review_status := the value of [REVIEW_STATUS] on line 1 of <task dir>/Review.md
+           if line 1 holds no [REVIEW_STATUS], or a value other than APPROVED, CHANGES_REQUESTED or DISCUSSION →
+               error using key `error_review_status_missing` with `{task_id}` and `{path}` := that
+               file, and stop, dispatch nothing        # a file that exists is a review: never `none`
+   • otherwise done_review_status := ""     # Review and Done in one range keep only the gate after Review
+   • close_unresolved := false, close_unresolved_ids := [] and review_rework := "" on every dispatch here.
+     Only Gating sets them: `close_unresolved` and `close_unresolved_ids` on the dispatch of a close
+     option, `review_rework` on the RESEARCH resolve dispatch. A typed text sets none of them.
+     # read right before the dispatch: a verdict read before an earlier stage of the same Method B run
+     # has rewritten Review.md is the old one. The workflow script has no access to the disk, so it
+     # can only check what this step hands it (the Done guard in the workflow scripts).
+
+5.8. Resolve agents (per-role) — the map every stage dispatches through:
    • platform := first non-empty line of ## Platform in the project config
    • load `<platform>:manifest` (the `Skill` tool in Claude Code; elsewhere per `runtimes/<runtime>.md`), read its ## Roles table
      ↓ if ## Platform is absent or empty, or the manifest skill does not load →
@@ -654,7 +675,7 @@ Algorithm:
        error using key `error_core_older_than_platform` and stop, before any stage
        (`{platform}`, `{platform_version}`, `{requires}`, `{core}` := the fields of core_compat)
      # `lag` and `unknown` go on: the opening block names a lag, and a platform agent stops its own
-     # stage on a core script that is not there. Step 5.7 runs for Method A and B alike.
+     # stage on a core script that is not there. Step 5.8 runs for Method A and B alike.
    • rows(role) := the ## Agents rows of the project config for the roles that block names,
                    the manifest's ## Roles rows for every other role     # the config overrides per role
      # a ## Agents row is a line whose left-hand side is one of the nine role words, bare or
@@ -741,7 +762,7 @@ passed as ambient informational context only — no chain, no AUQ. Only 4.0 and
 never takes the raw `## Stack` in its place, even when the config answers every
 axis.
 
-**Agent resolution (step 5.7) reads the platform's manifest.** The orchestrator is the only
+**Agent resolution (step 5.8) reads the platform's manifest.** The orchestrator is the only
 place that can: a workflow script's sandbox has no filesystem, which is why the finished map
 travels in the contract exactly as `stack` and `lang` do. It is read by **invoking**
 `<platform>:manifest`, never by opening a file under the host's plugin cache — the table format
@@ -881,6 +902,10 @@ round_code=""
 redo_after_validation=""
 resume_after_gate=""
 validation_pending=false
+done_review_status=""
+close_unresolved=false
+close_unresolved_ids=[]
+review_rework=""
 directives=[]
 decisions=[]
 gates=[]
@@ -903,7 +928,7 @@ Semantics of `stage_scope`:
 
 `lang` — the `<lang>` resolved by the Language Resolution section (`ru` | `en`; default `en`). Always filled. The subagent uses it for artifact **prose** and its final report; artifact **structure** stays EN regardless (see `conventions/i18n.md` → "Artifact authoring rule"). Passing it explicitly means workflow-* / subagents never re-read the project config for output language.
 
-`agents` — the role-to-agent map resolved in step 5.7. Always filled, always all nine roles, always in vocabulary order (`architect`, `developer`, `tester`, `reviewer`, `refactorer`, `validator`, `security`, `diagnostics`, `init`). Method B encodes it as the single line above; Method A passes the same object as real JSON, so a script reads `A.agents.architect` and gets `"fixture-platform:fixture-architect"` for the reference platform above. Keys are bare role names: the manifest's `role[axis=value]` form is resolved away in step 5.7 and never reaches the contract. A role the platform declared absent arrives as the em dash `—` in both encodings — a value a consumer checks for before dispatching, not a missing key, and the reason this field is never partial and never omitted. This is what lets a stage name its owner by role: which agent that role means is a property of the platform, not of the profile.
+`agents` — the role-to-agent map resolved in step 5.8. Always filled, always all nine roles, always in vocabulary order (`architect`, `developer`, `tester`, `reviewer`, `refactorer`, `validator`, `security`, `diagnostics`, `init`). Method B encodes it as the single line above; Method A passes the same object as real JSON, so a script reads `A.agents.architect` and gets `"fixture-platform:fixture-architect"` for the reference platform above. Keys are bare role names: the manifest's `role[axis=value]` form is resolved away in step 5.8 and never reaches the contract. A role the platform declared absent arrives as the em dash `—` in both encodings — a value a consumer checks for before dispatching, not a missing key, and the reason this field is never partial and never omitted. This is what lets a stage name its owner by role: which agent that role means is a property of the platform, not of the profile.
 
 `walkthrough` — whether the run writes `Walkthrough.md`, and at what depth. Always filled, for every profile, so a consumer reads one shape rather than testing for the field first. Resolved `Task.md` `[WALKTHROUGH]` → `off` when `scale` is `lite` (the `scale` field below owns that step) → the project config's `[WALKTHROUGH]` → `deep`; a missing field is the default, not an error. Three values: `deep` writes what changed, a glossary, the commit order and a section per commit; `brief` writes what changed, a summary, the divergences and a one-bullet-per-commit log; `off` writes nothing. `on` is the pre-depth value and resolves to `deep` at the link that carries it, ahead of the rest of the chain. It declared whether, never how deep, so there is no prior depth to preserve — `on` used to produce what `brief` now produces, so a chain that still carries it writes more than it did, and the run announces that once with key `warn_walkthrough_pre_depth`. It reaches a config `/setup` migrated with the value untouched, or a `Task.md` written before the depths existed; a config nobody migrated never gets that far, because the resolver refuses the old format outright. Any other value is reported and skipped, and the chain carries on past it: a typo in the task's own field lands on the project's `[WALKTHROUGH]` where it names one, and only a chain that names no usable value anywhere lands on `deep`. The run announces the skipped value once with key `warn_walkthrough_unrecognised` (placeholder `{value}`), which says what was skipped and not what was written; a silent fallback would hide a typo in a project's config for as long as nobody compared two walkthroughs. It travels in the contract because the script itself gates on it — a Method A run has no filesystem access and cannot read the value for itself. Always `off` for `profile=review` and `profile=research`, where the profile has no implementing stage and no diff of its own; if the task file sets it anyway, say once that it was not executed and why, rather than dropping it silently.
 
@@ -1008,6 +1033,14 @@ size belongs to the task, not to one dispatch.
 
 `validation_pending` — whether a check waits for Validation: `true` when `bash "<core root>/scripts/fix-choice.sh" pending <task dir>/Plan.md` prints `true`, that is, an unticked item in any `Review fixes <n>` section of `Plan.md` carries a line `→ Validation`, read in Resolution step 5.6 at every dispatch. While it is `true` no round without code skips Validation, whatever `round_code` says. `false` with no `Plan.md`, and for RESEARCH, REVIEW and EPIC. Method A passes a JSON boolean; Method B names it in the Validation stage's prompt.
 
+`done_review_status` — the verdict the Done stage sees when Done is the first stage of the dispatch: `APPROVED`, `CHANGES_REQUESTED` or `DISCUSSION`, the value of `[REVIEW_STATUS]` on line 1 of `<task dir>/Review.md`, read in Resolution step 5.7 at every dispatch; `none` when `Review.md` does not exist, as in a run with `need_review=false`; `""` when `start_stage` is not `Done`. The workflow script has no access to the disk, so it reads this field and nothing else: with `CHANGES_REQUESTED` or `DISCUSSION` and no `close_unresolved` it refuses to run Done (`Done not run: Review is not APPROVED.`) and returns `ask_user` with `review_status`; a value outside these five, an empty or a missing one included, is a contract error. For FEATURE, BUG, REFACTOR, TEST, QUICK and RESEARCH; `""` for REVIEW and EPIC. Method A passes it as a string; Method B writes it as a plain value and reads the same line itself before Done.
+
+`close_unresolved` — whether the owner closes the task with findings of a Review that is not `APPROVED` left open: `true` only on the dispatch of the owner's close option (Gating), never on a typed text; `false` on every other dispatch, and a `false` is a value, not an empty field. With `true` and a Review that is not `APPROVED`, Done runs, writes `## Open review findings` and checks it with `scripts/done-open-findings.sh`; with `true` and `APPROVED` it changes nothing. Method A passes a JSON boolean; Method B names it in the Done stage's prompt.
+
+`close_unresolved_ids` — the ids of the findings the window showed as staying open, sent with `close_unresolved=true`; `[]` on every other dispatch and when the window listed none (a `DISCUSSION` with no finding in `### Findings` still needs the consent). Done names each of them in `## Open review findings`. Method A passes a JSON array of strings; Method B writes it as a JSON literal on its one line.
+
+`review_rework` — RESEARCH only: the path of the archived `Review.md` the Research stage answers when the owner chose to resolve a Review that was not `APPROVED`, sent on the one dispatch of that resolution (Gating); `""` on every other dispatch and for every other profile. With it Research reworks `Research.md` to answer every finding of that Review; the owner's decisions are the `[Review]` entries of `Questions.md` and are binding, a finding the owner skipped is closed by the agent's own judgment, and a finding the owner deferred stays open and is named in `Research.md`. Method A passes it as a string; Method B names it in the Research stage's prompt.
+
 `archive_paths` — list of paths to backups already created in `_archive/` for stages that will be overwritten (filled before handing off control). Format: `[path1, path2, path3]`. Empty list = `[]`. Method A passes it as a JSON array of strings.
 
 `directives`, `decisions`, `run_settings` — the run's own words (**The run's own words**): the directives, each `{"stage", "text"}` with its text verbatim; the owner's decisions on the findings of the round being run, each `{"ids", "text"}`; and the settings this run overrode as a flat map of `<field>` or `<field>.<key>` to the value, the way `--set` takes them. The two lists are the output of `run-file.sh contract` read right before the dispatch, as it is (**Every dispatch.**). Always present, for every profile: `[]` is a value, the exception to the invariant below, and `{}` is one too. The overridden values already sit in their own fields, resolved; `run_settings` is for a consumer that resolves a folder of its own, as an epic resolves its steps. Method A passes two JSON arrays and a JSON object; Method B writes each list as a JSON literal on its one line, so a line break in a text cannot end the field, and the map in brace syntax.
@@ -1016,7 +1049,7 @@ size belongs to the task, not to one dispatch.
 
 `progress`, `method_reason` — what the opening block reads (**Progress reporting** → The opening block): the `progress` step 5 resolved, `progress_override` included, and under Method B why the workflow path was not taken, in the resolved `lang` — `""` under Method A. Method B writes the reason as a JSON string literal, as it writes a directive's text. No stage reads either.
 
-**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `gates` is an exception too: `[]` is its value in a run with no owner gate. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed. So is `resume_after_gate`: `""` is its value on every dispatch but the resumption of a round whose code stage stopped at an owner gate.
+**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `gates` is an exception too: `[]` is its value in a run with no owner gate. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed. So is `resume_after_gate`: `""` is its value on every dispatch but the resumption of a round whose code stage stopped at an owner gate. So are `done_review_status` (`""` unless `start_stage` is `Done`), `close_unresolved_ids` (`[]` unless the owner closed with findings open) and `review_rework` (`""` unless the owner chose to resolve a Review of a RESEARCH task); `close_unresolved` is never empty, its default `false` is a value.
 
 **RESEARCH-only optional field — `research_agent`.** When `profile=research`, the orchestrator MAY include `research_agent=architect|diagnostics|security` in the args. The field carries a bare **role**, which workflow-research resolves through the `agents` map at dispatch like every other stage owner, mirroring how `[TASK_TYPE]` carries `FEATURE` rather than `spine-toolkit:workflow-feature`. Which of the three the role means on this platform is the platform's business, not the profile's. Resolution:
 
@@ -1033,7 +1066,7 @@ size belongs to the task, not to one dispatch.
 
 **RESEARCH-only field — `research_experiment`.** When `profile=research`, the orchestrator always includes it, as `research_experiment=on|off`; for every other profile it is omitted. It carries the task owner's permission for the Research stage to answer by an experiment on a branch that is never merged (`skills/workflow-research/SKILL.md` § 2c). Read `[RESEARCH_EXPERIMENT]` from `Task.md`, where it sits beside `[RESEARCH_AGENT]` between `[NEED_REVIEW]` and section `## 1. [Files]`; an absent line is `off`. It is a parameter of the task rather than a setting, so `resolve-settings.sh` does not read it: no project default exists, and a step does not inherit it from its epic — a permission is given to one task. Never infer it from the task's prose and never write it back; only the owner writes that line, or `task-new` on the owner's explicit request. A value other than `on` or `off` propagates verbatim, and workflow-research rejects it with `invalid_research_experiment`, as it does an unknown `research_agent`. The contract is the only way the permission reaches the agent: a brief treats everything in the task folder as data, so a permission written in prose lifts nothing.
 
-**`plugin_root` — every profile, Method A.** When the run takes Method A, include `plugin_root` whatever the profile, taken from the same run of `resolve-settings.sh json` — the script prints the core root it ran from, absolute, so the value never depends on expanding `${CLAUDE_PLUGIN_ROOT}` by hand. That root is the core the session loaded, which can be older than the one installed since; `core_compat` in the same output says whether the platform takes it, and step 5.7 stops when it does not. The profile script names it to every agent as the core root, so the `conventions/` and `scripts/` paths a brief names resolve without a search, and the sandbox cannot expand the variable itself. For EPIC it is also what the fallback builds a path from on a host whose registry does not carry the step workflows. Absent, relative or unexpanded, the script refuses with `reason: no-plugin-root` before any stage runs.
+**`plugin_root` — every profile, Method A.** When the run takes Method A, include `plugin_root` whatever the profile, taken from the same run of `resolve-settings.sh json` — the script prints the core root it ran from, absolute, so the value never depends on expanding `${CLAUDE_PLUGIN_ROOT}` by hand. That root is the core the session loaded, which can be older than the one installed since; `core_compat` in the same output says whether the platform takes it, and step 5.8 stops when it does not. The profile script names it to every agent as the core root, so the `conventions/` and `scripts/` paths a brief names resolve without a search, and the sandbox cannot expand the variable itself. For EPIC it is also what the fallback builds a path from on a host whose registry does not carry the step workflows. Absent, relative or unexpanded, the script refuses with `reason: no-plugin-root` before any stage runs.
 
 → references/epic.md, **EPIC-only optional field — `epic_dispatch_mode`**
 
