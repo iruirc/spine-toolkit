@@ -644,7 +644,7 @@ Algorithm:
    ↓ exit 2 from any call above is a stop, as for resolve-settings.sh: report its stderr, dispatch nothing
 
 5.7. Read the verdict for Done — FEATURE, BUG, REFACTOR, TEST, QUICK and RESEARCH (every other profile gets
-     done_review_status="", close_unresolved=false, close_unresolved_ids=[] and review_rework=""). It runs at every
+     done_review_status="", close_unresolved=false, close_unresolved_ids=[], review_rework="" and review_done_only=false). It runs at every
      dispatch, so it covers each way into a Done that starts the range: a `continue`, a typed "only Done" or
      "from Done", a `redo` of Done, the continue to Done after a fix round with no code, a catch-up, and a
      pending step of an epic that is dispatched at Done (its `<task dir>` is the step's folder):
@@ -657,9 +657,12 @@ Algorithm:
                error using key `error_review_status_missing` with `{task_id}` and `{path}` := that
                file, and stop, dispatch nothing        # a file that exists is a review: never `none`
    • otherwise done_review_status := ""     # Review and Done in one range keep only the gate after Review
-   • close_unresolved := false, close_unresolved_ids := [] and review_rework := "" on every dispatch here.
-     Only Gating sets them: `close_unresolved` and `close_unresolved_ids` on the dispatch of a close
-     option, `review_rework` on the RESEARCH resolve dispatch. A typed text sets none of them.
+   • the other fields of the guard take their defaults on every dispatch here: close_unresolved := false,
+     close_unresolved_ids := [], review_rework := "" and review_done_only := false. Only Gating sets them
+     otherwise: `close_unresolved` and `close_unresolved_ids` on the dispatch of a close option,
+     `review_rework` on the RESEARCH resolve dispatch, and `review_done_only` := true on the go-on of the two
+     done-only stops (**After Review: `CHANGES_REQUESTED`** in `auto`, and in `manual` the stop whose every
+     Critical and Major finding Done closes). A typed text sets none of them.
      # read right before the dispatch: a verdict read before an earlier stage of the same Method B run
      # has rewritten Review.md is the old one. The workflow script has no access to the disk, so it
      # can only check what this step hands it (the Done guard in the workflow scripts).
@@ -906,6 +909,7 @@ done_review_status=""
 close_unresolved=false
 close_unresolved_ids=[]
 review_rework=""
+review_done_only=false
 directives=[]
 decisions=[]
 gates=[]
@@ -1041,6 +1045,8 @@ size belongs to the task, not to one dispatch.
 
 `review_rework` — RESEARCH only: the path of the archived `Review.md` the Research stage answers when the owner chose to resolve a Review that was not `APPROVED`, sent on the one dispatch of that resolution (Gating); `""` on every other dispatch and for every other profile. With it Research reworks `Research.md` to answer every finding of that Review; the owner's decisions are the `[Review]` entries of `Questions.md` and are binding, a finding the owner skipped is closed by the agent's own judgment, and a finding the owner deferred stays open and is named in `Research.md`. Method A passes it as a string; Method B names it in the Research stage's prompt.
 
+`review_done_only` — whether a `CHANGES_REQUESTED` Review may go on to Done although it is not `APPROVED`: `true` only on the go-on of a done-only stop, one where every Critical and Major finding is one the Done stage closes (Gating → **After Review: `CHANGES_REQUESTED`**, in `auto` and in `manual`), `false` on every other dispatch. The workflow script then lets Done run after `CHANGES_REQUESTED`, with no open-findings section; it never lets Done run after `DISCUSSION`. Method A passes a JSON boolean; Method B names it in the Done stage's prompt.
+
 `archive_paths` — list of paths to backups already created in `_archive/` for stages that will be overwritten (filled before handing off control). Format: `[path1, path2, path3]`. Empty list = `[]`. Method A passes it as a JSON array of strings.
 
 `directives`, `decisions`, `run_settings` — the run's own words (**The run's own words**): the directives, each `{"stage", "text"}` with its text verbatim; the owner's decisions on the findings of the round being run, each `{"ids", "text"}`; and the settings this run overrode as a flat map of `<field>` or `<field>.<key>` to the value, the way `--set` takes them. The two lists are the output of `run-file.sh contract` read right before the dispatch, as it is (**Every dispatch.**). Always present, for every profile: `[]` is a value, the exception to the invariant below, and `{}` is one too. The overridden values already sit in their own fields, resolved; `run_settings` is for a consumer that resolves a folder of its own, as an epic resolves its steps. Method A passes two JSON arrays and a JSON object; Method B writes each list as a JSON literal on its one line, so a line break in a text cannot end the field, and the map in brace syntax.
@@ -1049,7 +1055,7 @@ size belongs to the task, not to one dispatch.
 
 `progress`, `method_reason` — what the opening block reads (**Progress reporting** → The opening block): the `progress` step 5 resolved, `progress_override` included, and under Method B why the workflow path was not taken, in the resolved `lang` — `""` under Method A. Method B writes the reason as a JSON string literal, as it writes a directive's text. No stage reads either.
 
-**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `gates` is an exception too: `[]` is its value in a run with no owner gate. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed. So is `resume_after_gate`: `""` is its value on every dispatch but the resumption of a round whose code stage stopped at an owner gate. So are `done_review_status` (`""` unless `start_stage` is `Done`), `close_unresolved_ids` (`[]` unless the owner closed with findings open) and `review_rework` (`""` unless the owner chose to resolve a Review of a RESEARCH task); `close_unresolved` is never empty, its default `false` is a value.
+**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `gates` is an exception too: `[]` is its value in a run with no owner gate. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed. So is `resume_after_gate`: `""` is its value on every dispatch but the resumption of a round whose code stage stopped at an owner gate. So are `done_review_status` (`""` unless `start_stage` is `Done`), `close_unresolved_ids` (`[]` unless the owner closed with findings open), `review_done_only` (`false` unless the owner goes on past a done-only stop) and `review_rework` (`""` unless the owner chose to resolve a Review of a RESEARCH task); `close_unresolved` is never empty, its default `false` is a value.
 
 **RESEARCH-only optional field — `research_agent`.** When `profile=research`, the orchestrator MAY include `research_agent=architect|diagnostics|security` in the args. The field carries a bare **role**, which workflow-research resolves through the `agents` map at dispatch like every other stage owner, mirroring how `[TASK_TYPE]` carries `FEATURE` rather than `spine-toolkit:workflow-feature`. Which of the three the role means on this platform is the platform's business, not the profile's. Resolution:
 

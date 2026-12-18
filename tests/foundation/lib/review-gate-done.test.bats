@@ -145,12 +145,29 @@ RESEARCH_REPLY='{"research": {"ok": true, "artifact_path": "r", "summary": "s", 
   done
 }
 
+@test "review_done_only lets Done run after CHANGES_REQUESTED" {
+  for p in $PROFILES; do
+    done_run "$p" "$(contract_done CHANGES_REQUESTED ', "review_done_only": true')"
+    grep -qw done <<<"${V[0]}" || { echo "profile-$p: Done did not run: ${V[0]}"; return 1; }
+    if grep -qF '## Open review findings' <<<"${V[5]}"; then echo "profile-$p: Done briefed the open section"; return 1; fi
+    if grep -qF "$REFUSAL" <<<"${V[1]}"; then echo "profile-$p: refusal note: ${V[1]}"; return 1; fi
+  done
+}
+
+@test "review_done_only does not open DISCUSSION" {
+  for p in $PROFILES; do
+    done_run "$p" "$(contract_done DISCUSSION ', "review_done_only": true')"
+    if grep -qw done <<<"${V[0]}"; then echo "profile-$p: Done ran: ${V[0]}"; return 1; fi
+    grep -qF "$REFUSAL" <<<"${V[1]}" || { echo "profile-$p: no refusal note: ${V[1]}"; return 1; }
+  done
+}
+
 # ── the text: Method B, the Done.md rule, the orchestrator contract and Resolution ────────────
 
 @test "every profile skill names the Done guard" {
   for p in $PROFILES; do
     f="$ROOT/skills/workflow-$p/SKILL.md"
-    for s in done_review_status close_unresolved 'Done not run: Review is not APPROVED'; do
+    for s in done_review_status close_unresolved review_done_only 'Done not run: Review is not APPROVED'; do
       grep -qF -- "$s" "$f" || { echo "workflow-$p lacks: $s"; return 1; }
     done
   done
@@ -172,14 +189,14 @@ RESEARCH_REPLY='{"research": {"ok": true, "artifact_path": "r", "summary": "s", 
 
 @test "the orchestrator contract describes the four fields" {
   f="$ROOT/skills/orchestrator/SKILL.md"
-  for k in done_review_status close_unresolved close_unresolved_ids review_rework; do
+  for k in done_review_status close_unresolved close_unresolved_ids review_rework review_done_only; do
     grep -qE "^\`$k\`.* — " "$f" || { echo "no description line for $k"; return 1; }
   done
-  for s in 'done_review_status=""' 'close_unresolved=false' 'close_unresolved_ids=[]' 'review_rework=""'; do
+  for s in 'done_review_status=""' 'close_unresolved=false' 'close_unresolved_ids=[]' 'review_rework=""' 'review_done_only=false'; do
     grep -qxF -- "$s" "$f" || { echo "the example block lacks $s"; return 1; }
   done
   inv="$(grep -F '**Invariant:** workflow-* never receives empty fields' "$f")"
-  for k in close_unresolved_ids review_rework done_review_status; do
+  for k in close_unresolved_ids review_rework done_review_status review_done_only; do
     grep -qF "$k" <<<"$inv" || { echo "the Invariant paragraph lacks $k"; return 1; }
   done
 }

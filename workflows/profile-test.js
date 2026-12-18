@@ -366,6 +366,8 @@ const unclosed = (review, done, w) => {
 const PRIOR_DONE = (Array.isArray(A.archive_paths) ? A.archive_paths : []).find((p) => /(^|\/)_archive\/Done-[^/]*\.md$/.test(p))
 // The owner closes a Review that is not APPROVED with these findings left open; the orchestrator sets both.
 const CLOSE_UNRESOLVED = A.close_unresolved === true
+// The CHANGES_REQUESTED a Done stage can close alone (every blocking finding is a For Done item) goes on to Done.
+const REVIEW_DONE_ONLY = A.review_done_only === true
 const CLOSE_IDS = Array.isArray(A.close_unresolved_ids) ? A.close_unresolved_ids.map(String) : []
 const closeUnresolvedBrief = () => CLOSE_UNRESOLVED
   ? `
@@ -1206,7 +1208,7 @@ if (ORDER.includes('Review') && ORDER.includes('Done') && startStage === 'Done')
   if (!REVIEW_VERDICTS.includes(verdict)) {
     return finish('stop', { status: 'error', reason: `done_review_status "${verdict === undefined ? '' : verdict}" is not APPROVED, CHANGES_REQUESTED, DISCUSSION or none` })
   }
-  if ((verdict === 'CHANGES_REQUESTED' || verdict === 'DISCUSSION') && !CLOSE_UNRESOLVED) {
+  if ((verdict === 'CHANGES_REQUESTED' || verdict === 'DISCUSSION') && !CLOSE_UNRESOLVED && !(verdict === 'CHANGES_REQUESTED' && REVIEW_DONE_ONLY)) {
     result.notes.push('Done not run: Review is not APPROVED.')
     return finish('ask_user', { review_status: verdict })
   }
