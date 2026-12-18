@@ -238,3 +238,9 @@ section() { # $1 = file, $2 = heading text without "## "
     grep -qF -- "$t" <<<"$line" || { echo "## The line does not say: $t"; return 1; }
   done
 }
+
+@test "a test outside the phase can still be inside the task" {
+  line="$(section "$SKILL" 'The line')"
+  grep -qF 'what an earlier phase of the task changed is outside this phase but inside the task' <<<"$line" \
+    || { echo "## The line does not say an earlier phase's symbols stay inside the task"; return 1; }
+}
