@@ -488,7 +488,7 @@ fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dr
 
 @test "a blocking stop that only Done can close is shown as the approved stop" {
   g="$(section "$S" 'Gating')"
-  for f in 'A `manual` `CHANGES_REQUESTED` stop whose every **Critical** and **Major** is a finding the Done stage closes is shown as the `manual` `APPROVED` stop' \
+  for f in 'A `CHANGES_REQUESTED` stop whose every **Critical** and **Major** is a finding the Done stage closes is shown as the `manual` `APPROVED` stop' \
            '- `manual`: **The fix choice.** with `fix_choice_outcomes_blocking`, or as the `APPROVED` stop when only the Done stage can close what blocks it.'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done

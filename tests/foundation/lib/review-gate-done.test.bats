@@ -259,8 +259,17 @@ gating() { awk '/^## Gating/{p=1; next} /^## /{p=0} p' "$ROOT/skills/orchestrato
   g="$(gating)"
   grep -F 'info_fix_done_only' <<<"$g" | grep -qF 'review_done_only' \
     || { echo "review_done_only is not beside info_fix_done_only"; return 1; }
-  grep -F 'is shown as the `manual` `APPROVED` stop' <<<"$g" | grep -qF 'review_done_only' \
-    || { echo "the shown-as-APPROVED rule does not set review_done_only"; return 1; }
+  r="$(grep -F 'is shown as the `manual` `APPROVED` stop' <<<"$g")"
+  grep -qF 'review_done_only' <<<"$r" || { echo "the shown-as-APPROVED rule does not set review_done_only"; return 1; }
+  if grep -qF 'A `manual` `CHANGES_REQUESTED` stop whose every' <<<"$r"; then
+    echo "the shown-as-APPROVED rule is still worded for manual only"; return 1
+  fi
+  l="$(grep -o 'The places that set it are exactly these:.*' <<<"$r")"
+  for x in 'in either mode' "a refused Done's window included" '`info_fix_done_only`'; do
+    grep -qF -- "$x" <<<"$l" || { echo "the list of places that set review_done_only lacks: $x"; return 1; }
+  done
+  step="$(awk '/^5\.7\. /{p=1; print; next} /^5\.8\. /{p=0} p' "$ROOT/skills/orchestrator/SKILL.md")"
+  grep -qF "a refused Done's window in either mode" <<<"$step" || { echo "5.7 does not name the refused-Done window"; return 1; }
 }
 
 @test "a refused Done shows the window in both modes and keeps the done-only path" {
