@@ -346,6 +346,7 @@ const walkthroughWriter = () =>
 // writer that changed the file, or those a patch reports closed; none when Review did not run in this
 // invocation.
 const unclosed = (review, done, w) => {
+  if (gateNeeded) return []
   const left = done && Array.isArray(done.left_open) ? done.left_open : []
   if (!review || !Array.isArray(review.done_findings)) return left
   const handed =
@@ -904,6 +905,7 @@ Return changed true once the file is revised. Change no production code and no t
 // A reader with none of the task's context, then one revision: manual-checks → ## Check.
 // readRole is the reader's role when it is not the reviser's.
 const checkManualChecks = async (stage, role, agentType, path, readRole = role) => {
+  if (gateNeeded) return
   const file = path || `${DIR}/ManualChecks.md`
   // Who the reader plays follows the run's style, as that section says.
   const reader =
@@ -967,6 +969,7 @@ Return changed true once the file is revised, with lines_before and lines_after,
 // is validated or reviewed, and refreshed later only when new commits moved past the range its [COVERS]
 // line records. Documentation — a failure here is noted and never stops the run.
 const writeWalkthrough = async (stage, extra) => {
+  if (gateNeeded) return
   if (!WALKTHROUGH_AGENT || A.walkthrough === 'off' || A.walkthrough === false) return
   if (WALKTHROUGH_WHEN === 'done' && stage !== 'Done') {
     // The stage commits after the orchestrator measured the file, so Done may not take it as current.
@@ -1019,6 +1022,7 @@ Change no production code and no tests.`,
 // outside the task root: one patch of the places they name, task-walkthrough → ## Patching. It is
 // the same version of the file, so no fresh reader follows it at any WALKTHROUGH_CHECK.
 const patchWalkthrough = async (findings) => {
+  if (gateNeeded) return null
   const agentType = A.agents[WALKTHROUGH_AGENT]
   const w = await agent(
     brief(
@@ -1070,6 +1074,7 @@ const REPORT_ARTIFACT = {
   },
 }
 const writeReport = async (stage, extra) => {
+  if (gateNeeded) return
   if (REPORT === 'off' || !REPORT_AGENT) return
   // The Plan reply, where the script keeps one in a top-level plan; anywhere else the decision is
   // unknown and the agent reads the fields itself. typeof, since some scripts declare no plan at all.
@@ -1226,6 +1231,7 @@ const quietly = async (call) => {
   }
 }
 const checkArtifact = async (stage, role, agentType, file) => {
+  if (gateNeeded) return
   const name = file.split('/').pop()
   const read = await quietly(() =>
     agent(

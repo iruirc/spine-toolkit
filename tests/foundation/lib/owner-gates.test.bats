@@ -109,3 +109,43 @@ epic_run() { # $1 extra contract members
   out="$(run_profile bug "$(contract ', "start_stage": "Validation"')" '{"validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}}')"
   [ "$(pick 'JSON.stringify(o.result.gate_needed)' <<<"$out")" = null ]
 }
+
+# The labels of every dispatch of a run, one per line.
+labels() { pick 'o.calls.map((c) => c.label).join("\n")'; }
+
+@test "a Plan stopped at a gate gets no artifact check" {
+  r='"plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}]%s}'
+  c="$(contract ', "start_stage": "Plan", "stage_scope": "forward", "plan_check": "on"')"
+  labels <<<"$(run_profile bug "$c" "{$(printf "$r" '')}")" | grep -qx 'artifact:check' || { echo "the check does not run without a gate"; return 1; }
+  out="$(run_profile bug "$c" "{$(printf "$r" ', "gate_needed": "ask me before the phone"')}")"
+  [ "$(pick 'o.result.gate_needed.stage' <<<"$out")" = Plan ] || { echo "$out"; return 1; }
+  ! labels <<<"$out" | grep -E '^(artifact:|fix)' || { labels <<<"$out"; return 1; }
+}
+
+@test "a Done stopped at a gate gets no artifact check, report or walkthrough" {
+  r='"done": {"ok": true, "artifact_path": "d", "summary": "s", "committed_outside_tasks": true%s}'
+  c="$(contract ', "start_stage": "Done", "stage_scope": "forward", "done_check": "on", "walkthrough": "deep", "report": "on"')"
+  labels <<<"$(run_profile bug "$c" "{$(printf "$r" '')}")" | grep -E '^(artifact:check|walkthrough)' >/dev/null || { echo "nothing follows Done without a gate"; return 1; }
+  out="$(run_profile bug "$c" "{$(printf "$r" ', "gate_needed": "ask me before the phone"')}")"
+  [ "$(pick 'o.result.gate_needed.stage' <<<"$out")" = Done ] || { echo "$out"; return 1; }
+  ! labels <<<"$out" | grep -E '^(artifact:|walkthrough)' || { labels <<<"$out"; return 1; }
+  [ "$(pick 'o.calls.filter((c) => c.label === "report").length' <<<"$out")" = 1 ] || { labels <<<"$out"; return 1; }
+}
+
+@test "a Validation stopped at a gate gets no manual-checks check" {
+  r='"validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s", "manual_checks": ["c"], "manual_checks_path": "m", "manual_checks_changed": true%s}'
+  c="$(contract ', "start_stage": "Validation", "stage_scope": "forward"')"
+  labels <<<"$(run_profile bug "$c" "{$(printf "$r" '')}")" | grep -qx 'manual-checks:check' || { echo "the check does not run without a gate"; return 1; }
+  out="$(run_profile bug "$c" "{$(printf "$r" ', "gate_needed": "ask me before the phone"')}")"
+  ! labels <<<"$out" | grep -E '^(manual-checks|review|done)' || { labels <<<"$out"; return 1; }
+}
+
+@test "an epic step stopped at a gate ends the epic's walk without a tick" {
+  out="$(run_profile epic "$(contract ', "start_stage": "Execute", "mode": "auto", "scale": "lite", "models": {"reviewer": "session"}')" \
+    '{"execute:read-steps": {"branch": "decomposition", "steps": [{"step_id": "1-a.step", "task_id": "001.1", "task_type": "FEATURE", "status": "PENDING"}, {"step_id": "2-b.step", "task_id": "001.2", "task_type": "FEATURE", "status": "PENDING"}]}, "workflow:spine-toolkit:profile-feature": {"status": "ok", "last_completed_stage": "Plan", "next_recommended_action": "continue", "stages": [], "gate_needed": {"stage": "Validation", "gate": "ask me before the phone"}}}')"
+  [ "$(pick "o.calls.filter((c) => c.label.startsWith('workflow:')).length" <<<"$out")" = 1 ] || { echo "$out"; return 1; }
+  ! labels <<<"$out" | grep -q '^execute:tick' || { labels <<<"$out"; return 1; }
+  [ "$(pick 'o.result.gate_needed' <<<"$out")" = '{"stage":"Execute","gate":"ask me before the phone","step":"1-a.step"}' ] || { echo "$out"; return 1; }
+  [ "$(pick 'o.result.pending_steps.map((s) => s.step_id).join(" ")' <<<"$out")" = '1-a.step 2-b.step' ] || { echo "$out"; return 1; }
+  [ "$(pick 'o.result.completed_steps.length + o.result.failed_steps.length' <<<"$out")" = 0 ] || { echo "$out"; return 1; }
+}
