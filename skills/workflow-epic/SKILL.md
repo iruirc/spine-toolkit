@@ -246,7 +246,7 @@ The EPIC output contract is extended with fields for steps and the branch. After
   branch: decomposition | pure_research,
   artifact_path: <path to Done.md or Research.md>,
   next_recommended_action: continue | stop | ask_user,
-  gate_needed: {stage, gate} | null,
+  gate_needed: {stage, gate, step?} | null,
   notes: <free-form text, optional>,
 
   # For the decomposition branch — extended fields:
@@ -270,7 +270,7 @@ Field semantics:
 - `last_completed_stage` — the last stage that actually finished. On the pure_research branch that is still `Done`: Execute is skipped, but a short `Done.md` is written, and `branch=pure_research` is what tells the orchestrator no steps ran.
 - `artifact_path` — path to the key artifact: `Done.md` for decomposition; `Research.md` (or `Plan.md` if a research roadmap exists) for pure_research — a pure-research epic's deliverable is the research, not the report about it.
 - `next_recommended_action=continue` — the next stage or step may start immediately; `stop` — finish or fatal error; `ask_user` — confirmation is needed (e.g. after `partial` or after a step whose Review returned `CHANGES_REQUESTED`).
-- `gate_needed` — `{stage, gate}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished.
+- `gate_needed` — `{stage, gate, step?}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished. For the gate of a pushed step, `stage` is `Execute` and `step` is that step's `step_id`.
 - `pending_steps` — populated only in the pull model; an ordered list of steps the orchestrator must sequentially dispatch itself. In push mode this is always `[]`.
 
 Based on this, the orchestrator decides: continue, abort, ask the user, or dispatch the pending_steps.

@@ -207,6 +207,11 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
       grep -qF -- "$f" <<<"$c" || { echo "${s#$ROOT/}: Input Contract lost $f"; return 1; }
     done
     grep -qF '`gate_needed`' <<<"$o" || { echo "${s#$ROOT/}: Output Contract lacks gate_needed"; return 1; }
+    case "$s" in */workflow-epic/SKILL.md)
+      for f in 'gate_needed: {stage, gate, step?} | null' '`stage` is `Execute` and `step` is that step'"'"'s `step_id`'; do
+        grep -qF -- "$f" <<<"$o" || { echo "workflow-epic: Output Contract lost $f"; return 1; }
+      done ;;
+    esac
   done
   [ "$n" -eq 8 ]
 }
