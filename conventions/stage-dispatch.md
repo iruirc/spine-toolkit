@@ -42,7 +42,7 @@ A code stage's prompt under `fix-review` asks for two things in its reply, worde
 ## Owner's directive
 
 What the owner said for this run beyond the choice of stages reaches the stages in three contract
-fields, all the output of `scripts/run-file.sh contract` as it stands, both always present, `[]`
+fields, all the output of `scripts/run-file.sh contract` as it stands, all always present, `[]`
 being a value:
 
 - `directives` — `[{"stage": …, "text": …}]`, the owner's words for the run, verbatim, and only ever
@@ -77,8 +77,8 @@ words: `«{text}» (findings {ids})` once per decision, joined by `; `, `{ids}` 
 Owner's decisions on the findings of this fix round — typed by the owner, verbatim: «{text}» (findings {ids}); «{text}» (findings {ids}). Each one governs only the findings it names; a newer decision on a finding has already replaced the older one, so no two of them speak for the same finding. They rank as the directive does and have its limits; what you would not do goes under directive_declined where your return has that field.
 ```
 
-When the stage got any of the three — `run_settings`, a directive, a decision — the prompt also asks
-for this line. `{run}` is the parts joined by `; `: each `run_settings` entry as `<field>=<value>`,
+When the stage got any of these — `run_settings`, a directive, a decision, an allowed gate — the
+prompt also asks for this line. `{run}` is the parts joined by `; `: each `run_settings` entry as `<field>=<value>`,
 then each of the stage's directives as `directive: «…»`, then each decision as
 `decision <ids joined by spaces>: «…»`, then each allowed gate as `gate: «…»`. The line is one line: every run of whitespace in a directive
 or a decision becomes one space there, and only there. So the `**Run:**` line of any artifact of a
@@ -102,6 +102,14 @@ Owner gate «{gate}»: the orchestrator did not expect this stage to need it, so
 
 Gates alone, with no `run_settings`, directive or decision, ask for the Run line only when one of
 them is allowed: an unasked gate adds no part to the line.
+
+A stage that hits an unasked gate stops at that step and returns `gate_needed`, the gate's text
+verbatim; every stage and phase schema that carries `directive_declined` carries it too, empty when
+there is nothing to say. The script then runs no later stage: it records the stage without moving
+`last_completed_stage`, and its return carries `gate_needed: {stage, gate}`, `null` when no stage
+stopped at a gate. A phase that returns it ends the phases the way a stalled phase does. The
+orchestrator asks the owner and dispatches again with the gate allowed (`skills/orchestrator/SKILL.md`
+→ Gating).
 
 An epic hands each step it runs the run's `directives` with their addresses and no `decisions`: a
 step has its own `Review.md` and its own rounds. A step whose profile has no stage of an address
@@ -127,7 +135,7 @@ The run's own words, **A choice that must be typed.**, and Gating, **The fix cho
 A different task picked in an AUQ does not reach the agent either, and the orchestrator does not
 dispatch it (`skills/orchestrator/SKILL.md` → Resolution Algorithm, step 1.5).
 
-A workflow script carries the selection and the three blocks in its prelude; a Method B skill puts
+A workflow script carries the selection and the five blocks in its prelude; a Method B skill puts
 the same words in each stage's prompt. `Run.json` in the task folder is the orchestrator's record of
 the run, written only through `scripts/run-file.sh`: a stage neither reads nor stages it.
 

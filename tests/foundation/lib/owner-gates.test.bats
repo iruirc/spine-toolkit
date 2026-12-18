@@ -80,3 +80,32 @@ epic_run() { # $1 extra contract members
   args="$(pick "o.calls.find((c) => c.label === 'workflow:spine-toolkit:profile-feature').args" <<<"$out")"
   [ "$(pick 'JSON.stringify(o.gates)' <<<"$args")" = '[{"text":"a","allowed":true}]' ] || { echo "$args"; return 1; }
 }
+
+@test "every stage schema lets an agent return gate_needed" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Plan", "stage_scope": "forward"')" \
+    '{"plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}]}, "fix:1": {"ok": true, "phase_id": "1", "committed": true, "summary": "s"}, "validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}, "review": {"review_status": "APPROVED", "artifact_path": "r", "summary": "s"}}')"
+  for l in plan fix:1 validation review done; do
+    [ "$(pick "(o.calls.find((c) => c.label === '$l').schema.properties.gate_needed || {}).type" <<<"$out")" = string ] \
+      || { echo "$l cannot return gate_needed"; return 1; }
+  done
+}
+
+@test "gate_needed in a phase stops the phases and every later stage" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Fix", "stage_scope": "forward"')" \
+    '{"fix:read-plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}, {"id": "2", "title": "u", "kind": "code"}, {"id": "3", "title": "v", "kind": "code"}]}, "fix:1": {"ok": true, "phase_id": "1", "committed": true, "summary": "s"}, "fix:2": {"ok": false, "phase_id": "2", "committed": false, "summary": "s", "gate_needed": "ask me before the phone"}}')"
+  [ "$(pick "o.calls.some((c) => c.label === 'fix:3' || c.label === 'validation')" <<<"$out")" = false ] || { echo "$out"; return 1; }
+  [ "$(pick 'o.result.gate_needed' <<<"$out")" = '{"stage":"Fix","gate":"ask me before the phone"}' ] || { echo "$out"; return 1; }
+  [ "$(pick 'String(o.result.last_completed_stage)' <<<"$out")" != Fix ] || { echo "$out"; return 1; }
+}
+
+@test "gate_needed from a stage without phases skips the rest of the range" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Validation", "stage_scope": "forward"')" \
+    '{"validation": {"validation_status": "FAILED", "reproduction_status": "deferred-manual", "artifact_path": "v", "summary": "s", "gate_needed": "ask me before the phone"}}')"
+  [ "$(pick "o.calls.some((c) => c.label === 'review')" <<<"$out")" = false ] || { echo "$out"; return 1; }
+  [ "$(pick 'o.result.gate_needed.stage' <<<"$out")" = Validation ] || { echo "$out"; return 1; }
+}
+
+@test "a run with no gate_needed returns it null" {
+  out="$(run_profile bug "$(contract ', "start_stage": "Validation"')" '{"validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s"}}')"
+  [ "$(pick 'JSON.stringify(o.result.gate_needed)' <<<"$out")" = null ]
+}

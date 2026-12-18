@@ -57,7 +57,10 @@ if (scope === 'single') {
   if (endAt < startAt) return { status: 'error', reason: 'end_stage before start_stage' }
 }
 
+// The owner gate a stage stopped at, {stage, gate}: the range ends there, because no later stage runs.
+let gateNeeded = null
 const runs = (stage) => {
+  if (gateNeeded) return false
   const i = ORDER.indexOf(stage)
   return i >= startAt && i <= endAt
 }
@@ -338,6 +341,7 @@ Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS
 // Every stage may decline part of the owner's directive, and says so here rather than in prose.
 const DECLINED = { type: 'string', description: "what of the owner's directive this stage would not do, and why; empty when it declined nothing" }
 // A stage that kept an owner's window decision against the host's older typed message says so here.
+const GATE_NEEDED = { type: 'string', description: "the owner gate's text, verbatim, when the stage cannot finish without what it names; empty otherwise" }
 const CONFLICTS = { type: 'string', description: "each owner's decision recorded in the task's files that the owner's message before this brief disputes: the question's id, the file, and that this stage followed the decision; empty when there is none" }
 
 const ARTIFACT = {
@@ -350,6 +354,7 @@ const ARTIFACT = {
     summary: { type: 'string', description: 'two or three sentences for the next stage' },
     directive_declined: DECLINED,
     decision_conflicts: CONFLICTS,
+    gate_needed: GATE_NEEDED,
   },
 }
 // Done also says which of Review's done_findings it closed.
@@ -391,6 +396,7 @@ const PHASE = {
     summary: { type: 'string' },
     directive_declined: DECLINED,
     decision_conflicts: CONFLICTS,
+    gate_needed: GATE_NEEDED,
     unfixed: { type: 'array', items: { type: 'string' }, description: 'fix-review only: each finding left unfixed, verbatim, then " — " and why' },
     round_code: { type: 'string', description: 'fix-review only: what task-ranges.sh untouched printed after the commit, verbatim' },
     manual_checks_changed: { type: 'boolean', description: 'fix-review only: this phase added, removed or rewrote a case of ManualChecks.md; moving [COVERS] alone is no change' },
@@ -430,6 +436,7 @@ const VALIDATION = {
     summary: { type: 'string' },
     directive_declined: DECLINED,
     decision_conflicts: CONFLICTS,
+    gate_needed: GATE_NEEDED,
   },
 }
 
@@ -446,6 +453,7 @@ const REVIEW = {
     summary: { type: 'string' },
     directive_declined: DECLINED,
     decision_conflicts: CONFLICTS,
+    gate_needed: GATE_NEEDED,
   },
 }
 
@@ -547,6 +555,7 @@ const finish = (next, extra) => ({
   scale,
   scale_escalation: scaleEscalation,
   ...(rangesFallback.length ? { ranges_fallback: rangesFallback } : {}),
+  gate_needed: gateNeeded,
   ...(extra || {}),
   ...(FIX_REVIEW ? { round_code: roundCode } : {}),
   ...(fixUnfixed.length ? { unfixed_findings: fixUnfixed, status: 'ok' } : {}),
@@ -563,7 +572,10 @@ let phaseStopReason = null
 // fix-review findings the phase left unfixed: the range ends before Validation and returns them.
 const fixUnfixed = []
 const record = (stage, r) => {
-  result.last_completed_stage = stage
+  const gate = r && typeof r.gate_needed === 'string' ? r.gate_needed.trim() : ''
+  // A stage that stopped at an owner gate did not complete: the range ends here and the orchestrator asks.
+  if (gate) gateNeeded = { stage, gate }
+  else result.last_completed_stage = stage
   if (r && r.artifact_path) result.artifact_path = r.artifact_path
   if (stage === 'Review' && r && Array.isArray(r.ranges_fallback) && r.ranges_fallback.length) rangesFallback = r.ranges_fallback
   result.stages.push({
@@ -575,6 +587,7 @@ const record = (stage, r) => {
     status: (r && (r.review_status || r.validation_status)) || null,
     directive_declined: (r && r.directive_declined) || declinedIn[stage] || '',
     decision_conflicts: (r && r.decision_conflicts) || conflictsIn[stage] || '',
+    ...(gate ? { gate_needed: gate } : {}),
   })
 }
 
@@ -646,6 +659,12 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
     )
     if (done && done.directive_declined) declinedIn[stage] = [declinedIn[stage], `${ph.id}: ${done.directive_declined}`].filter(Boolean).join('; ')
     if (done && done.decision_conflicts) conflictsIn[stage] = [conflictsIn[stage], `${ph.id}: ${done.decision_conflicts}`].filter(Boolean).join('; ')
+    const phaseGate = done && typeof done.gate_needed === 'string' ? done.gate_needed.trim() : ''
+    if (phaseGate) {
+      gateNeeded = { stage, gate: phaseGate }
+      result.notes.push(`${stage} stopped at phase ${ph.id}, at an owner gate: ${phaseGate}`)
+      return false
+    }
     if (FIX_REVIEW && done) {
       roundCode = typeof done.round_code === 'string' ? done.round_code : ''
       if (done.committed && done.manual_checks_changed === true && MANUAL_CHECKS_CHECK === 'on') {
