@@ -11,10 +11,17 @@ points into that section of `SKILL.md`.
   step it runs the directives with their addresses, and no decisions: a step has its own
   `Review.md` and its own rounds. The `pending_steps` it returns are dispatched with this run's `run_settings`, and each dispatch of one reads `run-file.sh contract <step dir> --directives-from <epic dir>`: the directives, with their addresses, from the epic's file, the decisions from the step's own. A step handed back keeps in its own `Run.json` only its round's words — `init`, `add-decision`, `round`, `delete`, as Gating's `fix-review` paragraph says — and its directives stay in the epic's file: a directive typed at a step's stop goes to the epic's file with `add-directive`.
   The owner gates live in the epic's file too — a gate typed at a step's stop goes there with
-  `add-gate` — while a step's grant is the step's own, because the allowance belongs to that step's
+  `add-gate`, and one the owner drops at a step's stop is removed there with
+  `run-file.sh drop-gate <epic dir> --gate <n>`, `<n>` its number in `run-file.sh show <epic dir>` —
+  while a step's grant is the step's own, because the allowance belongs to that step's
   dispatch: before each dispatch of a pending step, `run-file.sh grant <step dir> --gates-from <epic dir>`
   with a `--gate <n>` for each epic gate the owner allowed for it, none for an empty grant
   (`SKILL.md` → **Every dispatch.**, Gating → **An owner gate before a dispatch.**).
+  That grant can leave a step's `Run.json` holding only `grant`. It is deleted as any step's file is,
+  by `SKILL.md` → **Deleted**: with `run-file.sh delete <step dir>` once a return of that step has the
+  last stage of its range as `last_completed_stage` — with no range in the file, the step profile's
+  last stage — and never on a return whose `gate_needed` is not null. When the epic's own file is
+  deleted, a step's file still left goes with it, by `run-file.sh delete <step dir>`.
   A step whose profile has no stage of an address does not get that directive. A step run on its
   own keeps its own file in its own folder, through the same `run-file.sh`, and its epic never sees it.
 

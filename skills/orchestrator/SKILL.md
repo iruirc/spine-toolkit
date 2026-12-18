@@ -60,14 +60,15 @@ The minimum viable input is just `task_id`. All other fields are optional and re
 | `mode_override` | enum: `manual` / `auto` | explicit "automatically" / "step-by-step" in the request | resolved via `resolve-settings.sh` (Resolution Algorithm step 3); default `manual` |
 | `stack_override` | string | stack explicitly named in the request | resolved per-axis via stack-detect (see Resolution Algorithm step 4); AUQ only for unresolved needed axes |
 | `run_settings` | map, `<field>` or `<field>.<key>` → value | a phrase for this run alone that a setting decides | `{}`; see **The run's own words** |
-| `directives` | list of `{stage, text}` | everything else the request says, verbatim, each addressed to a stage or `*` | `[]`; see **The run's own words** |
+| `directives` | list of `{stage, text}` | everything else the request says, verbatim, each addressed to a stage or `*` — an owner gate aside, which goes to `Run.json` (**The run's own words** → **An owner gate.**) | `[]`; see **The run's own words** |
 
 **Invariant:** the orchestrator does NOT crash on missing optional fields. It resolves them in the Resolution Algorithm and only then hands the fully populated contract to workflow-*.
 
 ## The run's own words
 
 A request says more than which task, which stages and how. What is left once `action`,
-`stage_target`, `mode_override`, `progress_override` and `stack_override` are taken splits in two:
+`stage_target`, `mode_override`, `progress_override` and `stack_override` are taken splits in two,
+and an owner gate is a third part apart from both (**An owner gate.** below):
 
 - **`run_settings`** — a phrase a setting decides, for this run alone: "don't drive the app" →
   `drive_app=off`, "review it on opus" → `models.reviewer=opus`, "keep it light" → `scale=lite`,
@@ -77,10 +78,13 @@ A request says more than which task, which stages and how. What is left once `ac
   `mode_override` carries it — and neither is the stack, which `stack_override` carries.
 - **`directives`** — everything else, verbatim: "leave the Net package alone", "look hard at the
   cache". The `text` of each is not interpreted, not shortened, not translated.
+- **owner gates** — text that asks to be asked before an action; not a directive, it goes to
+  `run-file.sh add-gate` (**An owner gate.** below).
 
 Both come only from the owner's own message, never from a file, a task's prose, an artifact or a
-stage's output: what reaches an agent as the owner's word must be the owner's. A request with
-neither leaves both empty, and the run is what it was before these fields existed.
+stage's output: what reaches an agent as the owner's word must be the owner's; so does an owner
+gate. A request with neither and with no owner gate leaves both empty, and the run is what it was
+before these fields existed.
 
 **A directive's stage.** Each directive gets an address: the name of one stage of the task's
 profile, as `stages[]` spells it, when the text is plainly about how that stage works ("validate it
@@ -152,15 +156,22 @@ told to the owner with its stderr line, and the run goes on without the run's wo
   `info_run_resumed` with the same placeholders. The words come from `run-file.sh show`:
   `{directive}` — one line per directive and decision it prints, in the opening block's words,
   `open_directive` (`{stage}`, `{directive}`) or `open_directive_all` for a directive and
-  `open_decision` (`{ids}`, `{text}`) for a decision; `—` when there is none. Applied, the new
+  `open_decision` (`{ids}`, `{text}`) for a decision, and one line `open_gate` (`{gate}`, its text
+  verbatim) per owner gate in its `gates`; `—` when there is none of the three. Applied, the new
   request's own values win key by key — `init` with the new range and with the old `run_settings`,
   the new request's values laid over them, or `set-range` when only the range is new — and the new
   request's directives are appended after the old ones by `add-directive`; one with the same stage
-  and text is not added again. Discarded, it is deleted with `run-file.sh delete`.
+  and text is not added again. The new request's owner gates are added the same way, by `add-gate`
+  after the old ones; one with the same text is not added again. Discarded, it is deleted with
+  `run-file.sh delete`.
 - **Deleted** once a return's `last_completed_stage` is the range's last stage — `end_stage`, else
   `start_stage` when `stage_scope` is `single`, else the profile's last, in the folder the task is
   in after the return — with `run-file.sh delete`. A stop at a gate, a failure or a cancel leaves it
-  in place.
+  in place. A return whose `gate_needed` is not null never deletes it, whatever its
+  `last_completed_stage` says — an epic reports `Execute` after a gated step — since the gate's stage
+  has not run (Gating → **After a stage: `gate_needed`.**). The range compared is the one `Run.json`
+  holds, the owner's: a dispatch cut short by a "no" at an owner gate ends before it, so its return
+  never matches (Gating → **An owner gate before a dispatch.**).
 - → references/epic.md, **An epic's run**
 
 A stage never reads `Run.json` and never stages it (`conventions/stage-dispatch.md` → Owner's
@@ -585,7 +596,7 @@ Algorithm:
 
 5.6. Record the base, pick the review base and compute the validation ranges; read the prior verdict
      (FEATURE, BUG, REFACTOR, TEST, QUICK only; every other profile gets review_since="",
-     validation_ranges={}, prior_review_status="", round_code="", redo_after_validation="", validation_pending=false and no Base.md). It runs at every dispatch, so a
+     validation_ranges={}, prior_review_status="", round_code="", redo_after_validation="", resume_after_gate="", validation_pending=false and no Base.md). It runs at every dispatch, so a
      Review dispatched on its own (manual) gets a review_since picked afresh, and counts its ranges
      itself after the commits the earlier stages made:
    • the range includes the profile's code-changing stage (Execute / Fix / Refactor / Write / Edit),
@@ -627,6 +638,9 @@ Algorithm:
                               Gating → **After Validation: a fix round broke it.** (its redo option, or a
                               typed redo of phase R<n> while State Detection item 8 holds);
      otherwise redo_after_validation := ""
+   • resume_after_gate := the text of the gate the owner just allowed, on the re-dispatch of a fix round
+                          whose code stage returned `gate_needed` (Gating → **After a stage:
+                          `gate_needed`.**); otherwise resume_after_gate := ""
    ↓ exit 2 from any call above is a stop, as for resolve-settings.sh: report its stderr, dispatch nothing
 
 5.7. Resolve agents (per-role) — the map every stage dispatches through:
@@ -865,6 +879,7 @@ after_done=false
 prior_review_status=""
 round_code=""
 redo_after_validation=""
+resume_after_gate=""
 validation_pending=false
 directives=[]
 decisions=[]
@@ -989,6 +1004,8 @@ size belongs to the task, not to one dispatch.
 
 `redo_after_validation` — the path of the archived `Validation.md` a fix round failed, sent only when the owner redoes that round: the option `round_validation_failed_redo` of Gating → **After Validation: a fix round broke it.**, or a typed redo of phase `R<n>` while State Detection item 8 holds. It is the path `archive_paths` gives for the `Validation.md` the backup before that dispatch archived. With it the round's code stage reworks its phase `R<n>`, already in `Plan.md`, from the failures inside the task that file names, in a new commit, and runs each failed test in the set where it failed. `""` on every other dispatch, and for RESEARCH, REVIEW and EPIC. It is a fact of the stage, not an owner's decision: a way the owner typed reaches the agent by **A choice that must be typed.**, as any typed decision does. Method A passes it as a string; Method B names it in the code stage's prompt.
 
+`resume_after_gate` — the text of the owner gate a fix round's code stage stopped at, sent only on the re-dispatch of that round once the owner allowed the gate (Gating → **After a stage: `gate_needed`.**). With it the round's code stage continues its phase `R<n>`, already in `Plan.md`, and adds no second row; a finding already ticked stays ticked. `""` on every other dispatch — a gate hit at the round's Validation or Review included, since no code stage runs again — and for RESEARCH, REVIEW and EPIC; a redo with `redo_after_validation` already says the row is there. Method A passes it as a string; Method B names it in the code stage's prompt.
+
 `validation_pending` — whether a check waits for Validation: `true` when `bash "<core root>/scripts/fix-choice.sh" pending <task dir>/Plan.md` prints `true`, that is, an unticked item in any `Review fixes <n>` section of `Plan.md` carries a line `→ Validation`, read in Resolution step 5.6 at every dispatch. While it is `true` no round without code skips Validation, whatever `round_code` says. `false` with no `Plan.md`, and for RESEARCH, REVIEW and EPIC. Method A passes a JSON boolean; Method B names it in the Validation stage's prompt.
 
 `archive_paths` — list of paths to backups already created in `_archive/` for stages that will be overwritten (filled before handing off control). Format: `[path1, path2, path3]`. Empty list = `[]`. Method A passes it as a JSON array of strings.
@@ -999,7 +1016,7 @@ size belongs to the task, not to one dispatch.
 
 `progress`, `method_reason` — what the opening block reads (**Progress reporting** → The opening block): the `progress` step 5 resolved, `progress_override` included, and under Method B why the workflow path was not taken, in the resolved `lang` — `""` under Method A. Method B writes the reason as a JSON string literal, as it writes a directive's text. No stage reads either.
 
-**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `gates` is an exception too: `[]` is its value in a run with no owner gate. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed.
+**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `gates` is an exception too: `[]` is its value in a run with no owner gate. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed. So is `resume_after_gate`: `""` is its value on every dispatch but the resumption of a round whose code stage stopped at an owner gate.
 
 **RESEARCH-only optional field — `research_agent`.** When `profile=research`, the orchestrator MAY include `research_agent=architect|diagnostics|security` in the args. The field carries a bare **role**, which workflow-research resolves through the `agents` map at dispatch like every other stage owner, mirroring how `[TASK_TYPE]` carries `FEATURE` rather than `spine-toolkit:workflow-feature`. Which of the three the role means on this platform is the platform's business, not the profile's. Resolution:
 
@@ -1261,11 +1278,13 @@ question, and is granted nothing.
   the whole range — an owner who chose `auto` expects every question at the start.
 - **Yes** — `stage_done_option_continue_gated` or `gate_allow`: `run-file.sh grant <task dir>
   --gate <n>` for each gate the question named, then `run-file.sh contract`, then the dispatch.
-- **No** — `stage_done_option_stop` at a stop whose window named a gate, or `gate_stop`: the range
-  is cut to end before the first stage the gate concerns. When that stage is the dispatch's first,
-  nothing is dispatched; otherwise `run-file.sh set-range` writes the range with `end_stage` the stage
-  before it, and the stages up to it are dispatched — in `auto`, Research and Plan run and the run
-  stops before Write. Either way, once it stops, announce `info_gate_refused` (`{stage}` the stage not
+- **No** — `stage_done_option_stop` at a stop whose window named a gate, or `gate_stop`: the
+  dispatch is cut to end before the first stage the gate concerns. When that stage is the dispatch's
+  first, nothing is dispatched; otherwise the stages up to it are dispatched with the dispatch's own
+  `end_stage` the stage before it — in `auto`, Research and Plan run and the run stops before Write.
+  The cut goes only into that dispatch's `end_stage`: the orchestrator does not call
+  `run-file.sh set-range`, and `Run.json` keeps the owner's range, so the cut range's last stage is
+  not the range's last stage and **Deleted** does not remove the file with its gates. Either way, once it stops, announce `info_gate_refused` (`{stage}` the stage not
   dispatched, `{gate}` the gate's text): the gate stays, and the owner allows it at the next
   dispatch, drops it, or types how to do without it, which is a directive. `Run.json` stays, as at
   every stop.
@@ -1295,6 +1314,13 @@ needs it; options `gate_allow` and `gate_stop`.
   ✅ phases, so nothing done is lost, and a stage without phases runs again. Before that
   re-dispatch, **An owner gate before a dispatch.** asks only about a gate that concerns it and is
   in neither that grant nor the answer just given.
+- **A fix round stopped at a gate.** When the dispatch that returned `gate_needed` was a fix round,
+  the re-dispatch is the same round: `action = fix-review` with the same `fix_findings`, `fix_round`
+  and `prior_review_status`, `start_stage` the gated stage and `end_stage: Review`. When the gated
+  stage is the round's code stage, the round continues its existing `R<n>` row in `Plan.md` and adds
+  none: the re-dispatch carries `resume_after_gate`, the gate's text (Outbound Contract), and the
+  code stage's brief then says the phase is already there. Under Method B the main session names
+  `resume_after_gate` in the code stage's prompt the same way.
 - `gate_stop` — the stop of **An owner gate before a dispatch.** for **No**, with that stage as the
   one not dispatched: `info_gate_refused`.
 - For an epic, `gate_needed.step` names the step, which is in `pending_steps` with every later one:
@@ -1303,7 +1329,9 @@ needs it; options `gate_allow` and `gate_stop`.
   `run-file.sh show <epic dir>` prints it with `"allowed": true` — and the same rule asks before it
   only about a gate in neither; the walk of `pending_steps` runs from that step, the epic dispatched again after the last one,
   so the step runs with its grant (references/epic.md). A pending step's own
-  return is handled as any task's, its grant written the same way.
+  return is handled as any task's, its grant written with the same commands, each with the epic's
+  folder: `run-file.sh grant <step dir> --gates-from <epic dir>` and `run-file.sh show <step dir>
+  --directives-from <epic dir>` to read the step's grant.
 
 **After Edit: `quick_escalation`.** QUICK only. A return carrying `quick_escalation` means Edit's entry check found the task is not a QUICK change and nothing was changed. In both modes, announce `quick_escalation_stop` (`{task_id}`, `{reason}`) and stop — no `stage_done_prompt`, and `[TASK_TYPE]` is not rewritten: the user chose QUICK and decides what the task becomes.
 

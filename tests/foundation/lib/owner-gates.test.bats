@@ -132,6 +132,27 @@ labels() { pick 'o.calls.map((c) => c.label).join("\n")'; }
   [ "$(pick 'o.calls.filter((c) => c.label === "report").length' <<<"$out")" = 1 ] || { labels <<<"$out"; return 1; }
 }
 
+@test "a Done stopped at a gate does not say its walkthrough writer was idle" {
+  r='"done": {"ok": true, "artifact_path": "d", "summary": "s", "committed_outside_tasks": false%s}'
+  for p in bug feature refactor test quick; do
+    c="$(contract ', "start_stage": "Done", "stage_scope": "forward", "walkthrough": "deep", "walkthrough_current": true')"
+    pick 'String(o.result.notes)' <<<"$(run_profile "$p" "$c" "{$(printf "$r" '')}")" | grep -qF 'already names the task' \
+      || { echo "profile-$p: no idle note without a gate"; return 1; }
+    out="$(run_profile "$p" "$c" "{$(printf "$r" ', "gate_needed": "ask me before the phone"')}")"
+    [ "$(pick 'o.result.gate_needed.stage' <<<"$out")" = Done ] || { echo "$out"; return 1; }
+    ! pick 'String(o.result.notes)' <<<"$out" | grep -F 'already names the task' || { echo "profile-$p: a gated Done got the idle note"; return 1; }
+  done
+}
+
+@test "a Review stopped at a gate gets no auto-move" {
+  r='"review": {"review_status": "APPROVED", "artifact_path": "r", "summary": "s"%s}'
+  c="$(contract ', "start_stage": "Review"')"
+  labels <<<"$(run_profile review "$c" "{$(printf "$r" '')}")" | grep -qx 'auto-move' || { echo "auto-move does not run without a gate"; return 1; }
+  out="$(run_profile review "$c" "{$(printf "$r" ', "gate_needed": "ask me before the phone"')}")"
+  [ "$(pick 'o.result.gate_needed.stage' <<<"$out")" = Review ] || { echo "$out"; return 1; }
+  ! labels <<<"$out" | grep -x 'auto-move' || { labels <<<"$out"; return 1; }
+}
+
 @test "a Validation stopped at a gate gets no manual-checks check" {
   r='"validation": {"validation_status": "PASSED", "reproduction_status": "fixed", "artifact_path": "v", "summary": "s", "manual_checks": ["c"], "manual_checks_path": "m", "manual_checks_changed": true%s}'
   c="$(contract ', "start_stage": "Validation", "stage_scope": "forward"')"
@@ -196,16 +217,77 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
   grep -qF '`gates`' <<<"$c" && grep -qF '{"text", "allowed"}' <<<"$c" || { echo "$c"; return 1; }
 }
 
+@test "a no at a gate cuts only the dispatch, so Run.json keeps the owner's range and its gates" {
+  g="$(S_OF 'Gating' | tr '\n' ' ' | tr -s ' ')"
+  for f in 'The cut goes only into that dispatch'"'"'s `end_stage`' 'does not call `run-file.sh set-range`' \
+           '`Run.json` keeps the owner'"'"'s range'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  ! grep -qF '`run-file.sh set-range` writes the range with `end_stage` the stage' <<<"$g" || { echo "the no still rewrites the range"; return 1; }
+  w="$(S_OF "The run's own words" | tr '\n' ' ' | tr -s ' ')"
+  for f in 'A return whose `gate_needed` is not null never deletes it' 'The range compared is the one `Run.json` holds, the owner'"'"'s'; do
+    grep -qF -- "$f" <<<"$w" || { echo "Deleted lost: $f"; return 1; }
+  done
+}
+
+@test "a found Run.json shows its gates in the resume question and takes the new request's gates" {
+  w="$(S_OF "The run's own words" | tr '\n' ' ' | tr -s ' ')"
+  for f in 'one line `open_gate` (`{gate}`, its text verbatim) per owner gate in its `gates`' \
+           'The new request'"'"'s owner gates are added the same way, by `add-gate`' 'one with the same text is not added again'; do
+    grep -qF -- "$f" <<<"$w" || { echo "Found by a request lost: $f"; return 1; }
+  done
+}
+
+@test "the run's own words name an owner gate as a third part of the request" {
+  s="$ROOT/skills/orchestrator/SKILL.md"
+  grep -F '| `directives` |' "$s" | grep -qF '**An owner gate.**' || { echo "the directives row does not set gates aside"; return 1; }
+  w="$(S_OF "The run's own words" | tr '\n' ' ' | tr -s ' ')"
+  for f in 'an owner gate is a third part apart from both' '**owner gates**' 'A request with neither and with no owner gate'; do
+    grep -qF -- "$f" <<<"$w" || { echo "the run's own words lost: $f"; return 1; }
+  done
+}
+
+@test "a gated fix round resumes as the same round and continues its R<n> row" {
+  g="$(S_OF 'Gating' | tr '\n' ' ' | tr -s ' ')"
+  for f in '**A fix round stopped at a gate.**' '`action = fix-review` with the same `fix_findings`, `fix_round` and `prior_review_status`' \
+           '`start_stage` the gated stage and `end_stage: Review`' 'continues its existing `R<n>` row' '`resume_after_gate`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  c="$(S_OF 'Outbound Contract')"
+  grep -qx 'resume_after_gate=""' <<<"$c" || { echo "example block: no resume_after_gate"; return 1; }
+  grep -qE '^`resume_after_gate` — ' <<<"$c" || { echo "no resume_after_gate paragraph"; return 1; }
+  grep -F '**Invariant:** workflow-* never receives empty fields' <<<"$c" | grep -qF 'resume_after_gate' || { echo "the invariant does not let it be empty"; return 1; }
+  grep -qF 'resume_after_gate := ""' <<<"$(S_OF 'Resolution Algorithm')" || { echo "Resolution step 5.6 does not set it"; return 1; }
+}
+
+@test "a pending step's grant and show name the epic's folder, and its gates are dropped there" {
+  g="$(S_OF 'Gating' | tr '\n' ' ' | tr -s ' ')"
+  for f in '`run-file.sh grant <step dir> --gates-from <epic dir>` and `run-file.sh show <step dir> --directives-from <epic dir>`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  e="$(tr '\n' ' ' <"$ROOT/skills/orchestrator/references/epic.md" | tr -s ' ')"
+  for f in '`run-file.sh drop-gate <epic dir> --gate <n>`' 'leave a step'"'"'s `Run.json` holding only `grant`' \
+           'never on a return whose `gate_needed` is not null' 'When the epic'"'"'s own file is deleted, a step'"'"'s file still left goes with it'; do
+    grep -qF -- "$f" <<<"$e" || { echo "references/epic.md lost: $f"; return 1; }
+  done
+}
+
 @test "every Method B skill carries the gates and ends the range on gate_needed" {
-  n=0
+  n=0; first=""
   for s in "$ROOT"/skills/workflow-*/SKILL.md; do
     n=$((n + 1))
     c="$(awk '/^## 1\. Input Contract$/{f=1;next} f&&/^## /{exit} f' "$s")"
     o="$(awk '/^## 5\. Output Contract/{f=1;next} f&&/^## [0-9]/{exit} f' "$s")"
-    needles=('`gates`' '[{"text", "allowed"}]' '`conventions/stage-dispatch.md` → Owner'"'"'s directive' '**After a stage: `gate_needed`.**')
+    needles=('`gates`' '[{"text", "allowed"}]' '`conventions/stage-dispatch.md` → Owner'"'"'s directive' '**After a stage: `gate_needed`.**'
+             'Under Method B the `gates` of each stage are read again before it' 'Gating → **Under Method B.**'
+             'asks the owner nothing itself; the orchestrator asks')
     for f in "${needles[@]}"; do
       grep -qF -- "$f" <<<"$c" || { echo "${s#$ROOT/}: Input Contract lost $f"; return 1; }
     done
+    b="$(grep -F -- '- `gates` — ' <<<"$c")"
+    [ -n "$first" ] || first="$b"
+    [ "$b" = "$first" ] || { echo "${s#$ROOT/}: the gates bullet differs from the other skills'"; return 1; }
+    ! grep -qF 'asks the owner as' <<<"$b" || { echo "${s#$ROOT/}: the skill still asks the owner itself"; return 1; }
     grep -qF '`gate_needed`' <<<"$o" || { echo "${s#$ROOT/}: Output Contract lacks gate_needed"; return 1; }
     case "$s" in */workflow-epic/SKILL.md)
       for f in 'gate_needed: {stage, gate, step?} | null' '`stage` is `Execute` and `step` is that step'"'"'s `step_id`'; do

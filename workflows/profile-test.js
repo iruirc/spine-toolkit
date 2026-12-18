@@ -251,10 +251,16 @@ const PRIOR_REVIEW_STATUS = ['APPROVED', 'CHANGES_REQUESTED', 'DISCUSSION'].incl
 // A round redone after its own commit failed Validation: the orchestrator sends the path of the archived
 // red Validation.md; empty for any other round.
 const REDO_AFTER_VALIDATION = FIX_REVIEW && typeof A.redo_after_validation === 'string' && A.redo_after_validation.trim() ? A.redo_after_validation.trim() : ''
+// A round resumed after an owner gate stopped its code stage: the orchestrator sends the gate's text;
+// the round's row is already in Plan.md. Empty for any other round, and a redo already says so.
+const RESUME_AFTER_GATE = FIX_REVIEW && !REDO_AFTER_VALIDATION && typeof A.resume_after_gate === 'string' && A.resume_after_gate.trim() ? A.resume_after_gate.trim() : ''
 const FIX_PLAN = { artifact_path: `${DIR}/Plan.md`, phases: [{ id: `R${FIX_ROUND}`, title: `Review fixes ${FIX_ROUND}`, kind: 'code' }] }
+const FIX_APPEND = `a row in the top-level table with id R${FIX_ROUND}, titled exactly "Review fixes ${FIX_ROUND}", in English whatever the prose language, and a detail section whose heading holds "Review fixes ${FIX_ROUND}" with the findings below as its checkboxes — the marks below go under a finding's checkbox in that section, where they are read — and a **Verification:** line chosen by the spine-toolkit:phase-verification skill. `
 const FIX_PHASE_SETUP = REDO_AFTER_VALIDATION
   ? `This phase is already in Plan.md: do not add a row or a section, set its row to 🔵 while you work and back to ✅ when done. This round is a redo, because its own commit failed Validation; the failures are in ${REDO_AFTER_VALIDATION}. Read them there, inside the task, and make them pass while keeping the fixes: a finding already ticked stays ticked, unless its fix cannot be kept, as below. Under the phase's section write a line starting "Redo after Validation:" with what failed, why, and what you changed. Put the work in a new commit on top of the round's own; never rewrite history. An owner's decision of this round that names a way comes first, and the failed tests still pass. Run every failed test in the set where it failed, from the "## Regression set" of ${REDO_AFTER_VALIDATION}, and give each its own checkbox in the phase's **Verification:**. `
-  : `This phase is not in Plan.md yet: first append it — a row in the top-level table with id R${FIX_ROUND}, titled exactly "Review fixes ${FIX_ROUND}", in English whatever the prose language, and a detail section whose heading holds "Review fixes ${FIX_ROUND}" with the findings below as its checkboxes — the marks below go under a finding's checkbox in that section, where they are read — and a **Verification:** line chosen by the spine-toolkit:phase-verification skill. `
+  : RESUME_AFTER_GATE
+    ? `This round stopped at the owner gate «${RESUME_AFTER_GATE}» and the owner has now allowed it, so this dispatch resumes it. Its phase R${FIX_ROUND} is already in Plan.md: do not add a row or a section, continue that phase where it stopped — a finding already ticked stays ticked, a commit already made stays — and set its row to 🔵 while you work and to ✅ or ⏸️, as below, when done. Only when Plan.md has no row with id R${FIX_ROUND}, append it first — ${FIX_APPEND}`
+    : `This phase is not in Plan.md yet: first append it — ${FIX_APPEND}`
 const FIX_CHECK_NOTE = 'That sentence limits the scope of the fixes, not their check: the phase\'s **Verification:** line follows the spine-toolkit:phase-verification skill, and running one class where its rung asks for a part or a module is finding 3 of its ## Review.'
 // What the round changes, whether it may commit nothing, and what adds work: a redo keeps the round's
 // fixes and works on the failures, and takes back a fix it cannot keep rather than return nothing.
@@ -1473,7 +1479,7 @@ if (runs('Done')) {
   // Done commits documentation and trackers of its own, so the walkthrough is refreshed after it.
   const handed = Array.isArray(done.walkthrough_findings) ? done.walkthrough_findings : []
   const idle = walkthroughWriter() && walkthroughCurrent && done.committed_outside_tasks === false && !handed.length
-  if (idle) result.notes.push("Walkthrough.md already names the task's newest commit and Done committed nothing outside the task root, so its writer was not run.")
+  if (!gateNeeded && idle) result.notes.push("Walkthrough.md already names the task's newest commit and Done committed nothing outside the task root, so its writer was not run.")
   const patch = walkthroughWriter() && walkthroughCurrent && done.committed_outside_tasks === false && handed.length > 0
   const w = idle ? null : patch ? await patchWalkthrough(handed) : await writeWalkthrough('Done', handed.length ? `Close these Review findings in the file, even when [COVERS] already ends at the last commit: ${handed.join('; ')}` : '')
   const open = unclosed(review, done, w)

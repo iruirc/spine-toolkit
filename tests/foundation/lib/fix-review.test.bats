@@ -557,6 +557,26 @@ redo_contract() { contract "$1" ", \"action\": \"fix-review\", \"fix_findings\":
   done
 }
 
+# A round resumed after an owner gate stopped its code stage: the orchestrator adds resume_after_gate,
+# the gate's text, and the round continues its R<n> row instead of adding a second one.
+@test "a round resumed after an owner gate continues its existing phase" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    ph="$(run_profile "$p" "$(redo_contract "$s" ', "resume_after_gate": "ask me before the phone"')" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    for f in '«ask me before the phone»' 'Its phase R2 is already in Plan.md: do not add a row or a section' \
+             'a finding already ticked stays ticked' 'Only when Plan.md has no row with id R2' 'fix exactly these findings, nothing else'; do
+      grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: the resumed brief lost: $f"; return 1; }
+    done
+    if grep -qF 'not in Plan.md yet' <<<"$ph"; then echo "profile-$p: the resumed brief still adds the phase"; return 1; fi
+    ph="$(run_profile "$p" "$(redo_contract "$s" ", \"resume_after_gate\": \"g\", \"redo_after_validation\": \"$REDO_PATH\"")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    grep -qF 'Redo after Validation:' <<<"$ph" || { echo "profile-$p: a redo lost its brief to the resume"; return 1; }
+    for extra in ', "resume_after_gate": ""' ', "resume_after_gate": "  "'; do
+      ph="$(run_profile "$p" "$(redo_contract "$s" "$extra")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+      grep -qF 'not in Plan.md yet' <<<"$ph" || { echo "profile-$p [$extra]: the round brief lost its phase-adding sentence"; return 1; }
+    done
+  done
+}
+
 @test "the round brief keeps the phase's verification under phase-verification" {
   for pair in $PAIRS; do
     p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
