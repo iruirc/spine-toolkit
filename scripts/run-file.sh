@@ -43,13 +43,13 @@
 #          connectors it ends with, and a lone final period, the period first ("rename, and." is "rename");
 #          "!", "?" and an ellipsis at the end are the owner's, and a period after one goes. Ids with the same
 #          words form one decision, in order of first mention, kept beside each one's title as fix-choice.sh
-#          list prints it; a bare id, with no words of its own, and a left id get none. A reply with no
+#          list prints it - the list of titles for an id the review repeats; a bare id, with no words of its own, and a left id get none. A reply with no
 #          decision to record - it names none, only leaves, or names only bare ids - creates no file and exits
 #          0; with --prompt the words come from the lines parse kept. Exit: that of parse (0; 1 no id named; 3
 #          an unknown id; 2 usage, a missing review or prompt); the file changes only on 0.
 #        scripts/run-file.sh round <task dir> --review <Review.md> --n <N> --findings <id>…
-#          Records the current fix round. First every decision loses each id whose kept title the
-#          review now gives to another finding, or that it no longer lists - a re-review may reuse
+#          Records the current fix round. First every decision loses each id whose kept titles the
+#          review no longer gives it, the same one or the same several in order, or that it no longer lists - a re-review may reuse
 #          an id - and a decision left with no id is dropped; a decision kept without titles, from
 #          before they were kept, stays as it is. Exit 0; 2 usage, a missing review, an unreadable
 #          file.
@@ -167,8 +167,12 @@ def load(at=None):
             die(2, '%s: unreadable: a decision\'s "ids" is not a list of strings' % file)
         titles = d.get('titles') if isinstance(d, dict) else None
         if isinstance(d, dict) and 'titles' in d and not (
-                isinstance(titles, dict) and all(isinstance(v, str) for v in titles.values())):
-            die(2, '%s: unreadable: a decision\'s "titles" is not a map of strings' % file)
+                isinstance(titles, dict) and all(
+                    isinstance(v, str)
+                    or (isinstance(v, list) and v and all(isinstance(x, str) for x in v))
+                    for v in titles.values())):
+            die(2, '%s: unreadable: a decision\'s "titles" is not a map of strings or lists of strings'
+                % file)
     if 'round' in doc:
         rnd = doc['round']
         if not isinstance(rnd, dict):
@@ -426,7 +430,8 @@ elif cmd == 'add-decision':
         save(doc, directives_of(doc), kept)
         sys.exit(0)
     listed = review_titles(opt['--review'])
-    titles = {i: listed[i][0] for i in named if i in listed}
+    # An id the review repeats keeps the titles of all its findings, so the decision names them all.
+    titles = {i: listed[i][0] if len(listed[i]) == 1 else listed[i] for i in named if i in listed}
     # The reading below must stay in step with fix-choice.sh, whose parse printed the lines above:
     # the scope after --only (findings with an id, in --only), the letters of every id of the review,
     # and the echo strip (strip_echo with every id of the review) - else a piece would disagree with
@@ -463,10 +468,11 @@ elif cmd == 'round':
     kept = []
     for d in decisions_of(doc):
         titles = d.get('titles')
-        # An id keeps its decision only while the review gives it the one title it had: a
-        # duplicate id names no one finding, so it keeps none.
+        # An id keeps its decision while the review gives it the same titles, one or a repeat's
+        # several, in order.
         ids = d['ids'] if titles is None else \
-            [i for i in d['ids'] if i in titles and listed.get(i) == [titles[i]]]
+            [i for i in d['ids'] if i in titles and listed.get(i) == (
+                [titles[i]] if isinstance(titles[i], str) else titles[i])]
         if ids:
             kept.append(decision(ids, d['text'], titles))
     doc['round'] = {'n': n, 'findings': opt['--findings']}
