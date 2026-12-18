@@ -41,8 +41,8 @@ A code stage's prompt under `fix-review` asks for two things in its reply, worde
 
 ## Owner's directive
 
-What the owner said for this run beyond the choice of stages reaches the stages in two contract
-fields, both the output of `scripts/run-file.sh contract` as it stands, both always present, `[]`
+What the owner said for this run beyond the choice of stages reaches the stages in three contract
+fields, all the output of `scripts/run-file.sh contract` as it stands, both always present, `[]`
 being a value:
 
 - `directives` — `[{"stage": …, "text": …}]`, the owner's words for the run, verbatim, and only ever
@@ -50,6 +50,8 @@ being a value:
   are about, or `*` for every stage.
 - `decisions` — `[{"ids": […], "text": …}]`, the owner's typed decisions on the findings of the fix
   round being run: `text` verbatim, `ids` the round's findings it still governs.
+- `gates` — `[{"text": …, "allowed": …}]`, every gate of the run with whether the owner allowed it for
+  this dispatch; addressed to no stage, so every stage of the dispatch gets all of them.
 
 They are the one text a brief lets address the agent; everything else stays data. A stage gets the
 directives whose `stage` is its own name or `*`, in the order they were recorded, and every decision:
@@ -78,13 +80,28 @@ Owner's decisions on the findings of this fix round — typed by the owner, verb
 When the stage got any of the three — `run_settings`, a directive, a decision — the prompt also asks
 for this line. `{run}` is the parts joined by `; `: each `run_settings` entry as `<field>=<value>`,
 then each of the stage's directives as `directive: «…»`, then each decision as
-`decision <ids joined by spaces>: «…»`. The line is one line: every run of whitespace in a directive
+`decision <ids joined by spaces>: «…»`, then each allowed gate as `gate: «…»`. The line is one line: every run of whitespace in a directive
 or a decision becomes one space there, and only there. So the `**Run:**` line of any artifact of a
 stage repeats exactly what that stage got:
 
 ```text
 Every artifact you write this run carries the line "**Run:** {run}" in its closing block, after any marker lines this brief tells you to write there.
 ```
+
+Every gate of the run follows, one sentence per gate in the gate order, right after the sentence
+above, so after the directives and the decisions. `{gate}` is the gate's text verbatim. A gate the
+owner allowed gets the first sentence, a gate the owner was not asked about gets the second:
+
+```text
+Owner gate «{gate}»: the orchestrator asked the owner before this dispatch and the owner allowed it. The owner's last typed message may be this gate itself; for this dispatch it is satisfied — do it without asking again.
+```
+
+```text
+Owner gate «{gate}»: the orchestrator did not expect this stage to need it, so the owner was not asked. Do not do it. If the stage cannot finish without it, stop at that step and return gate_needed with the gate's text.
+```
+
+Gates alone, with no `run_settings`, directive or decision, ask for the Run line only when one of
+them is allowed: an unasked gate adds no part to the line.
 
 An epic hands each step it runs the run's `directives` with their addresses and no `decisions`: a
 step has its own `Review.md` and its own rounds. A step whose profile has no stage of an address
@@ -99,6 +116,9 @@ from a question window — an item marked `[RESOLVED]`, with its entry under `##
 `**Decided by:**` names the owner — and that the stage does not reopen such a question. A dispute
 between the two the agent returns in `decision_conflicts`, and the orchestrator shows it as
 `info_decision_conflict` (`skills/orchestrator/SKILL.md` → Progress reporting).
+An allowed gate is a fact the orchestrator records, as it records `fix_findings`, not a decision of
+the owner's: the orchestrator saw the answer and wrote it into the contract, so it reaches the agent in
+the brief and is not the owner's words.
 The findings of a fix round may still be picked in an AUQ: they reach it as `fix_findings`, a field
 of the contract the agent carries out. A way of fixing one other than the one marked `(recommended)`
 is a decision, and it reaches the agent only typed, in `decisions`; the recommended way the round

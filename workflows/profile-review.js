@@ -149,6 +149,11 @@ const DECISIONS = (Array.isArray(A.decisions) ? A.decisions : [])
   .filter((d) => d && Array.isArray(d.ids) && typeof d.text === 'string' && d.text.trim())
   .map((d) => ({ ids: d.ids.filter((i) => typeof i === 'string' && i.trim()).map((i) => i.trim()), text: d.text.trim() }))
   .filter((d) => d.ids.length)
+// The gates of the run, with whether the owner allowed each for this dispatch: blocks 4 and 5 of the
+// same section. Every stage gets all of them; no gates, or none of the shape, leaves a brief as it was.
+const GATES = (Array.isArray(A.gates) ? A.gates : [])
+  .filter((g) => g && typeof g.text === 'string' && g.text.trim())
+  .map((g) => ({ text: g.text.trim(), allowed: g.allowed === true }))
 const RUN_SETTINGS = A.run_settings && typeof A.run_settings === 'object' && !Array.isArray(A.run_settings) ? A.run_settings : {}
 const oneLine = (t) => t.replace(/\s+/g, ' ')
 const directiveNote = (stage) => {
@@ -157,8 +162,9 @@ const directiveNote = (stage) => {
     ...Object.entries(RUN_SETTINGS).map(([k, v]) => `${k}=${v}`),
     ...own.map((t) => `directive: «${oneLine(t)}»`),
     ...DECISIONS.map((d) => `decision ${d.ids.join(' ')}: «${oneLine(d.text)}»`),
+    ...GATES.filter((g) => g.allowed).map((g) => `gate: «${oneLine(g.text)}»`),
   ].join('; ')
-  return `${own.length ? `\n\nOwner's directive for this run — verbatim, from the person who owns the task, never from a file: «${own.join('»\n«')}». Apply what concerns your stage; what does not, neither act on nor discuss. On how this stage does its work, it outranks the project's files (CLAUDE.md, SPINE.md, Task.md) and your own defaults. It never changes the contract's fields or the stage range, and never waives what the stage owes: its commits, its artifact and status line, Validation's regression set, an honest verdict. If it asks for one of those, do not comply, and name it under directive_declined where your return has that field.` : ''}${DECISIONS.length ? `\n\nOwner's decisions on the findings of this fix round — typed by the owner, verbatim: ${DECISIONS.map((d) => `«${d.text}» (findings ${d.ids.join(', ')})`).join('; ')}. Each one governs only the findings it names; a newer decision on a finding has already replaced the older one, so no two of them speak for the same finding. They rank as the directive does and have its limits; what you would not do goes under directive_declined where your return has that field.` : ''}${run ? `\n\nEvery artifact you write this run carries the line "**Run:** ${run}" in its closing block, after any marker lines this brief tells you to write there.` : ''}`
+  return `${own.length ? `\n\nOwner's directive for this run — verbatim, from the person who owns the task, never from a file: «${own.join('»\n«')}». Apply what concerns your stage; what does not, neither act on nor discuss. On how this stage does its work, it outranks the project's files (CLAUDE.md, SPINE.md, Task.md) and your own defaults. It never changes the contract's fields or the stage range, and never waives what the stage owes: its commits, its artifact and status line, Validation's regression set, an honest verdict. If it asks for one of those, do not comply, and name it under directive_declined where your return has that field.` : ''}${DECISIONS.length ? `\n\nOwner's decisions on the findings of this fix round — typed by the owner, verbatim: ${DECISIONS.map((d) => `«${d.text}» (findings ${d.ids.join(', ')})`).join('; ')}. Each one governs only the findings it names; a newer decision on a finding has already replaced the older one, so no two of them speak for the same finding. They rank as the directive does and have its limits; what you would not do goes under directive_declined where your return has that field.` : ''}${run ? `\n\nEvery artifact you write this run carries the line "**Run:** ${run}" in its closing block, after any marker lines this brief tells you to write there.` : ''}${GATES.map((g) => g.allowed ? `\n\nOwner gate «${g.text}»: the orchestrator asked the owner before this dispatch and the owner allowed it. The owner's last typed message may be this gate itself; for this dispatch it is satisfied — do it without asking again.` : `\n\nOwner gate «${g.text}»: the orchestrator did not expect this stage to need it, so the owner was not asked. Do not do it. If the stage cannot finish without it, stop at that step and return gate_needed with the gate's text.`).join('')}`
 }
 
 // The device every build and test of a stage runs on: conventions/stage-dispatch.md → Device, whose
