@@ -114,7 +114,9 @@ key_body() {   # <file> <key>
   for s in '`auq_stage_recovery_recommended_suffix`' 'never by looking for' 'keep their order' 'no mark' \
            '`stage_done_option_continue_gated`' '`round_validation_failed_prompt`' \
            '`leftovers_prompt`' '`fix_choice_auq_action_question`' '`fix_choice_auq_recommended`' \
-           'the fixed text of a key is not advice'; do
+           'the fixed text of a key is not advice' 'The window that follows marks the option the advice leads to' \
+           'the other options carry no description' '**A setting is not retyped.**' 'among them' \
+           '`stage_done_prompt_with_questions`' '`stage_done_prompt_unparsed_questions`'; do
     grep -qF -- "$s" <<<"$item" || { echo "the item lost: $s"; return 1; }
   done
   manual="$(grep -F -- '**Manual** (default)' <<<"$block")"
