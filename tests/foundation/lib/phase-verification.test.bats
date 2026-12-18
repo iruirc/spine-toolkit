@@ -221,3 +221,20 @@ section() { # $1 = file, $2 = heading text without "## "
   grep -qF 're-runs a test task without rebuilding' "$ROOT/docs/building-a-platform.md" \
     || { echo "building-a-platform.md: no re-run command"; return 1; }
 }
+
+@test "a reader that is code goes by its own part, and only a build task runs as a check of its own" {
+  mp="$(section "$SKILL" 'Module parts')"
+  for t in 'code that loads it belongs to the part it lies in' 'a reader that is neither code nor a test' \
+           'a file that configures the build'; do
+    grep -qF -- "$t" <<<"$mp" || { echo "## Module parts does not say: $t"; return 1; }
+  done
+  ! grep -qF 'a file the build itself reads' <<<"$mp" || { echo "every resource is read by the build"; return 1; }
+}
+
+@test "a failure outside the phase has a retry without a platform command, and Validation records only what it sees" {
+  line="$(section "$SKILL" 'The line')"
+  for t in 'where it names none, the narrowest re-run of those classes' 'any failure it sees there by its own rules' \
+           'counts as passed and is ticked'; do
+    grep -qF -- "$t" <<<"$line" || { echo "## The line does not say: $t"; return 1; }
+  done
+}
