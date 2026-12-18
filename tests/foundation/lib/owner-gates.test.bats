@@ -184,7 +184,9 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
   for f in '**An owner gate before a dispatch.**' '`Plan.md`' '`drive_app`' '`device`' 'in doubt' \
            '`stage_done_option_continue_gated`' '`stage_done_gate_reason`' '`gate_prompt`' '`gate_allow`' \
            '`gate_stop`' '`run-file.sh set-range`' '`info_gate_refused`' \
-           '**After a stage: `gate_needed`.**' '`start_stage`'; do
+           '**After a stage: `gate_needed`.**' '`start_stage`' '**Under Method B.**' \
+           'puts that output'"'"'s `gates` in the stage'"'"'s prompt' 'every gate already' \
+           'in neither that grant nor the answer just given'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }

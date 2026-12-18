@@ -1271,6 +1271,12 @@ question, and is granted nothing.
   every stop.
 - **No window.** A host with no structured question tool asks the same question as numbered options
   from the same keys, as for every window (**Agent Tooling**).
+- **Under Method B.** The main session runs the stages, and a `manual` run is one `Skill` call, but
+  the gates are asked at the same places, with the same windows and keys: at the stop after each
+  stage, and before the first stage, the whole range in `auto` and a fix round. Before each stage it
+  runs, the main session writes `run-file.sh grant` — the gates allowed for that stage, an empty set
+  when none — then reads `run-file.sh contract` and puts that output's `gates` in the stage's prompt,
+  so a gate allowed at the stop reaches the next stage as `"allowed": true`.
 
 **After a stage: `gate_needed`.** A return whose `gate_needed` is not null means a stage hit an
 owner gate the orchestrator had judged not to concern it, and stopped at that step: the workflow ran
@@ -1281,14 +1287,21 @@ profile's usual stop, and an epic may report `last_completed_stage: Execute` aft
 gate question comes first, and none of these is shown as a failure stop. Ask `gate_prompt` with
 `{stages}` that stage, `{gates}` that gate's text, and `{reason}` the stage's own report that it
 needs it; options `gate_allow` and `gate_stop`.
-- `gate_allow` — `run-file.sh grant` for that gate, then a dispatch with `start_stage` that stage
+- `gate_allow` — `run-file.sh grant` with a `--gate <n>` for that gate and one for every gate already
+  in the grant `Run.json` holds — the grant of the dispatch that returned `gate_needed`, each gate
+  `run-file.sh show` prints with `"allowed": true` — since `grant` rewrites the whole set and a gate
+  the owner allowed for the range is not withdrawn. Then a dispatch with `start_stage` that stage
   and the range's old end — never `continue`: the workflow reads `Plan.md` again and passes over the
-  ✅ phases, so nothing done is lost, and a stage without phases runs again.
+  ✅ phases, so nothing done is lost, and a stage without phases runs again. Before that
+  re-dispatch, **An owner gate before a dispatch.** asks only about a gate that concerns it and is
+  in neither that grant nor the answer just given.
 - `gate_stop` — the stop of **An owner gate before a dispatch.** for **No**, with that stage as the
   one not dispatched: `info_gate_refused`.
 - For an epic, `gate_needed.step` names the step, which is in `pending_steps` with every later one:
-  `gate_allow` is `run-file.sh grant <step dir> --gates-from <epic dir> --gate <n>` for that gate,
-  and the walk of `pending_steps` runs from that step, the epic dispatched again after the last one,
+  `gate_allow` is `run-file.sh grant <step dir> --gates-from <epic dir>` with a `--gate <n>` for that
+  gate and one for every gate already in the grant of the dispatch that returned it — the epic's, as
+  `run-file.sh show <epic dir>` prints it with `"allowed": true` — and the same rule asks before it
+  only about a gate in neither; the walk of `pending_steps` runs from that step, the epic dispatched again after the last one,
   so the step runs with its grant (references/epic.md). A pending step's own
   return is handled as any task's, its grant written the same way.
 
