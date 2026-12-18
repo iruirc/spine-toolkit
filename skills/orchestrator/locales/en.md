@@ -484,7 +484,7 @@ Round R{n} reverted: {commits}. Its findings are left by the owner.
 Send the line as it is or your own; "all" fixes every finding but those Done closes; "go on" goes to Done; "stop" stops here:
 
 ## fix_choice_outcomes_blocking
-Send the line as it is or your own; "all" fixes every finding but those Done closes; "stop" stops here. Done waits until the blocking findings are fixed:
+Send the line as it is or your own; "all" fixes every finding but those Done closes; "stop" stops here. Review is not approved, so the task goes on to Done only after the fixes or through the option "Close with findings open"; a typed word does not close it:
 
 ## fix_choice_outcomes_incomplete
 Send the line as it is or your own; "all" fixes all of them but those Done closes in a new round; "go on" leaves them and goes on to Validation; "stop" stops here:
@@ -493,7 +493,7 @@ Send the line as it is or your own; "all" fixes all of them but those Done close
 Send the line as it is or your own; "all" runs one more round on them, but not on those Done closes; "go on" leaves them for you to fix; "stop" stops here:
 
 ## fix_choice_blocking_needs_fix
-The review asks for changes, so the run cannot go on to Done: name the findings to fix, or "stop".
+Review is not approved, so the run does not go on to Done by itself: name the findings to fix, pick "Close with findings open" to close the task with them open, or send "stop".
 
 ## fix_choice_unknown
 The review has no finding {tokens}. Nothing was started; send the line again with the ids from the list.

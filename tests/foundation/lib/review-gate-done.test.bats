@@ -262,3 +262,41 @@ gating() { awk '/^## Gating/{p=1; next} /^## /{p=0} p' "$ROOT/skills/orchestrato
   grep -F 'is shown as the `manual` `APPROVED` stop' <<<"$g" | grep -qF 'review_done_only' \
     || { echo "the shown-as-APPROVED rule does not set review_done_only"; return 1; }
 }
+
+@test "a refused Done shows the window in both modes and keeps the done-only path" {
+  g="$(gating)"
+  p="$(grep -F 'Done not run: Review is not APPROVED.' <<<"$g" | grep -F 'A refused Done shows')"
+  [ -n "$p" ] || { echo "no rule for a refused Done"; return 1; }
+  for s in 'in both modes' 'does not start again on its own' 'shown as the `APPROVED` stop' 'review_done_only'; do
+    grep -qF -- "$s" <<<"$p" || { echo "the refused-Done rule lacks: $s"; return 1; }
+  done
+}
+
+@test "a not-approved stop with no finding still offers the close" {
+  f="$ROOT/skills/orchestrator/SKILL.md"
+  grep -qF 'with no finding at all, no line from `list` and no `blocking_findings`, the stop is still shown' "$f"
+}
+
+@test "the orchestrator checks the open section even with no id" {
+  g="$(gating)"
+  if grep -qF 'there is no id to check, and the script is not run' <<<"$g"; then echo "the check is still skipped"; return 1; fi
+  grep -qF 'the script runs with the file alone' <<<"$g"
+}
+
+@test "the blocking texts hold for DISCUSSION and name the close" {
+  for k in fix_choice_outcomes_blocking fix_choice_blocking_needs_fix; do
+    t="$(awk -v k="## $k" '$0==k{getline; print}' "$ROOT/skills/orchestrator/locales/en.md")"
+    grep -qF 'Close with findings open' <<<"$t" || { echo "en $k does not name the close"; return 1; }
+    if grep -qiE 'blocking findings are fixed|asks for changes' <<<"$t"; then echo "en $k still speaks of CHANGES_REQUESTED only"; return 1; fi
+    t="$(awk -v k="## $k" '$0==k{getline; print}' "$ROOT/skills/orchestrator/locales/ru.md")"
+    c="$(awk '$0=="## fix_choice_auq_action_close_unresolved"{getline; print}' "$ROOT/skills/orchestrator/locales/ru.md")"
+    [ -n "$c" ] && grep -qF -- "$c" <<<"$t" || { echo "ru $k does not name the close"; return 1; }
+  done
+}
+
+@test "the Done brief runs the open-findings check with an empty id list too" {
+  for p in $PROFILES; do
+    done_run "$p" "$(contract_done DISCUSSION ', "close_unresolved": true, "close_unresolved_ids": []')"
+    grep -qF 'done-open-findings.sh' <<<"${V[5]}" || { echo "profile-$p: no check with an empty list"; return 1; }
+  done
+}
