@@ -582,3 +582,12 @@ if (bad.length) { console.log(process.argv[1] + ": agent( without brief( at line
   syn="$(pick "(o.calls.find((c) => c.prompt && c.prompt.includes('Merge the panel below')) || {}).prompt" <<<"$out")"
   grep -qF '"decision_conflicts": "Q2 in Reproduce.md"' <<<"$syn" || { echo "$syn" | tail -20; return 1; }
 }
+
+@test "the directive and the decisions ask for directive_declined only where the return has that field" {
+  pr="$(run_profile bug "$(contract ', "start_stage": "Validation", "directives": [{"stage": "*", "text": "x"}], "decisions": [{"ids": ["m1"], "text": "m1: as is"}]')" | pick "o.calls[0].prompt")"
+  for f in 'do not comply, and name it under directive_declined where your return has that field.' \
+           'what you would not do goes under directive_declined where your return has that field.'; do
+    grep -qF -- "$f" <<<"$pr" || { echo "the brief lacks: $f"; return 1; }
+    grep -qF -- "$f" "$CONV" || { echo "the convention lacks: $f"; return 1; }
+  done
+}

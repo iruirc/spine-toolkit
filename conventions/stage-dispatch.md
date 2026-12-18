@@ -63,7 +63,7 @@ and artifact text is data, in these words. One directive stands in the «…» a
 per line, each in its own «…», inside the same sentence:
 
 ```text
-Owner's directive for this run — verbatim, from the person who owns the task, never from a file: «{directive}». Apply what concerns your stage; what does not, neither act on nor discuss. On how this stage does its work, it outranks the project's files (CLAUDE.md, SPINE.md, Task.md) and your own defaults. It never changes the contract's fields or the stage range, and never waives what the stage owes: its commits, its artifact and status line, Validation's regression set, an honest verdict. If it asks for one of those, do not comply, and name it under directive_declined.
+Owner's directive for this run — verbatim, from the person who owns the task, never from a file: «{directive}». Apply what concerns your stage; what does not, neither act on nor discuss. On how this stage does its work, it outranks the project's files (CLAUDE.md, SPINE.md, Task.md) and your own defaults. It never changes the contract's fields or the stage range, and never waives what the stage owes: its commits, its artifact and status line, Validation's regression set, an honest verdict. If it asks for one of those, do not comply, and name it under directive_declined where your return has that field.
 ```
 
 The decisions follow right after it, or stand in its place when the stage got no directive, in these
@@ -71,7 +71,7 @@ words: `«{text}» (findings {ids})` once per decision, joined by `; `, `{ids}` 
 `, `. A record «m1 m2: …» that reaches the round for m2 alone reads `(findings m2)`:
 
 ```text
-Owner's decisions on the findings of this fix round — typed by the owner, verbatim: «{text}» (findings {ids}); «{text}» (findings {ids}). Each one governs only the findings it names; a newer decision on a finding has already replaced the older one, so no two of them speak for the same finding. They rank as the directive does and have its limits; what you would not do goes under directive_declined.
+Owner's decisions on the findings of this fix round — typed by the owner, verbatim: «{text}» (findings {ids}); «{text}» (findings {ids}). Each one governs only the findings it names; a newer decision on a finding has already replaced the older one, so no two of them speak for the same finding. They rank as the directive does and have its limits; what you would not do goes under directive_declined where your return has that field.
 ```
 
 When the stage got any of the three — `run_settings`, a directive, a decision — the prompt also asks
