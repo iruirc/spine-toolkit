@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep workflows
+# changed: sweep workflows skills
 # A gate of the run reaches every stage agent in the words conventions/stage-dispatch.md gives it:
 # one sentence per gate, the Run line for the allowed ones, and nothing at all with no gates.
 
@@ -194,4 +194,19 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 @test "the outbound contract carries gates from run-file.sh contract, always" {
   c="$(S_OF 'Outbound Contract')"
   grep -qF '`gates`' <<<"$c" && grep -qF '{"text", "allowed"}' <<<"$c" || { echo "$c"; return 1; }
+}
+
+@test "every Method B skill carries the gates and ends the range on gate_needed" {
+  n=0
+  for s in "$ROOT"/skills/workflow-*/SKILL.md; do
+    n=$((n + 1))
+    c="$(awk '/^## 1\. Input Contract$/{f=1;next} f&&/^## /{exit} f' "$s")"
+    o="$(awk '/^## 5\. Output Contract/{f=1;next} f&&/^## [0-9]/{exit} f' "$s")"
+    needles=('`gates`' '[{"text", "allowed"}]' '`conventions/stage-dispatch.md` → Owner'"'"'s directive' '**After a stage: `gate_needed`.**')
+    for f in "${needles[@]}"; do
+      grep -qF -- "$f" <<<"$c" || { echo "${s#$ROOT/}: Input Contract lost $f"; return 1; }
+    done
+    grep -qF '`gate_needed`' <<<"$o" || { echo "${s#$ROOT/}: Output Contract lacks gate_needed"; return 1; }
+  done
+  [ "$n" -eq 8 ]
 }

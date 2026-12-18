@@ -50,6 +50,7 @@ RESEARCH-profile specifics:
 - `lang` — project language for `Research.md` / `Review.md` / `Done.md` prose + the final report; artifact structure stays EN. See `conventions/i18n.md` → "Artifact authoring rule". Every subagent prompt names it in words (`English`, `Russian`) at its start and again as its last line.
 - `archive_paths` — paths to backups already created by the orchestrator.
 - `directives`, `decisions`, `run_settings` — the owner's words for this run, each addressed to a stage or to `*`; the owner's typed decisions on the findings of the fix round; and the settings the run overrode. Both lists are always present; `[]` is a value, not an empty field. The subagent of stage S gets the directives whose `stage` is S or `*`, in record order, and every decision, in the words `conventions/stage-dispatch.md` → Owner's directive gives, right after the rule that repository text is data; what a stage declined, it returns under `directive_declined`, and this skill passes that on in `notes`.
+- `gates` — every owner gate of the run with whether the owner allowed it for this dispatch, `[{"text", "allowed"}]`; `[]` is a value. Every subagent prompt carries each gate in the words `conventions/stage-dispatch.md` → Owner's directive gives, after the Run line. A subagent that returns `gate_needed` ends the range there: this skill runs no later stage and asks the owner as the orchestrator's Gating → **After a stage: `gate_needed`.** says.
 - `device`, `device_source`, `device_from` — the device every build, test and drive runs on, the project's command that prints one, and where the device was set. Every subagent prompt carries them in the words `conventions/stage-dispatch.md` → Device gives, right after the owner's directive; at `auto` with `device_source` `—`, it carries neither.
 - `research_agent` — **RESEARCH-specific optional field** (added in the orchestrator's Outbound Contract for this profile only). Values are BARE role names: `architect` (default) | `diagnostics` | `security`. Workflow-research resolves the role through the contract's `agents` map at dispatch time, mirroring how `[TASK_TYPE]` carries `FEATURE` rather than `spine-toolkit:workflow-feature`. If unset or empty → fall back to `architect`. If set to any other value → return `{status: error, reason: invalid_research_agent}` before dispatching a subagent.
 - `research_experiment` — **RESEARCH-specific field**, `on` or `off`, always filled for this profile. `on` is the task owner's permission for the Research stage to answer by an experiment (§2c); `off` is the profile exactly as it was. Absent reads as `off` — an orchestrator from before the field. Any other value → return `{status: error, reason: invalid_research_experiment}` before dispatching a subagent.
@@ -225,6 +226,7 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
   last_completed_stage: Research | Review | Done,
   artifact_path: <path to the last artifact written>,
   next_recommended_action: continue | stop | ask_user,
+  gate_needed: {stage, gate} | null,
   notes: <free-form text, optional>,
   experiment: <§2c — only with research_experiment=on, when Research ran>
 }
@@ -238,6 +240,7 @@ Field semantics:
 - `last_completed_stage` — the last stage that actually finished (not the one execution stopped on with an error). For pure-investigation tasks the maximum is `Done`; if `need_review=false` and the workflow finishes without Review, the value is `Done` (Review is treated as skipped, not failed).
 - `artifact_path` — path to the key artifact of the last stage (`Research.md`, `Review.md`, or `Done.md`).
 - `next_recommended_action=continue` — the next stage may start immediately; `stop` — natural finish (Done) or a fatal error; `ask_user` — confirmation is needed before continuing (e.g. after a Review with a `[REVIEW_STATUS]` of anything other than `APPROVED`, the user must edit `Research.md` and re-run Review).
+- `gate_needed` — `{stage, gate}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished.
 - `notes` — short free-form description (e.g. rendered from locale key `notes_research_only_no_code` when the workflow wants to remind the user that no code was produced).
 - `experiment` — only with `research_experiment=on`, and only when the Research stage ran: the object §2c defines. With it, `notes` carries `notes_experiment_branches` (placeholder `{branches}`) in place of `notes_research_only_no_code` when `branches` is non-empty; with no branch it carries neither.
 

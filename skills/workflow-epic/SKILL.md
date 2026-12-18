@@ -48,6 +48,7 @@ Key fields and their EPIC-specific semantics:
 - `need_test`, `need_review` — at the epic level only gate Plan/Research; at the step level the decision is made by each step's own workflow-* based on its own Task.md.
 - `archive_paths` — paths to backups already created (the orchestrator made them BEFORE the call; workflow-epic does not create them).
 - `directives`, `decisions`, `run_settings` — the owner's words for this run, each addressed to a stage or to `*`; the owner's typed decisions on the findings of the fix round; and the settings the run overrode. Both lists are always present; `[]` is a value, not an empty field. The subagent of stage S gets the directives whose `stage` is S or `*`, in record order, and every decision, in the words `conventions/stage-dispatch.md` → Owner's directive gives, right after the rule that repository text is data; its steps get the same `directives`, with their addresses, and `decisions: []`, since a step has its own `Review.md` and rounds; what a stage declined, it returns under `directive_declined`, and this skill passes that on in `notes`.
+- `gates` — every owner gate of the run with whether the owner allowed it for this dispatch, `[{"text", "allowed"}]`; `[]` is a value. Every subagent prompt carries each gate in the words `conventions/stage-dispatch.md` → Owner's directive gives, after the Run line. A subagent that returns `gate_needed` ends the range there: this skill runs no later stage and asks the owner as the orchestrator's Gating → **After a stage: `gate_needed`.** says.
 - `device`, `device_source`, `device_from` — the device every build, test and drive runs on, the project's command that prints one, and where the device was set. Every subagent prompt carries them in the words `conventions/stage-dispatch.md` → Device gives, right after the owner's directive; at `auto` with `device_source` `—`, it carries neither.
 - `manual_checks_pass` — `per-step` or `end`: when the steps' manual checks are walked. At `per-step` each step's cases go to a person as that step ends, and the `Acceptance` stage does not exist. At `end` the steps mark their cases for one pass and leave them unwalked, and `Acceptance` walks them all after the steps. A step inherits the epic's value unless its own `Task.md` carries `[MANUAL_CHECKS_PASS]`.
 - `epic_dispatch_mode` — **an additional optional field, EPIC-specific**: `push` (default) or `pull`. Forces the Execute dispatch model; omitted, the profile decides (see section 2, Execute).
@@ -245,6 +246,7 @@ The EPIC output contract is extended with fields for steps and the branch. After
   branch: decomposition | pure_research,
   artifact_path: <path to Done.md or Research.md>,
   next_recommended_action: continue | stop | ask_user,
+  gate_needed: {stage, gate} | null,
   notes: <free-form text, optional>,
 
   # For the decomposition branch — extended fields:
@@ -268,6 +270,7 @@ Field semantics:
 - `last_completed_stage` — the last stage that actually finished. On the pure_research branch that is still `Done`: Execute is skipped, but a short `Done.md` is written, and `branch=pure_research` is what tells the orchestrator no steps ran.
 - `artifact_path` — path to the key artifact: `Done.md` for decomposition; `Research.md` (or `Plan.md` if a research roadmap exists) for pure_research — a pure-research epic's deliverable is the research, not the report about it.
 - `next_recommended_action=continue` — the next stage or step may start immediately; `stop` — finish or fatal error; `ask_user` — confirmation is needed (e.g. after `partial` or after a step whose Review returned `CHANGES_REQUESTED`).
+- `gate_needed` — `{stage, gate}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished.
 - `pending_steps` — populated only in the pull model; an ordered list of steps the orchestrator must sequentially dispatch itself. In push mode this is always `[]`.
 
 Based on this, the orchestrator decides: continue, abort, ask the user, or dispatch the pending_steps.

@@ -45,6 +45,7 @@ The fields that directly drive this workflow's behavior:
 - `need_test`, `need_review` — `need_review` gates the inclusion of `[reviewer]`. `need_test=false` means the task adds no tests (`spine-toolkit:test-authoring`, `## When the task owes no test`), so `[tester]` takes no part.
 - `archive_paths` — paths to backups already created (the orchestrator made them BEFORE the call; workflow-bug does not create them).
 - `directives`, `decisions`, `run_settings` — the owner's words for this run, each addressed to a stage or to `*`; the owner's typed decisions on the findings of the fix round; and the settings the run overrode. Both lists are always present; `[]` is a value, not an empty field. The subagent of stage S gets the directives whose `stage` is S or `*`, in record order, and every decision, in the words `conventions/stage-dispatch.md` → Owner's directive gives, right after the rule that repository text is data; what a stage declined, it returns under `directive_declined`, and this skill passes that on in `notes`.
+- `gates` — every owner gate of the run with whether the owner allowed it for this dispatch, `[{"text", "allowed"}]`; `[]` is a value. Every subagent prompt carries each gate in the words `conventions/stage-dispatch.md` → Owner's directive gives, after the Run line. A subagent that returns `gate_needed` ends the range there: this skill runs no later stage and asks the owner as the orchestrator's Gating → **After a stage: `gate_needed`.** says.
 - `device`, `device_source`, `device_from` — the device every build, test and drive runs on, the project's command that prints one, and where the device was set. Every subagent prompt carries them in the words `conventions/stage-dispatch.md` → Device gives, right after the owner's directive; at `auto` with `device_source` `—`, it carries neither.
 
 **Execution range.** Stages run in the order Reproduce → Diagnose → Plan → Fix → Validation → Review → Done, starting at `start_stage` and continuing through `end_stage` inclusive. If `end_stage=null` — through the end of the profile. If `end_stage` is set but precedes `start_stage` in order, that is a contract error: return `{status: error, reason: "end_stage before start_stage"}`.
@@ -232,6 +233,7 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
   validation_status: PASSED | PASSED_WITH_FLAKES | FAILED | FLAKY | absent,
   outside_failures: [{repository, module, test, outcome: known | flaky | red, entry}] | absent,
   known_failures_cleared: [KF-<N>] | absent,
+  gate_needed: {stage, gate} | null,
   notes: <free-form text, optional>
 }
 ```
@@ -245,6 +247,7 @@ Field semantics:
 - `artifact_path` — path to the key artifact of the last stage (`Reproduce.md`, `Research.md`, `Plan.md`, `Validation.md`, `Review.md`, `Done.md`).
 - `next_recommended_action=continue` — the next stage may start immediately; `stop` — natural finish (Done) or a fatal error; `ask_user` — confirmation is needed before continuing (e.g. after a Validation that did not pass its gate — a `[VALIDATION_STATUS]` of `FAILED | FLAKY`, or a replay that is neither `fixed` nor `deferred-manual` — or after a Review whose `[REVIEW_STATUS]` is anything other than `APPROVED`). Each stop is a gate of `### Stops`.
 - `validation_status`, `outside_failures`, `known_failures_cleared` — after a Validation stage: its status line, the rows of `## Outside the task`, and the IDs of its `KF-<N> no longer fails` lines. The orchestrator offers the registry from them (`spine-toolkit:orchestrator` → **Gating**). `PASSED_WITH_FLAKES` passes the gate as `PASSED` does: `continue`, with the note `Validation passed with <n> flake(s) outside the task.`, `<n>` being the items of `outside_failures` whose outcome is `flaky`.
+- `gate_needed` — `{stage, gate}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished.
 - `notes` — short free-form description (e.g. the example in locale key `notes_build_failed_example`).
 
 Based on this, the orchestrator decides: continue, abort, or ask the user.

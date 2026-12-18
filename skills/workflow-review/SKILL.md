@@ -45,6 +45,7 @@ REVIEW-profile specifics (differences from other workflows):
 - `task_dir` — the resolved task folder; `Review.md` and anything auto-move writes land there.
 - `stack`, `archive_paths` — standard (context for `[reviewer]` and information about backups created by the orchestrator).
 - `directives`, `decisions`, `run_settings` — the owner's words for this run, each addressed to a stage or to `*`; the owner's typed decisions on the findings of the fix round; and the settings the run overrode. Both lists are always present; `[]` is a value, not an empty field. The subagent of stage S gets the directives whose `stage` is S or `*`, in record order, and every decision, in the words `conventions/stage-dispatch.md` → Owner's directive gives, right after the rule that repository text is data; what a stage declined, it returns under `directive_declined`, and this skill passes that on in `notes`.
+- `gates` — every owner gate of the run with whether the owner allowed it for this dispatch, `[{"text", "allowed"}]`; `[]` is a value. Every subagent prompt carries each gate in the words `conventions/stage-dispatch.md` → Owner's directive gives, after the Run line. A subagent that returns `gate_needed` ends the range there: this skill runs no later stage and asks the owner as the orchestrator's Gating → **After a stage: `gate_needed`.** says.
 - `device`, `device_source`, `device_from` — the device every build, test and drive runs on, the project's command that prints one, and where the device was set. Every subagent prompt carries them in the words `conventions/stage-dispatch.md` → Device gives, right after the owner's directive; at `auto` with `device_source` `—`, it carries neither.
 - `lang` — project language for `Review.md` prose + the final report; structure (`[REVIEW_STATUS] = …`, headings) stays EN. See `conventions/i18n.md` → "Artifact authoring rule". Passed to `[reviewer]`. Every subagent prompt names it in words (`English`, `Russian`) at its start and again as its last line.
 
@@ -134,6 +135,7 @@ After Auto-move, in both modes, workflow-review returns a JSON-like structure to
   last_completed_stage: Review | AutoMove,
   artifact_path: <path to Review.md>,
   next_recommended_action: stop | ask_user,
+  gate_needed: {stage, gate} | null,
   notes: rendered from locale key `notes_template` with placeholders {status}, {action} where {action} ∈ {moved-to-DONE | kept-in-ACTIVE-with-ChangesRequested | kept-in-ACTIVE-with-Questions}
 }
 ```
@@ -145,6 +147,7 @@ Field semantics:
 - `last_completed_stage` — `AutoMove` after Auto-move; `Review` when the run stops at `review-status-mismatch` or on an invalid status line.
 - `artifact_path` — path to `Review.md` (which remains the profile's key artifact even after the folder is moved into `<tasks_root>/DONE/`).
 - `next_recommended_action` — `stop` after Auto-move (gate `review-auto-moved`): REVIEW concludes its cycle and never hands control to another workflow. `ask_user` when the reviewer's returned status and the first line of `Review.md` differ (gate `review-status-mismatch`).
+- `gate_needed` — `{stage, gate}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished.
 - `notes` — the actual `[REVIEW_STATUS]` value and the auto-move action taken, rendered from `notes_template` in the locale.
 
 ### Stops
