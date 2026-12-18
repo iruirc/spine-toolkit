@@ -254,7 +254,7 @@ expect_warning() { # $1 = substring of the warning
 
 @test "the Done prompt names the task root from the contract" {
   AG='{"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}'
-  contract="{\"task_id\": \"1\", \"task_dir\": \"/p/Work/tasks/ACTIVE/1-x\", \"tasks_root\": \"/p/Work/tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AG, \"start_stage\": \"Done\", \"stage_scope\": \"single\", \"walkthrough\": \"deep\", \"estimation\": \"on\", \"estimation_unit\": \"agent-run\", \"scale\": \"full\"}"
+  contract="{\"task_id\": \"1\", \"task_dir\": \"/p/Work/tasks/ACTIVE/1-x\", \"tasks_root\": \"/p/Work/tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $AG, \"start_stage\": \"Done\", \"stage_scope\": \"single\", \"done_review_status\": \"APPROVED\", \"walkthrough\": \"deep\", \"estimation\": \"on\", \"estimation_unit\": \"agent-run\", \"scale\": \"full\"}"
   out="$(node "$ROOT/tests/foundation/helpers/run-profile.js" "$T/workflows/profile-feature.js" "$contract" '{}')"
   prompt="$(node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const d = o.calls.find((c) => c.label === "done"); console.log(d ? d.prompt : "")' <<<"$out")"
   [ -n "$prompt" ] || { echo "no Done dispatch: $out"; return 1; }

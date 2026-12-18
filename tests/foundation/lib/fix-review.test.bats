@@ -181,14 +181,14 @@ replies_unfixed() { replies "$1" true | edit 'o[a[0] + ":R2"]["unfixed"] = json.
 @test "Done closes the findings a round left to it, and one it left open stops the run" {
   for pair in $PAIRS quick:Edit; do
     p="${pair%%:*}"; l="$(tr '[:upper:]' '[:lower:]' <<<"${pair#*:}")"
-    d="$(run_profile "$p" "$(contract Done '')" "$(replies "$l" true)" | prompt_of done)"
+    d="$(run_profile "$p" "$(contract Done ', "done_review_status": "APPROVED"')" "$(replies "$l" true)" | prompt_of done)"
     for f in 'Findings a fix round left to Done' '"**Left:** done"' '## Review findings closed' 'read every "Review fixes <n>" section' 'in any of them with a line of its own' \
              'left_open' 'keep them out of closed_findings, which counts ## For Done items only'; do
       grep -qF -- "$f" <<<"$d" || { echo "profile-$p: the Done prompt lost: $f"; return 1; }
     done
     if grep -qF 'last "Review fixes' <<<"$d"; then echo "profile-$p: Done reads only the last round"; return 1; fi
     rep="$(replies "$l" true | edit 'o["done"]["left_open"] = ["m3 — the retry check"]')"
-    out="$(run_profile "$p" "$(contract Done '')" "$rep")"
+    out="$(run_profile "$p" "$(contract Done ', "done_review_status": "APPROVED"')" "$rep")"
     [ "$(pick "o['result']['next_recommended_action']" <<<"$out")" = ask_user ] || { echo "profile-$p: Done with a finding left open did not stop: $(pick "o['result']" <<<"$out")"; return 1; }
     grep -qF 'left to Done by a fix round' <<<"$out" || { echo "profile-$p: the gate note names only Review's findings"; return 1; }
     grep -qF 'the retry check' <<<"$out" || { echo "profile-$p: the open finding is not named"; return 1; }

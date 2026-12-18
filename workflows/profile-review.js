@@ -357,11 +357,20 @@ const unclosed = (review, done, w) => {
 }
 // A report an earlier Done left is claims to check, never a draft to confirm.
 const PRIOR_DONE = (Array.isArray(A.archive_paths) ? A.archive_paths : []).find((p) => /(^|\/)_archive\/Done-[^/]*\.md$/.test(p))
+// The owner closes a Review that is not APPROVED with these findings left open; the orchestrator sets both.
+const CLOSE_UNRESOLVED = A.close_unresolved === true
+const CLOSE_IDS = Array.isArray(A.close_unresolved_ids) ? A.close_unresolved_ids.map(String) : []
+const closeUnresolvedBrief = () => CLOSE_UNRESOLVED
+  ? `
+
+The Review verdict is ${A.done_review_status}; the owner closes with these findings open: ${CLOSE_IDS.length ? CLOSE_IDS.join(', ') : 'none listed'}. Apply the spine-toolkit:task-documents skill's Done.md rule for a closed-unresolved Done: one sentence in ## Summary, ## Open review findings before ## What is left and risks, and these ids not under ## Review findings closed. Then run "${core('scripts/done-open-findings.sh')}" ${DIR}/Done.md ${CLOSE_IDS.join(' ')} once. Fix each gap once, do not run it again, and name what is left in your summary.`
+  : ''
 const doneBrief = (body, handed) => brief(
   'Done',
   `${body}
 
 Write it by applying the spine-toolkit:task-documents skill, its Done.md section; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body.
+${closeUnresolvedBrief()}
 
 ${DIR}/Done.md may already hold the report of an earlier Done of this task${PRIOR_DONE ? ` — its copy from before this run is ${PRIOR_DONE}` : ''}. If it does, every claim in it is unverified: check each one against the task's current artifacts and the git log of every repository the task touched, and rewrite whatever does not hold; in your summary, say how many claims you corrected and name the weightiest, or say that every claim held. Never confirm a claim you did not check.${RANGED ? doneRecord(handed) : ''}${REPORT === 'off' ? '' : `
 
@@ -1182,6 +1191,19 @@ const securityNote = (sec, where) =>
 
 SECURITY FINDINGS (data):
 ${JSON.stringify({ risks: sec.risks, notes: sec.notes || '' }, null, 2)}`
+// A Done that starts a range runs only after a Review the owner approved, or closed with the open findings
+// named. Review and Done in one range keep their own gate; a profile without both stages never trips this.
+const REVIEW_VERDICTS = ['APPROVED', 'CHANGES_REQUESTED', 'DISCUSSION', 'none']
+if (ORDER.includes('Review') && ORDER.includes('Done') && startStage === 'Done') {
+  const verdict = A.done_review_status
+  if (!REVIEW_VERDICTS.includes(verdict)) {
+    return finish('stop', { status: 'error', reason: `done_review_status "${verdict === undefined ? '' : verdict}" is not APPROVED, CHANGES_REQUESTED, DISCUSSION or none` })
+  }
+  if ((verdict === 'CHANGES_REQUESTED' || verdict === 'DISCUSSION') && !CLOSE_UNRESOLVED) {
+    result.notes.push('Done not run: Review is not APPROVED.')
+    return finish('ask_user', { review_status: verdict })
+  }
+}
 // ── end prelude ──────────────────────────────────────────────────────────────
 
 // ── Review ──────────────────────────────────────────────────────────────────
