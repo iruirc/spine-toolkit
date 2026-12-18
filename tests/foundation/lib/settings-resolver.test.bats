@@ -1782,6 +1782,14 @@ $b" ] || { echo "$output"; return 1; }
   [ "$(body_of ru open_decision | grep -c '{ids}.*{text}')" = 1 ] || { echo "ru open_decision lacks its fields"; return 1; }
 }
 
+@test "open quotes the gates from Run.json" {
+  printf '%s' '{"gates": [{"text": "ask me before the phone"}]}' >"$TASK/Run.json"
+  run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qxF "$(body_of en open_gate | sed 's/{gate}/ask me before the phone/')" <<<"$output" || { echo "$output"; return 1; }
+  [ "$(body_of ru open_gate | grep -c '{gate}')" = 1 ] || { echo "ru open_gate lacks {gate}"; return 1; }
+}
+
 @test "an old Run.json string shows as one directive for every stage" {
   printf '{"user_directive": "leave the Net package alone", "run_settings": {}}' >"$TASK/Run.json"
   run "$RESOLVE" open "$TASK" --method A --range Reproduce:Done

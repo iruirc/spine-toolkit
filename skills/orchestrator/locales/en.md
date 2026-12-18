@@ -254,6 +254,9 @@ Owner's directive, verbatim, to every stage: {directive}
 ## open_decision
 Owner's decision on findings {ids}, verbatim: {text}
 
+## open_gate
+Owner gate, verbatim — asked before any stage that does it: {gate}
+
 ## warn_directive_stage_unknown
 Warning: no stage of this run is called {stage}, so the directive above reaches no stage. To send it to one, type it again naming a stage listed above.
 

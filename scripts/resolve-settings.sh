@@ -1254,10 +1254,12 @@ def json_field(value):
 
 def contract_words(contract):
     directives, decisions = json_field(contract.get('directives')), json_field(contract.get('decisions'))
+    gates = json_field(contract.get('gates'))
     if directives is None:
         legacy = str(contract.get('user_directive') or '').strip()
         directives = [{'stage': '*', 'text': legacy}] if legacy else []
-    return (directives if isinstance(directives, list) else []), (decisions if isinstance(decisions, list) else [])
+    return (directives if isinstance(directives, list) else []), (decisions if isinstance(decisions, list) else []), \
+        (gates if isinstance(gates, list) else [])
 
 
 def untracked(file):
@@ -1268,12 +1270,12 @@ def untracked(file):
 
 # --run-file names the epic's file for a step it handed back: its directives are the epic's, its
 # decisions those of the step's own round (run-file.sh show --directives-from).
-directives, decisions = [], []
+directives, decisions, gates = [], [], []
 own_file = os.path.join(os.path.abspath(TARGET), 'Run.json')
 run_file = os.path.abspath(OPEN.get('run-file', own_file))
 epic_dir = os.path.dirname(run_file) if run_file != own_file else None
 if CONTRACT is not None:
-    directives, decisions = contract_words(CONTRACT)
+    directives, decisions, gates = contract_words(CONTRACT)
 else:
     own_ok = untracked(own_file)
     words_ok = untracked(run_file) if epic_dir else own_ok
@@ -1287,8 +1289,9 @@ else:
             words = json.loads(shown.stdout)
             directives = words['directives'] if words_ok else []
             decisions = words['decisions'] if own_ok else []
+            gates = words['gates'] if words_ok else []
         except (ValueError, KeyError, TypeError):
-            directives, decisions = [], []
+            directives, decisions, gates = [], [], []
             print('open: %s is not a readable JSON object, no directive in the block' % run_file,
                   file=sys.stderr)
 
@@ -1318,6 +1321,9 @@ def word_lines():
         ids = d.get('ids') if isinstance(d, dict) else None
         if isinstance(ids, list) and ids and str(d.get('text') or '').strip():
             lines.append(say('open_decision', ids=', '.join(str(i) for i in ids), text=str(d['text']).strip()))
+    for g in gates:
+        if isinstance(g, dict) and str(g.get('text') or '').strip():
+            lines.append(say('open_gate', gate=str(g['text']).strip()))
     return lines
 
 

@@ -91,10 +91,11 @@ message() { python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessa
 }
 
 @test "a dispatch's directives and decisions are lines of the block" {
-  hook Workflow "$(workflow '{"directives": [{"stage": "*", "text": "leave Net alone"}, {"stage": "Plan", "text": "split it"}], "decisions": [{"ids": ["m1", "m2"], "text": "take both"}]}')"
+  hook Workflow "$(workflow '{"directives": [{"stage": "*", "text": "leave Net alone"}, {"stage": "Plan", "text": "split it"}], "decisions": [{"ids": ["m1", "m2"], "text": "take both"}], "gates": [{"text": "ask me first", "allowed": false}]}')"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   line() { awk -v k="## $1" '$0==k{p=1;next} /^## /{p=0} p&&NF' "$ROOT/skills/orchestrator/locales/en.md"; }
   message | grep -qxF "$(line open_directive_all | sed 's/{directive}/leave Net alone/')" || { echo "$output"; return 1; }
   message | grep -qxF "$(line open_directive | sed 's/{stage}/Plan/; s/{directive}/split it/')" || { echo "$output"; return 1; }
   message | grep -qxF "$(line open_decision | sed 's/{ids}/m1, m2/; s/{text}/take both/')" || { echo "$output"; return 1; }
+  message | grep -qxF "$(line open_gate | sed 's/{gate}/ask me first/')" || { echo "$output"; return 1; }
 }
