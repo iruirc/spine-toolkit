@@ -240,7 +240,10 @@ const FIX_SCOPE = REDO_AFTER_VALIDATION
   : 'Then fix exactly these findings, nothing else, commit, and mark the phase ✅. '
 const FIX_NONE = REDO_AFTER_VALIDATION
   ? 'A redo always commits: the failures pass, or the fixes that break them are taken back.'
-  : 'Fixed none of them: commit nothing and return committed false, saying why.'
+  : RESUME_AFTER_GATE
+    // committed means the phase is recorded in a commit: a commit made before the gate records it.
+    ? 'If this dispatch fixed nothing more, commit nothing new and return committed true when the round already has a commit from before the gate — git log shows it —, false when it has none, saying why.'
+    : 'Fixed none of them: commit nothing and return committed false, saying why.'
 const FIX_ADDS = REDO_AFTER_VALIDATION ? 'unless a finding or a named failure asks for it' : 'unless a finding asks for it'
 // The fix phase is not in Plan.md yet, so its guidance says how to add it; any other phase keeps its own.
 const fixGuidance = (guidance) =>

@@ -250,7 +250,9 @@ S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; 
 @test "a gated fix round resumes as the same round and continues its R<n> row" {
   g="$(S_OF 'Gating' | tr '\n' ' ' | tr -s ' ')"
   for f in '**A fix round stopped at a gate.**' '`action = fix-review` with the same `fix_findings`, `fix_round` and `prior_review_status`' \
-           '`start_stage` the gated stage and `end_stage: Review`' 'continues its existing `R<n>` row' '`resume_after_gate`'; do
+           '`start_stage` the gated stage and `end_stage: Review`' 'continues its existing `R<n>` row' '`resume_after_gate`' \
+           'takes no new backup into `_archive/` and runs no `run-file.sh round`' \
+           '`archive_paths` the paths of the round'"'"'s first dispatch, the copies from before the round'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   c="$(S_OF 'Outbound Contract')"

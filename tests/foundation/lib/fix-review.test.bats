@@ -568,6 +568,9 @@ redo_contract() { contract "$1" ", \"action\": \"fix-review\", \"fix_findings\":
       grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: the resumed brief lost: $f"; return 1; }
     done
     if grep -qF 'not in Plan.md yet' <<<"$ph"; then echo "profile-$p: the resumed brief still adds the phase"; return 1; fi
+    grep -qF 'If this dispatch fixed nothing more, commit nothing new and return committed true when the round already has a commit from before the gate' <<<"$ph" \
+      || { echo "profile-$p: the resumed brief lost its own fixed-nothing rule"; return 1; }
+    if grep -qF 'commit nothing and return committed false' <<<"$ph"; then echo "profile-$p: the resumed brief still says commit nothing and return false"; return 1; fi
     ph="$(run_profile "$p" "$(redo_contract "$s" ", \"resume_after_gate\": \"g\", \"redo_after_validation\": \"$REDO_PATH\"")" "$(replies "$l" true)" | prompt_of "$l:R2")"
     grep -qF 'Redo after Validation:' <<<"$ph" || { echo "profile-$p: a redo lost its brief to the resume"; return 1; }
     for extra in ', "resume_after_gate": ""' ', "resume_after_gate": "  "'; do

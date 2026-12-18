@@ -1316,7 +1316,10 @@ needs it; options `gate_allow` and `gate_stop`.
   in neither that grant nor the answer just given.
 - **A fix round stopped at a gate.** When the dispatch that returned `gate_needed` was a fix round,
   the re-dispatch is the same round: `action = fix-review` with the same `fix_findings`, `fix_round`
-  and `prior_review_status`, `start_stage` the gated stage and `end_stage: Review`. When the gated
+  and `prior_review_status`, `start_stage` the gated stage and `end_stage: Review`. Being the same
+  round, it takes no new backup into `_archive/` and runs no `run-file.sh round`: it carries as
+  `archive_paths` the paths of the round's first dispatch, the copies from before the round, which a
+  revert, a redo and the carry-check read, and the round is already recorded. When the gated
   stage is the round's code stage, the round continues its existing `R<n>` row in `Plan.md` and adds
   none: the re-dispatch carries `resume_after_gate`, the gate's text (Outbound Contract), and the
   code stage's brief then says the phase is already there. Under Method B the main session names
