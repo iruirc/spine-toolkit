@@ -499,7 +499,7 @@ Review is not approved, so the run does not go on to Done by itself: name the fi
 The review has no finding {tokens}. Nothing was started; send the line again with the ids from the list.
 
 ## warn_fix_choice_unreadable
-Some findings in Review.md have no id, so they are listed by their titles and only "all" can take them:
+Review.md could not be read in full, the reasons are below. A finding without an id, if there is one, can be taken only with "all":
 {warnings}
 
 ## fix_choice_auq_intro
@@ -583,6 +583,10 @@ Resolve the Review's questions and findings
 ## review_not_approved_resolve_desc
 You decide each finding, then Research reworks its report and Review runs again
 
+## warn_research_review_unreadable
+Review.md could not be read in full, the reasons are below. A finding without an id, if there is one, is discussed by its title:
+{warnings}
+
 ## review_not_approved_close
 Close with findings open
 
@@ -590,7 +594,7 @@ Close with findings open
 Done runs now, and Done.md records the findings left open: {ids}
 
 ## review_not_approved_close_unreadable_desc
-Done runs now, and Done.md records the findings left open: {ids}. Findings without an id are not listed here
+Done runs now, and Done.md records the findings left open: {ids}. Findings without an id and repeats of an id already met are not in this list, and Done.md will not record them
 
 ## warn_done_open_findings_missing
 Done.md does not name every finding left open under ## Open review findings. The check found:
