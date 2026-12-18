@@ -144,6 +144,20 @@ build() {
     'report: Documents/Topic/Report.md: names the task 058-rework')" ]
 }
 
+@test "a step named without a number is searched only with .step" {
+  S="$P/Tasks/ACTIVE/052-form/address-form.step"
+  mkdir -p "$S"
+  printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](../../../../%s)\n' "$REPORT_REL" "$REPORT_REL" > "$S/Plan.md"
+  printf '# Done\n\n[r](../../../../%s)\n' "$REPORT_REL" > "$S/Done.md"
+  printf '# Report\n\nThe address-form screen, Sources/address-form/View.swift.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$S"
+  [ "$status" -eq 0 ]
+  printf '# Report\n\nFrom address-form.step.\n\n## Where sources disagree\n' > "$P/$REPORT_REL"
+  run "$LINT" "$S"
+  [ "$status" -eq 1 ]
+  [ "$output" = "report: Documents/Topic/Report.md: names the task address-form.step" ]
+}
+
 @test "a folder name with no letter is not searched" {
   T="$P/Tasks/ACTIVE/042"; mkdir -p "$T"
   printf '# Plan\n\n[REPORT_DECISION] = needed\n[REPORT_PATH] = %s\n\n[r](%s)\n' "$REPORT_REL" "$LINK" > "$T/Plan.md"

@@ -14,8 +14,8 @@ set -euo pipefail
 #             ("[x]: target"), stripped of "#anchor", URL-decoded, resolved against the folder of
 #             the artifact itself, equals <root>/<REPORT_PATH> after normalising the path;
 #   name      the report names no task: neither the task folder nor a folder above it inside the
-#             tasks root (up to, not including, the status folder), each also without a trailing
-#             ".step", matched as a whole token; a name with no letter is a number and is not
+#             tasks root (up to, not including, the status folder), a numbered step also without
+#             its trailing ".step", matched as a whole token; a name with no letter is a number and is not
 #             searched. A folder outside any status folder is searched by its own name only;
 #   section   the report has a heading "Where sources disagree" (any level, any case, a number
 #             prefix is fine), or its Russian form.
@@ -123,7 +123,8 @@ report = os.path.normpath(os.path.join(root, path))
 
 def task_names(folder):
     """[[form, ...]] per folder, deepest first: the task folder and every folder above it up to the
-    status folder, each as written and without a trailing ".step"; forms with no letter dropped."""
+    status folder, each as written and, for a step whose name starts with a digit, without its
+    trailing ".step"; forms with no letter dropped."""
     chain, here = [], folder
     while True:
         chain.append(os.path.basename(here))
@@ -136,7 +137,10 @@ def task_names(folder):
         here = parent
     out = []
     for n in chain:
-        forms = [n] + ([n[:-len('.step')]] if n.endswith('.step') else [])
+        # A numbered step (02-baseline.step, 2.perf.step) is also written without ".step"; a step
+        # named by a word alone (address-form.step) is not, since the word is the report's topic.
+        bare = n[:-len('.step')] if n.endswith('.step') else ''
+        forms = [n] + ([bare] if bare[:1].isdigit() else [])
         forms = [f for f in forms if re.search(r'[a-z]', f, re.I)]
         if forms:
             out.append(forms)
