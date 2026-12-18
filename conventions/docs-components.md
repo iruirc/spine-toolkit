@@ -40,8 +40,9 @@ format fed into a component, is refused by name.
 ## A name, not a path
 
 The name is the only way to refer to a component. A path can move and a repository can change;
-the name does not. The same reason a task is referred to by its full slug and not by
-`<tasks_root>/ACTIVE/<slug>` — the path breaks on the day the task closes.
+the name does not. The same reason a task is referred to, inside the tasks root, by its full slug and not
+by `<tasks_root>/ACTIVE/<slug>` — the path breaks on the day the task closes. A topic report names no task at
+all (`skills/task-report/SKILL.md` → `## The document`).
 
 ## One component, one home
 

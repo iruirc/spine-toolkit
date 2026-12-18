@@ -81,9 +81,9 @@ The required minimum, eight parts:
 5. **Where sources disagree** — both numbers and where each comes from, or the single word "none". The heading carries these words, or their Russian form in a Russian report; the lint looks for either.
 6. **What was not measured, and why.**
 7. **How to reproduce it, and where the raw data is.**
-8. **Sources.**
+8. **Sources** — only what the report's reader can open: raw data, the commands that repeat it, code, other documents.
 
-The source task is named by its **full slug** (`conventions/docs-components.md` → "A name, not a path"), never by a path `<tasks_root>/<STATUS>/…`: that path breaks the day the folder moves to `DONE/`. The lint checks that the report names the task folder.
+The report **names no task**: not its own, not its steps, not the epic above it, not a neighbour; not by name, number or path, and not through the task's artifacts (`Plan.md`, `Done.md` and the rest). The report outlives the task, and its reader may have no access to the tasks root, which can live in another repository. The link runs the other way: the task's artifacts link to the report (`## Links`). A decision the report gives other work is named by its topic — a scenario, an area of the code, a threshold — never by a step number, and a number in `Where sources disagree` is marked with the run that took it, not with the artifact that holds it. The lint finds the name of the task folder, and of each folder above it, in the report (`names the task`).
 
 The project owns everything beyond the minimum: a header (`Status`, `Synced`, `Owner`, `Source of truth`), further sections, the style of the tables. The style rules every task artifact follows are in the `artifact-reader` skill, and the report follows them too.
 
@@ -94,7 +94,7 @@ Before writing, read the example for the project's language: `examples/report.en
 When the decision is `update`, the report already holds numbers from an earlier step.
 
 - New numbers are written next to the old ones, never over them.
-- Each new column or section is labelled with the slug of the step that measured it.
+- Each new column or section is labelled with when and on what it was measured: the date, the build, the device.
 - Old numbers are not rewritten. One the new step makes stale is named in `Where sources disagree`, both numbers with where each comes from.
 - The conclusion and the summary table say which numbers they now rest on.
 

@@ -59,21 +59,22 @@ skill_section() { awk -v h="$1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   done
 }
 
-@test "The document requires the slug, not a task path" {
+@test "The document forbids task references and says the link runs from the task" {
   d="$(skill_section '## The document')"
   [ -n "$d" ] || { echo "no ## The document"; return 1; }
-  for token in 'slug' '<tasks_root>/<STATUS>' 'Where sources disagree' '`artifact-reader`' \
-               'examples/report.en.md' 'examples/report.ru.md'; do
+  for token in 'names no task' '`## Links`' 'Where sources disagree' '`artifact-reader`' \
+               'examples/report.en.md' 'examples/report.ru.md' 'names the task'; do
     grep -qF -- "$token" <<<"$d" || { echo "## The document does not name $token"; return 1; }
   done
+  ! grep -qF 'full slug' <<<"$d" || { echo "## The document still asks for the full slug"; return 1; }
 }
 
-@test "Updating keeps the old numbers and labels the new ones by step" {
+@test "Updating keeps the old numbers and labels the new ones by the measurement" {
   u="$(skill_section '## Updating')"
   [ -n "$u" ] || { echo "no ## Updating"; return 1; }
-  for token in 'slug' 'Where sources disagree'; do
-    grep -qF -- "$token" <<<"$u" || { echo "## Updating does not name $token"; return 1; }
-  done
+  grep -qF 'Where sources disagree' <<<"$u" || { echo "## Updating does not name Where sources disagree"; return 1; }
+  grep -qF 'when and on what' <<<"$u" || { echo "## Updating does not label by the measurement"; return 1; }
+  ! grep -qF 'slug' <<<"$u" || { echo "## Updating still labels by slug"; return 1; }
 }
 
 @test "Links carries the six Done steps, the ratchet and the lint, for both methods" {
