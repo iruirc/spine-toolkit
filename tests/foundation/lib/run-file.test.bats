@@ -56,6 +56,7 @@ decide() {
 unescape() { python3 -c 'import sys; print(sys.argv[1].encode("ascii").decode("unicode_escape"))' "$1"; }
 
 directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
+gate() { printf '%s' "$1" | "$RF" add-gate "$TASK"; }
 
 @test "a decision holds only the words said of its ids" {
   decide 'fix m1 m2: add a test; m6; m7: leave'
@@ -250,7 +251,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   decide 'm1: a'
   run "$RF" contract "$TASK"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"directives": [], "decisions": []}' ]
+  [ "$output" = '{"directives": [], "decisions": [], "gates": []}' ]
 }
 
 @test "an unknown or missing id leaves the file as it was" {
@@ -330,7 +331,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 @test "an empty old string directive reads as none" {
   printf '%s' '{"user_directive":""}' >"$RUN"
   run "$RF" contract "$TASK"
-  [ "$output" = '{"directives": [], "decisions": []}' ]
+  [ "$output" = '{"directives": [], "decisions": [], "gates": []}' ]
 }
 
 @test "init writes the request, range, settings and start" {
@@ -402,10 +403,10 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
 @test "no file is empty lists; an unreadable one is exit 2" {
   run "$RF" contract "$TASK"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"directives": [], "decisions": []}' ]
+  [ "$output" = '{"directives": [], "decisions": [], "gates": []}' ]
   run "$RF" show "$TASK"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"directives": [], "decisions": [], "run_settings": {}, "started": ""}' ]
+  [ "$output" = '{"directives": [], "decisions": [], "gates": [], "run_settings": {}, "started": ""}' ]
   printf '%s' 'not json {' >"$RUN"
   run --separate-stderr "$RF" contract "$TASK"
   [ "$status" -eq 2 ]
@@ -443,7 +444,7 @@ directive() { printf '%s' "$2" | "$RF" add-directive "$TASK" --stage "$1"; }
   run "$RF" show "$TASK"
   [ "$status" -eq 0 ]
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/s.json"
-  [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'sorted(d)')" = '["decisions","directives","run_settings","started"]' ]
+  [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'sorted(d)')" = '["decisions","directives","gates","run_settings","started"]' ]
   [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["run_settings"]')" = '{"drive_app":"off"}' ]
   [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["directives"]')" = '[{"stage":"Review","text":"look at the cache"}]' ]
   [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["started"]')" = "$(jv "$RUN" 'd["started"]')" ]
@@ -502,6 +503,96 @@ PY
   [ "$status" -eq 2 ]
   run "$RF" add-decision "$TASK"
   [ "$status" -eq 2 ]
+  run "$RF" add-gate
+  [ "$status" -eq 2 ]
+  run "$RF" drop-gate "$TASK"
+  [ "$status" -eq 2 ]
+  run "$RF" grant "$TASK" --gate
+  [ "$status" -eq 2 ]
+}
+
+@test "the same gate is not added twice and keeps no trailing newline" {
+  printf 'ask me before the phone\n' | "$RF" add-gate "$TASK"
+  gate 'ask me before the phone'
+  [ "$(jv "$RUN" 'd["gates"]')" = '[{"text":"ask me before the phone"}]' ]
+}
+
+@test "an empty gate adds nothing" {
+  run gate ''
+  [ "$status" -eq 0 ]
+  [ ! -e "$RUN" ]
+}
+
+@test "contract prints every gate with whether the grant allows it" {
+  gate a; gate b
+  "$RF" grant "$TASK" --gate 1
+  run "$RF" contract "$TASK"
+  [ "$output" = '{"directives": [], "decisions": [], "gates": [{"text": "a", "allowed": false}, {"text": "b", "allowed": true}]}' ]
+}
+
+@test "grant rewrites the whole set, and no --gate empties it" {
+  gate a; gate b
+  "$RF" grant "$TASK" --gate 0 --gate 1
+  "$RF" grant "$TASK" --gate 1
+  [ "$(jv "$RUN" 'd["grant"]')" = '[1]' ]
+  "$RF" grant "$TASK"
+  [ "$(jv "$RUN" 'd.get("grant", [])')" = '[]' ]
+}
+
+@test "grant with nothing to grant writes no file" {
+  run "$RF" grant "$TASK"
+  [ "$status" -eq 0 ]
+  [ ! -e "$RUN" ]
+  directive '*' x
+  before="$(cat "$RUN")"
+  run "$RF" grant "$TASK"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$RUN")" = "$before" ]
+  run "$RF" grant "$TASK" --gate 0
+  [ "$status" -eq 2 ]
+}
+
+@test "drop-gate shifts the grant and drops a granted gate from it" {
+  gate a; gate b; gate c
+  "$RF" grant "$TASK" --gate 0 --gate 2
+  "$RF" drop-gate "$TASK" --gate 0
+  [ "$(jv "$RUN" 'd["gates"]')" = '[{"text":"b"},{"text":"c"}]' ]
+  [ "$(jv "$RUN" 'd["grant"]')" = '[1]' ]
+}
+
+@test "an index that names no gate is exit 2 and changes nothing" {
+  gate a
+  before="$(cat "$RUN")"
+  run "$RF" grant "$TASK" --gate 1;      [ "$status" -eq 2 ]
+  run "$RF" drop-gate "$TASK" --gate 3;  [ "$status" -eq 2 ]
+  run "$RF" grant "$TASK" --gate x;      [ "$status" -eq 2 ]
+  [ "$(cat "$RUN")" = "$before" ]
+}
+
+@test "a step takes the epic's gates and its own grant" {
+  E="$BATS_TEST_TMPDIR/epic"; S="$E/1.a.step"; mkdir -p "$S"
+  printf '%s' 'ask me before the phone' | "$RF" add-gate "$E"
+  run "$RF" contract "$S" --directives-from "$E"
+  [ "$output" = '{"directives": [], "decisions": [], "gates": [{"text": "ask me before the phone", "allowed": false}]}' ]
+  "$RF" grant "$S" --gates-from "$E" --gate 0
+  run "$RF" contract "$S" --directives-from "$E"
+  [[ "$output" == *'"allowed": true'* ]] || { echo "$output"; return 1; }
+}
+
+@test "a gates field that is not a list of texts is unreadable" {
+  printf '%s' '{"gates": ["a"]}' >"$RUN"
+  run "$RF" contract "$TASK"; [ "$status" -eq 2 ]
+  printf '%s' '{"gates": [{"text": "a"}], "grant": ["0"]}' >"$RUN"
+  run "$RF" contract "$TASK"; [ "$status" -eq 2 ]
+}
+
+@test "a file of the old shape has no gates, and a directive write keeps the gates" {
+  printf '%s' '{"directives": [{"stage": "*", "text": "x"}]}' >"$RUN"
+  run "$RF" contract "$TASK"
+  [[ "$output" == *'"gates": []'* ]] || { echo "$output"; return 1; }
+  gate a
+  directive '*' y
+  [ "$(jv "$RUN" 'd["gates"]')" = '[{"text":"a"}]' ]
 }
 
 # retitle <id> <new title>: Review.md rewritten so the finding <id> has another title.
@@ -520,7 +611,7 @@ PY
   [ "$(jv "$RUN" 'd["decisions"][0]["titles"]')" = '{"m1":"Label overlaps the price","m2":"Icon is a pixel off"}' ]
   "$RF" round "$TASK" --review "$R" --n 1 --findings m1 m2
   run "$RF" contract "$TASK"
-  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1", "m2"], "text": "a"}]}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1", "m2"], "text": "a"}], "gates": []}' ] || { echo "$output"; return 1; }
   run "$RF" show "$TASK"
   [[ "$output" != *titles* ]] || { echo "$output"; return 1; }
 }
@@ -540,7 +631,7 @@ PY
   retitle m1 'Price is clipped'
   "$RF" round "$TASK" --review "$R" --n 2 --findings m1
   run "$RF" contract "$TASK"
-  [ "$output" = '{"directives": [], "decisions": []}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [], "decisions": [], "gates": []}' ] || { echo "$output"; return 1; }
   [ "$(jv "$RUN" 'd["decisions"]')" = '[]' ]
 }
 
@@ -589,7 +680,7 @@ PY
   "$RF" round "$TASK" --review "$R" --n 1 --findings m1
   run "$RF" contract "$TASK" --directives-from "$EPIC"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": [{"ids": ["m1"], "text": "a"}]}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": [{"ids": ["m1"], "text": "a"}], "gates": []}' ] || { echo "$output"; return 1; }
   run "$RF" show "$TASK" --directives-from "$EPIC"
   printf '%s' "$output" >"$BATS_TEST_TMPDIR/s.json"
   [ "$(jv "$BATS_TEST_TMPDIR/s.json" 'd["directives"]')" = '[{"stage":"*","text":"leave Net"}]' ]
@@ -602,11 +693,11 @@ PY
   decide 'm1: a'
   "$RF" round "$TASK" --review "$R" --n 1 --findings m1
   run "$RF" contract "$TASK" --directives-from "$EPIC"
-  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1"], "text": "a"}]}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [], "decisions": [{"ids": ["m1"], "text": "a"}], "gates": []}' ] || { echo "$output"; return 1; }
   printf '%s' 'leave Net' | "$RF" add-directive "$EPIC" --stage '*'
   rm "$RUN"
   run "$RF" contract "$TASK" --directives-from "$EPIC"
-  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": []}' ] || { echo "$output"; return 1; }
+  [ "$output" = '{"directives": [{"stage": "*", "text": "leave Net"}], "decisions": [], "gates": []}' ] || { echo "$output"; return 1; }
   printf '%s' 'not json {' >"$EPIC/Run.json"
   run "$RF" contract "$TASK" --directives-from "$EPIC"
   [ "$status" -eq 2 ]

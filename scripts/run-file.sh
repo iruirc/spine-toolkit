@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Keeps a run's own words in <task dir>/Run.json: the owner's free directives, each addressed to a
-# stage, and the owner's decisions on review findings, each keyed by the finding ids it names. The
+# stage, the owner's decisions on review findings, each keyed by the finding ids it names, and the
+# owner's gates ("ask me before X") with the grant, the gates the next dispatch may pass. The
 # one reader and writer of that file; the orchestrator never edits it by hand.
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → The run's own words.
 #
@@ -12,6 +13,18 @@
 #        scripts/run-file.sh add-directive <task dir> --stage <name|*>   (the text on stdin)
 #          Appends a directive for the stage, or for every stage with "*". The same stage and text
 #          is not added twice, and an empty text adds nothing. Exit 0; 2 usage, an unreadable file.
+#        scripts/run-file.sh add-gate <task dir>   (the text on stdin)
+#          Appends a gate. The same text is not added twice, and an empty text adds nothing and
+#          creates no file. Exit 0; 2 usage, an unreadable file.
+#        scripts/run-file.sh drop-gate <task dir> --gate <n>
+#          Removes gate n (0-based), drops n from the grant and lowers every grant index above it by
+#          one. Exit 0; 2 usage, n not an index of the gates, an unreadable file.
+#        scripts/run-file.sh grant <task dir> [--gates-from <epic dir>] [--gate <n>]…
+#          Sets the grant to exactly the given gate indices, sorted and unique; none is the empty
+#          grant. A step's grant indexes the epic's gates: with --gates-from the indices are checked
+#          against the epic's file and the grant is written into the step's own. With no --gate and
+#          no gates to grant, nothing is written, so a run without words keeps no file. Exit 0; 2
+#          usage, an index that names no gate, an unreadable file.
 #        scripts/run-file.sh add-decision <task dir> --review <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
 #          Runs fix-choice.sh parse with the review, --only and --prompt, the reply on its stdin, and passes
 #          its output on, the "dropped" lines of an echoed prompt included. On exit 0 the ids it names -
@@ -41,14 +54,15 @@
 #          before they were kept, stays as it is. Exit 0; 2 usage, a missing review, an unreadable
 #          file.
 #        scripts/run-file.sh contract <task dir> [--directives-from <epic dir>]
-#          Prints {"directives": [{"stage", "text"}…], "decisions": [{"ids", "text"}…]}: every
-#          directive; of the decisions those with an id in the round's findings, each with only
-#          those ids. No round, no decision. No file is two empty lists. With --directives-from,
-#          for a step an epic handed back, the directives are those of the epic's file and the
-#          decisions those of the step's own; either file missing leaves its list empty.
+#          Prints {"directives": [{"stage", "text"}…], "decisions": [{"ids", "text"}…], "gates":
+#          [{"text", "allowed"}…]}: every directive; of the decisions those with an id in the
+#          round's findings, each with only those ids; every gate, "allowed" when the grant names
+#          it. No round, no decision. No file is three empty lists. With --directives-from, for a
+#          step an epic handed back, the directives and gate texts are those of the epic's file, the
+#          decisions and the grant those of the step's own; either file missing leaves its list empty.
 #          Exit 0; 2 usage, an unreadable file.
 #        scripts/run-file.sh show <task dir> [--directives-from <epic dir>]
-#          The same, plus "run_settings" and "started" of the task's own file, for the opening
+#          The same, plus "run_settings" and "started" after "gates", of the task's own file, for the opening
 #          block and the question about resuming. Exit 0; 2 usage, an unreadable file.
 #        scripts/run-file.sh delete <task dir>
 #          Removes the file. Exit 0.
@@ -70,8 +84,8 @@ sys.path.insert(0, os.path.join(HERE, 'lib'))
 from fix_reply import read_reply
 from prompt_echo import strip_echo
 from review_findings import read as read_findings
-USAGE = ('usage: run-file.sh init|set-range|add-directive|add-decision|round|contract|show|delete '
-         '<task dir> ...')
+USAGE = ('usage: run-file.sh init|set-range|add-directive|add-gate|drop-gate|grant|add-decision|round|'
+         'contract|show|delete <task dir> ...')
 
 
 def die(code, message):
@@ -119,8 +133,8 @@ def typed():
 
 
 args = sys.argv[2:]
-if len(args) < 2 or args[0] not in ('init', 'set-range', 'add-directive', 'add-decision', 'round',
-                                    'contract', 'show', 'delete'):
+if len(args) < 2 or args[0] not in ('init', 'set-range', 'add-directive', 'add-gate', 'drop-gate',
+                                    'grant', 'add-decision', 'round', 'contract', 'show', 'delete'):
     usage()
 cmd, task, rest = args[0], args[1], args[2:]
 path = os.path.join(task, 'Run.json')
@@ -146,6 +160,8 @@ def load(at=None):
     for key in ('directives', 'decisions'):
         if key in doc and not isinstance(doc[key], list):
             die(2, '%s: unreadable: "%s" is not a list' % (file, key))
+    gates_of(doc, file)
+    grant_of(doc, None, file)
     for d in doc.get('decisions', []):
         if isinstance(d, dict) and 'ids' in d and not strings(d['ids']):
             die(2, '%s: unreadable: a decision\'s "ids" is not a list of strings' % file)
@@ -171,6 +187,26 @@ def directives_of(doc, file=None):
         return head + [{'stage': d['stage'], 'text': d['text']} for d in doc.get('directives', [])]
     except (TypeError, KeyError):
         die(2, '%s: unreadable: a directive without stage and text' % (file or path))
+
+
+def gates_of(doc, file=None):
+    """The gate texts of doc; file names the Run.json doc was read from, for the error (the task's
+    by default)."""
+    gates = doc.get('gates', [])
+    if not (isinstance(gates, list) and all(
+            isinstance(g, dict) and isinstance(g.get('text'), str) for g in gates)):
+        die(2, '%s: unreadable: "gates" is not a list of texts' % (file or path))
+    return [g['text'] for g in gates]
+
+
+def grant_of(doc, n_gates=None, file=None):
+    """The granted gate indices of doc, sorted; with n_gates, only those that name one of that many
+    gates. file as in gates_of."""
+    grant = doc.get('grant', [])
+    if not (isinstance(grant, list) and all(
+            isinstance(i, int) and not isinstance(i, bool) for i in grant)):
+        die(2, '%s: unreadable: "grant" is not a list of numbers' % (file or path))
+    return sorted(i for i in set(grant) if n_gates is None or 0 <= i < n_gates)
 
 
 def decision(ids, text, titles=None):
@@ -200,12 +236,15 @@ def review_titles(review):
     return titles
 
 
-ORDER = ('request', 'run_settings', 'directives', 'decisions', 'round', 'range', 'started')
+ORDER = ('request', 'run_settings', 'directives', 'decisions', 'gates', 'grant', 'round', 'range',
+         'started')
 
 
 def save(doc, directives, decisions):
-    """Writes the whole file anew; the old string directive is already among the directives."""
-    doc = {k: v for k, v in doc.items() if k != 'user_directive'}
+    """Writes the whole file anew; the old string directive is already among the directives. The
+    gates and the grant are those of doc, written only when not empty."""
+    doc = {k: v for k, v in doc.items() if k != 'user_directive' and not (
+        k in ('gates', 'grant') and not v)}
     doc['directives'], doc['decisions'] = directives, decisions
     out = {k: doc[k] for k in ORDER if k in doc}
     out.update({k: v for k, v in doc.items() if k not in out})
@@ -227,8 +266,8 @@ def save(doc, directives, decisions):
 
 
 def contract(doc, words=None, words_file=None):
-    """The two lists; the directives of words (the epic's file, read from words_file) when given,
-    else of doc."""
+    """The three lists; the directives and gates of words (the epic's file, read from words_file)
+    when given, else of doc. A gate is allowed by the grant of doc."""
     rnd = doc.get('round')
     live = rnd.get('findings', []) if isinstance(rnd, dict) else []
     decisions = []
@@ -236,8 +275,11 @@ def contract(doc, words=None, words_file=None):
         ids = [i for i in d['ids'] if i in live]
         if ids:
             decisions.append({'ids': ids, 'text': d['text']})
+    gates = gates_of(doc, path) if words is None else gates_of(words, words_file)
+    granted = grant_of(doc, len(gates), path)
     return {'directives': directives_of(doc, path) if words is None else directives_of(words, words_file),
-            'decisions': decisions}
+            'decisions': decisions,
+            'gates': [{'text': g, 'allowed': n in granted} for n, g in enumerate(gates)]}
 
 
 def say(obj):
@@ -249,6 +291,13 @@ def need_range(value):
         return json.loads(value)
     except ValueError:
         usage('--range is not json')
+
+
+def need_index(value):
+    """A gate index from its --gate text."""
+    if not re.fullmatch(r'\d+', value):
+        usage('--gate is not an index: %s' % value)
+    return int(value)
 
 
 if cmd == 'delete':
@@ -305,6 +354,43 @@ elif cmd == 'add-directive':
     entry = {'stage': opt['--stage'], 'text': text}
     if text.strip() and entry not in directives:
         save(doc, directives + [entry], decisions_of(doc))
+
+elif cmd == 'add-gate':
+    parse(rest, {})
+    text = typed()
+    doc = load()
+    gates = gates_of(doc)
+    if text.strip() and text not in gates:
+        doc['gates'] = [{'text': g} for g in gates + [text]]
+        save(doc, directives_of(doc), decisions_of(doc))
+
+elif cmd == 'drop-gate':
+    opt = parse(rest, {'--gate': 'one'})
+    if '--gate' not in opt:
+        usage('drop-gate needs --gate')
+    n = need_index(opt['--gate'])
+    doc = load()
+    gates = gates_of(doc)
+    if n >= len(gates):
+        die(2, 'no gate %d: the file has %d' % (n, len(gates)))
+    doc['gates'] = [{'text': g} for i, g in enumerate(gates) if i != n]
+    doc['grant'] = [i - 1 if i > n else i for i in grant_of(doc) if i != n]
+    save(doc, directives_of(doc), decisions_of(doc))
+
+elif cmd == 'grant':
+    opt = parse(rest, {'--gate': 'repeat', '--gates-from': 'one'})
+    doc = load()
+    source = opt.get('--gates-from')
+    count = len(gates_of(load(source), os.path.join(source, 'Run.json')) if source else gates_of(doc))
+    chosen = sorted({need_index(v) for v in opt.get('--gate', [])})
+    for i in chosen:
+        if i >= count:
+            die(2, 'no gate %d: there are %d' % (i, count))
+    # A run without words keeps no file: nothing to grant, nothing to clear, nothing written.
+    if not chosen and (count == 0 or not doc.get('grant')):
+        sys.exit(0)
+    doc['grant'] = chosen
+    save(doc, directives_of(doc), decisions_of(doc))
 
 elif cmd == 'add-decision':
     opt = parse(rest, {'--review': 'one', '--only': 'many', '--prompt': 'one'})
