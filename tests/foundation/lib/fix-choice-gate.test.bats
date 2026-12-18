@@ -1108,3 +1108,16 @@ fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dr
     || { echo "done_only paragraph: no exception"; return 1; }
   ! grep -qF -- 'a finding of the rule above on `ref=1` aside' <<<"$g" || { echo "exit-1 bullet keeps the hedge"; return 1; }
 }
+
+@test "a repeated id stands for every finding that has it" {
+  g="$(section "$S" 'Gating')"
+  line() { grep -F -- "$1" <<<"$g" | head -1; }
+  grep -qF 'prints both, each on its own line' <<<"$(line '1. Run `<core root>/scripts/fix-choice.sh list')" || { echo "step 1 is silent on a repeat"; return 1; }
+  grep -qF 'stands once in {line}' <<<"$(line '3. The typed line stands in for the window')" || { echo "step 3 is silent on a repeat"; return 1; }
+  grep -qF 'every finding with that id' <<<"$(line '5. A typed reply')" || { echo "step 5 is silent on a repeat"; return 1; }
+  grep -qF 'a repeat included' <<<"$(line '   - exit 1 — the reply names and leaves no finding')" || { echo "all does not take a repeat"; return 1; }
+  grep -qF 'every finding of a repeated id' <<<"$(line '6. `fix_findings` are')" || { echo "step 6 is silent on a repeat"; return 1; }
+  grep -qF 'each id once' <<<"$(line '**The close option.**')" || { echo "the close option is silent on a repeat"; return 1; }
+  grep -qF 'go to the round together' <<<"$(key en warn_fix_choice_unreadable)" || { echo "en warning is silent on a repeat"; return 1; }
+  grep -qF "$(unescape '\u0438\u0434\u0443\u0442 \u0432 \u0440\u0430\u0443\u043d\u0434 \u0432\u043c\u0435\u0441\u0442\u0435')" <<<"$(key ru warn_fix_choice_unreadable)" || { echo "ru warning is silent on a repeat"; return 1; }
+}

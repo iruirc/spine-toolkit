@@ -663,6 +663,48 @@ PY
   [ "$(jv "$RUN" 'd["decisions"]')" = '[{"ids":["m1"],"text":"m1: a"}]' ]
 }
 
+# repeat_m1 <title>: Review.md gets a second finding m1 with that title, right after the first.
+repeat_m1() {
+  python3 - "$R" "$1" <<'PY'
+import sys
+path, title = sys.argv[1:]
+text = open(path, encoding='utf-8').read()
+first = '- **m1 — Label overlaps the price**\n'
+assert first in text
+text = text.replace(first, first + '- **m1 — %s**\n' % title, 1)
+open(path, 'w', encoding='utf-8').write(text)
+PY
+}
+
+@test "a decision on a repeated id keeps both titles and survives the round" {
+  repeat_m1 'Price is clipped'
+  decide 'm1: a'
+  [ "$(jv "$RUN" 'd["decisions"][0]["titles"]')" = '{"m1":["Label overlaps the price","Price is clipped"]}' ]
+  "$RF" round "$TASK" --review "$R" --n 1 --findings m1
+  run "$RF" contract "$TASK"
+  printf '%s' "$output" >"$BATS_TEST_TMPDIR/c.json"
+  [ "$(jv "$BATS_TEST_TMPDIR/c.json" 'd["decisions"]')" = '[{"ids":["m1"],"text":"a"}]' ] || { echo "$output"; return 1; }
+}
+
+@test "a re-review that removes the repeat drops the decision on it" {
+  repeat_m1 'Price is clipped'
+  decide 'm1: a'
+  python3 - "$R" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p, encoding='utf-8').read().replace('- **m1 — Price is clipped**\n', '')
+open(p, 'w', encoding='utf-8').write(t)
+PY
+  "$RF" round "$TASK" --review "$R" --n 2 --findings m1
+  [ "$(jv "$RUN" 'd["decisions"]')" = '[]' ]
+}
+
+@test "titles that are a list of strings load" {
+  printf '%s' '{"decisions": [{"ids": ["m1"], "text": "a", "titles": {"m1": ["x", "y"]}}]}' >"$RUN"
+  run "$RF" contract "$TASK"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+}
+
 @test "round needs a review that is there" {
   run "$RF" round "$TASK" --n 1 --findings m1
   [ "$status" -eq 2 ]
@@ -710,6 +752,7 @@ PY
              '{"decisions": [{"ids": [1], "text": "a"}]}' \
              '{"decisions": [{"ids": ["m1"], "text": "a", "titles": ["x"]}]}' \
              '{"decisions": [{"ids": ["m1"], "text": "a", "titles": {"m1": 2}}]}' \
+             '{"decisions": [{"ids": ["m1"], "text": "a", "titles": {"m1": [2]}}]}' \
              '{"round": [1]}' \
              '{"round": {"n": 1, "findings": "m1"}}' \
              '{"round": {"n": 1, "findings": [1]}}'; do

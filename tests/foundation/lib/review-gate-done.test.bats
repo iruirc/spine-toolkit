@@ -274,16 +274,19 @@ locale_key() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$ROOT/skill
 @test "the RESEARCH stop warns of an unreadable Review without the code profiles' \"all\"" {
   p="$(grep -F '**After Review: RESEARCH not approved.**' <<<"$(gating)")"
   if grep -qF 'warn_fix_choice_unreadable' <<<"$p"; then echo "the RESEARCH stop still prints the code profiles' warning"; return 1; fi
-  grep -qF 'only the first' <<<"$p" || { echo "the RESEARCH stop does not say list keeps only the first of a repeated id"; return 1; }
+  if grep -qF 'only the first' <<<"$p"; then echo "the RESEARCH stop still says list keeps only the first of a repeated id"; return 1; fi
+  grep -qF 'each on its own line' <<<"$p" || { echo "the RESEARCH stop does not say a repeat stands on its own line"; return 1; }
   en="$(locale_key en warn_research_review_unreadable)"; ru="$(locale_key ru warn_research_review_unreadable)"
   [ -n "$en" ] && [ -n "$ru" ] || { echo "a locale lacks warn_research_review_unreadable"; return 1; }
   if grep -qF '"all"' <<<"$en" || grep -qF "$(unescape '\u00ab\u0432\u0441\u0435\u00bb')" <<<"$ru"; then echo "the RESEARCH warning names the answer all"; return 1; fi
   grep -qF '{warnings}' <<<"$en" && grep -qF '{warnings}' <<<"$ru" || { echo "the RESEARCH warning lacks {warnings}"; return 1; }
 }
 
-@test "the unreadable-Review texts hold for every cause of exit 2, a repeated id included" {
-  grep -qF 'repeat' <<<"$(locale_key en review_not_approved_close_unreadable_desc)" || { echo "en close description is silent on a repeated id"; return 1; }
-  grep -qF "$(unescape '\u043f\u043e\u0432\u0442\u043e\u0440')" <<<"$(locale_key ru review_not_approved_close_unreadable_desc)" || { echo "ru close description is silent on a repeated id"; return 1; }
+@test "the close description no longer speaks of repeats; the RESEARCH warning does" {
+  if grep -qF 'repeat' <<<"$(locale_key en review_not_approved_close_unreadable_desc)"; then echo "en close description still speaks of a repeated id"; return 1; fi
+  if grep -qF "$(unescape '\u043f\u043e\u0432\u0442\u043e\u0440')" <<<"$(locale_key ru review_not_approved_close_unreadable_desc)"; then echo "ru close description still speaks of a repeated id"; return 1; fi
+  grep -qF 'share an id' <<<"$(locale_key en warn_research_review_unreadable)" || { echo "en RESEARCH warning is silent on a repeated id"; return 1; }
+  grep -qF "$(unescape '\u043e\u0434\u043d\u0438\u043c id')" <<<"$(locale_key ru warn_research_review_unreadable)" || { echo "ru RESEARCH warning is silent on a repeated id"; return 1; }
   if grep -qF 'have no id, so' <<<"$(locale_key en warn_fix_choice_unreadable)"; then echo "en warning still blames a missing id"; return 1; fi
   if grep -qF "$(unescape '\u043d\u0435\u0442 id, \u043f\u043e\u044d\u0442\u043e\u043c\u0443')" <<<"$(locale_key ru warn_fix_choice_unreadable)"; then echo "ru warning still blames a missing id"; return 1; fi
 }

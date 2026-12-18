@@ -255,3 +255,16 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
     grep -qF -- "$t" <<<"$item" || { echo "workflow-bug Reproduce does not name $t"; return 1; }
   done
 }
+
+@test "the Review brief of the six profiles runs list until it exits other than 2" {
+  for p in feature bug refactor test quick research; do
+    b="$(stage_brief "$p" Review)"
+    [ "$(count "$(sentence_2 Review)\${FINDING_IDS_CHECK}" <<<"$b")" = 1 ] || { echo "$p: the Review brief lacks the id check after the lint"; return 1; }
+    s="$ROOT/skills/workflow-$p/SKILL.md"
+    grep -qF 'fix-choice.sh list' "$s" && grep -qF 'while it exits 2' "$s" || { echo "$p: SKILL.md lacks the id check"; return 1; }
+  done
+  for p in review epic; do
+    if grep -qF '${FINDING_IDS_CHECK}' "$ROOT/workflows/profile-$p.js"; then echo "$p uses the id check"; return 1; fi
+  done
+  grep -qF 'Review is not finished while it exits 2.' "$ROOT/workflow-src/prelude.js" || { echo "the prelude lacks the id check"; return 1; }
+}
