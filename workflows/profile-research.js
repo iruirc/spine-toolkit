@@ -1327,6 +1327,15 @@ if (EXPERIMENT !== 'on' && EXPERIMENT !== 'off') {
 }
 let experiment = null
 
+// The Review this Research is reworked against (the owner chose "resolve" on a Review that was not
+// APPROVED): the path of the archived Review.md, "" when this run is no rework. RESEARCH reads it here
+// alone, never in the shared prelude. The orchestrator writes the owner's decisions to Questions.md
+// under [Review] before it dispatches.
+const REVIEW_REWORK = typeof A.review_rework === 'string' ? A.review_rework.trim() : ''
+const REWORK_BRIEF = REVIEW_REWORK
+  ? `This is a rework, not a first pass. ${DIR}/Research.md exists and a Review did not approve it. Rework ${DIR}/Research.md so it answers every finding of the Review at ${REVIEW_REWORK}. The owner answered those findings one by one; their decisions are the [Review] entries of ${DIR}/Questions.md, and they are binding: apply each as written and do not argue it. A finding the owner skipped, with no [Review] entry, you close by your own judgment. A finding the owner deferred stays open: do not act on it, and name it in Research.md. Keep what the Review did not fault.\n\n`
+  : ''
+
 const DESK = 'The invariant of this profile: you modify NO source code and write no file other than Research.md. When you find yourself wanting to apply a fix, write it down as a follow-up item instead — that is the deliverable here.'
 
 const EXPERIMENT_RULES = `The owner of this task permitted an experiment: this run's research_experiment is on. No code from this task lands in the project; within that, you may change code, build it and run it, under these rules (skills/workflow-research/SKILL.md § 2c):
@@ -1385,7 +1394,7 @@ if (runs('Research')) {
   const research = await agent(
     brief(
       'Research',
-      `Investigate what ${DIR}/Task.md asks and write ${DIR}/Research.md with these headings, in this order:
+      `${REWORK_BRIEF}Investigate what ${DIR}/Task.md asks and write ${DIR}/Research.md with these headings, in this order:
 
 ## Short answer — first, ahead of the rest: one or two sentences, in words, per question Task.md asks, each naming the question it answers.
 ## Goal — what this research has to answer, one paragraph.

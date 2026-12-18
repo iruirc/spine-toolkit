@@ -110,3 +110,37 @@ done_run() {
   done
   grep -qF "ORDER.includes('Review') && ORDER.includes('Done')" "$ROOT/workflow-src/prelude.js"
 }
+
+# contract_rework [<review_rework value>]: Research through Review; the value is left out when none is given.
+contract_rework() {
+  local extra=""
+  [ $# -eq 0 ] || extra="$(printf ', "review_rework": "%s"' "$1")"
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": %s, "start_stage": "Research", "end_stage": "Review", "stage_scope": "forward"%s}' "$AGENTS" "$extra"
+}
+
+RESEARCH_REPLY='{"research": {"ok": true, "artifact_path": "r", "summary": "s", "follow_up_count": 0}}'
+
+@test "review_rework briefs Research with the archived Review" {
+  rp research "$(contract_rework /p/Tasks/ACTIVE/001-x/_archive/Review-x.md)" "$RESEARCH_REPLY" \
+    '(o.calls.find((c) => c.label === "research:architect") || {prompt: ""}).prompt' 'o.result.status'
+  [ "${V[1]}" != error ] || { echo "status error"; return 1; }
+  for f in '/p/Tasks/ACTIVE/001-x/_archive/Review-x.md' 'Questions.md' '[Review]' '/p/Tasks/ACTIVE/001-x/Research.md'; do
+    grep -qF -- "$f" <<<"${V[0]}" || { echo "Research prompt lacks: $f"; return 1; }
+  done
+}
+
+@test "no review_rework, no paragraph" {
+  for c in "$(contract_rework)" "$(contract_rework '')"; do
+    rp research "$c" "$RESEARCH_REPLY" '(o.calls.find((c) => c.label === "research:architect") || {prompt: ""}).prompt' 'o.result.status'
+    [ -n "${V[0]}" ] || { echo "no Research dispatch"; return 1; }
+    if grep -qF '[Review]' <<<"${V[0]}"; then echo "Research prompt carries [Review] without a rework: $c"; return 1; fi
+  done
+}
+
+@test "review_rework is read by the research script alone" {
+  [ "$(grep -c 'review_rework' "$ROOT/workflows/profile-research.js")" -ge 1 ]
+  for f in "$ROOT"/workflows/profile-*.js "$ROOT/workflow-src/prelude.js"; do
+    case "$f" in */profile-research.js) continue ;; esac
+    if grep -qF 'review_rework' "$f"; then echo "$f reads review_rework"; return 1; fi
+  done
+}
