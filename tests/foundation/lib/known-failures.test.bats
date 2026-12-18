@@ -139,3 +139,11 @@ outside_gate() {
   [ "$status" -eq 0 ]
   [ "$(python3 -c 'import json,sys; print(json.load(sys.stdin)["known_failures"])' <<<"$output")" = "$P/Work/tasks/KnownFailures.md" ]
 }
+
+@test "the phase brief names the registry, and a Method B code stage's prompt does too" {
+  pre="$ROOT/workflow-src/prelude.js"
+  grep -qF 'const KNOWN_FAILURES_NOTE' "$pre" || { echo "no shared registry note"; return 1; }
+  grep -qF '${KNOWN_FAILURES_NOTE} Never write the registry.' "$pre" || { echo "the phase brief does not name the registry"; return 1; }
+  grep -qF "A code stage's prompt also names the task's \`known_failures\` registry" "$ROOT/conventions/stage-dispatch.md" \
+    || { echo "stage-dispatch.md: a code stage's prompt does not name the registry"; return 1; }
+}

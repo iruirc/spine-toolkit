@@ -23,7 +23,8 @@ plan_brief() {
     n=$((n + 1))
     for s in 'add one line '"'"'ran: <repository> <module> HEAD <the phase commit'"'"'s short sha> tests <N> result "<result line>" log phase-evidence/phase-${ph.id}/<module>.log'"'"'' \
              'N being the sum of their counts' 'a line of the log that counts no tests is not quoted' 'a log with no result line gets no line' \
-             'a run of named test classes gets none' 'after the commit, take its short sha in the module'"'"'s repository' \
+             'a run of named test classes gets none' 'and neither does a red run or a run with a failure outside the phase' \
+             "goes by the phase-verification skill's ### A failure outside the phase" 'after the commit, take its short sha in the module'"'"'s repository' \
              'keep <the log> ${DIR}/phase-evidence/phase-${ph.id}/ --name <module>, with --match for each result-line form test-frameworks names (topic testing)'; do
       grep -qF -- "$s" "$f" || { echo "$(basename "$f"): the phase brief lacks: $s"; return 1; }
     done

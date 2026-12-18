@@ -82,7 +82,8 @@ section() { # $1 = file, $2 = heading text without "## "
   n="$(wc -l < "$SKILL" | tr -d ' ')"
   # 130 until ## Module parts (2026-12): the section is the rule for a declared module, not prose.
   # 160 after the shared-state rule of ## Module parts (2026-12).
-  [ "$n" -le 160 ] || { echo "SKILL.md is $n lines, budget 160"; return 1; }
+  # 165 after the failure outside the phase and the readers of a shared file (2026-12).
+  [ "$n" -le 165 ] || { echo "SKILL.md is $n lines, budget 165"; return 1; }
   [ ! -d "$ROOT/skills/phase-verification/locales" ] || { echo "phase-verification must not carry locales/"; return 1; }
 }
 
@@ -187,4 +188,13 @@ section() { # $1 = file, $2 = heading text without "## "
   grep -qF 'never `full`' <<<"$mp" || { echo "the rung label for such a phase is not fixed"; return 1; }
   f3="$(section "$SKILL" 'Review' | grep '^3\. ')"
   grep -qF 'or the line names a shared process state' <<<"$f3" || { echo "finding 3 flags a phase that follows the shared-state rule"; return 1; }
+}
+
+@test "a failure outside the phase retries its classes and leaves the module alone" {
+  line="$(section "$SKILL" 'The line')"
+  for t in '### A failure outside the phase' '`### Failures outside the task`' "the phase's diff" \
+           'the failed classes only' 'no second run of the module or of the parts' '`permanent`' \
+           'gets no `ran:` line' 'never writes it' '`test-frameworks`'; do
+    grep -qF -- "$t" <<<"$line" || { echo "## The line does not say: $t"; return 1; }
+  done
 }
