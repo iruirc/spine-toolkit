@@ -50,7 +50,10 @@ A project whose code sits mostly in one large module declares it in `## TestScop
 Every file of the phase's diff in a declared module is mapped in this order, and the first rule that fits decides:
 
 1. under a source or test root of the module, below `parts_below` by at least one folder → the part `<parts_below>/<folder>`, the first folder below it; a test file belongs to the part of the same path;
-2. anything else in the module — a file in `parts_below` itself or above it, the module's build script, shared resources, a file whose root is in doubt → the whole module: the phase runs it whole as above, and the line names the file.
+2. a file outside every part whose readers a usage search finds, all of them → the parts of those readers. A reader is a test that opens the file by path, code that loads it, in a file of keys every use of a key the phase adds, changes or removes, and, for a changed value, a test that holds the old text. A reader in an `always` set adds nothing; a reader that is not a test, a build task say, has no part and runs in the phase as a checkbox of its own. The line names the file, its readers and how they were found. How to find them on a platform, its `test-frameworks` says under `## Module parts` (topic **testing**);
+3. anything else in the module — a file whose readers are not all found or are in doubt, a reader outside every part, the module's build script or a file the build itself reads, a file whose root is in doubt, any file where the platform's `test-frameworks` says nothing on finding readers → the whole module: the phase runs it whole as above, and the line names the file.
+
+A test of another part that compares a message's literal text, with no reference to its key and no old text a search finds, is missed by the phase's check; Validation still runs it, since parts narrow a phase's check, never the regression.
 
 | Rung | What runs inside a declared module |
 |---|---|
@@ -154,7 +157,7 @@ Five findings, read against `Plan.md`, the diff and `Validation.md`:
 
 1. a phase with no `**Verification:**` line;
 2. an under-claimed rung — the questions above, asked of the phase's diff, give a higher rung than its line; in a declared module they are asked of another part of the same module too;
-3. at `proportional`, a phase that repeats the full regression — a `full` line, or checkboxes that run the whole suite, a project without modules aside, where the whole suite is the perimeter's tests; or, at `proportional`, a phase that ran a declared module whole when every file of its diff in that module maps to a part, unless the platform has no `## Module parts` or the line names a shared process state;
+3. at `proportional`, a phase that repeats the full regression — a `full` line, or checkboxes that run the whole suite, a project without modules aside, where the whole suite is the perimeter's tests; or, at `proportional`, a phase that ran a declared module whole when every file of its diff in that module maps to a part, by its folder or by its readers (`## Module parts`), unless the platform has no `## Module parts` or the line names a shared process state;
 4. a module outside the set that Validation ran — Minor, with its cost in time from the log;
 5. a module of the set that Validation did not run — Major.
 

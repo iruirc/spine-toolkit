@@ -198,3 +198,26 @@ section() { # $1 = file, $2 = heading text without "## "
     grep -qF -- "$t" <<<"$line" || { echo "## The line does not say: $t"; return 1; }
   done
 }
+
+@test "a file outside every part goes to its readers' parts when the search finds them all" {
+  mp="$(section "$SKILL" 'Module parts')"
+  for t in 'whose readers a usage search finds, all of them' 'opens the file by path' 'code that loads it' \
+           'every use of a key the phase adds, changes or removes' 'the old text' \
+           'A reader in an `always` set adds nothing' 'a checkbox of its own' \
+           'names the file, its readers and how they were found' \
+           'a reader outside every part' "the module's build script" 'the whole module' \
+           'says nothing on finding readers' 'never the regression'; do
+    grep -qF -- "$t" <<<"$mp" || { echo "## Module parts does not say: $t"; return 1; }
+  done
+}
+
+@test "finding 3 and the docs know a file goes to its readers' parts" {
+  f3="$(section "$SKILL" 'Review' | grep '^3\. ')"
+  grep -qF 'by its folder or by its readers' <<<"$f3" || { echo "finding 3 ignores readers"; return 1; }
+  ts="$(section "$ROOT/docs/configuration.md" 'TestScopes')"
+  grep -qF 'the parts of its readers' <<<"$ts" || { echo "configuration.md: ## TestScopes says nothing of readers"; return 1; }
+  grep -qF 'every reader of a file outside the parts' "$ROOT/docs/building-a-platform.md" \
+    || { echo "building-a-platform.md: no reader search"; return 1; }
+  grep -qF 're-runs a test task without rebuilding' "$ROOT/docs/building-a-platform.md" \
+    || { echo "building-a-platform.md: no re-run command"; return 1; }
+}

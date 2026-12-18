@@ -854,8 +854,9 @@ a note in it, parentheses included, is refused like any other line that is not a
 the `|---|` separator is the header, whatever its words.
 
 How a phase maps its diff onto parts, and what each rung runs inside a declared module, is
-`skills/phase-verification/SKILL.md` → `## Module parts`. Validation still runs a declared module
-whole. `scripts/resolve-settings.sh json` prints the block as `test_scopes`, `[]` without it; a line
+`skills/phase-verification/SKILL.md` → `## Module parts`. A file outside every part — a shared resource,
+say — goes to the parts of its readers when a usage search finds them all, and sends the phase to the
+whole module otherwise. Validation still runs a declared module whole. `scripts/resolve-settings.sh json` prints the block as `test_scopes`, `[]` without it; a line
 it cannot take — prose, a row of other than three cells, an empty `Module` or `Parts below`, a path
 that breaks the rule above, a module named twice — stops it with exit 2 and names the line, so the
 owner never believes parts run while the whole module does. `/setup` never writes the block and

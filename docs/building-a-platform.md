@@ -152,7 +152,9 @@ Three things every role agent needs:
    every dependent — and your agent turns it into the narrowest command that covers it
    (`skills/phase-verification/SKILL.md`). Where your test runner can run a part of a module, say
    how under `## Module parts` of your `test-frameworks`: how a part, a source folder, becomes a
-   filter, how an `always` name runs, and what a filter that matches nothing does. Without that
+   filter, how an `always` name runs, what a filter that matches nothing does,
+   how to find every reader of a file outside the parts, and the command that
+   re-runs a test task without rebuilding what it depends on. Without that
    section a module the project declares in `## TestScopes` still runs whole.
 4. **An agent that writes test code takes the framework from core and the syntax from you.** Which
    framework a given file is written in is `skills/test-authoring/SKILL.md`: the file being
