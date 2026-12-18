@@ -91,6 +91,23 @@ A correction is a new directive and does not cancel the old one; to cancel a dir
 can type its opposite, or discard the run with `auq_run_resume_discard` and start without
 `Run.json`.
 
+**An owner gate.** Text that asks to be asked, warned or consulted before an action ("before you use
+the phone, ask me") is addressed to the one who asks questions — the orchestrator, since no stage
+agent can ask the owner — and is an owner gate, not a directive. It is recognised by its meaning,
+not by a list of phrases, in the request and in text typed at a stop alike. It goes to
+`run-file.sh add-gate <task dir>`, its text on stdin, verbatim; the same text is not added twice.
+It never reaches `directives`: what an agent gets of it is the contract's `gates` and the sentences
+`conventions/stage-dispatch.md` → Owner's directive gives each one. The owner sees each gate before
+any stage runs: a gate of the request as its own line of the opening block, key `open_gate`
+(`{gate}`); a gate typed at a stop as one line right after it is written, key `info_gate_recorded`
+(`{gate}`). A wrong reading is thus seen before a stage starts, and the owner corrects it by typing.
+Text that asks no longer to be asked about it ("stop asking me about the phone") drops the gate:
+`run-file.sh drop-gate <task dir> --gate <n>`, `<n>` its number in the `gates` that
+`run-file.sh show` prints, from 0, then `info_gate_dropped` (`{gate}`). A gate makes a run one with
+words: `Run.json` is written for it even with nothing else, and the gate lives as long as the file —
+until the range it was said for is done (**Deleted** below). When the orchestrator asks about a gate
+and what it does with the answer is Gating → **An owner gate before a dispatch.**
+
 **`Run.json`.** A run with either non-empty keeps them in `<task dir>/Run.json` until the range they
 were said for is done, together with the owner's decisions on findings
 (**A choice that must be typed.**) and the current fix round. It is the one place they live, so a
@@ -102,6 +119,7 @@ thing:
  "directives": [{"stage": "*", "text": "leave the Net package alone"},
                 {"stage": "Validation", "text": "validate it without a build"}],
  "decisions": [{"ids": ["m6", "m7"], "text": "m6 m7: move it up 14 pt"}],
+ "gates": [{"text": "before you use the phone, ask me"}], "grant": [0],
  "round": {"n": 3, "findings": ["m6", "m7"]},
  "range": {"action": "fix-review", "start_stage": "Execute", "end_stage": null, "stage_scope": "forward"},
  "started": "2026-09-28T14:30:22+03:00"}
@@ -111,15 +129,16 @@ It is read and written only through `<core root>/scripts/run-file.sh` (its heade
 commands), never by hand: `run-file.sh init` writes the request, the range and the settings,
 `run-file.sh add-directive --stage <stage|*>` each directive, with its text on stdin,
 `run-file.sh set-range` a new range, `run-file.sh add-decision` and `run-file.sh round` what Gating
-records, and `run-file.sh delete` removes it. A file of the old shape, with a `user_directive`
+records, `run-file.sh add-gate` and `run-file.sh drop-gate` an owner gate, `run-file.sh grant` the
+gates allowed for the next dispatch, and `run-file.sh delete` removes it. A file of the old shape, with a `user_directive`
 string, is read by the script as one directive for `*`. An exit 2 — the file cannot be read — is
 told to the owner with its stderr line, and the run goes on without the run's words.
 
-- **Written** — `init`, then `add-directive` for each directive — once Resolution step 3 has
+- **Written** — `init`, then `add-directive` for each directive and `add-gate` for each owner gate — once Resolution step 3 has
   resolved the settings with them: a `run_settings` entry whose source in that call is not `run` — a
   value the field does not take, a field a run cannot set, a `lite` kept below a task's `full` — was
   not applied, and is dropped before the file is written, so neither the contract nor an artifact's
-  `**Run:**` line claims it. Nothing is written for a request left with neither, and not when the
+  `**Run:**` line claims it. Nothing is written for a request left with neither and with no owner gate, and not when the
   dependency branch at the end of step 3 stops the run in `auto` (step 1.6): no run started, and the
   typed command that follows brings its own words.
 - **Read** at every dispatch of the range — each stage of a `manual` Method A run is one, a fix round's range aside, which is one dispatch — rather
@@ -154,6 +173,13 @@ pending step of an epic, a fix round of it included, reads
 `run-file.sh contract <step dir> --directives-from <epic dir>`: its `directives` are the epic's and its `decisions` those of its own round
 (references/epic.md). Without `Run.json` both are `[]`. The run's words the conversation remembers
 never reach the contract: a directive or a decision not in the file is not the run's.
+The contract's `gates` comes from the same output, and the orchestrator writes `run-file.sh grant`
+before every dispatch, before that `contract`: `grant <task dir> --gate <n>` for each gate the owner
+allowed for this dispatch (Gating → **An owner gate before a dispatch.**), an empty set — `grant`
+with no `--gate` — when nothing is allowed. An old yes thus never outlives its dispatch: a failure,
+a `/resume` or a new session starts the next dispatch from its own `grant`. A pending step of an
+epic is granted with `run-file.sh grant <step dir> --gates-from <epic dir>`: the gates are the
+epic's, the grant the step's own (references/epic.md).
 
 **A choice that must be typed.** Before the brief of every agent of a `Workflow` run, Claude Code
 places the owner's last typed message as the only user voice, and the brief after it as script
@@ -165,6 +191,11 @@ findings the contract's `fix_findings` names, but it declines a decision on a fi
 brief carries. So an AUQ answer never carries a decision on a finding and reaches neither
 `directives` nor `decisions`. Picking findings in the window of **The fix choice.** (Gating) is not
 a decision: the ids checked there go through `fix-choice.sh parse` into `fix_findings`.
+An allowed owner gate is not a decision either, on a finding or on how to fix one: it is admission
+to one dispatch. The orchestrator, which saw the answer, records it with `run-file.sh grant`, and the
+agent gets it as a fact in the contract's `gates`, `"allowed": true`, with the sentence
+`conventions/stage-dispatch.md` gives it — as it gets `fix_findings` — not as the owner's words to
+interpret. So the brief's "do it without asking again" does not bend the rule above.
 Only typed text carries a decision to the agent — a way of fixing a finding other than its
 recommended one, an amendment, a departure from the recommendation. Typed text that opens a fix
 round — the owner's reply at **The fix choice.**, to `fix_choice_ways_prompt` or to
@@ -178,7 +209,9 @@ stage after it see it. `parse` decides first; once a round is certain, the file 
 with one `add-decision` call, with the same arguments as that `parse`.
 Typed text at a stop that opens no round goes to `run-file.sh add-directive`, as a request's
 directives do, addressed by **A directive's stage.** above: "continue 642: validate it without
-a build" brings a directive for Validation.
+a build" brings a directive for Validation. Typed text that is an owner gate, or drops one, goes to
+`run-file.sh add-gate` or `run-file.sh drop-gate` instead (**An owner gate.** above), never to a
+directive.
 
 **An answer that contradicts the typed one.** An AUQ answer never contradicts what the owner's last
 typed message names. A different task reaches a Method A agent only typed: Resolution Algorithm
@@ -835,6 +868,7 @@ redo_after_validation=""
 validation_pending=false
 directives=[]
 decisions=[]
+gates=[]
 run_settings={}
 progress=quiet|normal|live
 method_reason=""
@@ -961,9 +995,11 @@ size belongs to the task, not to one dispatch.
 
 `directives`, `decisions`, `run_settings` — the run's own words (**The run's own words**): the directives, each `{"stage", "text"}` with its text verbatim; the owner's decisions on the findings of the round being run, each `{"ids", "text"}`; and the settings this run overrode as a flat map of `<field>` or `<field>.<key>` to the value, the way `--set` takes them. The two lists are the output of `run-file.sh contract` read right before the dispatch, as it is (**Every dispatch.**). Always present, for every profile: `[]` is a value, the exception to the invariant below, and `{}` is one too. The overridden values already sit in their own fields, resolved; `run_settings` is for a consumer that resolves a folder of its own, as an epic resolves its steps. Method A passes two JSON arrays and a JSON object; Method B writes each list as a JSON literal on its one line, so a line break in a text cannot end the field, and the map in brace syntax.
 
+`gates` — the run's owner gates (**The run's own words** → **An owner gate.**), each `{"text", "allowed"}`: the gate's text verbatim, and whether the grant the orchestrator wrote for this dispatch names it (Gating → **An owner gate before a dispatch.**). It is the output of `run-file.sh contract` read right before the dispatch, as it is, `run-file.sh grant` written just before that (**Every dispatch.**); for a pending step of an epic, the epic's gates with the step's grant. Always present, for every profile: `[]` is a value, as for `directives`. What a stage does with it is `conventions/stage-dispatch.md` → Owner's directive. Method A passes a JSON array; Method B writes it as a JSON literal on its one line.
+
 `progress`, `method_reason` — what the opening block reads (**Progress reporting** → The opening block): the `progress` step 5 resolved, `progress_override` included, and under Method B why the workflow path was not taken, in the resolved `lang` — `""` under Method A. Method B writes the reason as a JSON string literal, as it writes a directive's text. No stage reads either.
 
-**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed.
+**Invariant:** workflow-* never receives empty fields, `directives`, `decisions` and Method A's `method_reason` aside. If a field arrives empty — workflow-* returns an error to the orchestrator and does not try to recover. `gates` is an exception too: `[]` is its value in a run with no owner gate. `prior_review_status` is an exception too: `""` is its value outside a `fix-review`, and inside one when there is no verdict to read. So is `round_code`: `""` is its value on every dispatch that does not follow a round without code. So is `redo_after_validation`: `""` is its value on every dispatch but the redo of a round whose Validation failed.
 
 **RESEARCH-only optional field — `research_agent`.** When `profile=research`, the orchestrator MAY include `research_agent=architect|diagnostics|security` in the args. The field carries a bare **role**, which workflow-research resolves through the `agents` map at dispatch like every other stage owner, mirroring how `[TASK_TYPE]` carries `FEATURE` rather than `spine-toolkit:workflow-feature`. Which of the three the role means on this platform is the platform's business, not the profile's. Resolution:
 
@@ -1081,13 +1117,13 @@ gives them.
 (`hooks/opening-block`) runs `resolve-settings.sh open --contract` on that call's own `args` and
 hands its stdout to the host, which prints it above the call. Which facts it names, and in which
 order, is the script's header, not this section. Do not print it and do not retell it: the owner
-already has it, word for word. What the hook reads is the contract, so
+already has it, word for word; each owner gate of the run is one line of it, `open_gate`. What the hook reads is the contract, so
 fill `progress` and `method_reason` as **Outbound Contract** says. With hooks off, or a host
 without them, there is no block, and the final report is what names the run.
 
 At `quiet` the hook prints nothing, and the run's own words open the final report instead:
 every `run_settings` entry as its field and `from → to` (`from` the value a `json` call without
-`--set` gives, `to` the value it resolved to with them), and each line `run-file.sh show` gives for a directive or a decision, verbatim, in the opening block's words (`open_directive`, `open_directive_all`, `open_decision`).
+`--set` gives, `to` the value it resolved to with them), and each line `run-file.sh show` gives for a directive or a decision, verbatim, in the opening block's words (`open_directive`, `open_directive_all`, `open_decision`), and for each owner gate one line `open_gate` (`{gate}`, its text verbatim).
 
 **The experiment line.** With `research_experiment=on` and a range that includes the Research
 stage, render `research_experiment_announce`, `{branch}` being `experiment/<task>` as
@@ -1187,7 +1223,7 @@ durations inside an `auto` run do not exist; do not invent them.
 
 ## Gating
 
-**Manual** (default) — pause after each stage with one AUQ: the question `stage_done_prompt` with placeholder `{stage}`, and its options in this order: `stage_done_option_continue` — the next stage, passing over a folded one (State Detection → **Folded stages**: after a BUG Reproduce at `lite` that wrote `## Diagnosis`, it is Plan); the option **After Validation: failures outside the task.** adds, `known_failures_add_flaky` or `known_failures_add_permanent`, when it adds one; `stage_done_option_stop` — stop the run and return `{status: cancelled, reason: status_cancelled_user_no}`. The gate is always that window; a regular message with numbered options only when the host has no structured question tool (**Agent Tooling**), with the same question and options from the same keys. Discussions that don't fit in a single reply are recorded in the task's `Questions.md`.
+**Manual** (default) — pause after each stage with one AUQ: the question `stage_done_prompt` with placeholder `{stage}`, and its options in this order: `stage_done_option_continue` — the next stage, passing over a folded one (State Detection → **Folded stages**: after a BUG Reproduce at `lite` that wrote `## Diagnosis`, it is Plan); the option **After Validation: failures outside the task.** adds, `known_failures_add_flaky` or `known_failures_add_permanent`, when it adds one; `stage_done_option_stop` — stop the run and return `{status: cancelled, reason: status_cancelled_user_no}`. The gate is always that window; a regular message with numbered options only when the host has no structured question tool (**Agent Tooling**), with the same question and options from the same keys. When an owner gate concerns the next stage (**An owner gate before a dispatch.** below), `stage_done_option_continue_gated` takes the place of `stage_done_option_continue` and `stage_done_gate_reason` is printed under the question; the rest of the window is as it was. Discussions that don't fit in a single reply are recorded in the task's `Questions.md`.
 
 - **The question comes last.** Everything printed after a stage goes before the question: the stage report, `estimation_run_forecast`, `known_failures_outside`, what comes next. Nothing follows the window or the numbered options.
 - **One stop, one decision, one way to answer.** A stop asks through a window or through a typed line, never both: no window beside numbered options or a request to type a line, and no typed line beside a window. A stop asked before the gate — `known_failures_cleared`, the open questions, **The fix choice.** — is a stop of its own: the gate comes after its answer, or not at all where Gating says that stop takes its place. Under `questions_dialog = discuss` the items of such a stop are answered by a typed reply, one item at a time (**The discussion (`questions_dialog = discuss`).**); under `buttons`, an item whose text in "Other" settles no outcome goes to that discussion too, at the two stops it names, and the stop's next item may come in a window again; the window that opens the stop, where it has one, is a stop of its own and stays a window.
@@ -1200,6 +1236,61 @@ durations inside an `auto` run do not exist; do not invent them.
 **The discussion (`questions_dialog = discuss`).** `questions_dialog` is read from the `resolve-settings.sh json` run of Resolution, as `mode` is, and under `discuss` a stop that lists items for the owner to decide — the open questions (**Q-by-Q resolution dialog.**), **The fix choice.**, the estimation gate (**After Plan: the estimation gate.**) — takes them one item at a time, in their source order: one message, one item, and no window while the items are discussed. The message carries, in this order: the stop's header key, with the item's place (`{n}/{total}`) and where it is from; what the item is about, in plain words, and where it comes from — read in the artifact around the item and, where it names code, in the code, never only in the item's own line and never in a stage's summary; its options, each with what it means in practice and its pros and cons; the recommendation and why; then `discuss_answer_hint`, `{defer_word}` the text of `discuss_defer_word`, `{skip_word}` and `{cancel_word}` the text of `stage_done_dialog_skip_word` and `stage_done_dialog_cancel_word`, and `{extra}` what the stop adds, empty unless it says otherwise; a non-empty `{extra}` follows the hint's last sentence after one space. Then the orchestrator ends its turn and waits for a typed reply. The discussion takes any number of turns — the owner's questions, a counter-proposal, the orchestrator's answers — and the next item comes only once this one is decided, deferred or skipped; a reply that does not settle which outcome was chosen is asked back, and nothing is recorded until it is. What is recorded is the outcome of the discussion, in the form the stop records an answer, never the discussion. An item whose artifact gives no options, or no `(recommended)`, gets options or a recommendation of the orchestrator's own, and the message says they are its own. A reply that equals the text of `discuss_defer_word`, `stage_done_dialog_skip_word`, `stage_done_dialog_cancel_word` or a word the stop adds, trimmed and compared case-insensitively, is that word, not an answer in the owner's own words. Under `buttons`, the default, every stop asks as its own paragraph says, with one exception at the open questions (**Q-by-Q resolution dialog.**) and the estimation gate (**After Plan: the estimation gate.**): text in "Other" that settles no outcome of its item — a request, a question, an instruction — is not recorded, and the item goes to the discussion as this paragraph gives it, its outcome recorded as that stop records an answer under `discuss`. Text that asks for every item to be discussed sends this item and every item left to the discussion, and the stop shows no more windows; text about this item alone, or whose scope is unclear, sends this item alone, and the next item comes in a window again. Whether a text settles an outcome, when in doubt, is asked back, and nothing is recorded until it is; `questions_dialog` itself does not change.
 
 **Auto** — no pauses between stages.
+
+**An owner gate before a dispatch.** Before every dispatch — wherever `run-file.sh contract` is read
+(**Every dispatch.**): the run's first dispatch, the next stage in `manual`, the whole range in
+`auto`, a fix round, a `continue`, a `fix review`, a pending step of an epic — and with `gates`
+non-empty in `run-file.sh show`, the orchestrator decides for each gate whether it concerns this
+dispatch: whether a stage of it will do what the gate names. Its sources are the names of those
+stages and the task's profile; their phases in `Plan.md`, once there is a plan; and the contract's
+`drive_app`, `device` and `agents`. A gate concerns the dispatch when any source points at the
+action, and when in doubt: a question too many costs one click, a question missed costs a stopped
+stage and a second round of messages. A gate that does not concern the dispatch is not named in the
+question, and is granted nothing.
+- **At a `manual` stop after a stage.** No window of its own: `stage_done_prompt` asks it.
+  `stage_done_option_continue_gated` (`{stage}` the next stage, `{gates}` the texts of the gates
+  that concern it, in `«…»`, joined by `, `) replaces `stage_done_option_continue`, and
+  `stage_done_gate_reason` (`{reason}`) is printed under the question: where the orchestrator saw
+  that the stage does it ("`Plan.md`, phase 1: the pin moves to the phone"), one reason for all the
+  gates named. `stage_done_option_stop` and the options of **After Validation: failures outside the
+  task.** stay as they are.
+- **At every other dispatch.** A window of its own, AUQ with key `gate_prompt` (`{stages}` the
+  stages of the dispatch the gates concern, `{gates}` as above, `{reason}` as above), options
+  `gate_allow` and `gate_stop`. For a fix round it opens after **The fix choice.** is answered, since
+  that window takes no options of another kind; in `auto` it is asked once, before the dispatch, for
+  the whole range — an owner who chose `auto` expects every question at the start.
+- **Yes** — `stage_done_option_continue_gated` or `gate_allow`: `run-file.sh grant <task dir>
+  --gate <n>` for each gate the question named, then `run-file.sh contract`, then the dispatch.
+- **No** — `stage_done_option_stop` at a stop whose window named a gate, or `gate_stop`: the range
+  is cut to end before the first stage the gate concerns. When that stage is the dispatch's first,
+  nothing is dispatched; otherwise `run-file.sh set-range` writes the range with `end_stage` the stage
+  before it, and the stages up to it are dispatched — in `auto`, Research and Plan run and the run
+  stops before Write. Either way, once it stops, announce `info_gate_refused` (`{stage}` the stage not
+  dispatched, `{gate}` the gate's text): the gate stays, and the owner allows it at the next
+  dispatch, drops it, or types how to do without it, which is a directive. `Run.json` stays, as at
+  every stop.
+- **No window.** A host with no structured question tool asks the same question as numbered options
+  from the same keys, as for every window (**Agent Tooling**).
+
+**After a stage: `gate_needed`.** A return whose `gate_needed` is not null means a stage hit an
+owner gate the orchestrator had judged not to concern it, and stopped at that step: the workflow ran
+nothing after it, and `gate_needed` names `{stage, gate}`. It is checked before any other handling
+of the return, in `manual` and in `auto`: the same return may carry a failing verdict — Validation
+`FAILED`, a Reproduce that did not reproduce — or `next_recommended_action: ask_user` from the
+profile's usual stop, and an epic may report `last_completed_stage: Execute` after a gated step; the
+gate question comes first, and none of these is shown as a failure stop. Ask `gate_prompt` with
+`{stages}` that stage, `{gates}` that gate's text, and `{reason}` the stage's own report that it
+needs it; options `gate_allow` and `gate_stop`.
+- `gate_allow` — `run-file.sh grant` for that gate, then a dispatch with `start_stage` that stage
+  and the range's old end — never `continue`: the workflow reads `Plan.md` again and passes over the
+  ✅ phases, so nothing done is lost, and a stage without phases runs again.
+- `gate_stop` — the stop of **An owner gate before a dispatch.** for **No**, with that stage as the
+  one not dispatched: `info_gate_refused`.
+- For an epic, `gate_needed.step` names the step, which is in `pending_steps` with every later one:
+  `gate_allow` is `run-file.sh grant <step dir> --gates-from <epic dir> --gate <n>` for that gate,
+  and the walk of `pending_steps` runs from that step, the epic dispatched again after the last one,
+  so the step runs with its grant (references/epic.md). A pending step's own
+  return is handled as any task's, its grant written the same way.
 
 **After Edit: `quick_escalation`.** QUICK only. A return carrying `quick_escalation` means Edit's entry check found the task is not a QUICK change and nothing was changed. In both modes, announce `quick_escalation_stop` (`{task_id}`, `{reason}`) and stop — no `stage_done_prompt`, and `[TASK_TYPE]` is not rewritten: the user chose QUICK and decides what the task becomes.
 

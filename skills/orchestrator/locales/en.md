@@ -844,3 +844,27 @@ Accept (accepted)
 
 ## estimation_row_defer
 Defer (deferred)
+
+## info_gate_recorded
+Recorded an owner gate: before a stage that does it, I will ask you separately — «{gate}».
+
+## info_gate_dropped
+Owner gate removed: «{gate}».
+
+## gate_prompt
+{stages} may need: {gates}. Why I think so: {reason}. Allow it for this run of these stages?
+
+## gate_allow
+Allow
+
+## gate_stop
+Stop before them
+
+## stage_done_option_continue_gated
+Go on to {stage} and allow: {gates}
+
+## stage_done_gate_reason
+Why I think the next stage needs it: {reason}
+
+## info_gate_refused
+{stage} was not dispatched: it needs «{gate}», which you did not allow. The gate stays; allow it next time, drop it, or type how to do without it.

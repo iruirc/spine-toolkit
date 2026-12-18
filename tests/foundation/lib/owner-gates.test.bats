@@ -149,3 +149,47 @@ labels() { pick 'o.calls.map((c) => c.label).join("\n")'; }
   [ "$(pick 'o.result.pending_steps.map((s) => s.step_id).join(" ")' <<<"$out")" = '1-a.step 2-b.step' ] || { echo "$out"; return 1; }
   [ "$(pick 'o.result.completed_steps.length + o.result.failed_steps.length' <<<"$out")" = 0 ] || { echo "$out"; return 1; }
 }
+
+# The orchestrator's side, held to its words: where a gate is kept, when it is asked, what a no and
+# a gate_needed do, and what the contract carries.
+# A section of the orchestrator's whole text: in SKILL.md, then the part a reference file holds.
+S_OF() { orchestrator_text | awk -v h="## $1" '$0==h{f=1;next} /^##? /{f=0} f'; }
+
+@test "every gate key exists in both locales with the same placeholders" {
+  for k in open_gate info_gate_recorded info_gate_dropped gate_prompt gate_allow gate_stop \
+           stage_done_option_continue_gated stage_done_gate_reason info_gate_refused; do
+    en="$(awk -v h="## $k" '$0==h{f=1;next} /^## /{f=0} f' "$ROOT/skills/orchestrator/locales/en.md" | grep -o '{[a-z_]*}' | sort | tr -d '\n')"
+    ru="$(awk -v h="## $k" '$0==h{f=1;next} /^## /{f=0} f' "$ROOT/skills/orchestrator/locales/ru.md" | grep -o '{[a-z_]*}' | sort | tr -d '\n')"
+    grep -qx "## $k" "$ROOT/skills/orchestrator/locales/en.md" || { echo "en lacks $k"; return 1; }
+    [ "$en" = "$ru" ] || { echo "$k: en $en, ru $ru"; return 1; }
+  done
+}
+
+@test "the run's own words hold an owner gate apart from the directives" {
+  w="$(S_OF "The run's own words")"
+  for f in '**An owner gate.**' '`run-file.sh add-gate`' '`run-file.sh drop-gate`' '`info_gate_recorded`' \
+           '`info_gate_dropped`' 'never reaches `directives`' '`run-file.sh grant`' 'before every dispatch' \
+           'an empty set' '"gates"' '"grant"'; do
+    grep -qF -- "$f" <<<"$w" || { echo "the run's own words lost: $f"; return 1; }
+  done
+}
+
+@test "a choice that must be typed says an allowed gate is a fact, as fix_findings are" {
+  w="$(S_OF "The run's own words")"
+  grep -qF 'An allowed owner gate is not a decision' <<<"$w" || { echo "$w"; return 1; }
+}
+
+@test "gating asks before a dispatch a gate concerns, cuts the range on no, and answers gate_needed" {
+  g="$(S_OF 'Gating')"
+  for f in '**An owner gate before a dispatch.**' '`Plan.md`' '`drive_app`' '`device`' 'in doubt' \
+           '`stage_done_option_continue_gated`' '`stage_done_gate_reason`' '`gate_prompt`' '`gate_allow`' \
+           '`gate_stop`' '`run-file.sh set-range`' '`info_gate_refused`' \
+           '**After a stage: `gate_needed`.**' '`start_stage`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "the outbound contract carries gates from run-file.sh contract, always" {
+  c="$(S_OF 'Outbound Contract')"
+  grep -qF '`gates`' <<<"$c" && grep -qF '{"text", "allowed"}' <<<"$c" || { echo "$c"; return 1; }
+}

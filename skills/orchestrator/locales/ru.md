@@ -844,3 +844,27 @@ Validation этого раунда прошла, но мигнули тесты 
 
 ## estimation_row_defer
 Отложить (deferred)
+
+## info_gate_recorded
+Записал гейт: перед стадией, которая это делает, спрошу отдельно — «{gate}».
+
+## info_gate_dropped
+Гейт снят: «{gate}».
+
+## gate_prompt
+Стадиям {stages} может понадобиться: {gates}. Откуда это: {reason}. Разрешить для этого запуска?
+
+## gate_allow
+Разрешить
+
+## gate_stop
+Остановиться перед ними
+
+## stage_done_option_continue_gated
+Перейти к {stage} и разрешить: {gates}
+
+## stage_done_gate_reason
+Почему следующей стадии это нужно: {reason}
+
+## info_gate_refused
+{stage} не отправлена: ей нужно «{gate}», а вы не разрешили. Гейт остаётся: разрешите в следующий раз, снимите его или напишите, как обойтись без этого.
