@@ -557,11 +557,38 @@ Validation после раунда R{n} не прошла: {failures}. Чтоб�
 ## fix_choice_auq_action_go_on_rounds_spent_desc
 Раундов больше нет, находки исправишь сам
 
+## fix_choice_auq_action_close_unresolved
+Закрыть с нерешёнными
+
+## fix_choice_auq_action_close_unresolved_desc
+Done запускается сейчас, а Done.md записывает находки, которые остаются открытыми: {ids}
+
 ## fix_choice_auq_action_stop
 Стоп
 
 ## fix_choice_auq_action_stop_desc
 Остановить прогон здесь
+
+## review_not_approved_prompt
+Review вернул {verdict}, поэтому просто перейти к Done нельзя. Открытыми остаются находки:
+{findings}
+Что делаем?
+
+## review_not_approved_resolve
+Разобрать вопросы и находки Review
+
+## review_not_approved_resolve_desc
+Ты решаешь каждую находку, потом Research перерабатывает отчёт, и Review проходит заново
+
+## review_not_approved_close
+Закрыть с нерешёнными
+
+## review_not_approved_close_desc
+Done запускается сейчас, а Done.md записывает находки, которые остаются открытыми: {ids}
+
+## warn_done_open_findings_missing
+В разделе ## Open review findings файла Done.md названы не все находки, оставленные открытыми. Проверка нашла:
+{missing}
 
 ## fix_choice_ways_prompt
 Для {ids} нужно твоё решение: агент раунда берёт способ только из набранного ответа, галочки ему недостаточно. Отправь строку ниже как есть, свою или «<id>: оставить», чтобы не трогать находку.

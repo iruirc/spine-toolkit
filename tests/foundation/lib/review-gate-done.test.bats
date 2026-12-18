@@ -210,3 +210,55 @@ RESEARCH_REPLY='{"research": {"ok": true, "artifact_path": "r", "summary": "s", 
   [ "$(grep -c '^5\.7\. ' "$f")" = 1 ] || { echo "5.7 is not unique"; return 1; }
   grep -q '^5\.8\. Resolve agents' "$f"
 }
+
+# ── the orchestrator's windows: the fix choice, RESEARCH, the close path ──────────────────────
+
+gating() { awk '/^## Gating/{p=1; next} /^## /{p=0} p' "$ROOT/skills/orchestrator/SKILL.md"; }
+
+@test "DISCUSSION no longer goes to the ordinary stage_done_prompt" {
+  f="$ROOT/skills/orchestrator/SKILL.md"
+  if grep -qF 'and for `DISCUSSION` — it is the ordinary `stage_done_prompt`' "$f"; then
+    echo "the old DISCUSSION sentence is still there"; return 1
+  fi
+  grep -qF 'fix_choice_auq_action_close_unresolved' "$f"
+  grep -qF '| Review `DISCUSSION`, or a Done refused |' "$f" || { echo "no table row for DISCUSSION"; return 1; }
+}
+
+@test "RESEARCH has its own window" {
+  g="$(gating)"
+  for s in '**After Review: RESEARCH not approved.**' review_not_approved_prompt review_not_approved_resolve \
+           review_not_approved_close review_rework '[Review]'; do
+    grep -qF -- "$s" <<<"$g" || { echo "Gating lacks: $s"; return 1; }
+  done
+}
+
+@test "closing records and checks" {
+  g="$(gating)"
+  for s in '**Closing with open findings.**' review-close done-open-findings.sh warn_done_open_findings_missing \
+           'close_unresolved_ids'; do
+    grep -qF -- "$s" <<<"$g" || { echo "Gating lacks: $s"; return 1; }
+  done
+}
+
+@test "the new keys exist in both locales" {
+  for k in fix_choice_auq_action_close_unresolved fix_choice_auq_action_close_unresolved_desc \
+           review_not_approved_prompt review_not_approved_resolve review_not_approved_resolve_desc \
+           review_not_approved_close review_not_approved_close_desc warn_done_open_findings_missing; do
+    for l in en ru; do
+      grep -qxF "## $k" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md lacks $k"; return 1; }
+    done
+  done
+}
+
+@test "codex no longer sends DISCUSSION to stage_done_prompt" {
+  f="$ROOT/runtimes/codex-cli.md"
+  if grep -qF 'a `DISCUSSION` review still asks' "$f"; then echo "the old Codex sentence is still there"; return 1; fi
+}
+
+@test "Gating sets review_done_only on the done-only go-ons" {
+  g="$(gating)"
+  grep -F 'info_fix_done_only' <<<"$g" | grep -qF 'review_done_only' \
+    || { echo "review_done_only is not beside info_fix_done_only"; return 1; }
+  grep -F 'is shown as the `manual` `APPROVED` stop' <<<"$g" | grep -qF 'review_done_only' \
+    || { echo "the shown-as-APPROVED rule does not set review_done_only"; return 1; }
+}

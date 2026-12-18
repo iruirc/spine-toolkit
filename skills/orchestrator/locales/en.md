@@ -557,11 +557,38 @@ Go on: leave them to me
 ## fix_choice_auq_action_go_on_rounds_spent_desc
 No more rounds; you fix the findings yourself
 
+## fix_choice_auq_action_close_unresolved
+Close with findings open
+
+## fix_choice_auq_action_close_unresolved_desc
+Done runs now, and Done.md records the findings left open: {ids}
+
 ## fix_choice_auq_action_stop
 Stop
 
 ## fix_choice_auq_action_stop_desc
 Stop the run here
+
+## review_not_approved_prompt
+Review returned {verdict}, so the task does not go on to Done as it is. Findings still open:
+{findings}
+What do we do?
+
+## review_not_approved_resolve
+Resolve the Review's questions and findings
+
+## review_not_approved_resolve_desc
+You decide each finding, then Research reworks its report and Review runs again
+
+## review_not_approved_close
+Close with findings open
+
+## review_not_approved_close_desc
+Done runs now, and Done.md records the findings left open: {ids}
+
+## warn_done_open_findings_missing
+Done.md does not name every finding left open under ## Open review findings. The check found:
+{missing}
 
 ## fix_choice_ways_prompt
 Your decision is needed for {ids}: the round's agent takes a way only from your typed reply, a checkbox is not enough for it. Send the line below as it is, your own, or «<id>: leave» to leave a finding as it is.
