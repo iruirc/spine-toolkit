@@ -257,14 +257,37 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
 }
 
 @test "the Review brief of the six profiles runs list until it exits other than 2" {
+  RULE_PARTS=(
+    'the next free one of its letter'
+    "carried word for word from the previous review's ## For Done"
+    'the one no other text of Review.md refers to'
+    'A carried item is never renumbered but in that second case.'
+    'Review is not finished while it exits 2.'
+  )
   for p in feature bug refactor test quick research; do
     b="$(stage_brief "$p" Review)"
     [ "$(count "$(sentence_2 Review)\${FINDING_IDS_CHECK}" <<<"$b")" = 1 ] || { echo "$p: the Review brief lacks the id check after the lint"; return 1; }
     s="$ROOT/skills/workflow-$p/SKILL.md"
     grep -qF 'fix-choice.sh list' "$s" && grep -qF 'while it exits 2' "$s" || { echo "$p: SKILL.md lacks the id check"; return 1; }
+    for t in "${RULE_PARTS[@]}"; do
+      grep -qF -- "$t" "$s" || { echo "$p: SKILL.md lacks: $t"; return 1; }
+    done
+    line="$(grep -F -- '- **Review** — `[reviewer]`' "$s")"
+    [ "$(wc -l <<<"$line")" -eq 1 ] || { echo "$p: not one Review bullet"; return 1; }
+    at_list="$(grep -bo -F 'fix-choice.sh list' <<<"$line" | head -n 1 | cut -d: -f1)"
+    at_ranges="$(grep -bo -F 'task-ranges.sh ranges' <<<"$line" | head -n 1 | cut -d: -f1)"
+    at_lint="$(grep -bo -F 'Last, run scripts/lint-artifact-readability.sh' <<<"$line" | head -n 1 | cut -d: -f1)"
+    [ -n "$at_list" ] && [ -n "$at_lint" ] || { echo "$p: Review bullet lacks list or the lint sentence"; return 1; }
+    [ "$at_list" -gt "$at_lint" ] || { echo "$p: the id check is not after the lint sentence"; return 1; }
+    # research has no ranges: its Review reads Research.md, not a diff
+    if [ "$p" != research ]; then
+      [ -n "$at_ranges" ] && [ "$at_list" -gt "$at_ranges" ] || { echo "$p: the id check is not after the ranges"; return 1; }
+    fi
   done
   for p in review epic; do
     if grep -qF '${FINDING_IDS_CHECK}' "$ROOT/workflows/profile-$p.js"; then echo "$p uses the id check"; return 1; fi
   done
-  grep -qF 'Review is not finished while it exits 2.' "$ROOT/workflow-src/prelude.js" || { echo "the prelude lacks the id check"; return 1; }
+  for t in "${RULE_PARTS[@]}"; do
+    grep -qF -- "$t" "$ROOT/workflow-src/prelude.js" || { echo "the prelude lacks: $t"; return 1; }
+  done
 }
