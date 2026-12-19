@@ -1127,7 +1127,7 @@ fix_choice_line_for_title fix_choice_line_as_review"
   g="$(section "$S" 'Gating')"
   line() { grep -F -- "$1" <<<"$g" | head -1; }
   s3="$(line '3. The typed line stands in for the window')"
-  for f in fix_choice_line_for_title fix_choice_line_as_review 'when the words its findings take differ'; do
+  for f in fix_choice_line_for_title fix_choice_line_as_review 'when the words its findings take differ' 'not when its id is among the `--checked` ids'; do
     grep -qF -- "$f" <<<"$s3" || { echo "step 3 lost: $f"; return 1; }
   done
   grep -qF 'its id also names the deferred finding' <<<"$(line '2. The window.')" || { echo "step 2 is silent on a shared deferred id"; return 1; }
