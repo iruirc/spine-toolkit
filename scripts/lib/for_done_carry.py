@@ -11,6 +11,11 @@ of its level or above), a rule, or the closing block - the first
 run of marker lines that ends the file, such as `[REVIEWED_COMMIT]`, outside code fences - whichever comes first,
 trailing blank lines left out.
 
+An id may repeat in a previous review. Its first open item is matched by id, as above; each later item
+with that id is matched by its title to an item of the new review with an id of the same letters, so a
+reviewer who renumbered the repeat is still read as carrying it. When a restore puts such an item back
+under an id that is taken it gives the item a new one.
+
 Read by scripts/fix-choice.sh carry-check.
 """
 
@@ -160,32 +165,94 @@ def _same(a, b, last):
     return long_[:len(short)] == short and long_[len(short)] == ''
 
 
+def _letters(an_id):
+    """The letters of an id, case kept: `F` of `F12`."""
+    return re.match(r'[A-Za-z]+', an_id).group(0)
+
+
+def _number(an_id):
+    return int(an_id[len(_letters(an_id)):])
+
+
+def _relabel(line, old_id, new_id):
+    """line with the first old_id that no letter or digit comes before and no digit follows replaced
+    by new_id."""
+    return re.sub(r'(?<![A-Za-z0-9])%s(?!\d)' % re.escape(old_id), lambda _: new_id, line, count=1)
+
+
 def compare(old, new, closed):
-    """[('lost' | 'changed', Block of old)] for the open items of old, in its order."""
+    """[('lost' | 'changed', Block of old)] for the open items of old, in its order.
+
+    The first open item of old with an id is matched to the For Done item of new with that id. Each
+    later item with the same id, and a first one new has no item of its id for, is matched to an item
+    of new whose id has the same letters (case aside), with the same title, that nothing matched
+    before; its first line is read under that item's id. Without one the item is lost."""
     old_lines, new_lines = old.splitlines(), new.splitlines()
-    now = {b.id: b for b in blocks(new)}
-    out = []
-    for b in blocks(old):
-        if b.id in closed:
+    by_id = {}
+    for b in blocks(new):
+        by_id.setdefault(b.id, b)
+    pool = blocks(new)
+    open_ = [b for b in blocks(old) if b.id not in closed]
+    pair, taken, seen = {}, set(), set()
+    for b in open_:
+        if b.id not in seen and b.id in by_id:
+            pair[b] = by_id[b.id]
+            taken.add(by_id[b.id])
+        seen.add(b.id)
+    for b in open_:
+        if b in pair:
             continue
-        n = now.get(b.id)
+        key = _letters(b.id).casefold()
+        pair[b] = next((n for n in pool if n not in taken and n.title == b.title
+                        and _letters(n.id).casefold() == key), None)
+        if pair[b]:
+            taken.add(pair[b])
+    out = []
+    for b in open_:
+        n = pair[b]
         if n is None:
             out.append(('lost', b))
-        elif not _same(_normal(old_lines, b), _normal(new_lines, n), b.last or n.last):
+            continue
+        mine = _normal(old_lines, b)
+        if mine:
+            mine[0] = _relabel(mine[0], b.id, n.id)
+        if not _same(mine, _normal(new_lines, n), b.last or n.last):
             out.append(('changed', b))
     return out
 
 
+def _next_id(an_id, ids):
+    """The id of an_id's letters with the highest number of those letters (case aside) among ids, plus 1."""
+    key = _letters(an_id).casefold()
+    top = max([_number(i) for i in ids if _letters(i).casefold() == key] + [0])
+    return '%s%d' % (_letters(an_id), top + 1)
+
+
 def restore(new, old, lost):
-    """new with the lines of each lost block of old put after the last item of its For Done section,
-    or right under its heading when it has none, so a subheading of the section stays below; without the
-    section, a `## For Done` with them goes before the closing block, or at the end."""
+    """(text, ids): new with the lines of each lost block of old put after the last item of its For Done
+    section, or right under its heading when it has none, so a subheading of the section stays below;
+    without the section, a `## For Done` with them goes before the closing block, or at the end.
+    ids has one entry per lost block: None when it went in with its own id, else its new id. A block is
+    renumbered when its id is the id of a finding of new or one this call already used; the new id has
+    the old id's letters and the number after the highest of those letters among the findings of new
+    and of old and the ids this call gave. Only the id on its first line changes."""
     if not lost:
-        return new
+        return new, []
     old_lines, lines = old.splitlines(), new.splitlines()
-    chunk = []
+    held = {f.id for f in read(new)[0] if f.id}
+    known = held | {f.id for f in read(old)[0] if f.id}
+    used, given, chunk = set(), [], []
     for b in lost:
-        chunk += [''] + old_lines[b.start:b.end]
+        body = old_lines[b.start:b.end]
+        if b.id in held or b.id in used:
+            fresh = _next_id(b.id, known | used)
+            body = [_relabel(body[0], b.id, fresh)] + body[1:]
+            used.add(fresh)
+            given.append(fresh)
+        else:
+            used.add(b.id)
+            given.append(None)
+        chunk += [''] + body
     heads = _headings(lines)
     closing = _closing(lines)
     section = next(((k, i, lv) for k, (i, lv, t) in enumerate(heads) if t == 'for done' and i < closing), None)
@@ -206,4 +273,4 @@ def restore(new, old, lost):
             while tail and not tail[0].strip():
                 tail = tail[1:]
     out = lines[:at] + chunk + tail
-    return '\n'.join(out) + '\n'
+    return '\n'.join(out) + '\n', given

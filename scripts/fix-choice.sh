@@ -106,10 +106,17 @@
 #          names. One line per open item, in the order of the old file: "lost id=<id> title=<title>" when
 #          the new file has no item with its id, "changed id=<id> title=<title>" when its text differs, a
 #          "**Dropped:**" line and trailing spaces aside; an item carried with a "**Dropped:**" line is
-#          fine. --restore appends each lost item word for word to the new file's For Done section, or
-#          writes the section before the closing block, and prints "restored id=<id> title=<title>" in
-#          place of its lost line. Exit 0 nothing lost or changed (after --restore, nothing changed);
-#          5 a lost or changed line, or a restore that would not take (the file is left as it was);
+#          fine. An id may repeat in the old file: its first open item is matched by id; each later one,
+#          and a first one with no item of its id in the new file, by its title to a new item whose id has
+#          the same letter and that nothing matched before, read under that item's id. --done closes every
+#          item of a repeated id. --restore appends each lost item word for word to the new file's For
+#          Done section, or writes the section before the closing block, and prints "restored id=<id>
+#          title=<title>" in place of its lost line. A lost item whose id a finding of the new file holds,
+#          or that an item restored before it took, goes in under a new id - its letter and the next number
+#          after the highest of that letter in either file and among the new ids - and prints "restored
+#          id=<new id> from=<old id> title=<title>". Exit 0 nothing lost or changed (after --restore,
+#          nothing changed); 5 a lost or changed line, or a restore that would not take, because an item
+#          is still lost or the new file would have a problem (the file is left as it was);
 #          2 usage, a file that cannot be read, a problem of the new file (on stderr as for list). A
 #          problem of the old file is only a warning on stderr: the archive is not the reviewer's to fix.
 set -uo pipefail
@@ -193,9 +200,10 @@ if args[:1] == ['carry-check']:
     found = for_done_carry.compare(old_text, new_text, closed)
     lost = [b for kind, b in found if kind == 'lost']
     if do_restore and lost:
-        result = for_done_carry.restore(new_text, old_text, lost)
-        still = {b.id for kind, b in for_done_carry.compare(old_text, result, closed) if kind == 'lost'}
-        if still:
+        result, new_ids = for_done_carry.restore(new_text, old_text, lost)
+        renumbered = dict(zip(lost, new_ids))
+        still = [b for kind, b in for_done_carry.compare(old_text, result, closed) if kind == 'lost']
+        if still or read(result)[1]:
             print('fix-choice: the restore did not take, the file is left as it was', file=sys.stderr)
             do_restore = False
         else:
@@ -208,6 +216,9 @@ if args[:1] == ['carry-check']:
     left = False
     for kind, b in found:
         if kind == 'lost' and do_restore:
+            if renumbered.get(b):
+                print('restored id=%s from=%s title=%s' % (renumbered[b], b.id, b.title))
+                continue
             kind = 'restored'
         else:
             left = True

@@ -2040,3 +2040,145 @@ PY2
   grep -qF 'duplicate id F1' <<<"$stderr" || { echo "$stderr"; return 1; }
   [ "$status" -ne 2 ] || { echo "$status $output $stderr"; return 1; }
 }
+
+# A repeated archived id: the second item is matched by its title (scripts/lib/for_done_carry.py).
+carry_repeat() {
+  carry_old
+  sed -i.bak 's/^\*\*F2\. Record the adverb limit\*\*/**F1. Record the adverb limit**/' "$O"
+  rm -f "$O.bak"
+}
+
+@test "carry-check matches the second item of a repeated archived id by its title" {
+  carry_repeat
+  cat >"$N" <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## For Done
+
+**F1. Move the Q6 decision**
+
+Move the decision on Q6 into Questions.md.
+
+**F3. Record the adverb limit**
+
+Record that the command reads the file past the shared reader.
+MD
+  run --separate-stderr "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "carry-check names the second item of a repeated archived id changed when its text differs" {
+  carry_repeat
+  cat >"$N" <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## For Done
+
+**F1. Move the Q6 decision**
+
+Move the decision on Q6 into Questions.md.
+
+**F3. Record the adverb limit**
+
+Record that the command reads the file through its own reader.
+MD
+  run --separate-stderr "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 5 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = 'changed id=F1 title=Record the adverb limit' ] || { echo "$output"; return 1; }
+}
+
+@test "carry-check names the second item of a repeated archived id lost" {
+  carry_repeat
+  cat >"$N" <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## For Done
+
+**F1. Move the Q6 decision**
+
+Move the decision on Q6 into Questions.md.
+MD
+  run --separate-stderr "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 5 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = 'lost id=F1 title=Record the adverb limit' ] || { echo "$output"; return 1; }
+}
+
+@test "carry-check --restore renumbers the second item of a repeated archived id" {
+  carry_repeat
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## Summary' '' 'Fine.' >"$N"
+  run --separate-stderr "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'restored id=F1 title=Move the Q6 decision' 'restored id=F2 from=F1 title=Record the adverb limit')" ] \
+    || { echo "$output"; return 1; }
+  grep -qxF '**F2. Record the adverb limit**' "$N" || { cat "$N"; return 1; }
+  run "$FC" list "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+}
+
+@test "carry-check --restore gives three items of one archived id three ids" {
+  O="$BATS_TEST_TMPDIR/Old.md"
+  N="$BATS_TEST_TMPDIR/New.md"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F1. A**' '' 'Body A.' '' '**F1. B**' '' 'Body B.' '' '**F1. C**' '' 'Body C.' >"$O"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## Summary' '' 'Fine.' >"$N"
+  run --separate-stderr "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'restored id=F1 title=A' 'restored id=F2 from=F1 title=B' 'restored id=F3 from=F1 title=C')" ] \
+    || { echo "$output"; return 1; }
+  run "$FC" list "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+}
+
+@test "carry-check --restore never gives a renumbered item another archived id" {
+  O="$BATS_TEST_TMPDIR/Old.md"
+  N="$BATS_TEST_TMPDIR/New.md"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## For Done' '' '**F1. A**' '' 'Body A.' '' '**F1. B**' '' 'Body B.' '' '**F2. C**' '' 'Body C.' >"$O"
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## Summary' '' 'Fine.' >"$N"
+  run --separate-stderr "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'restored id=F1 title=A' 'restored id=F3 from=F1 title=B' 'restored id=F2 title=C')" ] \
+    || { echo "$output"; return 1; }
+  run "$FC" list "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+}
+
+@test "carry-check --restore renumbers an item whose id a finding of the new file holds" {
+  carry_old
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' '' '## Findings' '' '**F1. Other finding**' '' 'Something else.' >"$N"
+  run --separate-stderr "$FC" carry-check "$O" "$N" --restore
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'restored id=F3 from=F1 title=Move the Q6 decision' 'restored id=F2 title=Record the adverb limit')" ] \
+    || { echo "$output"; return 1; }
+  run "$FC" list "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output"; cat "$N"; return 1; }
+}
+
+@test "carry-check accepts an item the reviewer carried under another id of its letter" {
+  carry_old
+  cat >"$N" <<'MD'
+[REVIEW_STATUS] = APPROVED
+
+## For Done
+
+**F1. Move the Q6 decision**
+
+Move the decision on Q6 into Questions.md.
+
+**F4. Record the adverb limit**
+
+Record that the command reads the file past the shared reader.
+MD
+  run --separate-stderr "$FC" carry-check "$O" "$N"
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "carry-check --done closes every item of a repeated archived id" {
+  carry_repeat
+  printf '%s\n' '[REVIEW_STATUS] = APPROVED' >"$N"
+  D="$BATS_TEST_TMPDIR/Done.md"
+  printf '%s\n' '# Done' '' '## Review findings closed' '' '- F1 — moved' >"$D"
+  run --separate-stderr "$FC" carry-check "$O" "$N" --done "$D"
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ -z "$output" ] || { echo "$output"; return 1; }
+}
