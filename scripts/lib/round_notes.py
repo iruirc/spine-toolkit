@@ -29,6 +29,10 @@ whose first word, past any marks, is one of them but whose shape is none of the 
 as one the round did not leave. A check of **Verification:** that names a finding later in its text
 is no problem.
 
+An id may repeat among the items, as it may in Review.md: each item is its own note, in item order,
+and its title is the text after the id and its separator. scripts/fix-choice.sh pairs the notes of an
+id with the findings that share it.
+
 Read by scripts/fix-choice.sh list --plan --round, for skills/orchestrator/SKILL.md → The fix choice.
 
 validation_pending reads every `Review fixes <n>` section at once: whether any of them holds an
@@ -42,7 +46,7 @@ import re
 
 from review_findings import LABEL, _HEADING, _SEP, _bold, read_choices
 
-Note = collections.namedtuple('Note', 'left decisions line')
+Note = collections.namedtuple('Note', 'left decisions line title')
 
 LEFT_VALUES = ('validation', 'done', 'owner')
 
@@ -78,17 +82,17 @@ def _section(lines, n):
     return (start, len(lines)) if start is not None else None
 
 
-def _item_id(line):
-    """The id of an unticked item line, else None."""
+def _item(line):
+    """(id, title) of an unticked item line, else None. The title is the text after the id and its
+    separator, with bold and code marks removed."""
     m = _OPEN_ITEM.match(line)
     if not m:
         return None
     rest = m.group(1)
     if rest.startswith('**'):
-        hit = _bold(rest)
-        return hit[0] if hit else None
+        return _bold(rest)
     m = _PLAIN_ID.match(rest)
-    return m.group(2) if m else None
+    return (m.group(2), _plain(rest[m.end():])) if m else None
 
 
 def _unread_id(line, ids):
@@ -101,9 +105,10 @@ def _unread_id(line, ids):
 def read(text, n, ids=()):
     """The notes of round n and the problems met on the way.
 
-    Returns (notes, problems): notes maps the id of each unticked item of the section to a Note
-    (left, decisions as Way, line of the item); problems as (line, message). ids are the finding
-    ids of Review.md, for the item that opens with one in a shape not read.
+    Returns (notes, problems): notes maps each id to the list of Notes of its unticked items of the
+    section, in item order, an id the items repeat having one Note per item (left, decisions as Way,
+    line of the item, title); problems as (line, message), one per item. ids are the finding ids of
+    Review.md, for the item that opens with one in a shape not read.
     """
     lines = text.splitlines()
     span = _section(lines, n)
@@ -113,15 +118,14 @@ def read(text, n, ids=()):
     items = [i for i in range(start, end) if _ITEM.match(lines[i])]
     notes, problems = {}, []
     for k, i in enumerate(items):
-        fid = _item_id(lines[i])
-        if fid is None:
+        hit = _item(lines[i])
+        if hit is None:
             unread = _unread_id(lines[i], ids)
             if unread:
                 problems.append((i + 1, 'finding item %s not read: write it as "- [ ] %s. <title>"'
                                  % (unread, unread)))
             continue
-        if fid in notes:
-            continue
+        fid, title = hit
         stop = items[k + 1] if k + 1 < len(items) else end
         stop = next((j for j in range(i + 1, stop) if _HEADING.match(lines[j])), stop)
         body = lines[:stop]
@@ -141,7 +145,7 @@ def read(text, n, ids=()):
         if decisions_line and left != 'owner':
             problems.append((decisions_line, '**Decisions:** without **Left:** owner'))
             decisions = []
-        notes[fid] = Note(left, decisions, i + 1)
+        notes.setdefault(fid, []).append(Note(left, decisions, i + 1, title))
     return notes, problems
 
 

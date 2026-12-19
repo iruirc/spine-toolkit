@@ -1011,6 +1011,70 @@ MD
     'decision id=m1 recommended=0 text=keep the renderer and log the raw path')" ] || { echo "$output"; return 1; }
 }
 
+# A review whose two findings share the id M1, and the round's items under it.
+repeated_review() {
+  cat >"$R" <<'MD'
+## Findings
+
+**M1. Label overlaps**
+**M1. Price is clipped**
+MD
+}
+
+@test "list --plan gives each finding of a repeated id its own marks by title" {
+  repeated_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] M1. Price is clipped
+  **Left:** owner
+  **Decisions:**
+  - widen it (recommended)
+  - leave it
+- [ ] M1. Label overlaps
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=done deferred=0 title=Label overlaps' \
+    'finding id=M1 section=Findings ways=0 left=owner deferred=0 title=Price is clipped' \
+    'decision id=M1 recommended=1 text=widen it' \
+    'decision id=M1 recommended=0 text=leave it')" ] || { echo "$output"; return 1; }
+  [ "$stderr" = 'fix-choice: 4: duplicate id M1' ] || { echo "$stderr"; return 1; }
+}
+
+@test "list --plan pairs round items of a repeated id by order when no title matches" {
+  repeated_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] M1. First
+  **Left:** validation
+- [ ] M1. Second
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=validation deferred=0 title=Label overlaps' \
+    'finding id=M1 section=Findings ways=0 left=done deferred=0 title=Price is clipped')" ] || { echo "$output"; return 1; }
+  [ "$stderr" = 'fix-choice: 4: duplicate id M1' ] || { echo "$stderr"; return 1; }
+}
+
+@test "list --plan leaves a dash for a finding of a repeated id the round has no item for" {
+  repeated_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] M1. Price is clipped
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=- deferred=0 title=Label overlaps' \
+    'finding id=M1 section=Findings ways=0 left=done deferred=0 title=Price is clipped')" ] || { echo "$output"; return 1; }
+  [ "$stderr" = 'fix-choice: 4: duplicate id M1' ] || { echo "$stderr"; return 1; }
+}
+
 @test "a heading section at level two reads the same" {
   round_review
   round_plan <<'MD'

@@ -21,6 +21,11 @@
 #          the marks of the round - an unticked item that opens with a finding id in a shape it
 #          cannot read among them - (each on stderr as "fix-choice: <line>: <message>", the findings
 #          still printed), usage, a missing file.
+#          Findings that share an id each get their own marks: the items of the round with that id are
+#          paired with them, each finding taking the first unpaired item whose title equals its own
+#          (case, bold and code marks aside), then the findings left taking the items left in file
+#          order. A finding with no item prints left=- and no decision line; an item no finding
+#          takes is ignored.
 #        scripts/fix-choice.sh parse <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
 #          The flags come in any order. --prompt names the file of the prompt the owner answered:
 #          a reply line that says what a prompt line of two words or more says, or that is one of
@@ -307,9 +312,27 @@ if cmd == 'list':
         for n, message in round_problems:
             print('fix-choice: %d: %s' % (n, message), file=sys.stderr)
         problems = problems + round_problems
-    for f in findings:
+    # The notes of an id go to the findings that share it: each finding takes the first unpaired note
+    # of its own title, then the findings left take the notes left in order. An id of one finding
+    # and one note is that pair.
+    def same_title(a, b):
+        return a.replace('**', '').replace('`', '').strip().casefold() \
+            == b.replace('**', '').replace('`', '').strip().casefold()
+    marks = {}
+    for fid in dict.fromkeys(f.id for f in findings if f.id):
+        group = [k for k, f in enumerate(findings) if f.id == fid]
+        pool = list(notes.get(fid, ()))
+        for k in group:
+            hit = next((n for n in pool if same_title(n.title, findings[k].title)), None)
+            if hit is not None:
+                marks[k] = hit
+                pool.remove(hit)
+        for k in group:
+            if k not in marks and pool:
+                marks[k] = pool.pop(0)
+    for k, f in enumerate(findings):
         fid = f.id or '?'
-        note = notes.get(f.id) if f.id else None
+        note = marks.get(k)
         left = '' if plan is None else ' left=%s' % (note.left if note else '-')
         print('finding id=%s section=%s ways=%d%s deferred=%d title=%s'
               % (fid, f.section, len(f.ways), left, int(f.not_now is not None), f.title))
