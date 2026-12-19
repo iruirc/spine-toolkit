@@ -99,6 +99,7 @@ PY
     has "$(key "$lang" discuss_fix_skipped)" '{ids}'
     has "$(key "$lang" discuss_fix_confirm)" '{outcomes}' '{line}' '{confirm_word}'
     has "$(key "$lang" discuss_rest_hint)" '{rest_word}'
+    has "$(key "$lang" info_discuss_fix_dispatch)" '{outcomes}'
     [ -n "$(key "$lang" discuss_confirm_word | sed '/^$/d')" ]
     [ -n "$(key "$lang" discuss_rest_word | sed '/^$/d')" ]
   done
@@ -173,6 +174,18 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   grep -qF '`discuss_confirm_word` and `discuss_rest_word` are words of this stop' <<<"$p" || return 1
 }
 
+@test "fix choice under discuss: a line of bare ids no finding of which waits is not confirmed, as checked ids are not" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'The confirmation is skipped when it would check nothing' 'only bare ids joined by `; `' \
+    'none of the findings it names waits for the owner' '`fix_choice_reason_needs_way`' \
+    '`check-line` gave exit 0 on the line as first built, with no rebuild' \
+    '`info_discuss_fix_dispatch`' 'without `--prompt` and without `add-decision`' \
+    '**The line it offered.** does not name it'
+  has "$p" 'Every other line is confirmed' 'a way other than the recommended one' \
+    '`fix_choice_leave_word` for a finding that waits' 'a bare id of a finding that waits' \
+    'the go-on word' 'a line rebuilt after `check-line`'
+}
+
 @test "open questions under discuss: accepting the recommendation and an option of the orchestrator's own have their answers" {
   p="$(qbyq | awk 'index($0, "Under `questions_dialog = discuss`")==1{f=1} f&&/^$/{exit} f')"
   has "$p" 'answer 2' 'k = 0 or k ≥ 4' "an option of the orchestrator's own" '`none offered`'
@@ -187,7 +200,7 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
 }
 
 @test "the English discussion keys quote with straight quotes, as en.md does" {
-  for k in discuss_answer_hint discuss_fix_confirm discuss_rest_hint; do
+  for k in discuss_answer_hint discuss_fix_confirm discuss_rest_hint info_discuss_fix_dispatch; do
     ! key en "$k" | grep -qF '«' || { echo "en $k uses guillemets"; return 1; }
   done
 }

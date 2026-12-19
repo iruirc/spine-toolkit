@@ -873,6 +873,12 @@ Outcome by finding:
 The line for the round: `{line}`
 Send "{confirm_word}" to take it, or send a line of your own.
 
+## info_discuss_fix_dispatch
+Outcome by finding:
+{outcomes}
+
+Starting the fix round.
+
 ## discuss_confirm_word
 yes
 
