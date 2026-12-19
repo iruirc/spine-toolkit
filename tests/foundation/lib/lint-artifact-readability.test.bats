@@ -801,6 +801,53 @@ MD
   ! grep -qF 'finding-not-now' <<<"$output" || { echo "$output"; return 1; }
 }
 
+# A repeated id names no single finding, so a message about one of them carries its title too.
+repeated_id_review() { # $1 = what stands under the first M1, $2 = what stands under the second
+  write Review.md <<MD
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+**M1. Label overlaps**
+
+**Impact:** the label covers the price.
+
+$1
+
+**M1. Price is clipped**
+
+**Impact:** the price is cut off.
+
+$2
+MD
+}
+
+@test "two findings with one id and bad Ways get two different finding-ways lines" {
+  one_way="$(printf '%s\n' '**Ways:**' '- return 0.0 (recommended)')"
+  repeated_id_review "$one_way" "$one_way"
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-ways: ways with fewer than two options (M1 «Label overlaps»)' <<<"$output" || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-ways: ways with fewer than two options (M1 «Price is clipped»)' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "only the finding of a repeated id with bad Ways is named" {
+  one_way="$(printf '%s\n' '**Ways:**' '- return 0.0 (recommended)')"
+  two_ways="$(printf '%s\n' '**Ways:**' '- return 0.0 (recommended)' '- raise ValueError')"
+  repeated_id_review "$one_way" "$two_ways"
+  run "$LINT" "$TASK/Review.md"
+  grep -qxF 'Review.md: finding-ways: ways with fewer than two options (M1 «Label overlaps»)' <<<"$output" || { echo "$output"; return 1; }
+  ! grep -qF 'Price is clipped' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "two findings with one id and an empty Not now get two different finding-not-now lines" {
+  repeated_id_review '**Not now:**' '**Not now:**'
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-not-now: Not now without text (M1 «Label overlaps»)' <<<"$output" || { echo "$output"; return 1; }
+  grep -qxF 'Review.md: finding-not-now: Not now without text (M1 «Price is clipped»)' <<<"$output" || { echo "$output"; return 1; }
+}
+
 # finding-ways: ways in prose. A finding that lists ways of fixing in prose, with no Ways and no
 # Not now, is reported once. The Russian text is written as \u escapes and decoded by ru_text.
 ru_text() { python3 -c 'import sys; sys.stdout.write(sys.argv[1].encode("ascii").decode("unicode_escape"))' "$1"; }

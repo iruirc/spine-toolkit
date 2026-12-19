@@ -20,11 +20,13 @@ set -euo pipefail
 #                scripts/fix-choice.sh does); a heading without an id is not reported, since a group
 #                heading (Minor) reads the same
 #   finding-ways Review.md only: a **Ways:** label of a finding with fewer than two ways, or without
-#                exactly one ending in (recommended) (scripts/lib/review_findings.py reads them)
+#                exactly one ending in (recommended) (scripts/lib/review_findings.py reads them); a
+#                finding whose id another finding shares, or that has none, is named by its title too
+#                (M1 «Label overlaps»)
 #   finding-not-now
 #                Review.md only: a **Not now:** label of a finding with no text after it, more than
 #                one in a finding, or one beside a **Ways:** label (scripts/lib/review_findings.py
-#                reads it, as scripts/fix-choice.sh does)
+#                reads it, as scripts/fix-choice.sh does); named like a finding-ways finding
 #   question-options
 #                an open question of a section the open-questions gate reads, with two or more
 #                options and none ending in (recommended), or with more than one: the gate offers
@@ -92,7 +94,7 @@ else
 fi
 
 python3 - "$HERE/lib" "$dir" "$wps" "${files[@]}" <<'PY'
-import os, re, sys
+import collections, os, re, sys
 
 # chunks() and the sentence helpers are shared with the other artifact lints. No bytecode: a python
 # without a cache prefix would otherwise leave scripts/lib/__pycache__ in the plugin.
@@ -384,15 +386,26 @@ def finding_id_pass(text):
     return out
 
 
+def finding_label(f, repeated):
+    """How a message names a finding: its id, and its title too when the id is shared or missing."""
+    return '%s \u00ab%s\u00bb' % (f.id or '?', f.title) if f.id is None or f.id in repeated else f.id
+
+
+def repeated_ids(findings):
+    seen = collections.Counter(f.id for f in findings if f.id is not None)
+    return {i for i, n in seen.items() if n > 1}
+
+
 def finding_ways_pass(text):
-    out = []
-    for f in read_findings(text)[0]:
+    out, findings = [], read_findings(text)[0]
+    repeated = repeated_ids(findings)
+    for f in findings:
         if not f.ways_line:
             continue
         if len(f.ways) < 2:
-            out.append('finding-ways: ways with fewer than two options (%s)' % (f.id or '?'))
+            out.append('finding-ways: ways with fewer than two options (%s)' % finding_label(f, repeated))
         elif sum(w.recommended for w in f.ways) != 1:
-            out.append('finding-ways: ways without exactly one (recommended) (%s)' % (f.id or '?'))
+            out.append('finding-ways: ways without exactly one (recommended) (%s)' % finding_label(f, repeated))
     return out
 
 
@@ -401,6 +414,7 @@ def finding_prose_ways_pass(text):
     its own to the line before the next finding or heading; code spans and fences are skipped."""
     lines = text.splitlines()
     findings = read_findings(text)[0]
+    repeated = repeated_ids(findings)
     starts = sorted([f.line for f in findings] + [n for n, l in enumerate(lines, 1) if HEADING.match(l)])
     patterns, out = choice_patterns(), []
     for f in findings:
@@ -408,16 +422,17 @@ def finding_prose_ways_pass(text):
             continue
         end = next((n for n in starts if n > f.line), len(lines) + 1)
         if calques('\n'.join(lines[f.line - 1:end - 1]), patterns):
-            out.append('finding-ways: ways in prose (%s)' % (f.id or '?'))
+            out.append('finding-ways: ways in prose (%s)' % finding_label(f, repeated))
     return out
 
 
 def finding_not_now_pass(text):
-    out = []
-    for f in read_findings(text)[0]:
+    out, findings = [], read_findings(text)[0]
+    repeated = repeated_ids(findings)
+    for f in findings:
         if f.not_now is None:
             continue
-        fid = f.id or '?'
+        fid = finding_label(f, repeated)
         if f.not_now == '':
             out.append('finding-not-now: Not now without text (%s)' % fid)
         if f.not_now_count > 1:
