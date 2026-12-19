@@ -8,7 +8,10 @@ prose heading such as `Notes: we deferred Review fixes 1 work` -, at any level, 
 heading at that level or above. Under it an item is `- [ ] <id> — <title>` or `- [ ] <id>. <title>` (the separators of
 review_findings), with the id shaped as a finding's, plain, in backticks or bold as a bold finding
 line of review_findings is (`- [ ] **m1. Title**`, `- [ ] **m1** — Title`), after an optional
-second list marker (`- [ ] - **m1 — Title**`); a ticked `- [x]` item is skipped with its lines. Under an unticked item, up to the next item line or heading, two marks are read:
+second list marker (`- [ ] - **m1 — Title**`) and optional heading marks, which a round agent
+copies with the finding's heading from Review.md (`- [ ] #### m1. Title`); a ticked `- [x]` item is
+skipped with its lines. Under an unticked item, up to the next item line or heading, two marks are
+read, each on a line of its own, bare or as a list item (`- **Left:** done`):
 
 - `**Left:** validation|done|owner`, the first one winning: where the finding is taken up next.
   Without it, or with a value that is none of the three, the finding is left to the owner; the
@@ -20,7 +23,11 @@ second list marker (`- [ ] - **m1 — Title**`); a ticked `- [x]` item is skippe
   finding left to the owner; under another `**Left:**` they are a problem and dropped.
 
 Problems are (line, message), as review_findings.read returns them; a Plan.md without the section
-is the problem `no section Review fixes <n>` at line 0.
+is the problem `no section Review fixes <n>` at line 0. Given the ids of Review.md, an unticked item
+whose first word, past any marks, is one of them but whose shape is none of the above is the problem
+`finding item <id> not read: write it as "- [ ] <id>. <title>"`: without it the finding would read
+as one the round did not leave. A check of **Verification:** that names a finding later in its text
+is no problem.
 
 Read by scripts/fix-choice.sh list --plan --round, for skills/orchestrator/SKILL.md → The fix choice.
 
@@ -41,7 +48,9 @@ LEFT_VALUES = ('validation', 'done', 'owner')
 
 _SECTION = re.compile(r'(?<!\w)Review fixes (\d+)(?:\*\*|`)*:?(?:\s*\([^()]*\))?:?\s*$')
 _ITEM = re.compile(r'^\s*[-*+]\s+\[([ xX])\]')
-_OPEN_ITEM = re.compile(r'^\s*[-*+]\s+\[ \]\s+(?:[-*+]\s+)?(.*)$')
+_OPEN_ITEM = re.compile(r'^\s*[-*+]\s+\[ \]\s+(?:[-*+]\s+)?(?:#{1,6}\s+)?(.*)$')
+_LEADING_ID = re.compile(r'^\W*(%s)(?!\w)' % LABEL)
+_MARK_ITEM = re.compile(r'^[-*+]\s+(?=\*\*)')
 _PLAIN_ID = re.compile(r'^(`?)(%s)\1%s' % (LABEL, _SEP))
 _STOPS = ('\u2192', '\u23ed')
 _TO_VALIDATION = re.compile(r'^\s*(?:[-*+]\s+)?\u2192\s*Validation\s*$')
@@ -82,11 +91,19 @@ def _item_id(line):
     return m.group(2) if m else None
 
 
-def read(text, n):
+def _unread_id(line, ids):
+    """The finding id an unticked item opens with when its shape is not read, else None."""
+    m = _OPEN_ITEM.match(line)
+    hit = _LEADING_ID.match(m.group(1)) if m else None
+    return hit.group(1) if hit and hit.group(1) in ids else None
+
+
+def read(text, n, ids=()):
     """The notes of round n and the problems met on the way.
 
     Returns (notes, problems): notes maps the id of each unticked item of the section to a Note
-    (left, decisions as Way, line of the item); problems as (line, message).
+    (left, decisions as Way, line of the item); problems as (line, message). ids are the finding
+    ids of Review.md, for the item that opens with one in a shape not read.
     """
     lines = text.splitlines()
     span = _section(lines, n)
@@ -97,14 +114,20 @@ def read(text, n):
     notes, problems = {}, []
     for k, i in enumerate(items):
         fid = _item_id(lines[i])
-        if fid is None or fid in notes:
+        if fid is None:
+            unread = _unread_id(lines[i], ids)
+            if unread:
+                problems.append((i + 1, 'finding item %s not read: write it as "- [ ] %s. <title>"'
+                                 % (unread, unread)))
+            continue
+        if fid in notes:
             continue
         stop = items[k + 1] if k + 1 < len(items) else end
         stop = next((j for j in range(i + 1, stop) if _HEADING.match(lines[j])), stop)
         body = lines[:stop]
         left, left_line, decisions, decisions_line = None, 0, [], 0
         for j in range(i + 1, stop):
-            stripped = body[j].strip()
+            stripped = _MARK_ITEM.sub('', body[j].strip())
             if stripped.startswith(_LEFT) and left is None:
                 left, left_line = stripped[len(_LEFT):].strip(), j + 1
             elif stripped == _DECISIONS and not decisions_line:

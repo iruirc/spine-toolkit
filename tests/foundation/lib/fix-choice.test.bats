@@ -1134,6 +1134,98 @@ MD
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
+# A round agent copies a finding's heading from Review.md, its #### included; the item still names it.
+@test "an item that keeps the heading marks of its finding carries its mark and decisions" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] #### m1. Renderer drops the raw path
+  The shared renderer cannot show the path.
+
+**Left:** validation
+
+- [ ] #### m2. Label overlaps the price
+  **Left:** owner
+  **Decisions:**
+  - move the label above the price
+- [ ] ### **m3 — Icon is a pixel off**
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 m2 m3 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=owner deferred=0 title=Label overlaps the price' \
+    'decision id=m2 recommended=0 text=move the label above the price' \
+    'finding id=m3 section=Minor ways=0 left=done deferred=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a mark written as a list item is read" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1. Renderer drops the raw path
+  - The shared renderer cannot show the path.
+  - **Left:** owner
+  - **Decisions:**
+    - widen the shared renderer in this task (recommended)
+    - keep the renderer and log the raw path
+- [ ] m2. Label overlaps the price
+  * **Left:** validation
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 title=Renderer drops the raw path' \
+    'decision id=m1 recommended=1 text=widen the shared renderer in this task' \
+    'decision id=m1 recommended=0 text=keep the renderer and log the raw path' \
+    'finding id=m2 section=Minor ways=0 left=validation deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+# An item that opens with a finding's id in a shape the reader does not know is a problem, not a
+# silent left=-: the owner would be asked about a finding the round meant to hand on.
+@test "an unticked item that opens with a finding id it cannot read exits 2 and names the line" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] [m1] Renderer drops the raw path
+  **Left:** validation
+- [ ] m2) Label overlaps the price
+  **Left:** validation
+- [ ] m3 — Icon is a pixel off
+  **Left:** done
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 m2 m3 --plan "$P" --round 1
+  [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=- deferred=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- deferred=0 title=Label overlaps the price' \
+    'finding id=m3 section=Minor ways=0 left=done deferred=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+  [ "$stderr" = "$(printf '%s\n' 'fix-choice: 9: finding item m1 not read: write it as "- [ ] m1. <title>"' \
+    'fix-choice: 11: finding item m2 not read: write it as "- [ ] m2. <title>"')" ] || { echo "$stderr"; return 1; }
+}
+
+@test "an unticked check that names a finding after its first word is no problem" {
+  round_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m1 — Renderer drops the raw path
+  **Left:** validation
+
+**Verification:**
+- [ ] run the module tests that cover m1
+- [ ] Fix for m2 holds on a narrow screen
+- [ ] boot the app once
+MD
+  run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
 @test "a list item with an arrow or a skip mark after the decisions ends them" {
   round_review
   round_plan <<'MD'
