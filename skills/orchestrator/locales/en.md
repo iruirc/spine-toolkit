@@ -667,6 +667,12 @@ Review reworded these ## For Done items of the previous review without a **Dropp
 ## fix_choice_leave_word
 leave
 
+## fix_choice_line_for_title
+for «{title}» — {way}
+
+## fix_choice_line_as_review
+as the review recommends
+
 ## info_fix_choice_done_dropped
 The Done stage closes {ids}; they do not go to the fix round.
 

@@ -27,7 +27,8 @@ fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_ac
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
 fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
 info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint
-fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dropped fix_choice_not_now fix_choice_not_now_ways"
+fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dropped fix_choice_not_now fix_choice_not_now_ways
+fix_choice_line_for_title fix_choice_line_as_review"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -1120,4 +1121,19 @@ fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dr
   grep -qF 'each id once' <<<"$(line '**The close option.**')" || { echo "the close option is silent on a repeat"; return 1; }
   grep -qF 'go to the round together' <<<"$(key en warn_fix_choice_unreadable)" || { echo "en warning is silent on a repeat"; return 1; }
   grep -qF "$(unescape '\u0438\u0434\u0443\u0442 \u0432 \u0440\u0430\u0443\u043d\u0434 \u0432\u043c\u0435\u0441\u0442\u0435')" <<<"$(key ru warn_fix_choice_unreadable)" || { echo "ru warning is silent on a repeat"; return 1; }
+}
+
+@test "a repeated id gives each of its findings its own words" {
+  g="$(section "$S" 'Gating')"
+  line() { grep -F -- "$1" <<<"$g" | head -1; }
+  s3="$(line '3. The typed line stands in for the window')"
+  for f in fix_choice_line_for_title fix_choice_line_as_review 'when the words its findings take differ'; do
+    grep -qF -- "$f" <<<"$s3" || { echo "step 3 lost: $f"; return 1; }
+  done
+  grep -qF 'its id also names the deferred finding' <<<"$(line '2. The window.')" || { echo "step 2 is silent on a shared deferred id"; return 1; }
+  grep -qF 'a repeated id as step 3 gives it' <<<"$(line '   - otherwise the ids of the checked options')" || { echo "step 4 is silent on a repeated id"; return 1; }
+  [ "$(key en fix_choice_line_for_title)" = 'for «{title}» — {way}' ] || { echo "en for_title: $(key en fix_choice_line_for_title)"; return 1; }
+  [ "$(key en fix_choice_line_as_review)" = 'as the review recommends' ] || { echo "en as_review"; return 1; }
+  [ "$(key ru fix_choice_line_for_title)" = "$(unescape '\u0434\u043b\u044f \u00ab{title}\u00bb \u2014 {way}')" ] || { echo "ru for_title: $(key ru fix_choice_line_for_title)"; return 1; }
+  [ "$(key ru fix_choice_line_as_review)" = "$(unescape '\u043a\u0430\u043a \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0443\u0435\u0442 \u0440\u0435\u0432\u044c\u044e')" ] || { echo "ru as_review"; return 1; }
 }

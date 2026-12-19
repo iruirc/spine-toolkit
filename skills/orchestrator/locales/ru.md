@@ -667,6 +667,12 @@ Done уже прошёл, а в Review.md не было этих пунктов 
 ## fix_choice_leave_word
 оставить
 
+## fix_choice_line_for_title
+для «{title}» — {way}
+
+## fix_choice_line_as_review
+как рекомендует ревью
+
 ## info_fix_choice_done_dropped
 {ids} закроет стадия Done; в раунд они не идут.
 

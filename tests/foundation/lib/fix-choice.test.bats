@@ -173,6 +173,13 @@ MD
   [ "$output" = 'deferred id=M1 text=after the device numbers' ] || { echo "$output"; return 1; }
 }
 
+@test "check-line defers an id two findings share named with a way" {
+  repeated
+  run --separate-stderr "$FC" check-line "$R" <<<'M1: rename'
+  [ "$status" -eq 4 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$output" = 'deferred id=M1 text=after the config lands' ] || { echo "$output"; return 1; }
+}
+
 @test "a label inside a finding is not a finding" {
   cat >"$R" <<'MD'
 ## Findings
