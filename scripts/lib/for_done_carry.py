@@ -12,8 +12,9 @@ run of marker lines that ends the file, such as `[REVIEWED_COMMIT]`, outside cod
 trailing blank lines left out.
 
 An id may repeat in a previous review. Its first open item is matched by id, as above; each later item
-with that id is matched by its title to an item of the new review with an id of the same letters, so a
-reviewer who renumbered the repeat is still read as carrying it. When a restore puts such an item back
+with that id, and a first one whose id has no item in the new review, is matched by its title to an item
+of the new review with an id of the same letters, so a reviewer who renumbered the repeat is still read
+as carrying it, and `--restore` finds an item it renumbered. When a restore puts such an item back
 under an id that is taken it gives the item a new one.
 
 Read by scripts/fix-choice.sh carry-check.
