@@ -18,7 +18,8 @@
 #          the round offers the owner, "decision id=<id> recommended=<0|1> text=<text>". Without
 #          --plan the output has no left field and no decision line.
 #          Exit 0; 1 no finding; 2 a finding without an id or a duplicate id, or a problem with
-#          the marks of the round (each on stderr as "fix-choice: <line>: <message>", the findings
+#          the marks of the round - an unticked item that opens with a finding id in a shape it
+#          cannot read among them - (each on stderr as "fix-choice: <line>: <message>", the findings
 #          still printed), usage, a missing file.
 #        scripts/fix-choice.sh parse <Review.md> [--only <id>…] [--prompt <file>]   (the reply on stdin)
 #          The flags come in any order. --prompt names the file of the prompt the owner answered:
@@ -291,7 +292,7 @@ if only is not None:
 if cmd == 'list':
     notes = {}
     if plan is not None:
-        notes, round_problems = read_round(plan, round_n)
+        notes, round_problems = read_round(plan, round_n, review_ids)
         for n, message in round_problems:
             print('fix-choice: %d: %s' % (n, message), file=sys.stderr)
         problems = problems + round_problems
