@@ -337,6 +337,8 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   [ -n "$p" ] || { echo "no fix choice under explain paragraph"; return 1; }
   has "$p" '**The fix choice under `discuss`.**' '`blocking_findings`' 'id=?' '`fix_choice_auq_action_question`' \
     '`fix_choice_auq_intro`' '`discuss_fix_skipped`'
+  # The skip rule it inherits names its exception where it is listed, not only further down.
+  has "$p" '`info_discuss_fix_dispatch` (save the exception below for a stop with a finding the Done stage closes)'
 }
 
 @test "fix choice under explain: one window per finding, its options by the number of ways" {
@@ -373,6 +375,8 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   has "$p" 'changes those outcomes alone' 'rebuilds `{line}` by the rules of the result' '`check-line` again' \
     'opens the confirmation window again' 'Only text that reads as a whole line for the round goes to `parse`' \
     'nothing is sent until it is'
+  # A finding the Done stage closes that the owner gave a piece is checked, so its Not now makes no exit 4.
+  has "$p" 'its `--checked` naming' 'each finding the Done stage closes that the owner gave a piece here' 'makes no exit 4'
   ! grep -qF 'A line of the owner'"'"'s own in "Other" goes to `parse` as it is' <<<"$p" || { echo "any Other text is still a whole line"; return 1; }
 }
 

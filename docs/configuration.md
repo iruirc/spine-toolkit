@@ -404,8 +404,8 @@ the deferred check is the reproduction replay itself.
 
 **Values:** `buttons` `discuss` `explain` · **Default:** `buttons` · **Task override:**
 `[QUESTIONS_DIALOG] = [buttons|discuss|explain]` · **Defined by:**
-[`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → Gating, **The discussion**
-and **Explain**
+[`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → Gating,
+**The discussion** and **Explain**
 
 How the orchestrator asks the owner to decide item by item, at the stops that list items: the open
 questions after a research-style stage, the fix choice after Review, the findings of a Review that
