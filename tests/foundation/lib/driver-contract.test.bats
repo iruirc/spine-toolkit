@@ -12,12 +12,12 @@ setup() {
   LINT="$ROOT/scripts/lint-driver-manifest.sh"
 }
 
-# The 33 capabilities, in the six groups the convention declares. Written out here
+# The 34 capabilities, in the six groups the convention declares. Written out here
 # rather than parsed from the doc: a test that reads its subject cannot catch the
 # subject losing a line.
 ALL_CAPS="launch stop install reset_state
 ui_tree find assert screenshot video logs
-tap type swipe gesture drag key
+tap type swipe gesture drag hold key
 deeplink background permissions alerts push biometrics camera location network_conditions viewport locale webview
 a11y_audit visual_baseline performance
 record_replay multi_device"
@@ -35,12 +35,18 @@ record_replay multi_device"
   [ -z "$missing" ] || { echo "capabilities the vocabulary block does not name:$missing"; return 1; }
 }
 
-@test "the convention declares exactly 33 capabilities and no more" {
+@test "the convention declares exactly 34 capabilities and no more" {
   # Counted from the vocabulary block alone, not the whole document: the prose
   # below it legitimately mentions capability names while explaining them.
   n="$(sed -n '/^<!-- vocabulary:start -->$/,/^<!-- vocabulary:end -->$/p' "$DOC" \
        | grep -oE '`[a-z][a-z0-9_]*`' | sort -u | wc -l | tr -d ' ')"
-  [ "$n" -eq 33 ] || { echo "vocabulary block holds $n capabilities, expected 33"; return 1; }
+  [ "$n" -eq 34 ] || { echo "vocabulary block holds $n capabilities, expected 34"; return 1; }
+}
+
+@test "the convention defines hold as a finger kept at one point, read during the hold through video" {
+  grep -qF '`hold` presses one point, keeps the finger there for a duration the scenario sets' "$DOC" || { echo "no hold definition"; return 1; }
+  grep -qF 'A driver whose long press runs for a fixed time does not claim it.' "$DOC" || { echo "no fixed-time rule"; return 1; }
+  grep -qF 'which needs `video` as well' "$DOC" || { echo "no video rule"; return 1; }
 }
 
 @test "the convention's vocabulary and the lint's VOCAB are the same set" {

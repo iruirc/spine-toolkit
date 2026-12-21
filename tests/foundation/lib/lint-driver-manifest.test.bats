@@ -21,6 +21,12 @@ teardown() { rm -rf "$TMP"; }
   [[ "$output" == *"driver manifest OK"* ]] || false
 }
 
+@test "accepts hold, the finger kept at one point" {
+  grep -qx 'tap type swipe gesture drag hold key' "$M" || { echo "the fixture declares no hold"; return 1; }
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 0 ]
+}
+
 @test "exits 2 without an argument" {
   run "$LINT"
   [ "$status" -eq 2 ]
