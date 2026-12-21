@@ -80,6 +80,8 @@ Generate a numbered list addressed to the designer. Cover at minimum:
 
 Add feature-specific questions as needed; **do not drop the generic ones** unless explicitly N/A.
 
+A proposed answer to a question is written as its sub-item marked `(recommended)`, never in the question's line, as rule 5 of `spine-toolkit:task-documents` says.
+
 ### Step 4 — Compile Backend questions
 
 Generate a numbered list addressed to backend / API owner:
@@ -96,6 +98,8 @@ Generate a numbered list addressed to backend / API owner:
 10. Real-time updates — polling, SSE, WebSocket, push?
 
 Add feature-specific questions as needed.
+
+A proposed answer to a question is written as its sub-item marked `(recommended)`, never in the question's line, as rule 5 of `spine-toolkit:task-documents` says.
 
 ### Step 5 — Compile Known Unknowns
 
@@ -133,6 +137,7 @@ Acceptance criteria from briefing:
 
 ### Designer questions
 1. <question 1>
+   - <proposed answer> (recommended)
 2. <question 2>
 ...
 

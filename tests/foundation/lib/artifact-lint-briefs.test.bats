@@ -225,7 +225,7 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
   [ -n "$f" ] || { echo "prelude.js: no QUESTION_FORMAT constant"; return 1; }
   [ "$(grep -c 'const QUESTION_FORMAT = ' "$ROOT/workflow-src/prelude.js")" -eq 1 ] || { echo "prelude.js: QUESTION_FORMAT declared more than once"; return 1; }
   grep -qF 'Open questions follow rule 5 of the spine-toolkit:task-documents skill:' <<<"$f" || { echo "QUESTION_FORMAT does not open with rule 5"; return 1; }
-  for t in '(recommended)' 'Known unknowns' 'Open Questions' 'options absent' 'Questions to the designer or the backend' 'in English at any [LANG]' 'expired promo code'; do
+  for t in '(recommended)' 'Known unknowns' 'Open Questions' 'options absent' 'Questions to the designer or the backend' 'options in the question line' 'in English at any [LANG]' 'expired promo code'; do
     grep -qF -- "$t" <<<"$f" || { echo "QUESTION_FORMAT does not carry: $t"; return 1; }
   done
 }
