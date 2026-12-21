@@ -41,7 +41,7 @@ android-device
 
 launch stop install reset_state
 ui_tree find assert screenshot video logs
-tap type swipe gesture drag key
+tap type swipe gesture drag hold key
 deeplink background permissions alerts viewport locale webview
 a11y_audit visual_baseline performance
 record_replay multi_device
