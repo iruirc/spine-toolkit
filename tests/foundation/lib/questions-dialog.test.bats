@@ -291,3 +291,23 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   none=$(grep -bo 'settles nothing' <<<"$b" | head -1 | cut -d: -f1)
   [ "$acc" -lt "$none" ] || { echo "a typed accept or defer is not read before the outcome"; return 1; }
 }
+
+@test "open questions under explain: the message, then the item's window" {
+  p="$(qbyq | awk 'index($0, "Under `questions_dialog = explain`")==1{f=1} f&&/^$/{exit} f')"
+  [ -n "$p" ] || { echo "no explain paragraph in the Q-by-Q dialog"; return 1; }
+  has "$p" '**Explain' '`discuss_question_header`' '`stage_done_dialog_question`' '`explain_own_option_desc`' \
+    'answer 3' 'none offered' '[RESOLVED]' '## Open Questions Log' '`{option_warnings}`'
+}
+
+@test "a not-approved Review's findings under explain: a message and the window per finding" {
+  line="$(grep -F 'Under `questions_dialog = discuss`, **The discussion' "$S" | grep -F 'review_not_approved_prompt')"
+  [ -n "$line" ] || { echo "no step 2 of review_not_approved_resolve"; return 1; }
+  has "$line" '`questions_dialog = explain`' '**Explain'
+}
+
+@test "the estimation gate under explain: the discuss message, then the buttons window" {
+  e="$(egate | grep -F -- '- `explain`:')"
+  [ -n "$e" ] || { echo "no explain item in the estimation gate"; return 1; }
+  has "$e" '`estimation_row_question`' '`estimation_row_accept`' '`estimation_row_defer`' '`confirm_dispatch_cancel`' \
+    '`auq_stage_recovery_recommended_suffix`' 'shown again' '`resolved`'
+}
