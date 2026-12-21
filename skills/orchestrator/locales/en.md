@@ -891,6 +891,12 @@ the rest as recommended
 ## discuss_rest_hint
 "{rest_word}" decides every finding left by the recommendation.
 
+## explain_answer_hint
+Answer with a button in the window below; in Other, your own answer or a question about this item.
+
+## explain_own_option_desc
+(my own option, not in the artifact)
+
 ## estimation_row_question
 Plan condition {n}/{total}: {condition}. Owner: {owner}. Next action: {evidence}
 

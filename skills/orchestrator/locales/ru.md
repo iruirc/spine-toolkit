@@ -891,6 +891,12 @@ Validation этого раунда прошла, но мигнули тесты 
 ## discuss_rest_hint
 «{rest_word}» — решить оставшиеся находки по рекомендации.
 
+## explain_answer_hint
+Ответь кнопкой в окне ниже; в «Другое» — свой ответ или вопрос по этому пункту.
+
+## explain_own_option_desc
+(мой вариант, в артефакте его нет)
+
 ## estimation_row_question
 Условие плана {n}/{total}: {condition}. Ответственный: {owner}. Следующее действие: {evidence}
 

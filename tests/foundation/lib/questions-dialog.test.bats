@@ -1,9 +1,11 @@
 #!/usr/bin/env bats
-# [QUESTIONS_DIALOG] = buttons | discuss says how the orchestrator asks the owner to decide item by
-# item. A window keeps a question and its options short and takes one answer; an owner who wants each
-# item explained, its options weighed and a recommendation argued, and the next item only once this
-# one is settled, asked for that in chat at every stop. These hold the orchestrator to the discussion
-# at the three stops that list items: the open questions, the fix choice, the estimation gate.
+# [QUESTIONS_DIALOG] = buttons | discuss | explain says how the orchestrator asks the owner to decide
+# item by item. A window keeps a question and its options short and takes one answer; an owner who
+# wants each item explained, its options weighed and a recommendation argued, and the next item only
+# once this one is settled, asked for that in chat at every stop. explain gives both: the message of
+# the discussion for each item, then the window buttons would show, in the same turn. These hold the
+# orchestrator to the discussion and to explain at the three stops that list items: the open
+# questions, the fix choice, the estimation gate.
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
@@ -47,6 +49,35 @@ has() { local text="$1"; shift; for t in "$@"; do grep -qF -- "$t" <<<"$text" ||
   row="$(grep -F '| `AskUserQuestion` / AUQ' "$ROOT/runtimes/codex-cli.md")"
   sentence="$(grep -oE 'Under `questions_dialog = discuss`[^|]*' <<<"$row")"
   has "$sentence" '**The discussion**' 'plain text by design' 'request_user_input' 'typed reply'
+}
+
+@test "explain is one paragraph of Gating with its rules" {
+  p="$(para '**Explain (`questions_dialog = explain`).**')"
+  [ -n "$p" ] || { echo "no explain paragraph"; return 1; }
+  has "$p" '**The discussion' 'same turn' '`explain_answer_hint`' '`discuss_answer_hint`' 'records nothing' \
+    'shown again' 'every item left' '`questions_dialog` itself does not change' 'asked back' 'its own'
+  gating="$(awk '/^## Gating$/{f=1;next} f&&/^## /{exit} f' "$S")"
+  grep -qF '**Explain (`questions_dialog = explain`).**' <<<"$gating" || { echo "not in Gating"; return 1; }
+}
+
+@test "one stop, one way to answer: under explain the message asks nothing and the window answers" {
+  line="$(grep -F '**One stop, one decision, one way to answer.**' "$S")"
+  has "$line" '`questions_dialog = explain`' 'asks nothing' 'window'
+}
+
+@test "the explain keys of the general rule are in both locales" {
+  en="$(key en explain_answer_hint)"; ru="$(key ru explain_answer_hint)"
+  [ -n "$en" ] && [ -n "$ru" ] || { echo "explain_answer_hint missing"; return 1; }
+  has "$en" 'Other'
+  has "$ru" "$(unescape '\u00ab\u0414\u0440\u0443\u0433\u043e\u0435\u00bb')"
+  [ -n "$(key en explain_own_option_desc | sed '/^$/d')" ] || { echo "en explain_own_option_desc missing"; return 1; }
+  [ -n "$(key ru explain_own_option_desc | sed '/^$/d')" ] || { echo "ru explain_own_option_desc missing"; return 1; }
+}
+
+@test "codex: under explain the message is plain text and the window goes through the menu" {
+  row="$(grep -F '| `AskUserQuestion` / AUQ' "$ROOT/runtimes/codex-cli.md")"
+  sentence="$(grep -oE 'Under `questions_dialog = explain`[^|]*' <<<"$row")"
+  has "$sentence" '**The discussion**' 'plain text' 'request_user_input' 'same turn'
 }
 
 # The open-questions dialog, from its bold title to the paragraph after it.
