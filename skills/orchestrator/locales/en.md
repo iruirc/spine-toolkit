@@ -897,6 +897,33 @@ Answer with a button in the window below; in Other, your own answer or a questio
 ## explain_own_option_desc
 (my own option, not in the artifact)
 
+## explain_finding_question
+Finding {n}/{total} — {id}: {title}. What do we do with it?
+
+## explain_fix_bare
+Fix
+
+## explain_fix_recommended
+Fix the recommended way
+
+## explain_leave
+Leave as is
+
+## explain_fix_confirm
+Outcome by finding:
+{outcomes}
+
+The line for the round: `{line}`
+
+## explain_fix_confirm_question
+Send this line to the fix round?
+
+## explain_fix_confirm_send
+Send
+
+## explain_fix_confirm_review
+Go over the findings again
+
 ## estimation_row_question
 Plan condition {n}/{total}: {condition}. Owner: {owner}. Next action: {evidence}
 

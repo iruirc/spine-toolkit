@@ -897,6 +897,33 @@ Validation этого раунда прошла, но мигнули тесты 
 ## explain_own_option_desc
 (мой вариант, в артефакте его нет)
 
+## explain_finding_question
+Находка {n}/{total} — {id}: {title}. Что с ней делаем?
+
+## explain_fix_bare
+Исправить
+
+## explain_fix_recommended
+Исправить рекомендованным способом
+
+## explain_leave
+Оставить как есть
+
+## explain_fix_confirm
+Итог по находкам:
+{outcomes}
+
+Строка для раунда: `{line}`
+
+## explain_fix_confirm_question
+Отправить эту строку в раунд исправлений?
+
+## explain_fix_confirm_send
+Отправить
+
+## explain_fix_confirm_review
+Пересмотреть находки
+
 ## estimation_row_question
 Условие плана {n}/{total}: {condition}. Ответственный: {owner}. Следующее действие: {evidence}
 

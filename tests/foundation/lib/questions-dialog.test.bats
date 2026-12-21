@@ -311,3 +311,42 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   has "$e" '`estimation_row_question`' '`estimation_row_accept`' '`estimation_row_defer`' '`confirm_dispatch_cancel`' \
     '`auq_stage_recovery_recommended_suffix`' 'shown again' '`resolved`'
 }
+
+@test "fix choice under explain: what the discuss paragraph says holds, the two typed-line stops stay typed" {
+  p="$(para '**The fix choice under `explain`.**')"
+  [ -n "$p" ] || { echo "no fix choice under explain paragraph"; return 1; }
+  has "$p" '**The fix choice under `discuss`.**' '`blocking_findings`' 'id=?' '`fix_choice_auq_action_question`' \
+    '`fix_choice_auq_intro`' '`discuss_fix_skipped`'
+}
+
+@test "fix choice under explain: one window per finding, its options by the number of ways" {
+  p="$(para '**The fix choice under `explain`.**')"
+  has "$p" '`explain_finding_question`' 'k = 0' '`explain_fix_bare`' 'k ≥ 4' '`explain_fix_recommended`' \
+    '`explain_leave`' '`stage_done_dialog_skip`' '`confirm_dispatch_cancel`' '`auq_stage_recovery_recommended_suffix`' \
+    '`fix_choice_own_way`' '`stage_done_dialog_hidden_hint`' '`discuss_rest_hint`'
+}
+
+@test "fix choice under explain: Other gives an own way, the rest word, or a question answered and the window again" {
+  p="$(para '**The fix choice under `explain`.**')"
+  has "$p" '`discuss_rest_word`' 'shown again' '`fix_choice_auq_action_stop`'
+}
+
+@test "fix choice under explain: the line is confirmed in a window" {
+  p="$(para '**The fix choice under `explain`.**')"
+  has "$p" '`explain_fix_confirm`' '`explain_fix_confirm_question`' '`explain_fix_confirm_send`' '`discuss_confirm_word`' \
+    'without `--prompt`' '**The line it offered.**' '`explain_fix_confirm_review`' 'first finding' 'with `--prompt`' \
+    '`info_discuss_fix_dispatch`' '`fix_choice_blocking_needs_fix`'
+}
+
+@test "the fix choice explain keys are in both locales with their placeholders" {
+  for lang in en ru; do
+    has "$(key "$lang" explain_finding_question)" '{n}' '{total}' '{id}' '{title}'
+    c="$(key "$lang" explain_fix_confirm)"
+    has "$c" '{outcomes}' '{line}'
+    ! grep -qF '{confirm_word}' <<<"$c" || { echo "$lang explain_fix_confirm names {confirm_word}"; return 1; }
+    for k in explain_fix_bare explain_fix_recommended explain_leave explain_fix_confirm_question \
+      explain_fix_confirm_send explain_fix_confirm_review; do
+      [ -n "$(key "$lang" "$k" | sed '/^$/d')" ] || { echo "$lang $k missing"; return 1; }
+    done
+  done
+}
