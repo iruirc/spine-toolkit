@@ -570,9 +570,12 @@ INLINE='options in the question line'
 }
 
 @test "a marker before the question mark is not a proposal" {
-  printf '## Open Questions\n- Q1. Recommendation for the colour — which one?\n  - Blue (recommended)\n' >"$A"
+  printf '## Requirements\n### Designer questions\n1. Recommendation: which colour?\n' >"$A"
   run --separate-stderr "$OQ" "$A"
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+  printf '## Open Questions\n- Q1. Recommendation: which colour?\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$stderr" = "open-questions: $A:2: options absent" ] || { echo "$stderr"; return 1; }
 }
 
 @test "a marker inside a longer word is not a proposal" {
