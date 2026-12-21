@@ -4,8 +4,8 @@
 # wants each item explained, its options weighed and a recommendation argued, and the next item only
 # once this one is settled, asked for that in chat at every stop. explain gives both: the message of
 # the discussion for each item, then the window buttons would show, in the same turn. These hold the
-# orchestrator to the discussion and to explain at the three stops that list items: the open
-# questions, the fix choice, the estimation gate.
+# orchestrator to the discussion and to explain at the stops that list items: the open questions,
+# the fix choice, the findings of a Review that is not approved, the estimation gate.
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
@@ -299,6 +299,26 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
     'answer 3' 'none offered' '[RESOLVED]' '## Open Questions Log' '`{option_warnings}`'
 }
 
+@test "open questions under explain: Other text that settles nothing is answered and the window comes again" {
+  p="$(qbyq | awk 'index($0, "Under `questions_dialog = explain`")==1{f=1} f&&/^$/{exit} f')"
+  has "$p" 'does not go to the discussion' 'last sentence of answer 3' 'shown again' \
+    'only text that asks for every item left to be discussed in chat'
+  carve=$(grep -bo 'does not go to the discussion' <<<"$p" | head -1 | cut -d: -f1)
+  rest=$(grep -bo 'Answers 1–7 are otherwise as above' <<<"$p" | head -1 | cut -d: -f1)
+  [ "$carve" -lt "$rest" ] || { echo "answer 3's discussion rule is inherited before it is carved out"; return 1; }
+  line="$(grep -F 'Under `questions_dialog = discuss`, **The discussion' "$S" | grep -F 'review_not_approved_prompt')"
+  has "$line" 'under `explain`' 'settles no outcome is answered and the window shown again'
+}
+
+@test "open questions under explain: the artifact's recommendation is the first button at k = 0, answer 2" {
+  p="$(qbyq | awk 'index($0, "Under `questions_dialog = explain`")==1{f=1} f&&/^$/{exit} f')"
+  has "$p" 'the first button is `stage_done_dialog_accept`' 'no `explain_own_option_desc`' \
+    'up to two, with no suffix' 'carries `recommended` is answer 2' \
+    'more than two beside `recommended`, more than three without it' '`stage_done_dialog_many_options_hint`' \
+    'At k ≥ 4 with `recommended` `null`' "carries the orchestrator's own recommendation, is answer 3"
+  ! grep -qF "One thing differs from \`buttons\`, at k = 0" <<<"$p" || { echo "k = 0 still has no place for the artifact's recommendation"; return 1; }
+}
+
 @test "a not-approved Review's findings under explain: a message and the window per finding" {
   line="$(grep -F 'Under `questions_dialog = discuss`, **The discussion' "$S" | grep -F 'review_not_approved_prompt')"
   [ -n "$line" ] || { echo "no step 2 of review_not_approved_resolve"; return 1; }
@@ -338,6 +358,33 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   has "$p" '`explain_fix_confirm`' '`explain_fix_confirm_question`' '`explain_fix_confirm_send`' '`discuss_confirm_word`' \
     'without `--prompt`' '**The line it offered.**' '`explain_fix_confirm_review`' 'first finding' 'with `--prompt`' \
     '`info_discuss_fix_dispatch`' '`fix_choice_blocking_needs_fix`'
+}
+
+@test "fix choice under explain: the intro sends no one to a message, and a typed message is Other of the window" {
+  p="$(para '**The fix choice under `explain`.**')"
+  has "$p" '`fix_choice_auq_intro` takes `{recommendation}` without `fix_choice_other_way_hint` and `fix_choice_done_closes_hint`' \
+    'A typed message sent instead of answering a finding'"'"'s window or the confirmation window is read as text in "Other" of that window' \
+    '`fix_choice_reason_done_closes`' 'not one `list` printed with `left=done`' \
+    'in "Other" of the confirmation window' 'the confirmation is never skipped'
+}
+
+@test "fix choice under explain: Other in the confirmation window changes the outcomes it names" {
+  p="$(para '**The fix choice under `explain`.**')"
+  has "$p" 'changes those outcomes alone' 'rebuilds `{line}` by the rules of the result' '`check-line` again' \
+    'opens the confirmation window again' 'Only text that reads as a whole line for the round goes to `parse`' \
+    'nothing is sent until it is'
+  ! grep -qF 'A line of the owner'"'"'s own in "Other" goes to `parse` as it is' <<<"$p" || { echo "any Other text is still a whole line"; return 1; }
+}
+
+@test "fix choice under explain: the many-options hint, leave in Other, the own-way notice, the prompt file" {
+  p="$(para '**The fix choice under `explain`.**')"
+  has "$p" 'with `stage_done_dialog_many_options_hint` at k ≥ 4, and always last with `discuss_rest_hint`' \
+    'or a request in the owner'"'"'s own words to leave the finding as it is is `explain_leave`' \
+    '`fix_choice_own_way`, or `fix_choice_own_way_none` when the sources name no way' \
+    'each finding'"'"'s message and its window'"'"'s question, option labels and descriptions' \
+    'the confirmation window'"'"'s question, option labels and descriptions'
+  k4="$(grep -F -- '- **k ≥ 4.** `explain_fix_recommended`' "$S")"
+  has "$k4" '`stage_done_dialog_many_options_hint`'
 }
 
 @test "the fix choice explain keys are in both locales with their placeholders" {

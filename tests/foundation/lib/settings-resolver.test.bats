@@ -2175,6 +2175,9 @@ PY
   grep -qF '**Values:** `buttons` `discuss` `explain`' "$doc"
   grep -qF '[QUESTIONS_DIALOG] = [buttons|discuss|explain]' "$doc"
   section="$(awk '/^### \[QUESTIONS_DIALOG\]/{f=1;next} f&&/^### /{exit} f' "$doc")"
-  grep -qF '`explain`' <<<"$section"
+  grep -qF '`explain` — the message' <<<"$section"
   grep -qF 'shown again' <<<"$section"
+  grep -qF '**The discussion** and **Explain**' <<<"$(tr '\n' ' ' <<<"$section")"
+  grep -qF 'findings of a Review that' <<<"$section"
+  ! grep -qF 'three stops' <<<"$section"
 }

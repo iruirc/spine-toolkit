@@ -405,16 +405,18 @@ the deferred check is the reproduction replay itself.
 **Values:** `buttons` `discuss` `explain` · **Default:** `buttons` · **Task override:**
 `[QUESTIONS_DIALOG] = [buttons|discuss|explain]` · **Defined by:**
 [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → Gating, **The discussion**
+and **Explain**
 
-How the orchestrator asks the owner to decide item by item, at the three stops that list items: the
-open questions after a research-style stage, the fix choice after Review, and the conditions of a
-blocked estimation gate after Plan. `buttons` — a window per item, its options as buttons (at the
-fix choice, one window of checkboxes). `discuss` — a message per item in chat: what it is about in
-plain words and where it comes from, the options with their pros and cons, the recommendation and
-why; the owner answers in their own words, the discussion takes as many turns as it needs, and the
-next item comes only once this one is decided. `explain` — the message `discuss` gives
-each item, followed in the same turn by the window `buttons` gives it; a question or an objection in
-"Other" is answered, and the window is shown again. The window that opens a stop stays under all three values.
+How the orchestrator asks the owner to decide item by item, at the stops that list items: the open
+questions after a research-style stage, the fix choice after Review, the findings of a Review that
+is not approved when the owner resolves them one by one, and the conditions of a blocked estimation
+gate after Plan. `buttons` — a window per item, its options as buttons (at the fix choice, one
+window of checkboxes). `discuss` — a message per item in chat: what it is about in plain words and
+where it comes from, the options with their pros and cons, the recommendation and why; the owner
+answers in their own words, the discussion takes as many turns as it needs, and the next item comes
+only once this one is decided. `explain` — the message `discuss` gives each item, followed in the
+same turn by the window `buttons` gives it; a question or an objection in "Other" is answered, and
+the window is shown again. The window that opens a stop stays under all three values.
 
 ### [MANUAL_CHECKS]
 
