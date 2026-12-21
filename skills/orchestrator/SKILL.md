@@ -1688,7 +1688,11 @@ line's `<pid>:<start>`; `leftovers_option_restore` runs
 `modified` and `deleted` lines only — an `added` file in a root is shown, never removed;
 `leftovers_option_remove_added`, offered only when some `added` line's `root` is the task folder, runs
 `rm -f -- <root>/<path>` for each `added` line whose `root` is the task folder, and for no other;
-`leftovers_option_leave` acts on nothing. Then, whatever the answer, run
+`leftovers_option_leave` acts on nothing. The first three are the actions, and they act on different
+leftovers, so a window that offers two actions or more is one question with `multiSelect`, its text
+`leftovers_prompt` followed by `leftovers_prompt_several`; a window that offers one action, single choice, is
+asked as before. The checked actions run in this order whatever order they were checked in: `leftovers_option_kill`, `leftovers_option_restore`, `leftovers_option_remove_added`;
+`leftovers_option_leave` checked together with an action counts for nothing, and an answer with nothing checked is `leftovers_option_leave`. Then, whatever the answer, run
 `stage-leftovers.sh leave "<snap>" <root> <path>…`, which touches no file, with every line of a project root that was not restored
 — not passed to `restore` — `modified`, `deleted` and `added` alike, never a line whose `root` is the task
 folder: the next snapshot takes these files in and no later stage asks about them, so this is what

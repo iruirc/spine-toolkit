@@ -344,6 +344,9 @@ Method B ({skill}): {why}
 ## leftovers_prompt
 Что сделать с тем, что оставила стадия?
 
+## leftovers_prompt_several
+Можно выбрать несколько.
+
 ## leftovers_option_kill
 Остановить перечисленные процессы
 

@@ -344,6 +344,9 @@ The stage left `{path}` in `{root}` ({change}), and nothing in its report says w
 ## leftovers_prompt
 What to do with what the stage left behind?
 
+## leftovers_prompt_several
+You can pick several.
+
 ## leftovers_option_kill
 Stop the processes listed
 

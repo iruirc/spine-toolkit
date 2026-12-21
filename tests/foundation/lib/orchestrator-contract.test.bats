@@ -708,11 +708,27 @@ section() {
   ! grep -qF 'git -C <root> restore' <<<"$para" || { echo "the orchestrator restores outside stage-leftovers.sh"; return 1; }
 }
 
+# Stopping a process, restoring a project file and removing a file the stage added act on different
+# leftovers: a window that offers two of them lets the owner pick both, and only leave excludes them.
+@test "a leftovers window with two actions or more takes several answers" {
+  para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL")"
+  for token in '`multiSelect`' '`leftovers_prompt_several`' 'two actions or more' 'one action, single choice' \
+               'in this order whatever order they were checked in: `leftovers_option_kill`, `leftovers_option_restore`, `leftovers_option_remove_added`' \
+               '`leftovers_option_leave` checked together with an action counts for nothing' \
+               'an answer with nothing checked is `leftovers_option_leave`'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not say $token"; return 1; }
+  done
+  codex="$ROOT/runtimes/codex-cli.md"
+  for token in '`leftovers_prompt_several`' '`multiSelect`' 'several numbers'; do
+    grep -qF -- "$token" "$codex" || { echo "codex-cli.md does not say $token"; return 1; }
+  done
+}
+
 @test "every leftovers key exists in both locales" {
   for key in leftover_process leftover_tree leftovers_prompt leftovers_option_kill leftovers_option_restore \
              leftovers_option_leave leftovers_option_remove_added stage_call_hung stage_call_hung_option_kill stage_call_hung_option_wait \
              stage_call_hung_option_stop stage_watch_failed leftover_tree_again leftovers_option_restore_again \
-             leftovers_held; do
+             leftovers_held leftovers_prompt_several; do
     for l in en ru; do
       grep -qx "## $key" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md has no $key"; return 1; }
     done
