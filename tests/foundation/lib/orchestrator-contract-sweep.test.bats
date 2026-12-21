@@ -110,12 +110,18 @@ section() {
   done
   gate="$(awk '/^\*\*Open-questions inline/{f=1} f&&/^\*\*Scope:\*\*/{exit} f' "$SKILL")"
   grep -qF 'options absent' <<<"$gate" || { echo "the gate does not name options absent"; return 1; }
+  grep -qF 'options in the question line' <<<"$gate" || { echo "the gate does not name options in the question line"; return 1; }
   for l in en ru; do
     loc="$ROOT/skills/orchestrator/locales/$l.md"
     body() { awk -v k="## $1" '$0==k{f=1;next} f&&/^## /{exit} f' "$loc"; }
     for k in stage_done_dialog_free_text_hint stage_done_dialog_many_options_hint; do
       grep -qx "## $k" "$loc" || { echo "$l.md has no $k"; return 1; }
       ! grep -qF '{' <<<"$(body $k)" || { echo "$l.md: $k carries a placeholder"; return 1; }
+      if [ "$k" = stage_done_dialog_free_text_hint ]; then
+        # the hint stands beside a question that may carry a proposal in its text: it never says there are no options
+        ! grep -qiF 'no options' <<<"$(body $k)" || { echo "$l.md: $k says there are no options"; return 1; }
+        ! grep -qF $'\xd0\x92\xd0\xb0\xd1\x80\xd0\xb8\xd0\xb0\xd0\xbd\xd1\x82\xd0\xbe\xd0\xb2 \xd0\xbd\xd0\xb5\xd1\x82' <<<"$(body $k)" || { echo "$l.md: $k says there are no options"; return 1; }
+      fi
       if [ "$l" = en ]; then
         grep -qF 'Other' <<<"$(body $k)" || { echo "en.md: $k does not name Other"; return 1; }
       else

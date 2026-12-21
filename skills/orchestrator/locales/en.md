@@ -121,13 +121,13 @@ cancel
 To skip this question or stop the dialog, type "{skip_word}" or "{cancel_word}" in Other.
 
 ## stage_done_dialog_free_text_hint
-There are no options here — answer in your own words in Other.
+No answer offered as a button — answer in your own words in Other.
 
 ## stage_done_dialog_many_options_hint
 There are more than three options, too many for buttons — name the one you choose in Other.
 
 ## stage_done_options_note
-These questions have no options, or not exactly one marked recommended; rule 5 asks for the options as sub-items, one of them marked (recommended):
+These questions have no options, not exactly one marked recommended, or a proposal written in the question line; rule 5 asks for the options as sub-items, one of them marked (recommended):
 
 {option_warnings}
 
