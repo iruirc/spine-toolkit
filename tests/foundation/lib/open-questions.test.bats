@@ -602,3 +602,21 @@ INLINE='options in the question line'
   run --separate-stderr "$OQ" "$A"
   [ "$stderr" = "open-questions: $A:2: $INLINE" ] || { echo "$stderr"; return 1; }
 }
+
+@test "a question mark inside a code span is not the question's" {
+  printf '## Requirements\n### Designer questions\n1. Should `x?.y` keep Recommendation: as its label, or go?\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a marker inside a fenced block of a question is not a proposal" {
+  printf '## Requirements\n### Designer questions\n1. Which label stays?\n   ```\n   Proposal: inside fence\n   ```\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a marker after a hyphen is part of a longer word" {
+  printf '## Requirements\n### Designer questions\n1. Which one? Not-Proposal: x\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}

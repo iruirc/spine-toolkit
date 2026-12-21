@@ -41,8 +41,11 @@ OPTIONS_INLINE = "options in the question line"
 # The words that open a proposed answer written in the question's own text instead of as an option.
 PROPOSAL_WORDS = ("Предложение", "Рекомендация", "Рекомендую",
                   "Proposal", "Suggestion", "Recommendation", "Proposed")
-# A marker standing as a word of its own, then ":" — "Proposal:", "**Proposal:**", "Proposal**:".
-PROPOSAL = re.compile(r"(?<!\w)(?:%s)\*{0,2}\s*:" % "|".join(PROPOSAL_WORDS), re.I)
+# A marker standing as a word of its own, then ":" — "Proposal:", "**Proposal:**", "Proposal**:";
+# after a letter, a digit or a hyphen it is part of a longer word ("Counterproposal:", "Not-Proposal:").
+PROPOSAL = re.compile(r"(?<![\w-])(?:%s)\*{0,2}\s*:" % "|".join(PROPOSAL_WORDS), re.I)
+# A code span: its "?" and its words are code, not the question's.
+CODE_SPAN = re.compile(r"`[^`\n]*`")
 # The sections whose questions the owner answers by picking one of the options.
 DECIDES = {"open questions", "known unknowns"}
 
@@ -171,8 +174,23 @@ def options(lines, base):
     return out
 
 
+def prose(text):
+    """The question's text without its fenced blocks and code spans."""
+    kept, fence = [], None
+    for line in text.split("\n"):
+        f = FENCE.match(line)
+        if fence:
+            fence = None if line.strip().startswith(fence) else fence
+        elif f:
+            fence = f.group(1)
+        else:
+            kept.append(CODE_SPAN.sub(" ", line))
+    return "\n".join(kept)
+
+
 def inline_proposal(text):
-    """True when a proposal marker stands after the first "?" of the question's text."""
+    """True when a proposal marker stands after the first "?" of the question's text, code left out."""
+    text = prose(text)
     q = text.find("?")
     return q >= 0 and bool(PROPOSAL.search(text, q + 1))
 
