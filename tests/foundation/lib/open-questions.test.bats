@@ -496,7 +496,7 @@ MD
   cat >"$A" <<'MD'
 ## Open questions
 
-- **Q1.** Should checkout refuse an expired promo code? Recommendation: refuse.
+- **Q1.** Should checkout refuse an expired promo code?
 MD
   run --separate-stderr "$OQ" "$A"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -539,4 +539,63 @@ MD
   run --separate-stderr "$OQ" "$A"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+# A proposed answer written in the question's own line, not as an option: the window then showed the
+# proposal in the question and said beside it that there were no options. The Russian marker is bytes:
+# scripts/lint-i18n.sh keeps Cyrillic out of test files.
+P=$'\xd0\x9f\xd1\x80\xd0\xb5\xd0\xb4\xd0\xbb\xd0\xbe\xd0\xb6\xd0\xb5\xd0\xbd\xd0\xb8\xd0\xb5'
+INLINE='options in the question line'
+
+@test "a designer question with one recommended option offers it to accept" {
+  printf '## Requirements\n### Designer questions\n1. What is the knob called?\n   - Orbit engine force (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+  [ "$(field 'i["recommended"]' <<<"$output")" = 'Orbit engine force' ] || { echo "$output"; return 1; }
+  [ "$(field 'len(i["options"])' <<<"$output")" = 1 ] || { echo "$output"; return 1; }
+}
+
+@test "a proposal in a designer question's line is reported" {
+  printf '## Requirements\n### Designer questions\n1. What is the knob called? %s: Orbit engine force\n' "$P" >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$stderr" = "open-questions: $A:3: $INLINE" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a proposal on the wrapped part of a backend question's line is reported" {
+  printf '## Requirements\n### Backend questions\n1. Which copy for a lost connection?\n   **Proposal:** "Connection lost"\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$stderr" = "open-questions: $A:3: $INLINE" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a marker before the question mark is not a proposal" {
+  printf '## Open Questions\n- Q1. Recommendation for the colour — which one?\n  - Blue (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a marker inside a longer word is not a proposal" {
+  printf '## Requirements\n### Designer questions\n1. Which layout? Counterproposal: none\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a question with options and a marker in its line gets no new warning" {
+  printf '## Open Questions\n- Q1. Which colour? Suggestion: blue\n  - Blue (recommended)\n  - Red\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}
+
+@test "a closed item with a proposal in its line is not reported" {
+  printf '## Requirements\n### Designer questions\n1. [RESOLVED] Which name? Proposal: X\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+  [ "$output" = '[]' ] || { echo "$output"; return 1; }
+}
+
+@test "a proposal in an Open Questions line replaces options absent" {
+  printf '## Open Questions\n- Q1. Which colour? Proposal: blue\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$stderr" = "open-questions: $A:2: $INLINE" ] || { echo "$stderr"; return 1; }
 }

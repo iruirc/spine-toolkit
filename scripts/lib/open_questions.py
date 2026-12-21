@@ -37,6 +37,12 @@ NUMBER = re.compile(r"^\s*(\d+)[.)]\s+")
 OPTIONS_NONE = "options without (recommended)"
 OPTIONS_MANY = "options with more than one (recommended)"
 OPTIONS_ABSENT = "options absent"
+OPTIONS_INLINE = "options in the question line"
+# The words that open a proposed answer written in the question's own text instead of as an option.
+PROPOSAL_WORDS = ("Предложение", "Рекомендация", "Рекомендую",
+                  "Proposal", "Suggestion", "Recommendation", "Proposed")
+# A marker standing as a word of its own, then ":" — "Proposal:", "**Proposal:**", "Proposal**:".
+PROPOSAL = re.compile(r"(?<!\w)(?:%s)\*{0,2}\s*:" % "|".join(PROPOSAL_WORDS), re.I)
 # The sections whose questions the owner answers by picking one of the options.
 DECIDES = {"open questions", "known unknowns"}
 
@@ -165,12 +171,22 @@ def options(lines, base):
     return out
 
 
-def option_problem(opts, section):
-    """OPTIONS_ABSENT when a question of Open Questions or Known unknowns has no options, OPTIONS_NONE
+def inline_proposal(text):
+    """True when a proposal marker stands after the first "?" of the question's text."""
+    q = text.find("?")
+    return q >= 0 and bool(PROPOSAL.search(text, q + 1))
+
+
+def option_problem(opts, section, text):
+    """OPTIONS_INLINE when a question with no options carries a proposal after its "?",
+    OPTIONS_ABSENT when a question of Open Questions or Known unknowns has no options, OPTIONS_NONE
     or OPTIONS_MANY when two or more options lack exactly one mark, else None.
 
-    section is the record's section, the heading title as written.
+    section is the record's section, the heading title as written; text is the record's text, the
+    question whole: with no options it has no sub-items, so all of it is the question's own line.
     """
+    if not opts and inline_proposal(text):
+        return OPTIONS_INLINE
     if not opts and _decides(section):
         return OPTIONS_ABSENT
     marked = sum(o["recommended"] for o in opts)
@@ -206,7 +222,7 @@ def collect(path, lines):
     warns = []
     records = [record(it) for it in items(path, lines, warns) if not CLOSED.match(it["head"])]
     for r in records:
-        problem = option_problem(r["options"], r["section"])
+        problem = option_problem(r["options"], r["section"], r["text"])
         if problem:
             warns.append((r["line"], problem))
     return records, sorted(warns)

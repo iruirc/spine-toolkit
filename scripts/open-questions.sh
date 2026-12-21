@@ -9,8 +9,9 @@
 # What looks like an open question the gate cannot read goes to stderr, one line per place:
 # open-questions: <artifact>:<line>: <message>. So does a question with two or more options and not
 # exactly one (recommended), on its own line: "options without (recommended)" or
-# "options with more than one (recommended)"; and a question of Open Questions or Known unknowns
-# with no options: "options absent".
+# "options with more than one (recommended)"; a question of Open Questions or Known unknowns
+# with no options: "options absent"; and a question of any section with no options and a proposed
+# answer after its "?" (Proposal:, Suggestion: and the like): "options in the question line".
 set -uo pipefail
 
 [ $# -ge 1 ] || { echo "usage: open-questions.sh <artifact>…" >&2; exit 2; }
