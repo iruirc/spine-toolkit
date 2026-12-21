@@ -328,7 +328,9 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
 
 @test "fix choice under explain: Other gives an own way, the rest word, or a question answered and the window again" {
   p="$(para '**The fix choice under `explain`.**')"
-  has "$p" '`discuss_rest_word`' 'shown again' '`fix_choice_auq_action_stop`'
+  has "$p" '`discuss_rest_word`' 'shown again' '`fix_choice_auq_action_stop`' \
+    'a question, an objection or a request' 'every finding left to be discussed in chat' 'as **Explain'
+  ! grep -qF 'any text that settles no outcome' <<<"$p" || { echo "a catch-all swallows the request to discuss in chat"; return 1; }
 }
 
 @test "fix choice under explain: the line is confirmed in a window" {
