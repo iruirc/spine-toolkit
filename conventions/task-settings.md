@@ -188,7 +188,7 @@ answers.
 | `estimation_unit` | `[ESTIMATION_UNIT]` | `[ESTIMATION_UNIT]` | `agent-run` `days` `both` | `agent-run` |
 | `report` | `[REPORT]` | `[REPORT]` | `auto` `on` `off` | `auto`: stays `auto` for `TEST`, `FEATURE`, `RESEARCH`, `EPIC`; `off` for `QUICK`, `BUG`, `REFACTOR`; always `off` for `REVIEW` |
 | `drive_app` | `[DRIVE_APP]` | `[DRIVE_APP]` | `auto` `off` | `auto` |
-| `questions_dialog` | `[QUESTIONS_DIALOG]` | `[QUESTIONS_DIALOG]` | `buttons` `discuss` | `buttons` |
+| `questions_dialog` | `[QUESTIONS_DIALOG]` | `[QUESTIONS_DIALOG]` | `buttons` `discuss` `explain` | `buttons` |
 | `manual_checks` | `[MANUAL_CHECKS]` | `[MANUAL_CHECKS]` | `auto` `always` | `auto` |
 | `manual_checks_check` | `[MANUAL_CHECKS_CHECK]` | `[MANUAL_CHECKS_CHECK]` | `on` `off` | `on` |
 | `manual_checks_style` | `[MANUAL_CHECKS_STYLE]` | `[MANUAL_CHECKS_STYLE]` | `brief` `full` | `brief` |

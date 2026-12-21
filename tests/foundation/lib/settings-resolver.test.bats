@@ -2158,7 +2158,23 @@ PY
   [ "$(source_of questions_dialog <<<"$output")" = task ] || { echo "$output"; return 1; }
 }
 
+@test "questions_dialog: explain is a value of its own" {
+  printf '[TASK_TYPE] = [BUG]\n[QUESTIONS_DIALOG] = [explain]\n' >"$TASK/Task.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field questions_dialog <<<"$output")" = explain ] || { echo "$output"; return 1; }
+  [ "$(source_of questions_dialog <<<"$output")" = task ] || { echo "$output"; return 1; }
+}
+
 @test "questions_dialog in the template and the field table" {
-  grep -qF '[QUESTIONS_DIALOG] = [buttons]' "$ROOT/templates/spine-md/en.md"
-  grep -qF '| `questions_dialog` | `[QUESTIONS_DIALOG]` | `[QUESTIONS_DIALOG]` | `buttons` `discuss` | `buttons` |' "$ROOT/conventions/task-settings.md"
+  grep -qF '[QUESTIONS_DIALOG] = [buttons]         # buttons | discuss | explain' "$ROOT/templates/spine-md/en.md"
+  grep -qF '| `questions_dialog` | `[QUESTIONS_DIALOG]` | `[QUESTIONS_DIALOG]` | `buttons` `discuss` `explain` | `buttons` |' "$ROOT/conventions/task-settings.md"
+}
+
+@test "the configuration doc lists explain" {
+  local doc="$ROOT/docs/configuration.md" section
+  grep -qF '**Values:** `buttons` `discuss` `explain`' "$doc"
+  grep -qF '[QUESTIONS_DIALOG] = [buttons|discuss|explain]' "$doc"
+  section="$(awk '/^### \[QUESTIONS_DIALOG\]/{f=1;next} f&&/^### /{exit} f' "$doc")"
+  grep -qF '`explain`' <<<"$section"
+  grep -qF 'shown again' <<<"$section"
 }

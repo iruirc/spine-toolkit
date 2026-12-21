@@ -402,8 +402,8 @@ the deferred check is the reproduction replay itself.
 
 ### [QUESTIONS_DIALOG]
 
-**Values:** `buttons` `discuss` · **Default:** `buttons` · **Task override:**
-`[QUESTIONS_DIALOG] = [buttons|discuss]` · **Defined by:**
+**Values:** `buttons` `discuss` `explain` · **Default:** `buttons` · **Task override:**
+`[QUESTIONS_DIALOG] = [buttons|discuss|explain]` · **Defined by:**
 [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → Gating, **The discussion**
 
 How the orchestrator asks the owner to decide item by item, at the three stops that list items: the
@@ -412,7 +412,9 @@ blocked estimation gate after Plan. `buttons` — a window per item, its options
 fix choice, one window of checkboxes). `discuss` — a message per item in chat: what it is about in
 plain words and where it comes from, the options with their pros and cons, the recommendation and
 why; the owner answers in their own words, the discussion takes as many turns as it needs, and the
-next item comes only once this one is decided. The window that opens a stop stays under both values.
+next item comes only once this one is decided. `explain` — the message `discuss` gives
+each item, followed in the same turn by the window `buttons` gives it; a question or an objection in
+"Other" is answered, and the window is shown again. The window that opens a stop stays under all three values.
 
 ### [MANUAL_CHECKS]
 
