@@ -2216,4 +2216,8 @@ PY
   grep -qF '[EVIDENCE_CLEANUP] = [done]            # done | keep' "$ROOT/templates/spine-md/en.md"
   grep -qF '| `evidence_cleanup` | `[EVIDENCE_CLEANUP]` | `[EVIDENCE_CLEANUP]` | `done` `keep` | `done` |' "$ROOT/conventions/task-settings.md"
   grep -qF '`[EVIDENCE_CLEANUP] = [done|keep]`' "$ROOT/docs/configuration.md"
+  sec="$(awk '$0=="### [EVIDENCE_CLEANUP]"{f=1; next} f&&/^###? /{exit} f' "$ROOT/docs/configuration.md" | tr '\n' ' ')"
+  for t in 'such as `*.log`' '`kept.txt`' 'does not reach the commit' 'an attachment in `Attachments/` included'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "[EVIDENCE_CLEANUP] does not say: $t"; return 1; }
+  done
 }

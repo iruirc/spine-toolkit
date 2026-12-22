@@ -759,7 +759,7 @@ section() {
 # was open before its first stage, kept in a file since the context may be compacted, and what is open after the last.
 @test "a session opened during the run without a task's name is reported once, from two lists" {
   para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
-  for token in '"${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.sessions"' 'one line per session, its name and its device' \
+  for token in '"${TMPDIR:-/tmp}/spine-stage-leftovers/<driver_session>.sessions"' 'one line per session, its name and its device' \
                'an empty list is an empty file' 'whether or not `daemons` printed a process' \
                'whose name does not start with `spine-`' 'Without the file, or when the sessions cannot be listed, say nothing' \
                'Then delete the file' '`driver_session_open` (`{session}`, `{device}`)'; do
@@ -769,10 +769,39 @@ section() {
     ! grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph still says $token"; return 1; }
   done
   at() { grep -bo -- "$1" <<<"$para" | head -1 | cut -d: -f1; }
-  [ "$(at '<task_id>.sessions')" -lt "$(at 'stage-leftovers.sh snap')" ] || { echo "the first list comes after snap"; return 1; }
+  [ "$(at '<driver_session>.sessions')" -lt "$(at 'stage-leftovers.sh snap')" ] || { echo "the first list comes after snap"; return 1; }
   for l in en ru; do
     text="$(section "$ROOT/skills/orchestrator/locales/$l.md" '## driver_session_open')"
     [[ "$text" == *'{session}'* && "$text" == *'{device}'* && "$text" != *'{project}'* ]] || { echo "$l: $text"; return 1; }
+  done
+}
+
+# Two projects run a task of one number at once, and the temporary folder is one for both: a file named by
+# the number is overwritten by the other chat.
+@test "the run's files beside the snapshot are named by the driver session, known before the first snap" {
+  ! grep -nE '<task_id>\.(snap|memo|sessions)' "$SKILL" "$ROOT"/runtimes/*.md || return 1
+  para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for token in '/<driver_session>.snap"' '`<driver_session>.memo`' 'never by the task'"'"'s number' \
+               'must be known before the first `snap`'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not say $token"; return 1; }
+  done
+  at() { grep -bo -- "$1" <<<"$para" | head -1 | cut -d: -f1; }
+  [ "$(at 'must be known before the first')" -lt "$(at 'stage-leftovers.sh snap')" ] || { echo "the name is said after snap"; return 1; }
+}
+
+@test "the first list of sessions survives a continue, and a lost server or a step's report is told once" {
+  para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for token in 'A `continue` of an unfinished task keeps the file that is there' 'any other start of a run writes a new one' \
+               'and the `.sessions` file exists' 'one line for the whole run with `driver_end_failed`' \
+               'is not reported again at the Done of its epic in the same chat'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not say $token"; return 1; }
+  done
+}
+
+@test "codex closes its own session at the end when daemons could not run" {
+  text="$(tr '\n' ' ' <"$ROOT/runtimes/codex-cli.md" | tr -s ' ')"
+  for token in 'close it first, by that name' 'report it with `driver_end_failed` only when that failed'; do
+    grep -qF -- "$token" <<<"$text" || { echo "codex-cli.md does not say $token"; return 1; }
   done
 }
 
@@ -781,7 +810,7 @@ section() {
   grep -qE '^driver_session=spine-001-[0-9a-f]{6}$' <<<"$block" || { echo "no driver_session in the example"; return 1; }
   para="$(awk '/^`driver_session` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
   for token in 'stage-leftovers.sh session-name' 'Always filled' '`conventions/stage-dispatch.md` → Driver session' \
-               "for the run's own task folder"; do
+               "for the run's own task folder" 'before the first `snap`'; do
     grep -qF -- "$token" <<<"$para" || { echo "the driver_session paragraph does not say $token"; return 1; }
   done
 }
@@ -835,11 +864,11 @@ section() {
 @test "the evidence drafts paragraph pins when clean does not run, and for which profiles it asks git first" {
   para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
   [ -n "$para" ] || { echo "no evidence drafts paragraph in the orchestrator"; return 1; }
-  for phrase in 'It does not run when `evidence_cleanup` is `keep`' 'when the commit failed' \
-                'when `foreign` stopped the commit with exit 2' 'when the folder is outside git or ignored' \
-                'for REVIEW only when the task'"'"'s folder lies in `DONE/`' \
-                'for REVIEW and RESEARCH, `git -C <task dir> status --porcelain -- .` runs first' \
-                'only when it prints nothing' 'the task'"'"'s documents are not committed' \
+  for phrase in 'At `keep`, stop' 'the commit failed: stop' \
+                'when `foreign` stopped the commit with exit 2' 'outside git or ignored' \
+                'the task'"'"'s folder lies in `DONE/` after the run' \
+                'git -C <task dir> status --porcelain -- .' \
+                'Go on only when it prints nothing' 'the task'"'"'s documents are not committed' \
                 'git -C <task dir> diff --cached --quiet X' '`cleaned files=0 bytes=<n>` is no report'; do
     grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
   done
@@ -851,6 +880,28 @@ section() {
   for phrase in "':(exclude,glob)**/Run.json'" 'A `git add` that failed' \
                 'a `git commit` that exits with any code other than 0 and 1, are a failed commit' \
                 'is `APPROVED`' 'already lay in `DONE/` and got `CHANGES_REQUESTED` again'; do
+    grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
+  done
+}
+
+# clean deletes for good: its conditions stand as steps in the order they are checked, the command after them.
+@test "the evidence drafts paragraph is a numbered list, every check before the command" {
+  para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"
+  heads="$(grep -oE '^[0-9]+\. \*\*[^*]+\*\*' <<<"$para")"
+  [ "$heads" = '1. **The setting.**
+2. **The last stage.**
+3. **A folder no commit takes.**
+4. **The commit.**
+5. **The command.**
+6. **The report.**' ] || { echo "$heads"; return 1; }
+  cmd="$(grep -n 'evidence.sh clean <task dir>' <<<"$para" | cut -d: -f1)"
+  [ "$(wc -l <<<"$cmd")" -eq 1 ] && [ "$cmd" -gt "$(grep -n '^4\. ' <<<"$para" | cut -d: -f1)" ] \
+    && [ "$cmd" -lt "$(grep -n '^6\. ' <<<"$para" | cut -d: -f1)" ] || { echo "clean is named at: $cmd"; return 1; }
+}
+
+@test "documents a REVIEW or RESEARCH did not commit are reported only when there are drafts to speak of" {
+  para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for phrase in 'only when the task folder holds an evidence folder' 'With no evidence folder say nothing'; do
     grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
   done
 }

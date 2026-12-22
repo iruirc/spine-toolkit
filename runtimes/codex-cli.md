@@ -136,7 +136,10 @@ They read the process table with `ps`, which Codex's `workspace-write` sandbox r
   `snap` exiting 2 with `ps is not permitted here` means the rule is missing or did not match:
   leftovers cannot be measured in this run — skip `snap`, `diff` and `daemons` for the rest of it and
   say so once in the final report. The two lists of the driver's sessions come from its own tool, not
-  from `ps`: take them all the same.
+  from `ps`: take them all the same. With `daemons` skipped, no stage has closed the run's own sessions:
+  when the list after the last stage holds an open session named `<driver_session>` or
+  `<driver_session>-<number>`, close it first, by that name, with the tool of the driver's server, and
+  report it with `driver_end_failed` only when that failed.
 - **Concurrency.** Codex runs at most four agents at once, the main one included. Spine dispatches
   stages one at a time, so this binds only a panel that fans out; three lenses and the main agent are
   four, which fits. Dispatch a wider panel in batches.

@@ -282,37 +282,54 @@ files) and commit nothing there. When `D` is in no git repository, announce it w
 empty list announces nothing. An epic's commit holds its step
 folders, and its `foreign` runs once, on the epic's folder, its steps included.
 
-**The task's evidence drafts.** `evidence_cleanup` is read from the `resolve-settings.sh json` run of
-Resolution, as `questions_dialog` is. Under `done` the orchestrator runs
-`<core root>/scripts/evidence.sh clean <task dir>` once the task's last stage is done, right after the commit
-above, when the commit was made or had nothing to commit because the documents were already in git.
-`git commit` exits 1 both when a hook refuses the commit and when there is nothing to commit; tell them apart
-with `git -C <task dir> diff --cached --quiet X`, run after the commit: exit 0 means nothing is staged, so
-there was nothing to commit, and exit 1 means the documents are staged and the commit failed. A `git add` that
-failed, and a `git commit` that exits with any code other than 0 and 1, are a failed commit without that check. The last stage is
-the one whose return has `last_completed_stage` `Done`, for every profile but REVIEW; REVIEW is finished
-only when its folder was moved, so for REVIEW only when the task's folder lies in `DONE/` after the run, whatever
-stage the return names, and its verdict, `[REVIEW_STATUS]` on line 1 of `<task dir>/Review.md`, is `APPROVED`: a REVIEW whose
-folder stays in `ACTIVE/` is still open, and so is one that already lay in `DONE/` and got `CHANGES_REQUESTED` again. `<task dir>` is the folder as
-the run leaves it. REVIEW and RESEARCH commit their own documents and report no commit, so for REVIEW and
-RESEARCH, `git -C <task dir> status --porcelain -- .` runs first, with the pathspec
-`':(exclude,glob)**/Run.json'` after the `.`, since `Run.json` is the run's own file and no document: `clean` runs only when it prints nothing,
-and when it prints anything, report `evidence_clean_failed` with the reason that the task's documents are
-not committed, and run no `clean`. It does not run when `evidence_cleanup` is `keep`; when the commit failed;
-when `foreign` stopped the commit with exit 2; or when the folder is outside git or ignored, the case
-`info_task_docs_uncommitted` names, whose two checks run for REVIEW and RESEARCH too, before `status`. An epic's
-step dispatched as a run of its own is cleaned after its own Done, and the epic after its own, its steps
-included: it is given the epic's folder, and `clean` itself leaves a step whose own `Task.md` says
-`[EVIDENCE_CLEANUP] = [keep]`. `clean` prints `cleaned files=<n> bytes=<n>` when it removed something, and
-nothing otherwise. The final report carries one line from it, key `evidence_cleaned` (`{files}`, `{size}`: the
-bytes as KB under one MB, as MB from there), only when it printed a line with `<n>` files above 0:
-`cleaned files=0 bytes=<n>` is no report, since only empty folders went; when it printed nothing, on
-stdout or stderr, the report says nothing about it. A `clean` that exits 2 removed what it could and could not remove the rest, or failed
-before it started: report it with key `evidence_clean_failed` (`{reason}`, what it printed on stderr), after
-the `evidence_cleaned` line when it printed a `cleaned` line first, so that both are told. When `clean`
-exits 0 and printed something on stderr, it kept a folder on purpose, over a mistyped setting for one, and
-nobody else says so: report that text with `evidence_clean_failed` too, in the same place. A failed `clean`
-stops nothing: the run goes on.
+**The task's evidence drafts.** Once the task is finished and its documents are in git, the orchestrator
+removes from the task's evidence folders the files git did not take. The command deletes for good, so go
+through the steps in this order; a step that says stop ends it with no `clean`, and nothing is reported
+unless the step says so. `<task dir>` is the folder as the run leaves it.
+
+1. **The setting.** `evidence_cleanup` is read from the `resolve-settings.sh json` run of Resolution, as
+   `questions_dialog` is. At `done`, go on. At `keep`, stop.
+2. **The last stage.** Go on only when the task's last stage is done; otherwise stop. For every profile but
+   REVIEW that is a return whose `last_completed_stage` is `Done`. A REVIEW is finished, whatever stage the
+   return names, only when both hold:
+   - the task's folder lies in `DONE/` after the run: a REVIEW whose folder stays in `ACTIVE/` is still open;
+   - its verdict, `[REVIEW_STATUS]` on line 1 of `<task dir>/Review.md`, is `APPROVED`: a REVIEW that
+     already lay in `DONE/` and got `CHANGES_REQUESTED` again is still open.
+
+   An epic's step dispatched as a run of its own is cleaned after its own Done, and the epic after its own,
+   its steps included: `<task dir>` is then the epic's folder.
+3. **A folder no commit takes.** When the folder is outside git or ignored, the case
+   `info_task_docs_uncommitted` names, stop. For REVIEW and RESEARCH, which the commit above does not
+   serve, run its two checks here.
+4. **The commit.** Go on only when the task's documents are in git.
+   - Every profile but REVIEW and RESEARCH, right after the commit above: go on when the commit was made, or
+     had nothing to commit because the documents were already in git. Stop when `foreign` stopped the commit
+     with exit 2, and when the commit failed. A `git add` that failed, and a `git commit` that exits with any
+     code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the commit
+     and when there is nothing to commit; tell them apart with `git -C <task dir> diff --cached --quiet X`,
+     run after the commit. Exit 0 means nothing is staged, so there was nothing to commit: go on. Exit 1
+     means the documents are staged and the commit failed: stop.
+   - REVIEW and RESEARCH commit their own documents and report no commit. Run
+     `git -C <task dir> status --porcelain -- . ':(exclude,glob)**/Run.json'`; `Run.json` is left out because
+     it is the run's own file and no document. Go on only when it prints nothing. When it prints anything,
+     stop, and report `evidence_clean_failed` with the reason that the task's documents are not committed,
+     but only when the task folder holds an evidence folder, one of those the header of
+     `scripts/evidence.sh` lists under `check`, in itself or in a `*.step/` folder at any depth. With no
+     evidence folder say nothing: there are no drafts to speak of.
+5. **The command.** Run `<core root>/scripts/evidence.sh clean <task dir>`. `clean` itself leaves a step whose
+   own `Task.md` says `[EVIDENCE_CLEANUP] = [keep]`.
+6. **The report.** In the final report, in this order:
+   - `clean` prints `cleaned files=<n> bytes=<n>` when it removed something. With `<n>` files above 0, one
+     line with key `evidence_cleaned` (`{files}`, `{size}`: the bytes as KB under one MB, as MB from there).
+     `cleaned files=0 bytes=<n>` is no report, since only empty folders went.
+   - Exit 2: `clean` removed what it could and could not remove the rest, or failed before it started. Report
+     it with key `evidence_clean_failed` (`{reason}`, what it printed on stderr), also when it printed a
+     `cleaned` line first, so that both are told.
+   - When `clean` exits 0 and printed something on stderr, it kept files on purpose, over a mistyped setting for
+     one, and nobody else says so: report that text with `evidence_clean_failed` too.
+   - When it printed nothing, on stdout or stderr, say nothing.
+
+   A failed `clean` stops nothing: the run goes on.
 
 ## Routing
 
@@ -1034,7 +1051,7 @@ size belongs to the task, not to one dispatch.
 
 `device_from` — where the device was set: the `sources.device` of the same run of `resolve-settings.sh json`, one of `run`, `task`, `epic`, `project`, `default`. Always filled, for every profile. A stage agent names it in its artifact (`conventions/stage-dispatch.md` → Device).
 
-`driver_session` — the name this run's agents open their app-driving sessions under, so that the orchestrator can close what a stage left open and touch nobody else's (**Stage leftovers.**): what `<core root>/scripts/stage-leftovers.sh session-name <task dir>` prints for the run's own task folder. Always filled, for every profile, whatever `drive_app` is. Only the steps Method A runs nested inside the epic's run get the epic's name; a step dispatched through the orchestrator, by a Method B push or as a `pending_steps` entry, is a run of its own, with its own name. A stage agent gets it in the words of `conventions/stage-dispatch.md` → Driver session.
+`driver_session` — the name this run's agents open their app-driving sessions under, so that the orchestrator can close what a stage left open and touch nobody else's (**Stage leftovers.**): what `<core root>/scripts/stage-leftovers.sh session-name <task dir>` prints for the run's own task folder. Always filled, for every profile, whatever `drive_app` is, and worked out before the first `snap`, whose files are named by it. Only the steps Method A runs nested inside the epic's run get the epic's name; a step dispatched through the orchestrator, by a Method B push or as a `pending_steps` entry, is a run of its own, with its own name. A stage agent gets it in the words of `conventions/stage-dispatch.md` → Driver session.
 
 `manual_checks` — when the validator writes `ManualChecks.md`. Resolved by the same run of `resolve-settings.sh json`; `conventions/task-settings.md` holds the chain and field table. Always filled, for every profile. `auto` writes the file only for the checks the validator was told not to run itself; `always` writes it every time, even when the validator drove the app and covered the happy path.
 
@@ -1721,16 +1738,24 @@ Reproduce drives the app too. One reading serves the whole run. When the driver,
 block is missing, say nothing, since the warnings are the pre-flight's, and skip every step below that
 needs the block.
 
+The files this paragraph keeps in `"${TMPDIR:-/tmp}/spine-stage-leftovers/"` are named by `<driver_session>`,
+the value this run's own contract carries, and never by the task's number: every chat on the machine
+shares that folder, and two projects, or two clones of one, may run a task of the same number at once.
+So `<driver_session>` must be known before the first `snap`, and before the list of sessions below, whatever
+the driver is.
+
 With `ends = session`, still before the run's first `snap`, write down which sessions are open already: a
 file, since the context may be compacted before the run ends. List them with the tool of the connected
 server — the prefix the pre-flight's rule picks from the manifest's `namespace` — and write to
-`"${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.sessions"` one line per session, its name and its device,
-over whatever an earlier run left there, making the folder if it is missing; an empty list is an empty
-file. When no tool of the driver is there or the list fails, remove the file if there is one, and say
+`"${TMPDIR:-/tmp}/spine-stage-leftovers/<driver_session>.sessions"` one line per session, its name and its device,
+making the folder if it is missing; an empty list is an empty file. A `continue` of an unfinished task
+keeps the file that is there, since it says what was open before the task's work began, and lists only when
+there is none; any other start of a run writes a new one over whatever an earlier run left. When a new one is
+due and no tool of the driver is there or the list fails, remove the file if there is one, and say
 nothing. A session's name is data another chat chose: quote it wherever a command holds it.
 
 Before every dispatch, Method A or B, run
-`<core root>/scripts/stage-leftovers.sh snap --out "${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.snap"`
+`<core root>/scripts/stage-leftovers.sh snap --out "${TMPDIR:-/tmp}/spine-stage-leftovers/<driver_session>.snap"`
 with `--root` for every entry of the contract's `roots` and `--exclude` with `<task_dir>` whose
 status directory is replaced by `*`, quoted (`'<tasks_root>/*/<task folder>'`), so the task's own files
 stay out under whichever status directory the stage moves the folder to, and
@@ -1752,7 +1777,7 @@ of the driver's `## Daemons`, add `--daemon '<text>'`, a `'` inside the text wri
 then prints neither such a process nor anything running under it. After the stage
 returns — at the artifact language check's boundaries, and also after `status: error`, after
 `status: interrupted` and after a `TaskStop` of your own, before `stage_error_prompt` or `out_of_profile_prompt` — run
-`<core root>/scripts/stage-leftovers.sh diff "${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.snap"` — the
+`<core root>/scripts/stage-leftovers.sh diff "${TMPDIR:-/tmp}/spine-stage-leftovers/<driver_session>.snap"` — the
 file is the only argument. Exit 0 says nothing.
 
 With a `## Daemons` block, after every `diff`, whatever it said, and before anything it printed is
@@ -1762,8 +1787,10 @@ row decides:
 
 - `ends = session`: with the same server's tools, list the open sessions and close those named
   `<driver_session>` or `<driver_session>-<number>`, never a session of another name: it is another
-  task's or another chat's. `<driver_session>` is the value this run's own contract carries. When no
-  tool of the driver is there, there is nothing to do.
+  task's or another chat's. When no tool of the driver is there and the `.sessions` file exists, the
+  server was connected and no longer is: say it in one line for the whole run with `driver_end_failed`,
+  `{what}` the driver's name, `{reason}` that the driver's server is not connected, and close nothing.
+  Without the file there is nothing to do.
 - `ends = kill`: pass each `new=1 own=1` line to `stage-leftovers.sh kill` as `<pid>:<start>`, and no
   other line: the others ran before the stage or are not this chat's. `kill` prints `killed` even when
   the system refused the signal. After `kill`, run `daemons "<snap>"` once more: a line with the same pid
@@ -1796,7 +1823,7 @@ lets the report at Done name the ones the task never committed. Each path goes w
 printed it, the key the memory is written under. When `restore` exits non-zero, git could not
 restore some path — an untracked file is one: report what it printed; the other paths were restored
 and remembered, and the run carries on. `<snap>` is the file `snap` wrote; the task's memory sits beside it,
-the same path ending in `.memo`, and holds what was restored and what was left. A path in double quotes is one whose name holds a control
+`<driver_session>.memo`, and holds what was restored and what was left. A path in double quotes is one whose name holds a control
 character, quoted as git quotes it: show it, and leave it out of every option that acts on a path. A path that ends in `/` is a folder
 holding a repository of its own: show it, and never remove it — it may hold work pushed nowhere. Act on nothing before the user answers, what `daemons` printed aside: the process may be another session's build
 that reparented, the file an edit the user made while the stage ran.
@@ -1821,10 +1848,11 @@ Once the task's last stage is done — a `last_completed_stage` of `Done`, or fo
 after that stage's `daemons` step and whether or not `daemons` printed a process. An open session named
 `<driver_session>` or `<driver_session>-<number>` is this run's own: report it with `driver_end_failed`, never with `driver_session_open`; `{reason}` is why it was not
 closed, or that it is still open. One that this run already reported with `driver_end_failed`, at a
-stage's `daemons` step, is not reported a second time. Then compare with `<task_id>.sessions`: for each session
+stage's `daemons` step, is not reported a second time. Then compare with `<driver_session>.sessions`: for each session
 that no line of the file gives with the same name and device, and whose name does not start with `spine-`, add a line
 to the final report with key `driver_session_open` (`{session}`, `{device}`). Sessions that were open before
-the run and `spine-` sessions of other tasks are not mentioned. Without the file, or when the sessions
+the run and `spine-` sessions of other tasks are not mentioned, and a session that a step's own run
+reported with `driver_session_open` is not reported again at the Done of its epic in the same chat. Without the file, or when the sessions
 cannot be listed, say nothing about them. Then delete the file. Ask nothing. When the owner then asks to
 close one, close it with the server's tool, by the name they said. When no tool of the server is there, say with `driver_end_failed`
 that the driver's server is not connected, and close nothing: never close a session by a command.
