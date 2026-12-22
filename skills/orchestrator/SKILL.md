@@ -235,8 +235,9 @@ mechanically; the rest holds as this rule.
 **A file the owner gives.** A file the owner gives at any stop of a run, by a path in the typed message, is
 copied by the rule of `task-new` step 8, its **Attachments.** paragraph, before the next dispatch: into the
 task folder's `Attachments/`, copied and never moved; when the owner named a step of an epic, into that
-step's folder. A picture with no path is not saved: say so with key
-`report_attachment_not_saved`, as `task-new` does.
+step's folder. `## 1. [Files]` of `Task.md` names the copy as `Attachments/<name>`, as at creation. A
+picture with no path is not saved: say so with key `report_attachment_not_saved` (`{what}`), which
+the orchestrator's locales hold with the text `task-new` uses.
 
 **The task's documents.** Stages commit code, and only REVIEW and RESEARCH commit what they wrote;
 the rest is the orchestrator's, once a return's `last_completed_stage` is `Done` — after `Run.json`

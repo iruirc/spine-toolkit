@@ -106,10 +106,10 @@ For reference, the templates contain these placeholders:
    - Stack traces / crashlogs → `## 6. [StackTrace]` (only if present)
    The prose follows the user's natural language. The headings themselves are not touched.
    Apply the `task-documents` skill, its section on a root task's `Task.md`: keep the owner's words in the what-and-why layer, give an example only where the owner gave one, and write what the owner left open as an open question.
-   **Attachments.** A file the owner named by a path in the request is the owner's own material: a screenshot, a log, a design export. Copy each one into `<task folder>/Attachments/<name>`. It is copied, never moved: the original stays where it was.
+   **Attachments.** A file the owner gave to the task as material is an attachment: a screenshot, a log, a design export. A file the owner only names, as something to change or to look at in the project, is not: a source file of the project is not an attachment. Copy each attachment with a shell copy that never overwrites (`cp -n`), not by reading and writing it, into `<task folder>/Attachments/<name>`, where `<name>` is the file's base name. It is copied, never moved: the original stays where it was.
    - A name already taken in that folder gets `-2`, then `-3`, before the extension.
    - `## 1. [Files]` names the copy as `Attachments/<name>`, not the original path.
-   - Copy only the owner's own material: a source file of the project is not an attachment. It stays a path in `## 1. [Files]`, and nothing is copied.
+   - A file that is not an attachment stays a path in `## 1. [Files]`, and nothing is copied.
    - A picture the owner pasted into the chat has no path to copy. Describe it in words under `## 2. [Description]`, and report it using key `report_attachment_not_saved` with placeholder `{what}`.
 8a. **Direction and dependencies.** Run `<core root>/scripts/directions.sh dir <project root>`. It prints the directions folder, or nothing when directions are off (no `Directions:` line in the project config, or the folder does not exist). Only the question and the `[DIRECTION]` line depend on that output; `[DEPENDS]` does not, and is written whenever the user named dependencies, directions on or off. The lines of this step go right after `[NEED_REVIEW]`, `[DIRECTION]` first and `[DEPENDS]` after it, and the override lines of step 9 follow them.
    - `[DIRECTION]`: on nothing printed, skip the question and write no `[DIRECTION]` line. When the folder holds no direction besides `README.md`, skip the question and write `[DIRECTION] = [none]`. Otherwise the question is **not asked when the user named the direction** — their words name a file of the folder, or say the task belongs to none: use that and do not ask. Else ask the user via the structured question mechanism using key `auq_direction_question` with placeholder `{directions}` (the folder's file names without `.md`, `README.md` excluded: it is the folder's index, never a direction). The options are those names, then `auq_direction_none`. When the folder holds more directions than the mechanism offers options, the user picks one through the free-text "Other" answer. Write `[DIRECTION] = [<name>|none]` via Edit; `none` when the user chose `auq_direction_none`. The template's commented `[DIRECTION]` hint stays as documentation.
@@ -205,7 +205,7 @@ For reference, the templates contain these placeholders:
 
 ## Rules
 
-- Do NOT research the codebase (no file reads, no grep, no glob beyond folder discovery and the template Read). The copy of an owner's file into `Attachments/` is the one other exception: it copies the file and never reads it.
+- Do NOT research the codebase (no file reads, no grep, no glob beyond folder discovery and the template Read). Copying an owner's file into `Attachments/` is not research: the copy never reads the file.
 - Do NOT add information that isn't in the user's request. Step 8a is the one exception to the no-reading rule above: the `directions.sh dir` call and the listing of the directions folder. The direction it asks for is the user's answer, not added information.
 - Do NOT propose architecture or a plan — that is the job of later workflow stages.
 - Sections Logs / StackTrace / Stack are created only if the user's request contains that data.

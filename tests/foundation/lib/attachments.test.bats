@@ -10,7 +10,7 @@ setup() {
 
 @test "task-new says how an owner's file is kept" {
   for t in '**Attachments.**' '`Attachments/<name>`' 'copied, never moved' '`-2`' \
-    'a source file of the project is not an attachment' '`report_attachment_not_saved`'; do
+    'a source file of the project is not an attachment' '`report_attachment_not_saved`' '`cp -n`'; do
     grep -qF -- "$t" "$NEW" || { echo "missing: $t"; return 1; }
   done
 }
@@ -24,7 +24,7 @@ setup() {
 }
 
 @test "the orchestrator copies a file the owner gives and names a secret in one" {
-  for t in '**A file the owner gives.**' '`task_docs_attachment_secret`'; do
+  for t in '**A file the owner gives.**' '`task_docs_attachment_secret`' '`report_attachment_not_saved`'; do
     grep -qF -- "$t" "$ORCH" || { echo "missing: $t"; return 1; }
   done
 }
@@ -32,6 +32,7 @@ setup() {
 @test "each key is in both locales of its skill" {
   for l in en ru; do
     grep -qxF '## report_attachment_not_saved' "$ROOT/skills/task-new/locales/$l.md" || { echo "task-new $l"; return 1; }
+    grep -qxF '## report_attachment_not_saved' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "orchestrator $l"; return 1; }
     grep -qxF '## task_docs_attachment_secret' "$ROOT/skills/orchestrator/locales/$l.md" || { echo "orchestrator $l"; return 1; }
   done
 }

@@ -959,3 +959,6 @@ Why I think the next stage needs it: {reason}
 
 ## info_gate_refused
 {stage} was not dispatched: it needs «{gate}», which you did not allow. The gate stays; allow it next time, drop it, or type how to do without it.
+
+## report_attachment_not_saved
+Not saved with the task: {what}. The chat gave no path to the file, so Task.md only describes it. Send the path and I will copy it to Attachments/.
