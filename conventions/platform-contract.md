@@ -300,6 +300,8 @@ relative to a root, with no `..` and no leading `/`. The orchestrator's leftover
 so a build does not ask the user about its own traces after every stage. A folder whose content
 the user could lose — sources, fixtures, a lockfile — never goes here. The lint does not read the
 block: a mistake in it shows a trace the check would have hidden, never hides a real change.
+Processes are not declared here: those a driver's server keeps running are named by the driver's own
+manifest, in its `## Daemons` block (`conventions/driver-contract.md`).
 
 ## Depending on core
 

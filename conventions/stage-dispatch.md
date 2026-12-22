@@ -186,6 +186,21 @@ The command runs in every stage rather than once per run, so a device changed be
 is the one the second stage uses. It comes from the contract, not from a file, which is what lets a
 stage run it: the project named it in its config, as it names its build.
 
+## Driver session
+
+The contract's `driver_session` is the name this run's agents open the driver's sessions under. A
+driver's server may keep one process for every chat on the machine, so a session's name is the only
+thing that says whose it is: the orchestrator closes what a stage left open by this name, and
+touches no other (`skills/orchestrator/SKILL.md` → Stage leftovers). It goes into every stage agent's
+prompt, right after the device, in these words; without the field, a brief says nothing:
+
+```text
+Driver session: when the driver you drive the app with has named sessions, open yours as {driver_session} and pass that name on every command, never the server's default session. A second device, or a name another agent of this stage already holds, takes {driver_session}-2, then -3. Close every session you opened before you return, on every outcome. A driver with no named sessions needs none of this.
+```
+
+The steps an epic runs open theirs under the epic's name: they run one after another, and the
+orchestrator closes sessions by the name in the contract it wrote.
+
 ## Closing block
 
 The machine lines of an artifact are its last lines, so the first screen is the prose a reader came

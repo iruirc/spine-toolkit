@@ -724,11 +724,36 @@ section() {
   done
 }
 
+# A driver's server outlives the call that started it. The run ends what is its own, without a question:
+# sessions under its own name, or processes this chat started during the stage, and nothing else.
+@test "after each stage the run closes its own driver sessions or stops its own driver process" {
+  para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL")"
+  for token in '`## Daemons`' '--daemon' 'stage-leftovers.sh daemons' 'stage-leftovers.sh session-name' \
+               '`ends = session`' '`ends = kill`' '`new=1 own=1`' 'never a session of another name' \
+               'driver_end_failed' 'driver_session_open'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not name $token"; return 1; }
+  done
+  # In the order it happens: the manifest before snap, daemons after diff and before anything is asked.
+  at() { grep -bo -- "$1" <<<"$para" | head -1 | cut -d: -f1; }
+  [ "$(at '`## Daemons`')" -lt "$(at 'stage-leftovers.sh snap')" ] || { echo "the manifest is read after snap"; return 1; }
+  [ "$(at 'stage-leftovers.sh diff')" -lt "$(at 'stage-leftovers.sh daemons')" ] || { echo "daemons comes before diff"; return 1; }
+  [ "$(at 'stage-leftovers.sh daemons')" -lt "$(at 'leftovers_prompt')" ] || { echo "daemons waits for an answer"; return 1; }
+}
+
+@test "the contract names the driver session, always" {
+  block="$(section "$SKILL" '## Outbound Contract')"
+  grep -qE '^driver_session=spine-001-[0-9a-f]{6}$' <<<"$block" || { echo "no driver_session in the example"; return 1; }
+  para="$(awk '/^`driver_session` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
+  for token in 'stage-leftovers.sh session-name' 'Always filled' '`conventions/stage-dispatch.md` → Driver session'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the driver_session paragraph does not say $token"; return 1; }
+  done
+}
+
 @test "every leftovers key exists in both locales" {
   for key in leftover_process leftover_tree leftovers_prompt leftovers_option_kill leftovers_option_restore \
              leftovers_option_leave leftovers_option_remove_added stage_call_hung stage_call_hung_option_kill stage_call_hung_option_wait \
              stage_call_hung_option_stop stage_watch_failed leftover_tree_again leftovers_option_restore_again \
-             leftovers_held leftovers_prompt_several; do
+             leftovers_held leftovers_prompt_several driver_session_open driver_end_failed; do
     for l in en ru; do
       grep -qx "## $key" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md has no $key"; return 1; }
     done

@@ -368,6 +368,12 @@ the paths rewritten again will be rewritten by the next stage too
 ## leftovers_held
 `{path}` in `{root}` changed during the task and is not committed: restore or commit it yourself before you merge.
 
+## driver_session_open
+A driver session `{session}` is open on {device}, from the project `{project}`. This task did not open it, or opened it without its own name. If nobody else works with that device in this project, write "close session {session}".
+
+## driver_end_failed
+The driver was not shut down after the stage: {what}. Reason: {reason}. It may still hold the device.
+
 ## stage_call_hung
 Agent `{agent}` has waited {age} for `{tool}`, and the tool has not answered. The processes under it:
 

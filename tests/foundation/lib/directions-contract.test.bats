@@ -177,7 +177,7 @@ setup() {
     for w in 'directions.sh generate' 'directions.sh check' '--task'; do
       grep -qF -- "$w" <<<"$note" || { echo "$f: DIRECTIONS_NOTE does not name $w"; return 1; }
     done
-    grep -qF "\${DEVICE_NOTE}\${stage === 'Done' ? DIRECTIONS_NOTE : ''}" "$f" || { echo "$f does not interpolate DIRECTIONS_NOTE after DEVICE_NOTE for Done only"; return 1; }
+    grep -qF "\${DEVICE_NOTE}\${DRIVER_SESSION_NOTE}\${stage === 'Done' ? DIRECTIONS_NOTE : ''}" "$f" || { echo "$f does not interpolate DIRECTIONS_NOTE after DRIVER_SESSION_NOTE for Done only"; return 1; }
     [ "$(grep -c '\${DIRECTIONS_NOTE}' "$f")" -eq 0 ] || { echo "$f interpolates DIRECTIONS_NOTE bare"; return 1; }
   done
   [ "$(ls "$ROOT"/skills/workflow-*/SKILL.md | wc -l | tr -d ' ')" -eq 8 ]
