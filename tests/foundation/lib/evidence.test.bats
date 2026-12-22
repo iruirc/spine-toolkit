@@ -801,9 +801,10 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   ls "$TASK" | grep -qF "$(printf 'e\314\201')" || skip "the disk composes a decomposed name"
   printf '# Task\n' >"$step/Task.md"
   "$EV" keep "$FIX/secrets.log" "$step/phase-evidence/phase-1" --name m >/dev/null
+  ln -s nowhere "$step/phase-evidence/phase-1/raw/dangling"
   commit_task
   run "$EV" clean "$TASK"
-  [ "$status" -eq 0 ] && [[ "$output" =~ ^cleaned\ files=2\  ]] && [ ! -e "$step/phase-evidence/phase-1/raw" ] || { echo "$status $output"; find "$TASK"; return 1; }
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^cleaned\ files=3\  ]] && [ ! -e "$step/phase-evidence/phase-1/raw" ] || { echo "$status $output"; find "$TASK"; return 1; }
 }
 
 @test "clean keeps a step whose own keep is written in a word the resolver does not know, and says so" {

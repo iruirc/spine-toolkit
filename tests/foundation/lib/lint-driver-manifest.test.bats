@@ -292,7 +292,6 @@ daemons_block() { # daemons_block <row>... — replace the fixture's block with 
 @test "the fixture declares the Daemons block" {
   grep -qx 'process = neutral-devices/dist/daemon.js' "$M" || { echo "the fixture lost its process row"; return 1; }
   grep -qx 'ends = session' "$M" || { echo "the fixture lost its ends row"; return 1; }
-  grep -qx 'status = neutral-devices status' "$M" || { echo "the fixture lost its status row"; return 1; }
 }
 
 @test "passes when the manifest has no Daemons block" {
@@ -302,7 +301,7 @@ daemons_block() { # daemons_block <row>... — replace the fixture's block with 
   [ "$status" -eq 0 ]
 }
 
-@test "passes on ends = kill without status" {
+@test "passes on ends = kill" {
   daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = kill'
   run "$LINT" "$TMP/d"
   [ "$status" -eq 0 ]
@@ -361,18 +360,13 @@ daemons_block() { # daemons_block <row>... — replace the fixture's block with 
   [[ "$output" == *"ends outside session, kill: stop"* ]] || { echo "$output"; false; }
 }
 
-@test "fails on status with ends = kill" {
-  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = kill' 'status = neutral-devices status'
+# A server's own listing may name the folder of whichever chat started it, not each session's project,
+# so the contract has no command to list sessions by: core uses the connected server's tool.
+@test "a status row is unknown" {
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = neutral-devices status'
   run "$LINT" "$TMP/d"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"status is read only with ends = session"* ]] || { echo "$output"; false; }
-}
-
-@test "fails on two status rows" {
-  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = neutral-devices status' 'status = neutral-devices list'
-  run "$LINT" "$TMP/d"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"## Daemons lists two status rows"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"unknown row in ## Daemons: status"* ]] || { echo "$output"; false; }
 }
 
 @test "fails on an unknown row in the Daemons block" {
@@ -389,50 +383,10 @@ daemons_block() { # daemons_block <row>... — replace the fixture's block with 
   [[ "$output" == *"two ## Daemons blocks"* ]] || { echo "$output"; false; }
 }
 
-@test "fails when status runs another version of the package than .mcp.json pins" {
-  mcp neutral-devices neutral-devices@1.2.3
-  sed -i.bak 's/^namespace = neutral, neutral-devices$/namespace = neutral-devices, plugin_fixture-driver_neutral-devices/' "$M" && rm -f "$M.bak"
-  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = npx -y neutral-devices@1.2.4 status'
-  run "$LINT" "$TMP/d"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"status runs neutral-devices@1.2.4, .mcp.json pins neutral-devices@1.2.3"* ]] || { echo "$output"; false; }
-}
-
-@test "passes when status and .mcp.json name the same version" {
-  mcp neutral-devices neutral-devices@1.2.3
-  sed -i.bak 's/^namespace = neutral, neutral-devices$/namespace = neutral-devices, plugin_fixture-driver_neutral-devices/' "$M" && rm -f "$M.bak"
-  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = npx -y neutral-devices@1.2.3 status'
-  run "$LINT" "$TMP/d"
-  [ "$status" -eq 0 ]
-}
-
-@test "does not compare a status that does not start with npx" {
-  mcp neutral-devices neutral-devices@1.2.3
-  sed -i.bak 's/^namespace = neutral, neutral-devices$/namespace = neutral-devices, plugin_fixture-driver_neutral-devices/' "$M" && rm -f "$M.bak"
-  run "$LINT" "$TMP/d"
-  [ "$status" -eq 0 ]
-}
-
-@test "fails when status runs an npx package with no version against a pinned .mcp.json" {
-  mcp neutral-devices neutral-devices@1.2.3
-  sed -i.bak 's/^namespace = neutral, neutral-devices$/namespace = neutral-devices, plugin_fixture-driver_neutral-devices/' "$M" && rm -f "$M.bak"
-  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = npx -y neutral-devices status'
-  run "$LINT" "$TMP/d"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"status runs neutral-devices, .mcp.json pins neutral-devices@1.2.3"* ]] || { echo "$output"; false; }
-}
-
-@test "passes an npx status when the plugin ships no .mcp.json" {
-  [ ! -e "$TMP/d/.mcp.json" ]
-  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = npx -y neutral-devices@1.2.4 status'
-  run "$LINT" "$TMP/d"
-  [ "$status" -eq 0 ]
-}
-
 @test "reads only the first Daemons block, whatever the second one holds" {
-  printf '\n## Daemons\n\nprocess = another-process-text\nends = kill\nstatus = x\n' >> "$M"
+  printf '\n## Daemons\n\nprocess = another-process-text\nends = kill\nstops = never\n' >> "$M"
   run "$LINT" "$TMP/d"
   [ "$status" -eq 1 ]
   [[ "$output" == *"two ## Daemons blocks"* ]] || { echo "$output"; false; }
-  [[ "$output" != *"status is read only"* && "$output" != *"two status rows"* && "$output" != *"expected exactly one 'ends =' row"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"unknown row"* && "$output" != *"expected exactly one 'ends =' row"* ]] || { echo "$output"; false; }
 }

@@ -135,7 +135,8 @@ They read the process table with `ps`, which Codex's `workspace-write` sandbox r
   the sandbox and works as in Claude Code.
   `snap` exiting 2 with `ps is not permitted here` means the rule is missing or did not match:
   leftovers cannot be measured in this run — skip `snap`, `diff` and `daemons` for the rest of it and
-  say so once in the final report.
+  say so once in the final report. The two lists of the driver's sessions come from its own tool, not
+  from `ps`: take them all the same.
 - **Concurrency.** Codex runs at most four agents at once, the main one included. Spine dispatches
   stages one at a time, so this binds only a panel that fans out; three lenses and the main agent are
   four, which fits. Dispatch a wider panel in batches.

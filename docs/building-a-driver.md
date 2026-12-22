@@ -142,17 +142,15 @@ stage had forgotten it.
 
 process = neutral-devices/dist/daemon.js
 ends = session
-status = neutral-devices status
 ```
 
 - `process` — a piece of the process's command line, compared literally. One row or several, each at
   least 12 characters, so that a text such as `node` cannot hide somebody else's process.
 - `ends` — exactly one. `session` when one process serves every chat on the machine and only a
   session ends: core closes the sessions its task opened, with your server's own tool, and never
-  kills the process. `kill` when the process belongs to one chat and may be stopped by its number.
-- `status` — optional, only with `ends = session`. A command that prints the open sessions, each with
-  its device and the project folder it was opened from, and **changes nothing**. If it starts with
-  `npx`, the package and version must be the ones your `.mcp.json` pins.
+  kills the process. For that your server needs a tool that lists the open sessions with the name and
+  the device of each, and one that closes a session by name. `kill` when the process belongs to one chat
+  and may be stopped by its number.
 
 A manifest without the block stays valid, and a core that predates it does not read it. The reasons
 for each rule are in `conventions/driver-contract.md`, "`## Daemons`".

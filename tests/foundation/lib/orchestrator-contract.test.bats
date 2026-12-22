@@ -755,6 +755,27 @@ section() {
   ! tr '\n' ' ' <<<"$para" | tr -s ' ' | grep -qF 'same pid and start' || { echo "after kill, the start is asked for too"; return 1; }
 }
 
+# A server's list of sessions does not say whose they are, so the run compares two lists of its own: what
+# was open before its first stage, kept in a file since the context may be compacted, and what is open after the last.
+@test "a session opened during the run without a task's name is reported once, from two lists" {
+  para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for token in '"${TMPDIR:-/tmp}/spine-stage-leftovers/<task_id>.sessions"' 'one line per session, its name and its device' \
+               'an empty list is an empty file' 'whether or not `daemons` printed a process' \
+               'whose name does not start with `spine-`' 'Without the file, or when the sessions cannot be listed, say nothing' \
+               'Then delete the file' '`driver_session_open` (`{session}`, `{device}`)'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not say $token"; return 1; }
+  done
+  for token in '`status` row' '`status` command' '{project}' 'project folder'; do
+    ! grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph still says $token"; return 1; }
+  done
+  at() { grep -bo -- "$1" <<<"$para" | head -1 | cut -d: -f1; }
+  [ "$(at '<task_id>.sessions')" -lt "$(at 'stage-leftovers.sh snap')" ] || { echo "the first list comes after snap"; return 1; }
+  for l in en ru; do
+    text="$(section "$ROOT/skills/orchestrator/locales/$l.md" '## driver_session_open')"
+    [[ "$text" == *'{session}'* && "$text" == *'{device}'* && "$text" != *'{project}'* ]] || { echo "$l: $text"; return 1; }
+  done
+}
+
 @test "the contract names the driver session, always" {
   block="$(section "$SKILL" '## Outbound Contract')"
   grep -qE '^driver_session=spine-001-[0-9a-f]{6}$' <<<"$block" || { echo "no driver_session in the example"; return 1; }
@@ -830,6 +851,13 @@ section() {
   for phrase in "':(exclude,glob)**/Run.json'" 'A `git add` that failed' \
                 'a `git commit` that exits with any code other than 0 and 1, are a failed commit' \
                 'is `APPROVED`' 'already lay in `DONE/` and got `CHANGES_REQUESTED` again'; do
+    grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
+  done
+}
+
+@test "what clean says on stderr is reported even when it exits 0" {
+  para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for phrase in 'exits 0 and printed something on stderr' 'report that text with `evidence_clean_failed` too'; do
     grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
   done
 }

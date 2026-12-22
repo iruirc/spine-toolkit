@@ -60,7 +60,6 @@ record_replay multi_device
 
 process = neutral-devices/dist/daemon.js
 ends = session
-status = neutral-devices status
 
 ## Procedure
 

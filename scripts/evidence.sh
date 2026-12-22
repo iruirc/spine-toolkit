@@ -631,12 +631,13 @@ def tracked_in(top):
 
 def same_file(task, parts, root):
     """True when the path git named (parts, from the task folder) is no path on the disk, or is the very file the
-    path through root, the spelling the disk holds, names."""
+    path through root, the spelling the disk holds, names. The entries themselves are compared: a link, dangling
+    or not, is itself and not what it points at."""
     named, rewritten = (os.path.join(task, *parts), os.path.join(task, *(root + parts[len(root):])))
     if not os.path.lexists(named):
         return True
     try:
-        return os.path.lexists(rewritten) and os.path.samefile(named, rewritten)
+        return os.path.samestat(os.lstat(named), os.lstat(rewritten))
     except OSError:
         return False
 

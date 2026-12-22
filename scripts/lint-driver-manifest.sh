@@ -185,7 +185,6 @@ if isinstance(data, dict):
 # plugin's server — both belong in namespace, or the resolver never finds the tools. The package
 # npx runs carries an exact version: the manifest's capabilities were checked against one.
 mcp_path = os.path.join(plugin, ".mcp.json")
-pinned = []   # the packages npx runs for the servers in .mcp.json, kept for the ## Daemons status check
 if os.path.isfile(mcp_path):
     try:
         mcp = json.load(open(mcp_path, encoding="utf-8"))
@@ -214,8 +213,6 @@ if os.path.isfile(mcp_path):
             pkg = next((a for a in srv.get("args", []) if isinstance(a, str) and not a.startswith("-")), None)
             if pkg is None or not exact.match(pkg):
                 bad(f".mcp.json server '{key}': '{pkg}' does not pin an exact version")
-            if pkg is not None:
-                pinned.append(pkg)
     # The resolver takes the first prefix as the server key (conventions/driver-contract.md).
     if servers and names and names[0] not in servers:
         bad(f"namespace must start with a .mcp.json server key, not '{names[0]}'")
@@ -233,11 +230,10 @@ if daemon_heads:
         if m:
             rows.append((m.group(1), m.group(2).strip()))
     for key in dict.fromkeys(k for k, _ in rows):
-        if key not in ("process", "ends", "status"):
+        if key not in ("process", "ends"):
             bad(f"unknown row in ## Daemons: {key}")
     procs = [v for k, v in rows if k == "process"]
     ends = [v for k, v in rows if k == "ends"]
-    status = [v for k, v in rows if k == "status"]
     if not procs:
         bad("## Daemons lists no process")
     for v in procs:
@@ -247,16 +243,6 @@ if daemon_heads:
         bad(f"expected exactly one 'ends =' row in ## Daemons, found {len(ends)}")
     elif ends[0] not in ("session", "kill"):
         bad(f"ends outside session, kill: {ends[0]}")
-    if len(status) > 1:
-        bad("## Daemons lists two status rows")
-    if status and ends != ["session"]:
-        bad("status is read only with ends = session")
-    # A status that runs a package through npx runs the one .mcp.json pins: another version
-    # would fetch a second copy of the server, which is not what the user installed.
-    if status and status[0].split()[:1] == ["npx"] and pinned:
-        ran = next((a for a in status[0].split()[1:] if not a.startswith("-")), None)
-        if ran is not None and ran not in pinned:
-            bad(f"status runs {ran}, .mcp.json pins {', '.join(pinned)}")
 
 for v in violations:
     print(v)

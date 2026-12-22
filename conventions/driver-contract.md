@@ -115,7 +115,6 @@ everything started under it, is left out of that list and handled as the `ends` 
 
 process = neutral-devices/dist/daemon.js
 ends = session
-status = neutral-devices status
 ```
 
 ```
@@ -129,10 +128,9 @@ ends = kill
 |---|---|
 | `process = <text>` | A piece of the process's command line, compared literally, not as a pattern. One row or several. At least 12 characters, so that a text such as `node` cannot hide a process that is not the driver's. |
 | `ends = session` or `ends = kill` | Exactly one. `session`: the process is shared, and only a session ends, closed with the server's own tool. `kill`: the process belongs to one chat and is stopped by its process number. |
-| `status = <command>` | At most one, and only with `ends = session`. A command that prints the open sessions with the device each uses and the project folder it was opened from. It must change nothing: core runs it only to read. |
 
 Lines in the block that do not start with `<key> =` are prose, as in `## Driver`. A key other than
-these three is a violation.
+these two is a violation.
 
 **Why a `session` process is never killed.** One process may serve every chat on the machine, and
 stopping it would cut the sessions of chats that have nothing to do with this task. What a task can
@@ -142,15 +140,14 @@ end itself.
 **Why the orchestrator closes a session with the connected server's own tool and not with a
 command.** A command that pins a version of the package may, when the user runs another version of
 the server, replace the shared process and cut every session on it. The tool the connected server
-exposes is the one that matches the process actually running. That is also why `status` is safe where
-a close command is not: it only reads.
+exposes is the one that matches the process actually running. So a server declared `ends = session`
+needs a tool that lists its open sessions, each with its name and device, and one that closes a session
+by name. Core does not ask which project a session belongs to: a shared process may answer with the
+folder of whichever chat started it.
 
 **`kill` is for a process one chat owns.** The orchestrator stops only a matching process that
 appeared during the stage and belongs to this chat's own process tree. A matching process of another
 chat is never touched.
-
-A `status` that starts with `npx` runs a package, and that package must be the one `.mcp.json` pins,
-version included: another version would fetch a second copy of the server. The lint checks it.
 
 A manifest without the block is valid and behaves as before. A core that predates the block does not
 read it and treats the driver as one that declares none.
@@ -362,9 +359,8 @@ capabilities block a target, that every capability is in the vocabulary and name
 `plugin.json` has a name and an object-form dependency on core.
 
 When the manifest has a `## Daemons` block, the lint also checks that the block appears once, that it lists
-at least one `process` of 12 characters or more, exactly one `ends` that is `session` or `kill`, at most
-one `status` and only with `ends = session`, that no other key appears, and that a `status` run through
-`npx` names the package version `.mcp.json` pins.
+at least one `process` of 12 characters or more and exactly one `ends` that is `session` or `kill`, and
+that no other key appears.
 
 When the plugin ships `.mcp.json`, it also checks that every server key and its plugin form
 `plugin_<plugin>_<key>` are in `namespace`, and that the package `npx` runs carries an exact version.
