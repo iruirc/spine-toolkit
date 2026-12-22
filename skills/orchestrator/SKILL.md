@@ -232,6 +232,12 @@ by an AUQ either: ask the owner to type the new command. One the message left op
 pick — the stage picker, `fallback_profile_question`, stage recovery. Only the task is checked
 mechanically; the rest holds as this rule.
 
+**A file the owner gives.** A file the owner gives at any stop of a run, by a path in the typed message, is
+copied by the rule of `task-new` step 8, its **Attachments.** paragraph, before the next dispatch: into the
+task folder's `Attachments/`, copied and never moved; when the owner named a step of an epic, into that
+step's folder. A picture with no path is not saved: say so with key
+`report_attachment_not_saved`, as `task-new` does.
+
 **The task's documents.** Stages commit code, and only REVIEW and RESEARCH commit what they wrote;
 the rest is the orchestrator's, once a return's `last_completed_stage` is `Done` — after `Run.json`
 is deleted and a catch-up's task is back in `DONE/`, so the commit holds the folder as the run leaves
@@ -248,7 +254,8 @@ file the commit would add that the task folder may not hold — a log, a long-ru
 outside the allowlist the script names.
 In an evidence folder and in `Attachments/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign: a log that is no scrubbed excerpt, a
 screenshot not kept with `keep-image`, a text attachment with a secret in it. On exit 1 report each line with key `task_docs_foreign_file`
-(`{path}`), then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
+(`{path}`), except a line whose path has the component `Attachments`: that one is reported with key
+`task_docs_attachment_secret` (`{path}`), because the only reason `foreign` names an attachment is a secret in it. The question and its options stay as they are. Then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
 and with the suffix `auq_stage_recovery_recommended_suffix`, appends `':(exclude,literal)<path>'` to
 `X` for each path and leaves the files on disk; `task_docs_foreign_option_remove` runs `rm -f` on
 them, then commits; `task_docs_foreign_option_commit_all` commits with `X` as it was. Exit 2 stops the

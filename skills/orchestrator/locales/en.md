@@ -795,6 +795,9 @@ Direction files changed, but they sit in another repository than the task, so th
 ## task_docs_foreign_file
 The task folder holds `{path}`, which is not a task document.
 
+## task_docs_attachment_secret
+The attachment `{path}` holds what looks like a secret: a token, a password or a key.
+
 ## task_docs_foreign_prompt
 How to commit the task's documents?
 

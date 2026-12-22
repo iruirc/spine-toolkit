@@ -26,3 +26,6 @@ Directions not regenerated, a file was refused: {files}. The task is created; fi
 
 ## report_directions_run_refused
 Directions not regenerated: {reason}. The task is created; no direction file changed.
+
+## report_attachment_not_saved
+Not saved with the task: {what}. The chat gave no path to the file, so Task.md only describes it. Send the path and I will copy it to Attachments/.
