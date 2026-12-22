@@ -39,8 +39,9 @@
 #          points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's folder, a
 #          *.step/ folder that is a repository, that git ignores whole or whose own Task.md says
 #          `[EVIDENCE_CLEANUP] = [keep]` (a keep it only inherits from its epic or the project does not count, the
-#          steps below it stay with it, and a step whose settings cannot be read stays too, which stderr says,
-#          the exit code unchanged; the folder given on the command line is the caller's decision, not asked), a
+#          steps below it stay with it, and a step whose settings cannot be read, or whose own
+#          [EVIDENCE_CLEANUP] is no word the resolver takes ([kept]), stays too, which stderr says, the exit code
+#          unchanged; the folder given on the command line is the caller's decision, not asked), a
 #          path the index holds in another
 #          spelling of case or Unicode, and a .gitignore while a file it hides remains. Takes no git variable
 #          from the environment. Where no commit takes the folder, outside git or with the task folder
@@ -48,8 +49,8 @@
 #          removed a file or a folder, nothing otherwise.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
-#       a file that cannot be read, moved or (for clean) removed, a folder without Task.md given to clean,
-#       or any other error.
+#       a file that cannot be read, moved or (for clean) removed, a folder that clean cannot list, a folder
+#       without Task.md given to clean, or any other error.
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
@@ -538,13 +539,15 @@ def ignored_whole(folder):
 def step_keeps(step):
     """True when the step's own Task.md says [EVIDENCE_CLEANUP] = [keep] (the resolver's source for the field is
     `task`: a keep the step inherits from its epic or the project is not its own), and also when its settings
-    cannot be read, which stderr then says. A step with no Task.md has no field of its own."""
+    cannot be read, or its own field is there but not a word the resolver takes ([kept]), which stderr then says
+    with the resolver's own line. A step with no Task.md has no field of its own."""
     task_md = os.path.join(step, "Task.md")
     if not os.path.isfile(task_md):
         return False
-    answer = None
+    answer, said = None, ""
     if os.access(task_md, os.R_OK):
         run = subprocess.run([os.path.join(HERE, "resolve-settings.sh"), "json", step], capture_output=True)
+        said = run.stderr.decode("utf-8", errors="replace")
         if run.returncode == 0:
             try:
                 answer = json.loads(run.stdout)
@@ -553,7 +556,21 @@ def step_keeps(step):
     if not isinstance(answer, dict) or not isinstance(answer.get("sources"), dict):
         print("evidence: clean: the settings of %s cannot be read, so it is kept" % step, file=sys.stderr)
         return True
+    if answer["sources"].get("evidence_cleanup") != "task" and own_field(task_md):
+        sys.stderr.write("".join(l + "\n" for l in said.splitlines() if "EVIDENCE_CLEANUP" in l))
+        print("evidence: clean: [EVIDENCE_CLEANUP] in %s is not a word it takes, so the step is kept" % task_md,
+              file=sys.stderr)
+        return True
     return answer.get("evidence_cleanup") == "keep" and answer["sources"].get("evidence_cleanup") == "task"
+
+
+def own_field(task_md):
+    """True when the Task.md holds an [EVIDENCE_CLEANUP] = [...] line, read as the resolver reads it."""
+    try:
+        with open(task_md, encoding="utf-8", errors="replace") as fh:
+            return any(re.match(r"^\[EVIDENCE_CLEANUP\]\s*=\s*\[", line) for line in fh)
+    except OSError:
+        return False
 
 
 def clean_roots(folder):
@@ -597,7 +614,11 @@ def clean_files(task, top, prefix, tracked, roots):
     if run.returncode != 0:
         usage("clean: git ls-files failed in %s: %s" % (task, run.stderr.decode("utf-8", "replace").strip()))
     lead = [c for c in prefix.split("/") if c]
+    # Git prints a path precomposed, a disk may hold it decomposed: a root is matched in the spelling git uses,
+    # and the path goes on in the spelling of the disk, which is the one the files are opened by.
     rel_roots = [os.path.relpath(r, task).split(os.sep) for r in roots]
+    composed = lambda comps: [unicodedata.normalize("NFC", c) for c in comps]
+    key_roots = [composed(r) for r in rel_roots]
     out = []
     for raw_entry in run.stdout.split(b"\0"):
         if not raw_entry:
@@ -609,9 +630,12 @@ def clean_files(task, top, prefix, tracked, roots):
         if [spelled(c) for c in parts[:len(lead)]] != [spelled(c) for c in lead]:
             continue
         parts = parts[len(lead):]
-        root = next((r for r in rel_roots if parts[:len(r)] == r and len(parts) > len(r)), None)
-        if root is None:
+        at = next((i for i, r in enumerate(key_roots)
+                   if composed(parts[:len(r)]) == r and len(parts) > len(r)), None)
+        if at is None:
             continue
+        root = rel_roots[at]
+        parts = root + parts[len(root):]
         # Every folder above the file is a real folder, and from the evidence folder down none is a repository.
         folder = task
         for i, comp in enumerate(parts[:-1]):
@@ -624,25 +648,34 @@ def clean_files(task, top, prefix, tracked, roots):
 
 
 def only_folders_remain(folder):
-    """True when nothing but folders, and the folder's own .gitignore, is left in folder and below it."""
-    for here, dirs, files in os.walk(folder):
+    """True when nothing but folders, and the folder's own .gitignore, is left in folder and below it. A folder
+    that cannot be listed may hold a file: the answer is then False."""
+    unreadable = []
+    for here, dirs, files in os.walk(folder, onerror=unreadable.append):
+        if unreadable:
+            return False
         if is_repo(here) or any(os.path.islink(os.path.join(here, d)) for d in dirs):
             return False
         if any(f != ".gitignore" or here != folder for f in files):
             return False
-    return True
+    return not unreadable
 
 
-def prune_empty(folder, at, links):
+def prune_empty(folder, at, links, failed):
     """Removes folder and every folder below it that holds nothing, bottom-up; at is its path from the top of
     the work tree. Enters no link, no repository, and no gitlink's folder, which is empty until the submodule
-    is initialised."""
+    is initialised. A folder that cannot be listed stays, and failed says so."""
     if os.path.islink(folder) or not os.path.isdir(folder) or is_repo(folder) or spelled(at) in links:
         return 0
     removed = 0
-    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+    try:
+        entries = sorted(os.scandir(folder), key=lambda e: e.name)
+    except OSError as e:
+        failed.append("%s: %s" % (folder, e.strerror or e))
+        return 0
+    for entry in entries:
         if entry.is_dir(follow_symlinks=False):
-            removed += prune_empty(entry.path, at + "/" + entry.name, links)
+            removed += prune_empty(entry.path, at + "/" + entry.name, links, failed)
     try:
         os.rmdir(folder)
         removed += 1
@@ -695,7 +728,7 @@ def clean(args):
         if only_folders_remain(os.path.dirname(os.path.join(task, entry))):
             remove(entry)
     folders = sum(prune_empty(r, "/".join([c for c in prefix.split("/") if c] + os.path.relpath(r, task).split(os.sep)),
-                              links) for r in roots)
+                              links, failed) for r in roots)
     if files or folders:
         print("cleaned files=%d bytes=%d" % (files, size))
     if failed:

@@ -783,3 +783,48 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
   grep -qF '2.step' <<<"$stderr" && [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] || { echo "$stderr"; return 1; }
 }
+
+@test "clean leaves raw/.gitignore and exits 2 when a folder below raw cannot be listed" {
+  [ "$(id -u)" -ne 0 ] || skip "root lists any folder"
+  "$EV" raw "$OUT" >/dev/null; mkdir "$OUT/raw/sub"; printf 'u' >"$OUT/raw/sub/u.log"; printf 'd' >"$OUT/raw/d.log"; commit_task
+  chmod 000 "$OUT/raw/sub"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 755 "$OUT/raw/sub"
+  [ "$status" -eq 2 ] && [[ "$output" =~ ^cleaned\ files=1\  ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$OUT/raw/.gitignore" ] && [ -f "$OUT/raw/sub/u.log" ] && [ ! -e "$OUT/raw/d.log" ] || { find "$OUT"; return 1; }
+  grep -qF 'raw/sub' <<<"$stderr" && [[ "$stderr" != *Traceback* ]] || { echo "$stderr"; return 1; }
+}
+
+@test "clean cleans a step folder whose name the disk holds decomposed" {
+  step="$TASK/$(printf 'e\314\201').step"
+  mkdir -p "$step"
+  ls "$TASK" | grep -qF "$(printf 'e\314\201')" || skip "the disk composes a decomposed name"
+  printf '# Task\n' >"$step/Task.md"
+  "$EV" keep "$FIX/secrets.log" "$step/phase-evidence/phase-1" --name m >/dev/null
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^cleaned\ files=2\  ]] && [ ! -e "$step/phase-evidence/phase-1/raw" ] || { echo "$status $output"; find "$TASK"; return 1; }
+}
+
+@test "clean keeps a step whose own keep is written in a word the resolver does not know, and says so" {
+  keep_fixture; mkdir -p "$TASK/2.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [kept]\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+  grep -qF "2.step" <<<"$stderr" && grep -qF "'kept' not recognized" <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+}
+
+@test "check probes an attachment for a NUL in its first 8192 bytes only" {
+  mkdir "$TASK/Attachments"
+  # NUL at byte 8193 (offset 8192): past the probe, so the file is text and its secret line is found.
+  { printf 'password=FAKE0001\n'; head -c 8174 /dev/zero | tr '\0' 'a'; printf '\0tail\n'; } >"$TASK/Attachments/edge.log"
+  [ "$(od -An -tx1 -j8192 -N1 "$TASK/Attachments/edge.log" | tr -d ' ')" = 00 ] || { echo "fixture: no NUL at offset 8192"; return 1; }
+  run "$EV" check "$TASK"
+  [ "$status" -eq 1 ] && [ "$output" = "evidence path=Attachments/edge.log reason=secret" ] || { echo "$status $output"; return 1; }
+  # NUL at byte 8192 (offset 8191): inside the probe, so the file is binary and is not read.
+  { printf 'password=FAKE0001\n'; head -c 8173 /dev/zero | tr '\0' 'a'; printf '\0tail\n'; } >"$TASK/Attachments/edge.log"
+  [ "$(od -An -tx1 -j8191 -N1 "$TASK/Attachments/edge.log" | tr -d ' ')" = 00 ] || { echo "fixture: no NUL at offset 8191"; return 1; }
+  run "$EV" check "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}

@@ -239,11 +239,17 @@ def evidence_parts(rel):
     return parts if len(parts) > 1 and parts[0] in EVIDENCE else None
 
 
+def in_attachments(rel):
+    # True when rel is a file under an Attachments/ folder, *.step/ prefixes dropped.
+    parts = step_parts(rel)
+    return len(parts) > 1 and parts[0] == ATTACHMENTS
+
+
 def lawful(rel, flagged=None, committed=False):
     # flagged: the paths evidence.sh check named, or None where the evidence folders are not checked.
     # committed: rel is a file git would commit, not one of every file a walk outside git found.
     parts = step_parts(rel)
-    if len(parts) > 1 and parts[0] == ATTACHMENTS:
+    if in_attachments(rel):
         return flagged is None or nfc(rel) not in flagged
     if len(parts) > 1 and parts[0] in EVIDENCE:
         if rel.endswith(SIDECARS):
@@ -264,16 +270,16 @@ def nfc(path):
 
 def evidence_findings(task_dir, candidates):
     # What evidence.sh check names in task_dir, asked once and only when a file the commit would add sits
-    # in an evidence folder outside raw/, or in Attachments/. Exit 2 of check — no config, an unreadable ## Redact — is ours,
-    # and so is an evidence.sh that cannot run, or an exit 1 that names no file: no answer passes nothing.
+    # in an evidence folder outside raw/, or in Attachments/. Exit 2 of check — no config, an unreadable
+    # ## Redact — is ours, and so is an evidence.sh that cannot run, or an exit 1 that names no file: no
+    # answer passes nothing.
     needed = False
     for rel in candidates:
         parts = evidence_parts(rel)
         if parts and parts[0] in CHECKED and "raw" not in parts[1:-1]:
             needed = True
             break
-        parts = step_parts(rel)
-        if len(parts) > 1 and parts[0] == ATTACHMENTS:
+        if in_attachments(rel):
             needed = True
             break
     if not needed:
