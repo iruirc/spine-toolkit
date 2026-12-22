@@ -59,7 +59,17 @@ prompts() { pick 'o.calls.filter((c) => c.prompt).map((c) => c.prompt).join("\n-
   [ "$next" = "$(block "$NAME")" ] || { echo "after the device: $next"; return 1; }
 }
 
-@test "every step of an epic opens its sessions under the epic's name" {
+# One rule in every place that states it: a step dispatched through the orchestrator is its own run.
+@test "only a step Method A runs nested takes the epic's name" {
+  for f in skills/orchestrator/SKILL.md skills/workflow-epic/SKILL.md conventions/stage-dispatch.md; do
+    text="$(tr '\n' ' ' <"$ROOT/$f")"
+    for w in "Only the steps Method A runs nested inside the epic's run" 'is a run of its own, with its own name'; do
+      grep -qF -- "$w" <<<"$text" || { echo "$f does not say: $w"; return 1; }
+    done
+  done
+}
+
+@test "every step Method A nests in an epic opens its sessions under the epic's name" {
   args="$(run_profile epic "$(contract ", \"start_stage\": \"Execute\", \"mode\": \"auto\", \"scale\": \"lite\", \"models\": {\"reviewer\": \"session\"}, \"driver_session\": \"$NAME\"")" \
     '{"execute:read-steps": {"branch": "decomposition", "steps": [{"step_id": "1-a.step", "task_id": "001.1", "task_type": "FEATURE", "status": "PENDING"}, {"step_id": "2-b.step", "task_id": "001.2", "task_type": "FEATURE", "status": "PENDING"}]}, "workflow:spine-toolkit:profile-feature": {"status": "ok", "last_completed_stage": "Done", "stages": []}}' \
     | pick "o.calls.filter((c) => c.label === 'workflow:spine-toolkit:profile-feature').map((c) => c.args)")"

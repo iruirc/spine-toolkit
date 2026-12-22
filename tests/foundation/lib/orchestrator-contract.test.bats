@@ -728,11 +728,12 @@ section() {
 # sessions under its own name, or processes this chat started during the stage, and nothing else.
 @test "after each stage the run closes its own driver sessions or stops its own driver process" {
   para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL")"
-  for token in '`## Daemons`' '--daemon' 'stage-leftovers.sh daemons' 'stage-leftovers.sh session-name' \
+  for token in '`## Daemons`' '--daemon' 'stage-leftovers.sh daemons' "the value this run's own contract carries" \
                '`ends = session`' '`ends = kill`' '`new=1 own=1`' 'never a session of another name' \
                'driver_end_failed' 'driver_session_open'; do
     grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not name $token"; return 1; }
   done
+  ! grep -qF 'session-name' <<<"$para" || { echo "the paragraph works the name out again instead of taking the contract's"; return 1; }
   # In the order it happens: the manifest before snap, daemons after diff and before anything is asked.
   at() { grep -bo -- "$1" <<<"$para" | head -1 | cut -d: -f1; }
   [ "$(at '`## Daemons`')" -lt "$(at 'stage-leftovers.sh snap')" ] || { echo "the manifest is read after snap"; return 1; }
@@ -740,11 +741,23 @@ section() {
   [ "$(at 'stage-leftovers.sh daemons')" -lt "$(at 'leftovers_prompt')" ] || { echo "daemons waits for an answer"; return 1; }
 }
 
+# `kill` prints `killed` even where the system refused the signal, and an own session that could not be
+# closed is not somebody else's: neither may pass for a clean end.
+@test "a driver the run could not end is reported as its own, never as another's" {
+  para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL")"
+  for token in 'After `kill`, run `daemons "<snap>"` once more' 'a line with the same pid and start' \
+               'is this run'"'"'s own: report it with `driver_end_failed`, never with `driver_session_open`' \
+               "that the driver's server is not connected" 'never close a session by a command'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not say $token"; return 1; }
+  done
+}
+
 @test "the contract names the driver session, always" {
   block="$(section "$SKILL" '## Outbound Contract')"
   grep -qE '^driver_session=spine-001-[0-9a-f]{6}$' <<<"$block" || { echo "no driver_session in the example"; return 1; }
   para="$(awk '/^`driver_session` —/{f=1} f{print} f&&/^$/{exit}' "$SKILL")"
-  for token in 'stage-leftovers.sh session-name' 'Always filled' '`conventions/stage-dispatch.md` → Driver session'; do
+  for token in 'stage-leftovers.sh session-name' 'Always filled' '`conventions/stage-dispatch.md` → Driver session' \
+               "for the run's own task folder"; do
     grep -qF -- "$token" <<<"$para" || { echo "the driver_session paragraph does not say $token"; return 1; }
   done
 }
