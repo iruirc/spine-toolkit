@@ -628,6 +628,8 @@ commit_task() { git -C "$PROJ" add -A && git -C "$PROJ" -c user.email=t@t -c use
   ln -s "$BATS_TEST_TMPDIR/away" "$OUT/raw/dir"; ln -s "$BATS_TEST_TMPDIR/away" "$TASK/plan-evidence"
   run "$EV" clean "$TASK"
   [ "$status" -eq 0 ] && [ -f "$BATS_TEST_TMPDIR/away/f" ] && [ ! -L "$OUT/raw/dir" ] || { echo "$output"; return 1; }
+  # A link where an evidence folder would be is no folder to clean: it stays as it is, and so does its target.
+  [ -L "$TASK/plan-evidence" ] && [ "$(readlink "$TASK/plan-evidence")" = "$BATS_TEST_TMPDIR/away" ] || return 1
 }
 
 @test "clean removes nothing where no commit takes the folder" {
@@ -645,4 +647,85 @@ commit_task() { git -C "$PROJ" add -A && git -C "$PROJ" -c user.email=t@t -c use
   printf 'p' >"$OUT/$(printf '\321\215\320\272\321\200\320\260\320\275') 1.png"; commit_task
   run "$EV" clean "$TASK"
   [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] || { echo "$output"; find "$TASK"; return 1; }
+}
+
+@test "clean keeps a task folder ignored whole even when it holds a tracked file" {
+  keep_fixture; printf 'Tasks/\n' >"$PROJ/.gitignore"; git -C "$PROJ" add -f "$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "clean skips a step folder ignored whole, tracked file or not, and cleans the rest" {
+  keep_fixture; mkdir -p "$TASK/2.step"; : >"$TASK/2.step/notes.md"
+  "$EV" keep "$FIX/secrets.log" "$TASK/2.step/phase-evidence/phase-1" --name m >/dev/null
+  printf '2.step/\n' >"$PROJ/.gitignore"; git -C "$PROJ" add -f "$TASK/2.step/notes.md"
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+}
+
+@test "clean keeps a tracked file when the disk spells a folder in another case" {
+  : >"$BATS_TEST_TMPDIR/Probe"; [ -e "$BATS_TEST_TMPDIR/probe" ] || skip "the disk tells Probe from probe"
+  for ic in true false; do
+    rm -rf "$PROJ/.git" "$PROJ/Tasks/active"; mkdir -p "$TASK"; printf '# Task\n' >"$TASK/Task.md"; git -C "$PROJ" init -q -b main
+    git -C "$PROJ" config core.ignorecase "$ic"
+    keep_fixture; printf 'd' >"$OUT/raw/draft.log"; git -C "$PROJ" add -f "$OUT/raw/app.log"; commit_task
+    mv "$PROJ/Tasks/ACTIVE" "$PROJ/Tasks/tmp" && mv "$PROJ/Tasks/tmp" "$PROJ/Tasks/active"
+    run "$EV" clean "$PROJ/Tasks/active/042"
+    [ "$status" -eq 0 ] && [ -f "$PROJ/Tasks/active/042/validation-evidence/t/raw/app.log" ] || { echo "ignorecase=$ic: $status $output"; return 1; }
+  done
+}
+
+@test "clean decides from the repository of the task, whatever git variables the environment holds" {
+  keep_fixture; printf 'd' >"$OUT/raw/draft.log"; git -C "$PROJ" add -f "$OUT/raw/app.log"; commit_task
+  git init -q "$BATS_TEST_TMPDIR/Other"
+  GIT_INDEX_FILE="$BATS_TEST_TMPDIR/none" run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/raw/app.log" ] && [ ! -e "$OUT/raw/draft.log" ] || { echo "$status $output"; find "$OUT"; return 1; }
+  printf 'd' >"$OUT/raw/draft.log"
+  GIT_DIR="$BATS_TEST_TMPDIR/Other/.git" GIT_WORK_TREE="$BATS_TEST_TMPDIR/Other" run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/raw/app.log" ] && [ ! -e "$OUT/raw/draft.log" ] || { echo "$status $output"; find "$OUT"; return 1; }
+}
+
+@test "clean keeps a bare repository, in raw and beside it, empty folders included" {
+  "$EV" raw "$OUT" >/dev/null; commit_task
+  git init -q --bare "$OUT/raw/b.git"; git init -q --bare "$OUT/b2.git"
+  before="$(find "$OUT" | sort)"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ "$before" = "$(find "$OUT" | sort)" ] || { echo "$output"; diff <(echo "$before") <(find "$OUT" | sort); return 1; }
+}
+
+@test "clean leaves raw/.gitignore while a file it hides stays, and a second clean says nothing" {
+  mkdir -p "$OUT/raw"; printf 'x' >"$OUT/raw/kept.log"; git -C "$PROJ" add -f "$OUT/raw/kept.log"
+  "$EV" raw "$OUT" >/dev/null; printf 'y' >"$OUT/raw/draft.log"; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "cleaned files=1 bytes=1" ] && [ -f "$OUT/raw/.gitignore" ] || { echo "$output"; find "$OUT"; return 1; }
+  [ -z "$(git -C "$PROJ" status --porcelain)" ] || { git -C "$PROJ" status --porcelain; return 1; }
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/raw/.gitignore" ] || { echo "$output"; return 1; }
+  rm "$OUT/raw/kept.log"; git -C "$PROJ" rm -q --cached -f "$OUT/raw/kept.log"; git init -q "$OUT/raw/clone"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/raw/.gitignore" ] && [ -z "$(git -C "$PROJ" status --porcelain | grep -v '^D ')" ] || { echo "$output"; git -C "$PROJ" status --porcelain; return 1; }
+}
+
+@test "clean leaves raw/.gitignore where a file cannot be removed, and exits 2" {
+  [ "$(id -u)" -ne 0 ] || skip "root removes a file in a read-only folder"
+  "$EV" raw "$OUT" >/dev/null; mkdir "$OUT/raw/sub"; printf 'u' >"$OUT/raw/sub/u.log"; printf 'd' >"$OUT/raw/d.log"; commit_task
+  chmod 555 "$OUT/raw/sub"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 755 "$OUT/raw/sub"
+  [ "$status" -eq 2 ] && [ -f "$OUT/raw/.gitignore" ] && [ -f "$OUT/raw/sub/u.log" ] && [ ! -e "$OUT/raw/d.log" ] || { echo "$status $output $stderr"; find "$OUT"; return 1; }
+  [ -z "$(git -C "$PROJ" status --porcelain)" ]
+}
+
+@test "clean keeps the folder of a submodule that is not initialised" {
+  mkdir -p "$TASK/plan-evidence/mod"
+  git -C "$PROJ" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,Tasks/ACTIVE/042/plan-evidence/mod"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -d "$TASK/plan-evidence/mod" ] || { echo "$output"; find "$TASK"; return 1; }
+}
+
+@test "clean does not enter a step folder that is a repository of its own" {
+  git init -q "$TASK/2.step"; mkdir -p "$TASK/2.step/phase-evidence/raw"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -d "$TASK/2.step/phase-evidence/raw" ] || { echo "$output"; find "$TASK/2.step" -not -path '*/.git/*'; return 1; }
 }

@@ -36,7 +36,10 @@
 #          then the folders that are left empty, the evidence folder itself with them. Keeps a file git tracks,
 #          a file git neither tracks nor ignores, a repository inside an evidence folder, and everything outside
 #          the evidence folders: Attachments/, experiment/, _archive/. Removes a symbolic link, never what it
-#          points at, and enters none. Where no commit takes the folder, outside git or with the task folder
+#          points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's folder, a
+#          *.step/ folder that is a repository or that git ignores whole, a path the index holds in another
+#          spelling of case or Unicode, and a .gitignore while a file it hides remains. Takes no git variable
+#          from the environment. Where no commit takes the folder, outside git or with the task folder
 #          itself ignored, nothing is removed and stderr says which. Prints `cleaned files=<n> bytes=<n>` when it
 #          removed a file or a folder, nothing otherwise.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
@@ -46,7 +49,7 @@
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
-import hashlib, json, os, re, subprocess, sys
+import hashlib, json, os, re, subprocess, sys, unicodedata
 
 SCRIPT = sys.argv[1]
 HERE = os.path.dirname(SCRIPT)
@@ -492,55 +495,127 @@ def check_findings(task_dir):
     return sorted(found)
 
 
-def has_repo(folder):
-    """True when folder holds a .git, a repository of its own."""
-    return os.path.lexists(os.path.join(folder, ".git"))
+# clean: the helpers below keep whatever they are not certain about. A file goes only when git itself says it
+# is untracked and ignored, and every doubt is read as "keep": a folder git ignores, a repository of any kind
+# (with a .git, or bare), a link, a path the index holds in another spelling, a submodule's folder, a
+# .gitignore that still hides something, an answer git does not give. What the environment says about git
+# (GIT_DIR and the like) is no part of the decision.
+GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
+                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
+                 "GIT_CEILING_DIRECTORIES")
 
 
-def clean_files(task):
-    """The ignored, untracked files below the evidence folders of task, as paths relative to task. Git's own
-    list is the whole decision: a tracked file is never in it, nor a file git does not ignore. An entry that
-    ends in / is a repository inside, and so is anything with a .git between it and its evidence folder;
-    neither is returned. Nothing outside the evidence folders is returned either."""
-    run = subprocess.run(["git", "-C", task, "ls-files", "--others", "--ignored", "--exclude-standard", "-z"],
-                         capture_output=True)
+def git(*args):
+    """git with its arguments, run without the variables that point it at another repository."""
+    env = {k: v for k, v in os.environ.items() if k not in GIT_VARIABLES}
+    return subprocess.run(["git", *args], capture_output=True, env=env)
+
+
+def spelled(path):
+    """path with Unicode composed and case folded: two spellings a disk or a config may treat as one name."""
+    fold = unicodedata.normalize("NFC", path).casefold()
+    return unicodedata.normalize("NFC", fold)
+
+
+def is_repo(folder):
+    """True when folder is a repository: it holds a .git, or it is bare (a HEAD file, objects/ and refs/)."""
+    return (os.path.lexists(os.path.join(folder, ".git"))
+            or (os.path.isfile(os.path.join(folder, "HEAD")) and os.path.isdir(os.path.join(folder, "objects"))
+                and os.path.isdir(os.path.join(folder, "refs"))))
+
+
+def ignored_whole(folder):
+    """True unless git answers that folder is not ignored. Asks without the index: a tracked file inside does
+    not make an ignored folder one that a commit holds."""
+    return git("-C", folder, "check-ignore", "--no-index", "-q", ".").returncode != 1
+
+
+def clean_roots(folder):
+    """The evidence folders (CHECKED) of folder and of its *.step/ folders, any depth, as evidence_roots has
+    them, but a step folder that is ignored whole or is a repository is left out, and so is an evidence
+    folder that is a repository."""
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        if entry.name in CHECKED:
+            if not is_repo(entry.path):
+                yield entry.path
+        elif entry.name.endswith(".step") and not is_repo(entry.path) and not ignored_whole(entry.path):
+            yield from clean_roots(entry.path)
+
+
+def tracked_in(top):
+    """(every path the index holds, the paths of its gitlinks), both spelled, from the top of the work tree."""
+    run = git("-C", top, "ls-files", "-s", "-z")
+    if run.returncode != 0:
+        usage("clean: git ls-files failed in %s: %s" % (top, run.stderr.decode("utf-8", "replace").strip()))
+    tracked, links = set(), set()
+    for entry in run.stdout.split(b"\0"):
+        head, _tab, path = os.fsdecode(entry).partition("\t")
+        if not path:
+            continue
+        tracked.add(spelled(path))
+        if head.startswith("160000 "):
+            links.add(spelled(path))
+    return tracked, links
+
+
+def clean_files(task, top, prefix, tracked, roots):
+    """The ignored, untracked files below roots, as paths relative to task. Git lists them from the top of the
+    work tree and the index's own list is checked against them, so a tracked file the disk spells differently
+    is not taken for an untracked one. Not returned: a repository's entry, a file under a repository or a
+    link, a file outside roots."""
+    spec = [prefix] if prefix else []
+    run = git("--literal-pathspecs", "-C", top, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", *spec)
     if run.returncode != 0:
         usage("clean: git ls-files failed in %s: %s" % (task, run.stderr.decode("utf-8", "replace").strip()))
+    lead = [c for c in prefix.split("/") if c]
+    rel_roots = [os.path.relpath(r, task).split(os.sep) for r in roots]
     out = []
     for raw_entry in run.stdout.split(b"\0"):
         if not raw_entry:
             continue
         entry = os.fsdecode(raw_entry)
-        if entry.endswith("/"):
-            continue
         parts = entry.split("/")
-        steps = 0
-        while parts[steps].endswith(".step") and steps < len(parts) - 1:
-            steps += 1
-        # Below the *.step/ folders comes an evidence folder and something inside it.
-        if len(parts) - steps < 2 or parts[steps] not in CHECKED:
+        if entry.endswith("/") or spelled(entry) in tracked:
             continue
-        # Every folder above the file is a real folder, and from the evidence folder down none holds a .git.
-        folder, safe = task, True
+        if [spelled(c) for c in parts[:len(lead)]] != [spelled(c) for c in lead]:
+            continue
+        parts = parts[len(lead):]
+        root = next((r for r in rel_roots if parts[:len(r)] == r and len(parts) > len(r)), None)
+        if root is None:
+            continue
+        # Every folder above the file is a real folder, and from the evidence folder down none is a repository.
+        folder = task
         for i, comp in enumerate(parts[:-1]):
             folder = os.path.join(folder, comp)
-            if os.path.islink(folder) or (i >= steps and has_repo(folder)):
-                safe = False
+            if os.path.islink(folder) or (i >= len(root) - 1 and is_repo(folder)):
                 break
-        if safe:
-            out.append(entry)
+        else:
+            out.append("/".join(parts))
     return out
 
 
-def prune_empty(folder):
-    """Removes folder and every folder below it that holds nothing, bottom-up. Enters no link and no folder
-    that holds a .git; leaves a folder that is not empty."""
-    if os.path.islink(folder) or not os.path.isdir(folder) or has_repo(folder):
+def only_folders_remain(folder):
+    """True when nothing but folders, and the folder's own .gitignore, is left in folder and below it."""
+    for here, dirs, files in os.walk(folder):
+        if is_repo(here) or any(os.path.islink(os.path.join(here, d)) for d in dirs):
+            return False
+        if any(f != ".gitignore" or here != folder for f in files):
+            return False
+    return True
+
+
+def prune_empty(folder, at, links):
+    """Removes folder and every folder below it that holds nothing, bottom-up; at is its path from the top of
+    the work tree. Enters no link, no repository, and no gitlink's folder, which is empty until the submodule
+    is initialised."""
+    if os.path.islink(folder) or not os.path.isdir(folder) or is_repo(folder) or spelled(at) in links:
         return 0
     removed = 0
     for entry in sorted(os.scandir(folder), key=lambda e: e.name):
         if entry.is_dir(follow_symlinks=False):
-            removed += prune_empty(entry.path)
+            removed += prune_empty(entry.path, at + "/" + entry.name, links)
     try:
         os.rmdir(folder)
         removed += 1
@@ -555,30 +630,45 @@ def clean(args):
     task = os.path.abspath(args[0])
     if not os.path.isfile(os.path.join(task, "Task.md")):
         usage("%s is not a task folder (no Task.md in it)" % args[0])
-    inside = subprocess.run(["git", "-C", task, "rev-parse", "--is-inside-work-tree"],
-                            capture_output=True, text=True)
-    if inside.returncode != 0 or inside.stdout.strip() != "true":
+    inside = git("-C", task, "rev-parse", "--is-inside-work-tree", "--show-toplevel", "--show-prefix")
+    where_out = os.fsdecode(inside.stdout).split("\n")
+    if inside.returncode != 0 or where_out[0] != "true" or len(where_out) < 3:
         print("evidence: %s is not in a git repository: no commit holds its documents, nothing removed" % task,
               file=sys.stderr)
         return
-    if subprocess.run(["git", "-C", task, "check-ignore", "-q", "."], capture_output=True).returncode == 0:
+    top, prefix = where_out[1], where_out[2].rstrip("/")
+    if ignored_whole(task):
         print("evidence: git ignores the task folder %s: no commit holds its documents, nothing removed" % task,
               file=sys.stderr)
         return
+    roots = list(clean_roots(task))
+    tracked, links = tracked_in(top)
+    found = clean_files(task, top, prefix, tracked, roots)
     files, size, failed = 0, 0, []
-    for entry in clean_files(task):
+
+    def remove(entry):
+        nonlocal files, size
         path = os.path.join(task, entry)
         try:
             n = os.lstat(path).st_size
             os.unlink(path)
         except FileNotFoundError:
-            continue
+            return
         except OSError as e:
             failed.append("%s: %s" % (entry, e.strerror or e))
-            continue
+            return
         files += 1
         size += n
-    folders = sum(prune_empty(root) for root in list(evidence_roots(task)))
+    for entry in found:
+        if os.path.basename(entry) != ".gitignore":
+            remove(entry)
+    # A .gitignore goes last, deepest first, and only where nothing it hides is left: while it stays, git does
+    # not see the files it hides.
+    for entry in sorted((e for e in found if os.path.basename(e) == ".gitignore"), key=lambda e: -e.count("/")):
+        if only_folders_remain(os.path.dirname(os.path.join(task, entry))):
+            remove(entry)
+    folders = sum(prune_empty(r, "/".join([c for c in prefix.split("/") if c] + os.path.relpath(r, task).split(os.sep)),
+                              links) for r in roots)
     if files or folders:
         print("cleaned files=%d bytes=%d" % (files, size))
     if failed:
