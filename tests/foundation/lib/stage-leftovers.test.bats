@@ -902,3 +902,96 @@ evtask() {
   run "$SL" foreign "$T/plain"
   [ "$status" -eq 1 ] && [ "$output" = "foreign path=clone/" ] || { echo "$output"; return 1; }
 }
+
+DAEMON='neutral-devices/dist/daemon.js'
+
+@test "a driver's daemon and what it started are not leftovers; a build beside them is" {
+  before; snap --daemon "$DAEMON"
+  { row 300 121 14:00:00 "node /x/$DAEMON"; row 301 300 14:00:01 'runner test-without-building'
+    row 111 110 14:00:00 'xcodebuild test'; } >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] && [[ "$output" == "process pid=111 "* ]] || { echo "$output"; return 1; }
+}
+
+@test "a new child of a daemon older than the stage is not a leftover" {
+  before; row 300 121 08:00:00 "node /x/$DAEMON" >>"$T/ps"; snap --daemon "$DAEMON"
+  row 301 300 14:00:01 'runner test-without-building' >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "without --daemon a daemon is shown as before" {
+  before; snap; row 300 121 14:00:00 "node /x/$DAEMON" >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "process pid=300 "* ]] || { echo "$output"; return 1; }
+}
+
+@test "a --daemon text is taken literally" {
+  before; snap --daemon 'neutral-devices.dist.daemon'; row 300 121 14:00:00 "node /x/$DAEMON" >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "a --daemon text that begins with a hyphen and holds a space is the flag's value" {
+  before; snap --daemon '-scheme NeutralRunner'
+  [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["daemons"])' "$T/snap")" = "['-scheme NeutralRunner']" ]
+  { row 300 121 14:00:00 'xcodebuild test -scheme NeutralRunner'; row 111 110 14:00:00 'xcodebuild test -scheme App'; } >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "process pid=111 "* ]] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "an empty --daemon is a usage error, not a pattern that matches every process" {
+  before
+  run -2 "$SL" snap --out "$T/snap" --daemon ''
+  [[ "$output" == *"--daemon"* ]] && [ ! -e "$T/snap" ] || { echo "$output"; return 1; }
+}
+
+@test "daemons tells this chat's from another's and a new one from an old one" {
+  before; row 300 121 08:00:00 "node /x/$DAEMON" >>"$T/ps"; STAGE_LEFTOVERS_NOW=$((STAGE_LEFTOVERS_NOW - 7200)) snap --daemon "$DAEMON"
+  { row 302 121 14:00:00 "node /y/$DAEMON"; row 303 302 14:00:01 "sh $DAEMON child"
+    row 304 210 14:00:00 "node /z/$DAEMON"; } >>"$T/ps"
+  run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$(sed -E 's/ start=[0-9]+//; s/ cmd=.*//' <<<"$output")" = "daemon pid=300 new=0 own=1
+daemon pid=302 new=1 own=1
+daemon pid=304 new=1 own=0" ] || { echo "$output"; return 1; }
+}
+
+@test "daemons does not name a shell that only holds the pattern in its command text" {
+  before; snap --daemon "$DAEMON"
+  { row 130 100 14:00:00 "zsh -c snap --daemon '$DAEMON'"; row 300 121 14:00:00 "node /x/$DAEMON"; } >>"$T/ps"
+  run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] && [[ "$output" == "daemon pid=300 "* ]] || { echo "$output"; return 1; }
+}
+
+@test "daemons says nothing for a snapshot taken without --daemon" {
+  before; snap; row 300 121 14:00:00 "node /x/$DAEMON" >>"$T/ps"
+  run "$SL" daemons "$T/snap"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "daemons reads a snapshot of an older version, which has no daemons key, as an empty list" {
+  before; snap; row 300 121 14:00:00 "node /x/$DAEMON" >>"$T/ps"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.pop("daemons"); json.dump(d, open(sys.argv[1], "w"))' "$T/snap"
+  run "$SL" daemons "$T/snap"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "process pid=300 "* ]] || { echo "$output"; return 1; }
+}
+
+@test "a session name follows the task, not its status, and differs between tasks" {
+  mk() { mkdir -p "$1"; : >"$1/Task.md"; }
+  mk "$T/a/tasks/ACTIVE/723-x"; mk "$T/b/tasks/ACTIVE/723-x"; mk "$T/a/tasks/ACTIVE/052-e/1.step"; mk "$T/a/tasks/ACTIVE/052-e/2.step"
+  one="$("$SL" session-name "$T/a/tasks/ACTIVE/723-x")"
+  [[ "$one" =~ ^spine-723-[0-9a-f]{6}$ ]] || { echo "$one"; return 1; }
+  [ "$one" != "$("$SL" session-name "$T/b/tasks/ACTIVE/723-x")" ]
+  mkdir "$T/a/tasks/DONE"; mv "$T/a/tasks/ACTIVE/723-x" "$T/a/tasks/DONE/"
+  [ "$one" = "$("$SL" session-name "$T/a/tasks/DONE/723-x")" ]
+  ln -s "$T/a/tasks" "$T/link"; [ "$one" = "$("$SL" session-name "$T/link/DONE/723-x")" ]
+  s1="$("$SL" session-name "$T/a/tasks/ACTIVE/052-e/1.step")"; s2="$("$SL" session-name "$T/a/tasks/ACTIVE/052-e/2.step")"
+  [[ "$s1" =~ ^spine-052-[0-9a-f]{6}$ ]] && [ "$s1" != "$s2" ] || { echo "$s1 $s2"; return 1; }
+}
+
+@test "session-name of a folder that does not exist is a usage error" {
+  run -2 "$SL" session-name "$T/none"
+}

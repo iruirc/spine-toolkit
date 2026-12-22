@@ -3,8 +3,10 @@
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → Stage leftovers.
 #
 # Usage: scripts/stage-leftovers.sh snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>]
-#                                       [--project <dir>]
+#                                       [--project <dir>] [--daemon <text>]…
 #        scripts/stage-leftovers.sh diff [--out] <file>
+#        scripts/stage-leftovers.sh daemons <snap>
+#        scripts/stage-leftovers.sh session-name <task dir>
 #        scripts/stage-leftovers.sh foreign <task dir>
 #        scripts/stage-leftovers.sh kill <pid>:<start>…
 #        scripts/stage-leftovers.sh watch --dir <transcript dir> --stall <s> --idle <s> [--since <epoch>]
@@ -12,11 +14,11 @@
 #        scripts/stage-leftovers.sh restore <snap> <root> <path>…
 #        scripts/stage-leftovers.sh leave <snap> <root> <path>…
 #        scripts/stage-leftovers.sh held <snap>
-# Exit: diff, foreign and held 0 nothing, 1 findings; kill and leave 0; restore 0 or git restore's code;
-#       watch 4 stalled call, 5 idle, 6 session gone. 2: usage, any subcommand.
+# Exit: diff, foreign, held and daemons 0 nothing, 1 findings; kill, leave and session-name 0; restore 0 or
+#       git restore's code; watch 4 stalled call, 5 idle, 6 session gone. 2: usage, any subcommand.
 set -uo pipefail
 
-[ $# -ge 1 ] || { sed -n '5,16p' "$0" >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '5,18p' "$0" >&2; exit 2; }
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
 import fnmatch, glob, hashlib, json, os, re, signal, subprocess, sys, time, unicodedata
 from datetime import datetime
@@ -369,13 +371,22 @@ def env_written(root, path, writes):
     return any(re.fullmatch(w, full) for w in writes)
 
 
+SNAP_USAGE = ("snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>] [--project <dir>] "
+              "[--daemon <text>]…")
+
+
 def snap(args):
-    out, roots, excludes, task_dir, project = None, [], [], None, None
+    out, roots, excludes, task_dir, project, daemons = None, [], [], None, None, []
     while args:
         flag = args.pop(0)
-        if flag in ("--out", "--root", "--exclude", "--task-dir", "--project") and args:
-            val = args.pop(0)
-            if flag == "--out":
+        if flag in ("--out", "--root", "--exclude", "--task-dir", "--project", "--daemon") and args:
+            val = args.pop(0)  # whatever follows the flag is its value, a leading hyphen included
+            if flag == "--daemon":
+                # An empty text is in every command line: it would hide, and later kill, everything.
+                if not val.strip():
+                    usage("--daemon needs a non-empty text")
+                daemons.append(val)
+            elif flag == "--out":
                 out = val
             elif flag == "--task-dir":
                 task_dir = os.path.abspath(val)
@@ -384,7 +395,7 @@ def snap(args):
             else:
                 (roots if flag == "--root" else excludes).append(os.path.abspath(val))
         else:
-            usage("snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>] [--project <dir>]")
+            usage(SNAP_USAGE)
     if not out:
         usage("snap needs --out")
     table = procs()
@@ -394,12 +405,37 @@ def snap(args):
            "session": sess, "excludes": excludes,
            "procs": {str(p): table[p][1] for p in below},
            "roots": {r: dirty(r, excludes) for r in roots},
-           "task_dir": task_dir, "task_files": [],
+           "task_dir": task_dir, "task_files": [], "daemons": daemons,
            "writes": environment_writes(project) if project else []}
     if task_dir:
         doc["task_files"] = sorted({p for d in resolve_task_dirs(task_dir) for p in task_candidates(d)})
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     json.dump(doc, open(out, "w", encoding="utf-8"))
+
+
+def daemon_tops(table, patterns, skip):
+    # The topmost processes whose command line holds a pattern, as plain text. Not a Bash-tool shell: its
+    # command line holds the text of the command that named the pattern, and it is not the daemon. Not
+    # `skip`: the chain that ran this script.
+    hits = {pid for pid, row in table.items()
+            if pid not in skip and any(p in row[3] for p in patterns) and not SHELL.match(row[3])}
+    tops = []
+    for pid in hits:
+        up, seen = table[pid][0], set()
+        while up in table and up not in seen and up not in hits:
+            seen.add(up)
+            up = table[up][0]
+        if up not in hits:
+            tops.append(pid)
+    return sorted(tops)
+
+
+def daemon_pids(table, patterns, skip=frozenset()):
+    # What a driver's server keeps between calls: its processes and everything under them.
+    found = set()
+    for pid in daemon_tops(table, patterns, skip):
+        found |= {pid} | descendants(table, pid)[0]
+    return found
 
 
 def new_roots(doc, table):
@@ -596,6 +632,11 @@ def diff(args):
     hits = new_roots(doc, table)
     hits += shell_orphans(doc, table)
     hits += registry_orphans(doc, table, set(hits))
+    # A driver's daemon is not the stage's, nor is what runs under it, whenever either was started.
+    patterns = doc.get("daemons") or []
+    if patterns:
+        keep = daemon_pids(table, patterns)
+        hits = [pid for pid in hits if pid not in keep]
     lines, quiet = [], []
     for pid in hits:
         ppid, start, _cpu, cmd = table[pid][:4]
@@ -631,6 +672,49 @@ def diff(args):
         save_memo(args[0], memo)
     print("\n".join(lines))
     sys.exit(1 if lines else 0)
+
+
+def daemons(args):
+    # One line per live process of a driver's server, the topmost of each: new — started at or after the
+    # snapshot — and own — below this chat's session process. kill is for new and own only.
+    if len(args) != 1:
+        usage("daemons <snap>")
+    doc = json.load(open(args[0], encoding="utf-8"))
+    patterns = doc.get("daemons") or []  # a snapshot of an older version has none
+    if not patterns:
+        sys.exit(0)
+    table = procs()
+    sess = doc["session"]
+    below, _ = descendants(table, sess)
+    old = {int(p): s for p, s in doc["procs"].items()}
+    lines = []
+    for pid in daemon_tops(table, patterns, own_chain(table, sess)):
+        ppid, start, _cpu, cmd = table[pid][:4]
+        new = start >= doc["taken"] and not (pid in old and abs(old[pid] - start) <= 1)
+        lines.append("daemon pid=%d start=%d new=%d own=%d cmd=%s"
+                     % (pid, start, new, pid in below, cmd[:200]))
+    if lines:
+        print("\n".join(lines))
+    sys.exit(1 if lines else 0)
+
+
+def session_name(args):
+    # The same name for a task in whatever status folder it sits, its own for each step of an epic and for
+    # a task of the same number in another project: a digest of where the tasks root is and of the task's
+    # path below it without the status folder.
+    if len(args) != 1 or not os.path.isdir(args[0]):
+        usage("session-name <task dir>")
+    task = os.path.realpath(args[0])
+    root_task = task
+    while root_task.endswith(".step") and os.path.dirname(root_task) != root_task:
+        root_task = os.path.dirname(root_task)
+    above = os.path.dirname(root_task)
+    tasks_root = os.path.dirname(above) if re.fullmatch(r"[A-Z_]+", os.path.basename(above)) else above
+    below = os.path.relpath(task, root_task)
+    inside = os.path.basename(root_task) + ("" if below == "." else "/" + below)
+    digits = re.match(r"\d+", os.path.basename(root_task))
+    code = hashlib.sha1(("%s\n%s" % (tasks_root, inside)).encode("utf-8", "surrogateescape")).hexdigest()[:6]
+    print("spine-%s-%s" % (digits.group(0) if digits else "task", code))
 
 
 def kill(args):
@@ -751,6 +835,6 @@ def show_origin(args):
 
 SCRIPT, cmd, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
 {"snap": snap, "diff": diff, "foreign": foreign, "kill": kill, "watch": watch, "origin": show_origin,
- "restore": restore, "leave": leave, "held": held}.get(
+ "restore": restore, "leave": leave, "held": held, "daemons": daemons, "session-name": session_name}.get(
     cmd, lambda _a: usage("unknown subcommand %s" % cmd))(rest)
 PY
