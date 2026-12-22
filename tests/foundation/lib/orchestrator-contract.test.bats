@@ -795,6 +795,20 @@ section() {
     || { echo "the foreign check comes before the checks that decide the folder is committed at all"; return 1; }
 }
 
+@test "the task's documents paragraph runs evidence.sh clean after the commit and reports it" {
+  para="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"
+  [ -n "$para" ] || { echo "no task's documents paragraph in the orchestrator"; return 1; }
+  for token in 'evidence.sh clean' '`evidence_cleanup`' '`AutoMove`' '`evidence_cleaned`' \
+               '`evidence_clean_failed`' 'after the commit'; do
+    grep -qF -- "$token" <<<"$para" || { echo "the task's documents paragraph does not name $token"; return 1; }
+  done
+  for key in evidence_cleaned evidence_clean_failed; do
+    for l in en ru; do
+      grep -qx "## $key" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md has no $key"; return 1; }
+    done
+  done
+}
+
 @test "every task-docs foreign key exists in both locales" {
   for key in task_docs_foreign_file task_docs_foreign_prompt task_docs_foreign_option_exclude \
              task_docs_foreign_option_remove task_docs_foreign_option_commit_all; do

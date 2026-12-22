@@ -281,6 +281,25 @@ files) and commit nothing there. When `D` is in no git repository, announce it w
 empty list announces nothing. An epic's commit holds its step
 folders, and its `foreign` runs once, on the epic's folder, its steps included.
 
+**The task's evidence drafts.** `evidence_cleanup` is read from the `resolve-settings.sh json` run of
+Resolution, as `questions_dialog` is, and under `done` the orchestrator runs
+`<core root>/scripts/evidence.sh clean <task dir>` once the task's last stage is done, right after the commit
+above: when the commit was made, and when it had nothing to commit because the documents were already in
+git. It runs on the folder as the run leaves it, so for a REVIEW that is the folder in `DONE/` after
+`AutoMove`. REVIEW and RESEARCH commit their own documents, so for them the commit above is the stage's
+own: `clean` runs after the return whose `last_completed_stage` is `AutoMove` for REVIEW and `Done` for
+RESEARCH, and every other profile after the return whose `last_completed_stage` is `Done`. It does not run
+when `evidence_cleanup` is `keep`; when the folder is outside git or ignored, the case
+`info_task_docs_uncommitted` names; when the commit failed, the stage's own included, as its report says;
+or when `foreign` stopped the commit with exit 2. An epic's step dispatched as a run of its own is cleaned
+after its own Done, and the epic after its own, its steps included: it is given the epic's folder. `clean`
+prints `cleaned files=<n> bytes=<n>` when it removed something and nothing otherwise. The final report
+carries one line from it, key `evidence_cleaned` (`{files}`, `{size}`: the bytes as KB under one MB, as MB
+from there); when it printed nothing, the report says nothing about it. A `clean` that exits 2 removed what
+it could and could not remove the rest, or failed before it started: report it with key
+`evidence_clean_failed` (`{reason}`, what it printed on stderr), after the `evidence_cleaned` line when it
+printed a `cleaned` line first, so that both are told. A failed `clean` stops nothing: the run goes on.
+
 ## Routing
 
 The orchestrator does not activate on every user request — light commands bypass it. Order of checks (first match wins):

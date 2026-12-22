@@ -461,6 +461,28 @@ marked for it. With `end` the steps of the epic mark their cases for that pass a
 inherits the epic's value unless its own `Task.md` names it. `/setup` does not
 ask the question; the template ships `per-step`.
 
+### [EVIDENCE_CLEANUP]
+
+**Values:** `done` `keep` · **Default:** `done` · **Task override:** `[EVIDENCE_CLEANUP] = [done|keep]` ·
+**Defined by:** [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → **The task's documents.**
+
+What happens to the drafts of evidence a task leaves in its folder once the task is finished. The drafts
+are the raw logs in `raw/` and the other files git ignores in the evidence folders (`reproduce-evidence`,
+`diagnose-evidence`, `research-evidence`, `analyze-evidence`, `plan-evidence`, `review-evidence`,
+`acceptance-evidence`, `done-evidence`, `phase-evidence`, `validation-evidence`). `done` — the orchestrator
+runs `scripts/evidence.sh clean` on the task folder after the commit of the task's documents, once the
+task's last stage is done: it deletes for good the files git ignores in the evidence folders, `raw/`
+included, and then the folders that are left empty. It keeps what git tracks, a file git neither tracks
+nor ignores (for instance one the owner left out of the commit), a repository inside an evidence folder,
+and everything outside the evidence folders: `Attachments/`, `experiment/`, `_archive/`. Nothing is
+deleted when the task folder is outside git or ignored whole, or when the commit failed. `keep` — nothing
+is deleted. An epic's step run on its own is cleaned after its own Done, and the epic after its own, its
+steps included. The final report says how many files went and how much space they held.
+
+A project that ignores an evidence folder whole, such as `validation-evidence/`, loses the excerpts its
+documents cite as well, because git holds no copy of them; a project that needs those files after Done
+sets `keep`. A screenshot cited from `raw/` lives only until Done for the same reason.
+
 ### [REPORT]
 
 **Values:** `auto` `on` `off` · **Default:** `auto` — stays `auto` for `TEST`, `FEATURE`, `RESEARCH` and `EPIC`, `off` for `QUICK`, `BUG` and `REFACTOR`, always `off` for `REVIEW` ·

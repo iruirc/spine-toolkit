@@ -97,7 +97,7 @@ folder is committed with `add -A`, and `start` exits 2 on such a `--log`. It is 
 the raw log goes to `raw/`, which git never sees, and the document names the scrubbed excerpt beside it. The evidence
 dir is the folder the brief names for the stage: `phase-evidence/phase-<id>/` for a stage that implements a phase,
 `validation-evidence/<timestamp>/` for Validation, `<stage in lower case>-evidence/` for every other stage. A file in `raw/`
-stays on the machine and lives until the task's Done. The log is the one in `$TMPDIR`,
+stays on the machine and lives until the task's Done, unless `[EVIDENCE_CLEANUP]` is `keep`. The log is the one in `$TMPDIR`,
 without its sidecars; each `--match` is a regex searched in every line, not a literal line.
 An `evidence.sh` exit 2 whose message names `## Redact`, the project config or the task folder is a configuration
 error: the step fails with that message; it is not an older core.
