@@ -318,6 +318,27 @@ browser"
   }
 }
 
+@test "the convention and the how-to describe the Daemons block" {
+  grep -q '^## `## Daemons`' "$DOC" || { echo "the convention has no ## Daemons section"; return 1; }
+  grep -qF '## Daemons' "$ROOT/docs/building-a-driver.md" || { echo "the how-to does not mention ## Daemons"; return 1; }
+}
+
+@test "the Daemons block has two rows, process and ends, in every copy" {
+  sect="$(awk '/^## `## Daemons`/{f=1;next} f&&/^## `/{exit} f' "$DOC")"
+  [ "$(grep -oE '^\| `[a-z]+ =' <<<"$sect" | sort -u | tr -d '|`= ' | tr '\n' ' ')" = 'ends process ' ] || { echo "$sect"; return 1; }
+  for f in "$DOC" "$ROOT/docs/building-a-driver.md" "$ROOT/tests/fixtures/fixture-driver/skills/manifest/SKILL.md"; do
+    ! grep -nE '^status = |`status`' "$f" || { echo "$f still has the status row"; return 1; }
+  done
+}
+
+@test "the convention's first Daemons example is the fixture's block" {
+  conv="$(awk '/^```/ && !inside {buf=""; inside=1; next} /^```$/ && inside {inside=0; if (buf ~ /^## Daemons\n/) {printf "%s", buf; exit} next} inside {buf = buf $0 "\n"}' "$DOC")"
+  fix="$(awk '/^## Daemons$/{f=1} f && /^## / && !/^## Daemons$/{exit} f' "$ROOT/tests/fixtures/fixture-driver/skills/manifest/SKILL.md")"
+  [ -n "$conv" ] || { echo "no ## Daemons example in the convention"; return 1; }
+  [ "$(printf '%s' "$conv")" = "$(printf '%s' "$fix")" ] || {
+    echo "the convention's example differs from the fixture's block:"; diff <(printf '%s\n' "$conv") <(printf '%s\n' "$fix"); return 1; }
+}
+
 @test "the contract describes the server a driver ships" {
   grep -q '^## The server$' "$DOC"
   grep -qF '.mcp.json' "$DOC"

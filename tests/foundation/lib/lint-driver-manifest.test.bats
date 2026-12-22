@@ -277,3 +277,116 @@ add_plugin_form() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"namespace must start with a .mcp.json server key"* ]] || { echo "$output"; false; }
 }
+
+# ## Daemons — the optional block that declares the processes a server keeps between calls.
+# A manifest without it stays valid; the rules below hold when it is there.
+
+daemons_block() { # daemons_block <row>... — replace the fixture's block with the given rows
+  local f="$M.new"
+  awk '/^## Daemons$/{skip=1; next} /^## /{skip=0} !skip' "$M" > "$f"
+  { printf '## Daemons\n\n'; printf '%s\n' "$@"; printf '\n'; } > "$M.block"
+  awk -v blk="$M.block" '/^## Procedure$/{ while ((getline l < blk) > 0) print l } { print }' "$f" > "$M"
+  rm -f "$f" "$M.block"
+}
+
+@test "the fixture declares the Daemons block" {
+  grep -qx 'process = neutral-devices/dist/daemon.js' "$M" || { echo "the fixture lost its process row"; return 1; }
+  grep -qx 'ends = session' "$M" || { echo "the fixture lost its ends row"; return 1; }
+}
+
+@test "passes when the manifest has no Daemons block" {
+  awk '/^## Daemons$/{skip=1; next} /^## /{skip=0} !skip' "$M" > "$M.new" && mv "$M.new" "$M"
+  ! grep -q '^## Daemons' "$M"
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 0 ]
+}
+
+@test "passes on ends = kill" {
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = kill'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 0 ]
+}
+
+@test "passes on several process rows" {
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'process = -scheme NeutralRunner' 'ends = kill'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 0 ]
+}
+
+@test "allows prose lines in the Daemons block" {
+  daemons_block 'Processes the server keeps between calls.' 'process = neutral-devices/dist/daemon.js' 'ends = kill'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 0 ]
+}
+
+@test "fails on a process pattern shorter than 12 characters" {
+  daemons_block 'process = node' 'ends = kill'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"process pattern shorter than 12 characters"* ]] || { echo "$output"; false; }
+}
+
+@test "accepts a process pattern of exactly 12 characters" {
+  daemons_block 'process = abcdefghijkl' 'ends = kill'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 0 ]
+}
+
+@test "fails when the Daemons block lists no process" {
+  daemons_block 'ends = kill'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"## Daemons lists no process"* ]] || { echo "$output"; false; }
+}
+
+@test "fails when the Daemons block has no ends row" {
+  daemons_block 'process = neutral-devices/dist/daemon.js'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"expected exactly one 'ends =' row in ## Daemons"* ]] || { echo "$output"; false; }
+}
+
+@test "fails when the Daemons block has two ends rows" {
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = kill' 'ends = kill'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"expected exactly one 'ends =' row in ## Daemons"* ]] || { echo "$output"; false; }
+}
+
+@test "fails on an ends value outside session and kill" {
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = stop'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ends outside session, kill: stop"* ]] || { echo "$output"; false; }
+}
+
+# A server's own listing may name the folder of whichever chat started it, not each session's project,
+# so the contract has no command to list sessions by: core uses the connected server's tool.
+@test "a status row is unknown" {
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = neutral-devices status'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unknown row in ## Daemons: status"* ]] || { echo "$output"; false; }
+}
+
+@test "fails on an unknown row in the Daemons block" {
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = kill' 'stops = never'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unknown row in ## Daemons: stops"* ]] || { echo "$output"; false; }
+}
+
+@test "fails on two Daemons blocks" {
+  printf '\n## Daemons\n\nprocess = neutral-devices/dist/daemon.js\nends = kill\n' >> "$M"
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two ## Daemons blocks"* ]] || { echo "$output"; false; }
+}
+
+@test "reads only the first Daemons block, whatever the second one holds" {
+  printf '\n## Daemons\n\nprocess = another-process-text\nends = kill\nstops = never\n' >> "$M"
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two ## Daemons blocks"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"unknown row"* && "$output" != *"expected exactly one 'ends =' row"* ]] || { echo "$output"; false; }
+}

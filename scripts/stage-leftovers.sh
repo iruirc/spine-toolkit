@@ -3,8 +3,10 @@
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → Stage leftovers.
 #
 # Usage: scripts/stage-leftovers.sh snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>]
-#                                       [--project <dir>]
+#                                       [--project <dir>] [--daemon <text>]…  (a text under 12 characters is skipped)
 #        scripts/stage-leftovers.sh diff [--out] <file>
+#        scripts/stage-leftovers.sh daemons <snap>   (own=1 only for the chat that took the snapshot)
+#        scripts/stage-leftovers.sh session-name <task dir>
 #        scripts/stage-leftovers.sh foreign <task dir>
 #        scripts/stage-leftovers.sh kill <pid>:<start>…
 #        scripts/stage-leftovers.sh watch --dir <transcript dir> --stall <s> --idle <s> [--since <epoch>]
@@ -12,11 +14,11 @@
 #        scripts/stage-leftovers.sh restore <snap> <root> <path>…
 #        scripts/stage-leftovers.sh leave <snap> <root> <path>…
 #        scripts/stage-leftovers.sh held <snap>
-# Exit: diff, foreign and held 0 nothing, 1 findings; kill and leave 0; restore 0 or git restore's code;
-#       watch 4 stalled call, 5 idle, 6 session gone. 2: usage, any subcommand.
+# Exit: diff, foreign, held and daemons 0 nothing, 1 findings; kill, leave and session-name 0; restore 0 or
+#       git restore's code; watch 4 stalled call, 5 idle, 6 session gone. 2: usage, any subcommand.
 set -uo pipefail
 
-[ $# -ge 1 ] || { sed -n '5,16p' "$0" >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '5,18p' "$0" >&2; exit 2; }
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
 import fnmatch, glob, hashlib, json, os, re, signal, subprocess, sys, time, unicodedata
 from datetime import datetime
@@ -66,7 +68,8 @@ def procs():
     return table
 
 
-def session_pid(table):
+def find_session(table):
+    # The claude or codex process this script runs under, or None.
     if os.environ.get("STAGE_LEFTOVERS_SESSION_PID"):
         return int(os.environ["STAGE_LEFTOVERS_SESSION_PID"])
     pid = table[SELF][0] if SELF in table else os.getppid()
@@ -74,7 +77,14 @@ def session_pid(table):
         if os.path.basename(table[pid][3].split()[0]) in ("claude", "codex"):
             return pid
         pid = table[pid][0]
-    usage("no claude or codex process above this one: run it from the session's shell tool")
+    return None
+
+
+def session_pid(table):
+    pid = find_session(table)
+    if pid is None:
+        usage("no claude or codex process above this one: run it from the session's shell tool")
+    return pid
 
 
 # The variables a session sets for the commands it runs; only those this script itself has are compared.
@@ -195,15 +205,30 @@ def dirty(root, excludes):
 
 
 # What a task folder may hold (skills/orchestrator/SKILL.md → Stage leftovers): its documents at any
-# depth, Run.json, _archive/, and the evidence folders; a step folder holds the same. experiment/ is held
-# whole. phase-evidence/ and validation-evidence/ are held only as scripts/evidence.sh allows: a raw/
-# folder, and any other file that `evidence.sh check` does not name — an excerpt, a kept screenshot, a
-# document. A raw log copied there by hand, an excerpt a secret is left in and a screenshot nobody
-# approved are foreign. long-run.sh's sidecars are foreign in all three folders. Inside git a raw/ folder
-# holds a .gitignore of `*`, so its files are never candidates: one that is lost its .gitignore, or was
-# saved before `evidence.sh raw` made it, and the commit would take it — it is foreign there.
-EVIDENCE = ("phase-evidence", "validation-evidence", "experiment")
-CHECKED = ("phase-evidence", "validation-evidence")
+# depth, Run.json, _archive/, the evidence folders and Attachments/; a step folder holds the same.
+# experiment/ is held whole. The ten evidence folders, one per stage (CHECKED, the list scripts/evidence.sh
+# holds too), are held only as scripts/evidence.sh allows: a raw/ folder, and any other file that
+# `evidence.sh check` does not name — an excerpt, a kept screenshot, a document. A raw log copied there
+# by hand, an excerpt a secret is left in and a screenshot nobody approved are foreign. long-run.sh's
+# sidecars are foreign in every evidence folder and in experiment/. Inside git a raw/ folder holds a
+# .gitignore of `*`, so its files are never candidates: one that is lost its .gitignore, or was saved
+# before `evidence.sh raw` made it, and the commit would take it — it is foreign there. Attachments/ is
+# the owner's own: any file is lawful there unless `evidence.sh check` names it for a secret; the sidecar
+# and raw/ rules do not apply to it.
+CHECKED = (
+    "reproduce-evidence",
+    "diagnose-evidence",
+    "research-evidence",
+    "analyze-evidence",
+    "plan-evidence",
+    "review-evidence",
+    "acceptance-evidence",
+    "done-evidence",
+    "phase-evidence",
+    "validation-evidence",
+)
+EVIDENCE = CHECKED + ("experiment",)
+ATTACHMENTS = "Attachments"
 SIDECARS = (".pid", ".start", ".cwd", ".exit", ".exit.tmp")
 FINDING = re.compile(r"^evidence path=(.*?) reason=(?:unmarked|secret|unlisted|changed|other)$", re.M | re.S)
 
@@ -222,10 +247,18 @@ def evidence_parts(rel):
     return parts if len(parts) > 1 and parts[0] in EVIDENCE else None
 
 
+def in_attachments(rel):
+    # True when rel is a file under an Attachments/ folder, *.step/ prefixes dropped.
+    parts = step_parts(rel)
+    return len(parts) > 1 and parts[0] == ATTACHMENTS
+
+
 def lawful(rel, flagged=None, committed=False):
     # flagged: the paths evidence.sh check named, or None where the evidence folders are not checked.
     # committed: rel is a file git would commit, not one of every file a walk outside git found.
     parts = step_parts(rel)
+    if in_attachments(rel):
+        return flagged is None or nfc(rel) not in flagged
     if len(parts) > 1 and parts[0] in EVIDENCE:
         if rel.endswith(SIDECARS):
             return False
@@ -245,12 +278,16 @@ def nfc(path):
 
 def evidence_findings(task_dir, candidates):
     # What evidence.sh check names in task_dir, asked once and only when a file the commit would add sits
-    # in an evidence folder outside raw/. Exit 2 of check — no config, an unreadable ## Redact — is ours,
-    # and so is an evidence.sh that cannot run, or an exit 1 that names no file: no answer passes nothing.
+    # in an evidence folder outside raw/, or in Attachments/. Exit 2 of check — no config, an unreadable
+    # ## Redact — is ours, and so is an evidence.sh that cannot run, or an exit 1 that names no file: no
+    # answer passes nothing.
     needed = False
     for rel in candidates:
         parts = evidence_parts(rel)
         if parts and parts[0] in CHECKED and "raw" not in parts[1:-1]:
+            needed = True
+            break
+        if in_attachments(rel):
             needed = True
             break
     if not needed:
@@ -348,13 +385,26 @@ def env_written(root, path, writes):
     return any(re.fullmatch(w, full) for w in writes)
 
 
+DAEMON_MIN = 12
+SNAP_USAGE = ("snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>] [--project <dir>] "
+              "[--daemon <text>]…")
+
+
 def snap(args):
-    out, roots, excludes, task_dir, project = None, [], [], None, None
+    out, roots, excludes, task_dir, project, daemons = None, [], [], None, None, []
     while args:
         flag = args.pop(0)
-        if flag in ("--out", "--root", "--exclude", "--task-dir", "--project") and args:
-            val = args.pop(0)
-            if flag == "--out":
+        if flag in ("--out", "--root", "--exclude", "--task-dir", "--project", "--daemon") and args:
+            val = args.pop(0)  # whatever follows the flag is its value, a leading hyphen included
+            if flag == "--daemon":
+                # A short text, the empty one included, is in too many command lines: it would hide, and
+                # later kill, what is not a daemon. Skipped with a line, as a bad ## EnvironmentWrites entry is.
+                if len(val) < DAEMON_MIN or not val.strip():
+                    print('stage-leftovers: --daemon "%s" is shorter than %d characters: skipped' % (val, DAEMON_MIN),
+                          file=sys.stderr)
+                else:
+                    daemons.append(val)
+            elif flag == "--out":
                 out = val
             elif flag == "--task-dir":
                 task_dir = os.path.abspath(val)
@@ -363,7 +413,7 @@ def snap(args):
             else:
                 (roots if flag == "--root" else excludes).append(os.path.abspath(val))
         else:
-            usage("snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>] [--project <dir>]")
+            usage(SNAP_USAGE)
     if not out:
         usage("snap needs --out")
     table = procs()
@@ -373,12 +423,66 @@ def snap(args):
            "session": sess, "excludes": excludes,
            "procs": {str(p): table[p][1] for p in below},
            "roots": {r: dirty(r, excludes) for r in roots},
-           "task_dir": task_dir, "task_files": [],
+           "task_dir": task_dir, "task_files": [], "daemons": daemons,
            "writes": environment_writes(project) if project else []}
     if task_dir:
         doc["task_files"] = sorted({p for d in resolve_task_dirs(task_dir) for p in task_candidates(d)})
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     json.dump(doc, open(out, "w", encoding="utf-8"))
+
+
+def is_agent(table, pid):
+    return os.path.basename(table[pid][3].split()[0]) in ("claude", "codex")
+
+
+def holder(table, pid):
+    # (the nearest claude or codex process above pid, the child of it on the way up), or (None, None)
+    # where there is none: the process went to PID 1.
+    child, cur, seen = pid, table[pid][0], set()
+    while cur in table and cur > 1 and cur not in seen:
+        if is_agent(table, cur):
+            return cur, child
+        seen.add(cur)
+        child, cur = cur, table[cur][0]
+    return None, None
+
+
+def daemon_tops(table, patterns, sess, skip):
+    # The topmost processes whose command line holds a pattern, as plain text, that a server started:
+    # not the session's own process, an ancestor of it or any claude/codex process (their command line
+    # holds what the owner typed), not what hangs below a Bash-tool shell (the text of a command that
+    # named the pattern, a build the stage ran itself), not a direct child of a claude/codex process (a
+    # driver's daemon sits below a server; a command the host runs with no shell is the stage's), and not
+    # `skip`, the chain that ran this script.
+    up, cur = set(), sess
+    while cur in table and cur not in up:
+        up.add(cur)
+        cur = table[cur][0]
+    hits = set()
+    for pid, row in table.items():
+        if pid in skip or pid in up or is_agent(table, pid) or not any(p in row[3] for p in patterns):
+            continue
+        above, child = holder(table, pid)
+        # A direct child of the session is the host's own: a shell given one command replaces itself with it.
+        if above is None or (child != pid and not SHELL.match(table[child][3])):
+            hits.add(pid)
+    tops = []
+    for pid in hits:
+        up_pid, seen = table[pid][0], set()
+        while up_pid in table and up_pid not in seen and up_pid not in hits:
+            seen.add(up_pid)
+            up_pid = table[up_pid][0]
+        if up_pid not in hits:
+            tops.append(pid)
+    return sorted(tops)
+
+
+def daemon_pids(table, patterns, sess, skip=frozenset()):
+    # What a driver's server keeps between calls: its processes and everything under them.
+    found = set()
+    for pid in daemon_tops(table, patterns, sess, skip):
+        found |= {pid} | descendants(table, pid)[0]
+    return found
 
 
 def new_roots(doc, table):
@@ -575,6 +679,11 @@ def diff(args):
     hits = new_roots(doc, table)
     hits += shell_orphans(doc, table)
     hits += registry_orphans(doc, table, set(hits))
+    # A driver's daemon is not the stage's, nor is what runs under it, whenever either was started.
+    patterns = doc.get("daemons") or []
+    if patterns:
+        keep = daemon_pids(table, patterns, doc["session"], own_chain(table, doc["session"]))
+        hits = [pid for pid in hits if pid not in keep]
     lines, quiet = [], []
     for pid in hits:
         ppid, start, _cpu, cmd = table[pid][:4]
@@ -610,6 +719,56 @@ def diff(args):
         save_memo(args[0], memo)
     print("\n".join(lines))
     sys.exit(1 if lines else 0)
+
+
+def daemons(args):
+    # One line per live process of a driver's server, the topmost of each: new — started at or after the
+    # snapshot — and own — below the session process of the chat that both took the snapshot and asks now.
+    # kill is for new and own only.
+    if len(args) != 1:
+        usage("daemons <snap>")
+    doc = json.load(open(args[0], encoding="utf-8"))
+    patterns = doc.get("daemons") or []  # a snapshot of an older version has none
+    if not patterns:
+        sys.exit(0)
+    table = procs()
+    sess = doc["session"]
+    old = {int(p): s for p, s in doc["procs"].items()}
+    # own: this chat's session process is the nearest one above it. Not so where another chat took the
+    # snapshot (two chats that name the file alike overwrite each other's) or no chat is found above this
+    # script, where the session pid is gone or was handed to another process after the snapshot, or where one
+    # app-server process hosts several chats.
+    asking = find_session(table)
+    live = (asking == sess and sess in table and table[sess][1] <= doc["taken"]
+            and "app-server" not in table[sess][3].split())
+    lines = []
+    for pid in daemon_tops(table, patterns, sess, own_chain(table, asking or sess)):
+        ppid, start, _cpu, cmd = table[pid][:4]
+        new = start >= doc["taken"] and not (pid in old and abs(old[pid] - start) <= 1)
+        lines.append("daemon pid=%d start=%d new=%d own=%d cmd=%s"
+                     % (pid, start, new, live and holder(table, pid)[0] == sess, cmd[:200]))
+    if lines:
+        print("\n".join(lines))
+    sys.exit(1 if lines else 0)
+
+
+def session_name(args):
+    # The same name for a task in whatever status folder it sits, its own for each step of an epic and for
+    # a task of the same number in another project: a digest of where the tasks root is and of the task's
+    # path below it without the status folder.
+    if len(args) != 1 or not os.path.isdir(args[0]):
+        usage("session-name <task dir>")
+    task = os.path.realpath(args[0])
+    root_task = task
+    while root_task.endswith(".step") and os.path.dirname(root_task) != root_task:
+        root_task = os.path.dirname(root_task)
+    above = os.path.dirname(root_task)
+    tasks_root = os.path.dirname(above) if re.fullmatch(r"[A-Z_]+", os.path.basename(above)) else above
+    below = os.path.relpath(task, root_task)
+    inside = os.path.basename(root_task) + ("" if below == "." else "/" + below)
+    digits = re.match(r"\d+", os.path.basename(root_task))
+    code = hashlib.sha1(("%s\n%s" % (tasks_root, inside)).encode("utf-8", "surrogateescape")).hexdigest()[:6]
+    print("spine-%s-%s" % (digits.group(0) if digits else "task", code))
 
 
 def kill(args):
@@ -730,6 +889,6 @@ def show_origin(args):
 
 SCRIPT, cmd, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
 {"snap": snap, "diff": diff, "foreign": foreign, "kill": kill, "watch": watch, "origin": show_origin,
- "restore": restore, "leave": leave, "held": held}.get(
+ "restore": restore, "leave": leave, "held": held, "daemons": daemons, "session-name": session_name}.get(
     cmd, lambda _a: usage("unknown subcommand %s" % cmd))(rest)
 PY

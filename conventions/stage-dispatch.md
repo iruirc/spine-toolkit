@@ -33,6 +33,12 @@ root and `{stall}`, `{max}` the task's `long_run` values in seconds (minutes × 
 Long-running commands: follow {core}/conventions/agent-tooling.md → Long-running commands, with wait --stall {stall} --max {max} (start takes neither); --log never inside the task folder or a project root — a log a document cites is kept with {core}/scripts/evidence.sh keep <log> <evidence dir> --name <name> --match <regex of a result line> --match <regex of an error line>: the raw log goes to raw/, which git never sees, and the document names the scrubbed excerpt beside it. A screenshot is saved into the folder evidence.sh raw <evidence dir> prints, which git never sees, and kept with evidence.sh keep-image <evidence dir>/raw/<image> <evidence dir> only after you looked at it and saw no credentials, tokens, keys or personal data.
 ```
 
+Right after that line a prompt carries the evidence folder of its stage, `{task_dir}` being the task folder and `{folder}` the folder of the stage. `{folder}` is `phase-evidence/phase-<id>/` for Fix, Execute, Refactor, Write and Edit, `validation-evidence/<timestamp>/` for Validation, and `<stage in lower case>-evidence/` for every other stage of the profile. A stage that is in no profile's order, such as the Auto-move step of the REVIEW profile, has no such line:
+
+```text
+Evidence folder of this stage: {task_dir}/{folder} — every log excerpt and screenshot your documents cite goes there, and into no other folder of the task; agents of one stage that work in parallel use different file names.
+```
+
 A Review stage's prompt also names the task's `review_since` and the `task-ranges.sh ranges` command Review runs with it as its first step, worded as the Method A Review prompt words them, and asks the agent to name, in its reply and under `### Scope` of `Review.md`, every repository the command marked with `fallback`.
 A Validation stage's prompt names the range of the task's `validation_ranges.task` and, when it is not null, of `validation_ranges.rerun`, worded as the Method A Validation prompt words them; a null `rerun` means every module of the set that no carried run covers — a phase's `ran:` line or a green row of an earlier `Validation.md`.
 A Validation stage's prompt also names the task's `known_failures` registry, worded as the Method A brief words it: "The project's known failures registry is <path>; a missing file is an empty registry.", or "The project keeps no known failures registry." when `known_failures` is empty.
@@ -179,6 +185,23 @@ with a space on each side.
 The command runs in every stage rather than once per run, so a device changed between two stages
 is the one the second stage uses. It comes from the contract, not from a file, which is what lets a
 stage run it: the project named it in its config, as it names its build.
+
+## Driver session
+
+The contract's `driver_session` is the name the run's agents open the driver's sessions under. A
+driver's server may keep one process for every chat on the machine, so a session's name is the only
+thing that says whose it is: the orchestrator closes what a stage left open by this name, and
+touches no other (`skills/orchestrator/SKILL.md` → Stage leftovers). It goes into every stage agent's
+prompt, right after the device, in these words; without the field, a brief says nothing:
+
+```text
+Driver session: when the driver you drive the app with has named sessions, open yours as {driver_session} and pass that name on every command, never the server's default session. A second device, or a name another agent of this stage already holds, takes {driver_session}-2, then -3. Close every session you opened before you return, on every outcome. A driver with no named sessions needs none of this.
+```
+
+The name is made from the run's own task folder, and a run closes sessions by the name its own
+contract carries. Only the steps Method A runs nested inside the epic's run get the epic's name: they
+run one after another, and the epic's run closes after them. A step dispatched through the
+orchestrator, by a Method B push or as a `pending_steps` entry, is a run of its own, with its own name.
 
 ## Closing block
 

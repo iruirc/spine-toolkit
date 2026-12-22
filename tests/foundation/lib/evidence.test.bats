@@ -536,7 +536,7 @@ EOF2
 # describes foreign, so nobody reads the folders as allowed whole.
 @test "the orchestrator says foreign asks evidence.sh check for the evidence folders" {
   s="$(tr '\n' ' ' <"$ROOT/skills/orchestrator/SKILL.md")"
-  grep -qF 'In `phase-evidence/` and `validation-evidence/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign' <<<"$s" \
+  grep -qF 'In an evidence folder and in `Attachments/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign' <<<"$s" \
     || { echo "orchestrator does not say foreign asks evidence.sh check"; return 1; }
 }
 
@@ -546,4 +546,415 @@ EOF2
   grep -qF 'An `evidence.sh` exit 2 whose message names `## Redact`, the project config or the task folder is a configuration' \
     "$ROOT/conventions/agent-tooling.md"
   grep -qF 'error: the step fails with that message; it is not an older core.' "$ROOT/conventions/agent-tooling.md"
+}
+
+@test "check walks the evidence folder of every stage" {
+  for d in reproduce diagnose research analyze plan review acceptance done; do
+    mkdir -p "$TASK/$d-evidence"; printf 'x\n' >"$TASK/$d-evidence/a.log"
+    run "$EV" check "$TASK"
+    [ "$status" -eq 1 ] && [ "$output" = "evidence path=$d-evidence/a.log reason=unmarked" ] || { echo "$output"; return 1; }
+    rm -r "$TASK/$d-evidence"
+  done
+}
+
+@test "both scripts and the profiles agree on the evidence folders" {
+  list() { sed -n '/^CHECKED = (/,/)/p' "$1" | grep -oE '[a-z]+-evidence'; }
+  a="$(list "$ROOT/scripts/evidence.sh")"; b="$(list "$ROOT/scripts/stage-leftovers.sh")"
+  [ "$(wc -l <<<"$a")" -eq 10 ] && [ "$a" = "$b" ] || { diff <(echo "$a") <(echo "$b"); return 1; }
+  for s in $(sed -n 's/^const ORDER = \[\(.*\)\]$/\1/p' "$ROOT"/workflows/profile-*.js | tr -d "',"); do
+    case "$s" in Fix|Execute|Refactor|Write|Edit) d=phase ;; *) d="$(tr '[:upper:]' '[:lower:]' <<<"$s")" ;; esac
+    grep -qx "$d-evidence" <<<"$a" || { echo "stage $s has no evidence folder"; return 1; }
+  done
+}
+
+@test "check names an attachment whose secret line holds invalid UTF-8" {
+  mkdir "$TASK/Attachments"
+  printf 'password=FAKE\xff\n' >"$TASK/Attachments/bad.log"
+  run "$EV" check "$TASK"
+  [ "$status" -eq 1 ] && [ "$output" = "evidence path=Attachments/bad.log reason=secret" ] || { echo "$status $output"; return 1; }
+}
+
+@test "check reads text attachments for secrets and nothing else in Attachments" {
+  mkdir -p "$TASK/Attachments" "$TASK/a.step/Attachments"
+  printf 'all good\n' >"$TASK/Attachments/clean.log"
+  printf 'png' >"$TASK/Attachments/shot.png"
+  printf 'token=FAKE0001\0binary' >"$TASK/Attachments/dump.bin"
+  printf 'caf\xe9 \xff\n' >"$TASK/Attachments/latin1.txt"
+  run "$EV" check "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  printf 'password=FAKE0002\n' >"$TASK/Attachments/app.log"
+  printf 'acme_live_FAKE3\n' >"$TASK/a.step/Attachments/notes.txt"
+  run "$EV" check "$TASK"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "evidence path=Attachments/app.log reason=secret
+evidence path=a.step/Attachments/notes.txt reason=secret" ] || { echo "$output"; return 1; }
+}
+
+commit_task() { git -C "$PROJ" add -A && git -C "$PROJ" -c user.email=t@t -c user.name=t commit -qm docs; }
+
+@test "clean removes what git ignores in the evidence folders and the folders left empty" {
+  keep_fixture; mkdir -p "$TASK/1.step/phase-evidence/phase-1" "$TASK/reproduce-evidence/raw"
+  "$EV" keep "$FIX/secrets.log" "$TASK/1.step/phase-evidence/phase-1" --name m >/dev/null
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^cleaned\ files=4\ bytes=[1-9][0-9]*$ ]] || { echo "$status $output"; return 1; }
+  [ -z "$(find "$TASK" -name raw)" ] && [ ! -e "$TASK/reproduce-evidence" ] || { find "$TASK"; return 1; }
+  [ -f "$OUT/app.log" ] && [ -f "$TASK/1.step/phase-evidence/phase-1/m.log" ] && [ -z "$(git -C "$PROJ" status --porcelain)" ]
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "clean touches nothing outside the evidence folders" {
+  mkdir -p "$TASK/Attachments" "$TASK/experiment" "$TASK/media" "$TASK/_archive" "$TASK/empty"
+  printf '*.log\n*.mp4\n' >"$PROJ/.gitignore"
+  : >"$TASK/Attachments/crash.log"; : >"$TASK/experiment/x.log"; : >"$TASK/media/a.mp4"; : >"$TASK/_archive/o.log"; : >"$TASK/run.log"
+  commit_task; before="$(find "$TASK" | sort)"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "$output"; return 1; }
+}
+
+@test "clean keeps a tracked file in raw, a file left out of the commit and a repository inside" {
+  mkdir -p "$OUT/raw"; printf 'x' >"$OUT/raw/kept.log"; git -C "$PROJ" add -f "$OUT/raw/kept.log"
+  "$EV" raw "$OUT" >/dev/null; printf 'y' >"$OUT/raw/draft.log"; commit_task
+  printf 'z' >"$OUT/left-out.txt"; git init -q "$OUT/raw/clone"; git init -q "$OUT/clone"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -f "$OUT/raw/kept.log" ] && [ -f "$OUT/left-out.txt" ] && [ ! -e "$OUT/raw/draft.log" ] || { find "$OUT" -not -path '*/.git/*'; return 1; }
+  [ -d "$OUT/clone/.git/refs/tags" ] && [ -d "$OUT/raw/clone/.git/refs/tags" ]
+}
+
+@test "clean removes a link, not what it points at" {
+  mkdir "$BATS_TEST_TMPDIR/away"; : >"$BATS_TEST_TMPDIR/away/f"; "$EV" raw "$OUT" >/dev/null
+  ln -s "$BATS_TEST_TMPDIR/away" "$OUT/raw/dir"; ln -s "$BATS_TEST_TMPDIR/away" "$TASK/plan-evidence"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$BATS_TEST_TMPDIR/away/f" ] && [ ! -L "$OUT/raw/dir" ] || { echo "$output"; return 1; }
+  # A link where an evidence folder would be is no folder to clean: it stays as it is, and so does its target.
+  [ -L "$TASK/plan-evidence" ] && [ "$(readlink "$TASK/plan-evidence")" = "$BATS_TEST_TMPDIR/away" ] || return 1
+}
+
+@test "clean removes nothing where no commit takes the folder" {
+  keep_fixture; printf 'Tasks/\n' >"$PROJ/.gitignore"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$output $stderr"; return 1; }
+  rm -rf "$PROJ/.git"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$output $stderr"; return 1; }
+}
+
+@test "clean takes a wholly ignored evidence folder, names with spaces and Cyrillic included" {
+  # The Russian word for "screen" is spelled as UTF-8 bytes: the i18n lint keeps Cyrillic out of a .bats file.
+  keep_fixture; printf '**/validation-evidence/\n' >"$PROJ/.gitignore"
+  printf 'p' >"$OUT/$(printf '\321\215\320\272\321\200\320\260\320\275') 1.png"; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] || { echo "$output"; find "$TASK"; return 1; }
+}
+
+@test "clean keeps a task folder ignored whole even when it holds a tracked file" {
+  keep_fixture; printf 'Tasks/\n' >"$PROJ/.gitignore"; git -C "$PROJ" add -f "$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "clean skips a step folder ignored whole, tracked file or not, and cleans the rest" {
+  keep_fixture; mkdir -p "$TASK/2.step"; : >"$TASK/2.step/notes.md"
+  "$EV" keep "$FIX/secrets.log" "$TASK/2.step/phase-evidence/phase-1" --name m >/dev/null
+  printf '2.step/\n' >"$PROJ/.gitignore"; git -C "$PROJ" add -f "$TASK/2.step/notes.md"
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+}
+
+@test "clean keeps a tracked file when the disk spells a folder in another case" {
+  : >"$BATS_TEST_TMPDIR/Probe"; [ -e "$BATS_TEST_TMPDIR/probe" ] || skip "the disk tells Probe from probe"
+  for ic in true false; do
+    rm -rf "$PROJ/.git" "$PROJ/Tasks/active"; mkdir -p "$TASK"; printf '# Task\n' >"$TASK/Task.md"; git -C "$PROJ" init -q -b main
+    git -C "$PROJ" config core.ignorecase "$ic"
+    keep_fixture; printf 'd' >"$OUT/raw/draft.log"; git -C "$PROJ" add -f "$OUT/raw/app.log"; commit_task
+    mv "$PROJ/Tasks/ACTIVE" "$PROJ/Tasks/tmp" && mv "$PROJ/Tasks/tmp" "$PROJ/Tasks/active"
+    run "$EV" clean "$PROJ/Tasks/active/042"
+    [ "$status" -eq 0 ] && [ -f "$PROJ/Tasks/active/042/validation-evidence/t/raw/app.log" ] || { echo "ignorecase=$ic: $status $output"; return 1; }
+  done
+}
+
+@test "clean decides from the repository of the task, whatever git variables the environment holds" {
+  keep_fixture; printf 'd' >"$OUT/raw/draft.log"; git -C "$PROJ" add -f "$OUT/raw/app.log"; commit_task
+  git init -q "$BATS_TEST_TMPDIR/Other"
+  GIT_INDEX_FILE="$BATS_TEST_TMPDIR/none" run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/raw/app.log" ] && [ ! -e "$OUT/raw/draft.log" ] || { echo "$status $output"; find "$OUT"; return 1; }
+  printf 'd' >"$OUT/raw/draft.log"
+  GIT_DIR="$BATS_TEST_TMPDIR/Other/.git" GIT_WORK_TREE="$BATS_TEST_TMPDIR/Other" run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/raw/app.log" ] && [ ! -e "$OUT/raw/draft.log" ] || { echo "$status $output"; find "$OUT"; return 1; }
+}
+
+@test "clean keeps a bare repository, in raw and beside it, empty folders included" {
+  "$EV" raw "$OUT" >/dev/null; commit_task
+  git init -q --bare "$OUT/raw/b.git"; git init -q --bare "$OUT/b2.git"
+  before="$(find "$OUT" | sort)"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ "$before" = "$(find "$OUT" | sort)" ] || { echo "$output"; diff <(echo "$before") <(find "$OUT" | sort); return 1; }
+}
+
+@test "clean leaves raw/.gitignore while a file it hides stays, and a second clean says nothing" {
+  mkdir -p "$OUT/raw"; printf 'x' >"$OUT/raw/kept.log"; git -C "$PROJ" add -f "$OUT/raw/kept.log"
+  "$EV" raw "$OUT" >/dev/null; printf 'y' >"$OUT/raw/draft.log"; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "cleaned files=1 bytes=1" ] && [ -f "$OUT/raw/.gitignore" ] || { echo "$output"; find "$OUT"; return 1; }
+  [ -z "$(git -C "$PROJ" status --porcelain)" ] || { git -C "$PROJ" status --porcelain; return 1; }
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/raw/.gitignore" ] || { echo "$output"; return 1; }
+  rm "$OUT/raw/kept.log"; git -C "$PROJ" rm -q --cached -f "$OUT/raw/kept.log"; git init -q "$OUT/raw/clone"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/raw/.gitignore" ] && [ -z "$(git -C "$PROJ" status --porcelain | grep -v '^D ')" ] || { echo "$output"; git -C "$PROJ" status --porcelain; return 1; }
+}
+
+@test "clean leaves raw/.gitignore where a file cannot be removed, and exits 2" {
+  [ "$(id -u)" -ne 0 ] || skip "root removes a file in a read-only folder"
+  "$EV" raw "$OUT" >/dev/null; mkdir "$OUT/raw/sub"; printf 'u' >"$OUT/raw/sub/u.log"; printf 'd' >"$OUT/raw/d.log"; commit_task
+  chmod 555 "$OUT/raw/sub"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 755 "$OUT/raw/sub"
+  [ "$status" -eq 2 ] && [ -f "$OUT/raw/.gitignore" ] && [ -f "$OUT/raw/sub/u.log" ] && [ ! -e "$OUT/raw/d.log" ] || { echo "$status $output $stderr"; find "$OUT"; return 1; }
+  [ -z "$(git -C "$PROJ" status --porcelain)" ]
+}
+
+@test "clean keeps the folder of a submodule that is not initialised" {
+  mkdir -p "$TASK/plan-evidence/mod"
+  git -C "$PROJ" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,Tasks/ACTIVE/042/plan-evidence/mod"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -d "$TASK/plan-evidence/mod" ] || { echo "$output"; find "$TASK"; return 1; }
+}
+
+@test "clean does not enter a step folder that is a repository of its own" {
+  git init -q "$TASK/2.step"; mkdir -p "$TASK/2.step/phase-evidence/raw"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -d "$TASK/2.step/phase-evidence/raw" ] || { echo "$output"; find "$TASK/2.step" -not -path '*/.git/*'; return 1; }
+}
+
+step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" --name m >/dev/null; }
+
+@test "clean skips a step whose own Task.md says keep, and cleans the rest" {
+  keep_fixture; mkdir -p "$TASK/2.step" "$TASK/3.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/2.step/Task.md"; printf '# Task\n' >"$TASK/3.step/Task.md"
+  step_drafts 2.step; step_drafts 3.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  && -z "$stderr" ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$TASK/3.step/phase-evidence/phase-1/raw" ] \
+    && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+}
+
+@test "clean skips the steps below a step that keeps, whatever they say themselves" {
+  keep_fixture; mkdir -p "$TASK/2.step/4.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/2.step/Task.md"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [done]\n' >"$TASK/2.step/4.step/Task.md"
+  step_drafts 2.step; step_drafts 2.step/4.step
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ -f "$TASK/2.step/4.step/phase-evidence/phase-1/raw/m.log" ] \
+    || { find "$TASK"; return 1; }
+}
+
+@test "clean cleans a step that only inherits keep, from the project or from the epic" {
+  printf '# Project\n\n[EVIDENCE_CLEANUP] = [keep]\n\n## Redact\n\n- `acme_live_\\w+`\n' >"$PROJ/SPINE.md"
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  && -z "$stderr" ]] || { echo "$status $output $stderr"; return 1; }
+  [ ! -e "$TASK/2.step/phase-evidence/phase-1/raw" ] || { find "$TASK"; return 1; }
+  cp "$FIX/SPINE.md" "$PROJ/SPINE.md"; printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/Task.md"
+  keep_fixture; step_drafts 2.step
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  ]] || { echo "$status $output"; return 1; }
+}
+
+# The resolver reads the project config for the folder given too: what stops it for a step stops it there.
+@test "clean removes nothing when the settings of the folder given cannot be read, says why, and exits 0" {
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  cp "$PROJ/SPINE.md" "$BATS_TEST_TMPDIR/good.md"; printf '\n## TestScopes\n\n- not a row\n' >>"$PROJ/SPINE.md"
+  before="$(find "$TASK" | sort)"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "$status $output $stderr"; find "$TASK"; return 1; }
+  grep -qF "the settings of $TASK cannot be read" <<<"$stderr" && grep -qF 'TestScopes' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  # No project config above the task folder: the same.
+  rm "$PROJ/SPINE.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "no config: $status $output $stderr"; return 1; }
+  grep -qF "the settings of $TASK cannot be read" <<<"$stderr" && grep -qF 'no project config' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  cp "$BATS_TEST_TMPDIR/good.md" "$PROJ/SPINE.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  && -z "$stderr" ]] || { echo "good again: $status $output $stderr"; return 1; }
+}
+
+@test "clean removes nothing when the Task.md of the folder given cannot be read" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  keep_fixture; chmod 000 "$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 600 "$TASK/Task.md"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+# A line such as *.log in a project's .gitignore says nothing about evidence, and the committed documents
+# cite the excerpts and screenshots it hides: clean must not take the only copy of one.
+@test "clean keeps an excerpt a general *.log line ignores, takes raw and an unmarked log, and is then silent" {
+  printf '*.log\n' >"$PROJ/.gitignore"; keep_fixture; printf 'plain\n' >"$OUT/plain.log"
+  # In raw/ even a log that begins with the header goes.
+  cp "$OUT/app.log" "$OUT/raw/copy.log"; mkdir "$OUT/raw/sub"; cp "$OUT/app.log" "$OUT/raw/sub/deep.log"
+  mkdir -p "$TASK/1.step"; printf '# Task\n' >"$TASK/1.step/Task.md"; step_drafts 1.step
+  commit_task; git -C "$PROJ" check-ignore -q "$OUT/app.log"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=7\  && -z "$stderr" ]] || { echo "$status $output $stderr"; find "$TASK"; return 1; }
+  [ -f "$OUT/app.log" ] && [ -f "$TASK/1.step/phase-evidence/phase-1/m.log" ] && [ ! -e "$OUT/plain.log" ] \
+    && [ -z "$(find "$TASK" -name raw)" ] || { find "$TASK"; return 1; }
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -z "$stderr" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "clean keeps a listed image a general line ignores and its kept.txt, and takes an unlisted one" {
+  printf '*.png\n*.txt\n' >"$PROJ/.gitignore"
+  "$EV" raw "$OUT" >/dev/null; printf 'a' >"$OUT/raw/seen.png"; "$EV" keep-image "$OUT/raw/seen.png" "$OUT" >/dev/null
+  printf 'b' >"$OUT/unseen.png"; printf 'c' >"$OUT/raw/draft.png"; cp "$OUT/kept.txt" "$OUT/raw/kept.txt"
+  # A kept.txt that lists no image of its folder holds nothing up.
+  mkdir "$TASK/plan-evidence"; cp "$OUT/kept.txt" "$TASK/plan-evidence/kept.txt"; commit_task
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=5\  ]] || { echo "$status $output"; find "$TASK"; return 1; }
+  [ -f "$OUT/seen.png" ] && [ -f "$OUT/kept.txt" ] && [ ! -e "$OUT/unseen.png" ] && [ ! -e "$OUT/raw" ] \
+    && [ ! -e "$TASK/plan-evidence" ] || { find "$TASK"; return 1; }
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "clean keeps an ignored kept.txt whose image is committed" {
+  printf '*.txt\n' >"$PROJ/.gitignore"
+  "$EV" raw "$OUT" >/dev/null; printf 'a' >"$OUT/raw/seen.png"; "$EV" keep-image "$OUT/raw/seen.png" "$OUT" >/dev/null
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/seen.png" ] && [ -f "$OUT/kept.txt" ] && [ ! -e "$OUT/raw" ] || { echo "$status $output"; find "$OUT"; return 1; }
+}
+
+@test "clean takes the evidence folder that is ignored whole and keeps the excerpt of the one that is not" {
+  printf '*.log\n**/validation-evidence/\n' >"$PROJ/.gitignore"; keep_fixture
+  "$EV" keep "$FIX/secrets.log" "$TASK/phase-evidence/phase-1" --name m >/dev/null; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] && [ -f "$TASK/phase-evidence/phase-1/m.log" ] \
+    && [ ! -e "$TASK/phase-evidence/phase-1/raw" ] || { echo "$status $output"; find "$TASK"; return 1; }
+}
+
+# git check-ignore answers "ignored" for a folder asked about from inside it when a line names only what it
+# holds: the folder itself is asked about by its name.
+@test "clean keeps an excerpt where the ignore line names what the evidence folder holds, not the folder" {
+  printf '**/validation-evidence/*\n' >"$PROJ/.gitignore"; keep_fixture; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/app.log" ] && [ ! -e "$OUT/raw" ] || { echo "$status $output"; find "$OUT"; return 1; }
+}
+
+@test "clean keeps an ignored log and image it cannot judge, and says so" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  printf '*.log\n*.png\n*.txt\n' >"$PROJ/.gitignore"; mkdir -p "$OUT"
+  printf 'x' >"$OUT/a.log"; printf 'y' >"$OUT/b.png"; : >"$OUT/kept.txt"; chmod 000 "$OUT/a.log" "$OUT/kept.txt"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 600 "$OUT/a.log" "$OUT/kept.txt"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/a.log" ] && [ -f "$OUT/b.png" ] && [ -f "$OUT/kept.txt" ] || { echo "$status $output $stderr"; find "$OUT"; return 1; }
+  grep -qF 'validation-evidence/t/a.log' <<<"$stderr" && grep -qF 'validation-evidence/t/kept.txt' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+}
+
+@test "clean keeps a step whose settings cannot be read, says so, and leaves the exit code alone" {
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  # A config of the step's own stops the resolver for the step alone.
+  printf '# Project\n\n## TestScopes\n\n- not a row\n' >"$TASK/2.step/SPINE.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
+  grep -qF '2.step' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+}
+
+@test "clean keeps a step whose Task.md cannot be read" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  chmod 000 "$TASK/2.step/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 600 "$TASK/2.step/Task.md"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
+  grep -qF '2.step' <<<"$stderr" && [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] || { echo "$stderr"; return 1; }
+}
+
+@test "clean leaves raw/.gitignore and exits 2 when a folder below raw cannot be listed" {
+  [ "$(id -u)" -ne 0 ] || skip "root lists any folder"
+  "$EV" raw "$OUT" >/dev/null; mkdir "$OUT/raw/sub"; printf 'u' >"$OUT/raw/sub/u.log"; printf 'd' >"$OUT/raw/d.log"; commit_task
+  chmod 000 "$OUT/raw/sub"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 755 "$OUT/raw/sub"
+  [ "$status" -eq 2 ] && [[ "$output" =~ ^cleaned\ files=1\  ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$OUT/raw/.gitignore" ] && [ -f "$OUT/raw/sub/u.log" ] && [ ! -e "$OUT/raw/d.log" ] || { find "$OUT"; return 1; }
+  grep -qF 'validation-evidence/t/raw/sub' <<<"$stderr" && [[ "$stderr" != *"$TASK"* && "$stderr" != *Traceback* ]] || { echo "$stderr"; return 1; }
+}
+
+@test "clean cleans a step folder whose name the disk holds decomposed" {
+  step="$TASK/$(printf 'e\314\201').step"
+  mkdir -p "$step"
+  ls "$TASK" | grep -qF "$(printf 'e\314\201')" || skip "the disk composes a decomposed name"
+  printf '# Task\n' >"$step/Task.md"
+  "$EV" keep "$FIX/secrets.log" "$step/phase-evidence/phase-1" --name m >/dev/null
+  ln -s nowhere "$step/phase-evidence/phase-1/raw/dangling"
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^cleaned\ files=3\  ]] && [ ! -e "$step/phase-evidence/phase-1/raw" ] || { echo "$status $output"; find "$TASK"; return 1; }
+}
+
+@test "clean keeps a step whose own keep is written in a word the resolver does not know, and says so" {
+  keep_fixture; mkdir -p "$TASK/2.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [kept]\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+  grep -qF "2.step" <<<"$stderr" && grep -qF "'kept' not recognized" <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+}
+
+@test "check probes an attachment for a NUL in its first 8192 bytes only" {
+  mkdir "$TASK/Attachments"
+  # NUL at byte 8193 (offset 8192): past the probe, so the file is text and its secret line is found.
+  { printf 'password=FAKE0001\n'; head -c 8174 /dev/zero | tr '\0' 'a'; printf '\0tail\n'; } >"$TASK/Attachments/edge.log"
+  [ "$(od -An -tx1 -j8192 -N1 "$TASK/Attachments/edge.log" | tr -d ' ')" = 00 ] || { echo "fixture: no NUL at offset 8192"; return 1; }
+  run "$EV" check "$TASK"
+  [ "$status" -eq 1 ] && [ "$output" = "evidence path=Attachments/edge.log reason=secret" ] || { echo "$status $output"; return 1; }
+  # NUL at byte 8192 (offset 8191): inside the probe, so the file is binary and is not read.
+  { printf 'password=FAKE0001\n'; head -c 8173 /dev/zero | tr '\0' 'a'; printf '\0tail\n'; } >"$TASK/Attachments/edge.log"
+  [ "$(od -An -tx1 -j8191 -N1 "$TASK/Attachments/edge.log" | tr -d ' ')" = 00 ] || { echo "fixture: no NUL at offset 8191"; return 1; }
+  run "$EV" check "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "clean keeps a step whose own keep has no brackets or is indented, and cleans one whose line is commented out" {
+  keep_fixture; mkdir -p "$TASK/2.step" "$TASK/3.step" "$TASK/4.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = keep\n' >"$TASK/2.step/Task.md"
+  printf '# Task\n  [EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/3.step/Task.md"
+  printf '# Task\n<!-- [EVIDENCE_CLEANUP] = [keep] -->\n# [EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/4.step/Task.md"
+  step_drafts 2.step; step_drafts 3.step; step_drafts 4.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ -f "$TASK/3.step/phase-evidence/phase-1/raw/m.log" ] \
+    && [ ! -e "$TASK/4.step/phase-evidence/phase-1/raw" ] || { find "$TASK"; return 1; }
+  grep -qF '2.step' <<<"$stderr" && grep -qF '3.step' <<<"$stderr" && ! grep -qF '4.step' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+}
+
+@test "clean removes nothing in the folder given when its own line gives the resolver no value, and says why" {
+  keep_fixture; printf '# Task\n[EVIDENCE_CLEANUP] = [kept]\n' >"$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/raw/app.log" ] || { echo "$status $output $stderr"; find "$OUT"; return 1; }
+  grep -qF "$TASK/Task.md" <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  printf '# Task\n[EVIDENCE_CLEANUP] = keep\n' >"$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/raw/app.log" ] && [ -n "$stderr" ] || { echo "$status $output $stderr"; return 1; }
+  # A keep the resolver took is the caller's decision, as before: the folder is cleaned.
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files= && -z "$stderr" ]] && [ ! -e "$OUT/raw" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "clean takes the step whose name is spelled as git prints it, not its sibling that composes to the same name" {
+  nfc="$TASK/$(printf '\303\251').step"; nfd="$TASK/$(printf 'e\314\201').step"
+  mkdir -p "$nfc" "$nfd"
+  [ "$(ls "$TASK" | grep -c '\.step$')" -eq 2 ] || skip "the disk does not tell a decomposed name from a composed one"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$nfc/Task.md"; printf '# Task\n' >"$nfd/Task.md"
+  for d in "$nfc" "$nfd"; do "$EV" keep "$FIX/secrets.log" "$d/phase-evidence/phase-1" --name m >/dev/null; done
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$nfc/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$nfd/phase-evidence/phase-1/raw" ] || { echo "$output"; find "$TASK"; return 1; }
 }

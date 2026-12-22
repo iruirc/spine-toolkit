@@ -131,22 +131,53 @@ How a target gets selected, what order to reach for tools by cost, what state to
 in, and the call that reports capabilities at run time if your server has one. Keep it to a screen.
 No call signatures — that is the one rule of this file.
 
-## 8. Check it
+## 8. `## Daemons` — processes your server keeps between calls
+
+Optional. Skip it if your server starts nothing that outlives a tool call. If it does, say so, or the
+leftovers check that runs after every stage will offer to stop your server's own service as if the
+stage had forgotten it.
+
+```
+## Daemons
+
+process = neutral-devices/dist/daemon.js
+ends = session
+```
+
+- `process` — a piece of the process's command line, compared literally. One row or several, each at
+  least 12 characters, so that a text such as `node` cannot hide somebody else's process.
+- `ends` — exactly one. `session` when one process serves every chat on the machine and only a
+  session ends: core closes the sessions its task opened, with your server's own tool, and never
+  kills the process. For that your server needs a tool that lists the open sessions with the name and
+  the device of each, and one that closes a session by name. `kill` when the process belongs to one chat
+  and may be stopped by its number.
+
+A manifest without the block stays valid, and a core that predates it does not read it. The reasons
+for each rule are in `conventions/driver-contract.md`, "`## Daemons`".
+
+## 9. Check it
 
 ```bash
 <spine-toolkit>/scripts/lint-driver-manifest.sh my-driver
 ```
 
-Clean output is `driver manifest OK: my-driver`. The lint checks the required blocks, one `namespace`
-row of well-formed names, `## Targets` rows that are bare surfaces from core's vocabulary (a row
-carrying `=` is the retired grammar and is rejected), targets and capability blocks covering each
-other exactly, capabilities inside the vocabulary and named once, and the dependency form — and, when
-you ship `.mcp.json`, that its keys and their plugin forms are in `namespace` and its package version is exact.
+Clean output is `driver manifest OK: my-driver`. The lint checks:
+
+- the required blocks;
+- one `namespace` row of well-formed names;
+- `## Targets` rows that are bare surfaces from core's vocabulary (a row carrying `=` is the retired grammar
+  and is rejected);
+- targets and capability blocks covering each other exactly;
+- capabilities inside the vocabulary and named once;
+- the dependency form;
+- when your manifest has a `## Daemons` block, that it is well formed (see section 8);
+- when you ship `.mcp.json`, that its keys and their plugin forms are in `namespace` and its package version
+  is exact.
 
 Copy the lint into your own repo and run it in CI: plugins share no code, so update both or neither,
 and record the source in a header comment the way platform authors do.
 
-## 9. Try it
+## 10. Try it
 
 In a project already configured for spine-toolkit, set the field:
 
@@ -157,7 +188,7 @@ In a project already configured for spine-toolkit, set the field:
 Then run a task with a Validation stage. If the plugin is not installed, or its server is not
 connected, the orchestrator says so before the run starts rather than after the implementing stage.
 
-## 10. Failure modes worth knowing
+## 11. Failure modes worth knowing
 
 - **Declared but not connected.** The manifest promises; the session has no tools under any of your
   prefixes. The run continues, the UI checks go to a human, and the digest names every prefix that

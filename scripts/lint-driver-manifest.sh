@@ -52,10 +52,13 @@ lines = open(manifest, encoding="utf-8").read().splitlines()
 # Blocks are bounded by the next H2, the way the platform lint bounds its tables:
 # an unbounded window reads the following block's rows as this one's and reports
 # a malformed row the manifest never wrote.
-def block(pred):
+# first: only the first matching block is read, so a second one is reported by its caller and not merged.
+def block(pred, first=False):
     out, inside = [], False
     for ln in lines:
         if ln.startswith("## "):
+            if inside and first:
+                break
             inside = pred(ln)
             continue
         if inside:
@@ -213,6 +216,33 @@ if os.path.isfile(mcp_path):
     # The resolver takes the first prefix as the server key (conventions/driver-contract.md).
     if servers and names and names[0] not in servers:
         bad(f"namespace must start with a .mcp.json server key, not '{names[0]}'")
+
+# ## Daemons (optional): the processes the server keeps between calls. Rows are `key = value`;
+# a line without one at its start is prose, as in ## Driver. Only the first block is read, so a
+# second one is reported and not merged into the rules.
+daemon_heads = [l for l in lines if l.strip() == "## Daemons"]
+if daemon_heads:
+    if len(daemon_heads) > 1:
+        bad("two ## Daemons blocks")
+    rows = []
+    for ln in block(lambda h: h.strip() == "## Daemons", first=True):
+        m = re.match(r"^([a-z][a-z0-9_-]*)[ \t]*=(.*)$", ln)
+        if m:
+            rows.append((m.group(1), m.group(2).strip()))
+    for key in dict.fromkeys(k for k, _ in rows):
+        if key not in ("process", "ends"):
+            bad(f"unknown row in ## Daemons: {key}")
+    procs = [v for k, v in rows if k == "process"]
+    ends = [v for k, v in rows if k == "ends"]
+    if not procs:
+        bad("## Daemons lists no process")
+    for v in procs:
+        if len(v) < 12:
+            bad(f"process pattern shorter than 12 characters: {v}")
+    if len(ends) != 1:
+        bad(f"expected exactly one 'ends =' row in ## Daemons, found {len(ends)}")
+    elif ends[0] not in ("session", "kill"):
+        bad(f"ends outside session, kill: {ends[0]}")
 
 for v in violations:
     print(v)

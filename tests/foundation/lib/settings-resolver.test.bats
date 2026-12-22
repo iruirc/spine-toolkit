@@ -215,7 +215,7 @@ map_value() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1
     ! grep -q "^\[$f\]" <<<"$out" || { echo "$f is the default written down, and printed: $out"; return 1; }
   done
   [ "$(grep -c '^\[' <<<"$out")" -eq 2 ] || { echo "$out"; return 1; }
-  grep -qxF '# 31 more at their default' <<<"$out" || { echo "$out"; return 1; }
+  grep -qxF '# 32 more at their default' <<<"$out" || { echo "$out"; return 1; }
 }
 
 @test "a project words-per-sentence equal to the default is not a diff, and --all still names it" {
@@ -2180,4 +2180,44 @@ PY
   grep -qF '**The discussion** and **Explain**' <<<"$(tr '\n' ' ' <<<"$section")"
   grep -qF 'findings of a Review that' <<<"$section"
   ! grep -qF 'three stops' <<<"$section"
+}
+
+@test "evidence_cleanup defaults to done" {
+  run "$RESOLVE" json "$TASK"
+  [ "$(field evidence_cleanup <<<"$output")" = done ] || { echo "$output"; return 1; }
+  [ "$(source_of evidence_cleanup <<<"$output")" = default ] || { echo "$output"; return 1; }
+}
+
+@test "evidence_cleanup: the project sets it" {
+  printf '[EVIDENCE_CLEANUP] = [keep]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field evidence_cleanup <<<"$output")" = keep ] || { echo "$output"; return 1; }
+  [ "$(source_of evidence_cleanup <<<"$output")" = project ] || { echo "$output"; return 1; }
+}
+
+@test "evidence_cleanup: a task's done wins over the project's keep" {
+  printf '[EVIDENCE_CLEANUP] = [keep]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '[TASK_TYPE] = [BUG]\n[EVIDENCE_CLEANUP] = [done]\n' >"$TASK/Task.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field evidence_cleanup <<<"$output")" = done ] || { echo "$output"; return 1; }
+  [ "$(source_of evidence_cleanup <<<"$output")" = task ] || { echo "$output"; return 1; }
+}
+
+@test "a bad evidence_cleanup is refused and the next source applies" {
+  printf '[EVIDENCE_CLEANUP] = [keep]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '[TASK_TYPE] = [BUG]\n[EVIDENCE_CLEANUP] = [never]\n' >"$TASK/Task.md"
+  out="$("$RESOLVE" json "$TASK" 2>"$ERR")"
+  grep -qF "Task.md [EVIDENCE_CLEANUP]: 'never' not recognized, skipped" "$ERR" || { cat "$ERR"; return 1; }
+  [ "$(field evidence_cleanup <<<"$out")" = keep ] || { echo "$out"; return 1; }
+  [ "$(source_of evidence_cleanup <<<"$out")" = project ] || { echo "$out"; return 1; }
+}
+
+@test "evidence_cleanup in the template, the field table and the configuration guide" {
+  grep -qF '[EVIDENCE_CLEANUP] = [done]            # done | keep' "$ROOT/templates/spine-md/en.md"
+  grep -qF '| `evidence_cleanup` | `[EVIDENCE_CLEANUP]` | `[EVIDENCE_CLEANUP]` | `done` `keep` | `done` |' "$ROOT/conventions/task-settings.md"
+  grep -qF '`[EVIDENCE_CLEANUP] = [done|keep]`' "$ROOT/docs/configuration.md"
+  sec="$(awk '$0=="### [EVIDENCE_CLEANUP]"{f=1; next} f&&/^###? /{exit} f' "$ROOT/docs/configuration.md" | tr '\n' ' ')"
+  for t in 'such as `*.log`' '`kept.txt`' 'does not reach the commit' 'an attachment in `Attachments/` included'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "[EVIDENCE_CLEANUP] does not say: $t"; return 1; }
+  done
 }

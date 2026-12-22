@@ -368,6 +368,12 @@ the paths rewritten again will be rewritten by the next stage too
 ## leftovers_held
 `{path}` in `{root}` changed during the task and is not committed: restore or commit it yourself before you merge.
 
+## driver_session_open
+While this task ran, a driver session `{session}` was opened on {device}. It carries no task's name: either this task opened it, or another chat did. If nobody else works with that device, write "close session {session}".
+
+## driver_end_failed
+The driver was not shut down after the stage: {what}. Reason: {reason}. It may still hold the device.
+
 ## stage_call_hung
 Agent `{agent}` has waited {age} for `{tool}`, and the tool has not answered. The processes under it:
 
@@ -795,6 +801,9 @@ Direction files changed, but they sit in another repository than the task, so th
 ## task_docs_foreign_file
 The task folder holds `{path}`, which is not a task document.
 
+## task_docs_attachment_secret
+The attachment `{path}` holds what looks like a secret: a token, a password or a key.
+
 ## task_docs_foreign_prompt
 How to commit the task's documents?
 
@@ -806,6 +815,12 @@ Delete these files, then commit
 
 ## task_docs_foreign_option_commit_all
 Commit everything as it is
+
+## evidence_cleaned
+Drafts of evidence removed from the task folder: {files} files, {size}. Committed files are in place.
+
+## evidence_clean_failed
+Drafts of evidence were not removed from the task folder: {reason}.
 
 ## warn_run_file_tracked
 `{path}` is tracked by git, so it is not your word for this run but a file anyone could have written: it is ignored. Say the settings and the directive again if you meant them.
@@ -956,3 +971,9 @@ Why I think the next stage needs it: {reason}
 
 ## info_gate_refused
 {stage} was not dispatched: it needs «{gate}», which you did not allow. The gate stays; allow it next time, drop it, or type how to do without it.
+
+## report_attachment_not_saved
+Not saved with the task: {what}. The chat gave no path to the file, so Task.md only describes it. Send the path and I will copy it to Attachments/.
+
+## report_attachment_copy_failed
+Not saved with the task: {what}. The copy to Attachments/ failed: {reason}. Task.md keeps the original path. Fix the cause or send the file again and I will copy it.

@@ -21,18 +21,47 @@
 #          `<sha1>  <file name>`, in place of an older line for the same name. Prints
 #          `kept <image path relative to the task folder> sha1=<sha1>`.
 #        scripts/evidence.sh check <task dir>
-#          Walks phase-evidence/ and validation-evidence/ of <task dir> and of its *.step/ folders at any
-#          depth, raw/ folders skipped, and prints `evidence path=<path relative to task dir> reason=<reason>`
+#          Walks the evidence folders of <task dir> and of its *.step/ folders at any depth — reproduce-,
+#          diagnose-, research-, analyze-, plan-, review-, acceptance-, done-, phase- and validation-evidence —
+#          raw/ folders skipped, and prints `evidence path=<path relative to task dir> reason=<reason>`
 #          for each file that must not be committed, in path order. unmarked: a .log without the excerpt
 #          header. secret: an excerpt the rules still find a value in. unlisted: an image not in its folder's
 #          kept.txt. changed: an image whose sha1 is not the listed one. other: any file but kept.txt and .md.
+#          The owner's Attachments/ folder, in the same places, is read for secrets only: a file whose first
+#          8192 bytes hold no NUL byte is read as text, and secret is named when the rules find a value in
+#          it. Any other file, an image or a binary, passes; every subfolder is walked, raw/ no exception.
+#        scripts/evidence.sh clean <task dir>
+#          Deletes for good, after the task's documents are committed, the files git ignores in the evidence
+#          folders of <task dir> and of its *.step/ folders at any depth (the list `check` walks), raw/ included,
+#          then the folders that are left empty, the evidence folder itself with them. Keeps a file git tracks,
+#          a file git neither tracks nor ignores, a repository inside an evidence folder, and everything outside
+#          the evidence folders: Attachments/, experiment/, _archive/. Outside raw/, keeps an ignored .log that
+#          begins with the excerpt header, an ignored image its folder's kept.txt lists, and a kept.txt that lists
+#          an image of its folder, unless git ignores the evidence folder itself: a line such as *.log is no
+#          decision about evidence, and the committed documents cite these files. A .log or a kept.txt that
+#          cannot be read stays, and stderr says so. raw/ always goes. Removes a symbolic link, never what it
+#          points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's folder, a
+#          *.step/ folder that is a repository, that git ignores whole or whose own Task.md says
+#          `[EVIDENCE_CLEANUP] = [keep]` (a keep it only inherits from its epic or the project does not count, the
+#          steps below it stay with it, and a step whose settings cannot be read, or whose own
+#          [EVIDENCE_CLEANUP] line gives the resolver no value ([kept], keep without brackets, an indented
+#          line), stays too, which stderr says, the exit code
+#          unchanged; the folder given on the command line is the caller's decision, not asked, except that
+#          settings that cannot be read at all, a missing project config included, or a line in its own Task.md
+#          the resolver took no value from keep it too: nothing removed, stderr says why, exit 0), a
+#          path the index holds in another
+#          spelling of case or Unicode, and a .gitignore while a file it hides remains. Takes no git variable
+#          from the environment. Where no commit takes the folder, outside git or with the task folder
+#          itself ignored, nothing is removed and stderr says which. Prints `cleaned files=<n> bytes=<n>` when it
+#          removed a file or a folder, nothing otherwise.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
-#       a file that cannot be read or moved, or any other error.
+#       a file that cannot be read, moved or (for clean) removed, a folder that clean cannot list, a folder
+#       without Task.md given to clean, or any other error.
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
-import hashlib, json, os, re, subprocess, sys
+import hashlib, json, os, re, subprocess, sys, unicodedata
 
 SCRIPT = sys.argv[1]
 HERE = os.path.dirname(SCRIPT)
@@ -90,7 +119,21 @@ AFTER_SCHEME = re.compile(r"[ \t]+\*\*\*")
 CUES = ("token", "secret", "passw", "api", "auth", "credential", "private", "session", "cookie", "://",
         "eyj", "akia", "gh", "github_pat_", "sk-", "xox", "aiza")
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
-EVIDENCE = ("phase-evidence", "validation-evidence")
+# The evidence folders, one per stage: the same list is in stage-leftovers.sh, and a test holds them equal.
+CHECKED = (
+    "reproduce-evidence",
+    "diagnose-evidence",
+    "research-evidence",
+    "analyze-evidence",
+    "plan-evidence",
+    "review-evidence",
+    "acceptance-evidence",
+    "done-evidence",
+    "phase-evidence",
+    "validation-evidence",
+)
+ATTACHMENTS = "Attachments"
+NUL_PROBE = 8192
 MARK = re.compile(r"# evidence excerpt v1 — raw: raw/.+\.log")
 KEPT = "kept.txt"
 KEPT_LINE = re.compile(r"([0-9a-f]{40})  (.+)")
@@ -332,6 +375,11 @@ def sha1(path):
     return h.hexdigest()
 
 
+def is_excerpt(first_line):
+    """True when a log's first line is the header keep writes."""
+    return bool(MARK.fullmatch(first_line.rstrip("\r\n")))
+
+
 def is_image(name):
     return name.lower().endswith(IMAGES)
 
@@ -384,15 +432,26 @@ def keep_image(args):
     print("kept %s sha1=%s" % (os.path.relpath(dest, task), digest))
 
 
-def evidence_roots(folder):
-    """The phase-evidence/ and validation-evidence/ folders of folder and of its *.step/ folders, any depth."""
+def named_folders(folder, names):
+    """The folders of folder and of its *.step/ folders, any depth, whose name is one of names."""
     for entry in sorted(os.scandir(folder), key=lambda e: e.name):
         if not entry.is_dir(follow_symlinks=False):
             continue
-        if entry.name in EVIDENCE:
+        if entry.name in names:
             yield entry.path
         elif entry.name.endswith(".step"):
-            yield from evidence_roots(entry.path)
+            yield from named_folders(entry.path, names)
+
+
+def evidence_roots(folder):
+    """The evidence folders (CHECKED) of folder and of its *.step/ folders, any depth. Evidence folders only:
+    Attachments/ is walked by attachment_roots."""
+    return named_folders(folder, CHECKED)
+
+
+def attachment_roots(folder):
+    """The Attachments/ folders of folder and of its *.step/ folders, any depth."""
+    return named_folders(folder, (ATTACHMENTS,))
 
 
 def reason_of(path, extra):
@@ -408,16 +467,30 @@ def reason_of(path, extra):
     if name.endswith(".log"):
         with open(path, "rb") as fh:
             text = fh.read().decode("utf-8", errors="surrogateescape")
-        first = text.split("\n", 1)[0].rstrip("\r")
-        if not MARK.fullmatch(first):
+        if not is_excerpt(text.split("\n", 1)[0]):
             return "unmarked"
         return "secret" if redact(text, extra, excerpt=True)[1] else None
     return "other"
 
 
+def attachment_reason(path, extra):
+    """secret when the file at path is text and the rules find a value in it, else None. A file whose first
+    NUL_PROBE bytes hold a NUL byte is binary and is not read; a text file is decoded as UTF-8 with its
+    undecodable bytes kept apart, so an old encoding is no error. A path that is no regular file is skipped."""
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as fh:
+        head = fh.read(NUL_PROBE)
+        if b"\0" in head:
+            return None
+        data = head + fh.read()
+    return "secret" if redact(data.decode("utf-8", errors="surrogateescape"), extra)[1] else None
+
+
 def check_findings(task_dir):
-    """[(path relative to task_dir, reason)] for each evidence file that must not be committed, in path
-    order. raw/ folders are never read: git ignores them."""
+    """[(path relative to task_dir, reason)] for each evidence file that must not be committed, and each
+    attachment that holds a secret, in path order. raw/ folders of an evidence folder are never read: git
+    ignores them."""
     extra = project_patterns(task_dir)
     found = []
     for root in evidence_roots(task_dir):
@@ -428,7 +501,345 @@ def check_findings(task_dir):
                 why = reason_of(path, extra)
                 if why:
                     found.append((os.path.relpath(path, task_dir), why))
+    for root in attachment_roots(task_dir):
+        for folder, _dirs, files in os.walk(root):
+            for f in files:
+                path = os.path.join(folder, f)
+                why = attachment_reason(path, extra)
+                if why:
+                    found.append((os.path.relpath(path, task_dir), why))
     return sorted(found)
+
+
+# clean: the helpers below keep whatever they are not certain about. A file goes only when git itself says it
+# is untracked and ignored, and every doubt is read as "keep": a folder git ignores, a repository of any kind
+# (with a .git, or bare), a link, a path the index holds in another spelling, a submodule's folder, a
+# .gitignore that still hides something, an answer git does not give, a step whose own Task.md says
+# [EVIDENCE_CLEANUP] = [keep] or whose settings cannot be read. What the environment says about git
+# (GIT_DIR and the like) is no part of the decision.
+GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
+                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
+                 "GIT_CEILING_DIRECTORIES")
+
+
+def git(*args):
+    """git with its arguments, run without the variables that point it at another repository."""
+    env = {k: v for k, v in os.environ.items() if k not in GIT_VARIABLES}
+    return subprocess.run(["git", *args], capture_output=True, env=env)
+
+
+def spelled(path):
+    """path with Unicode composed and case folded: two spellings a disk or a config may treat as one name."""
+    fold = unicodedata.normalize("NFC", path).casefold()
+    return unicodedata.normalize("NFC", fold)
+
+
+def is_repo(folder):
+    """True when folder is a repository: it holds a .git, or it is bare (a HEAD file, objects/ and refs/)."""
+    return (os.path.lexists(os.path.join(folder, ".git"))
+            or (os.path.isfile(os.path.join(folder, "HEAD")) and os.path.isdir(os.path.join(folder, "objects"))
+                and os.path.isdir(os.path.join(folder, "refs"))))
+
+
+def ignored_whole(folder):
+    """True unless git answers that folder is not ignored. Asks without the index: a tracked file inside does
+    not make an ignored folder one that a commit holds."""
+    return git("-C", folder, "check-ignore", "--no-index", "-q", ".").returncode != 1
+
+
+def settings_of(folder):
+    """(the resolver's answer for folder as a dict, its stderr). The answer is None when the Task.md cannot be
+    read or the resolver gives no usable answer."""
+    task_md = os.path.join(folder, "Task.md")
+    answer, said = None, ""
+    if os.access(task_md, os.R_OK):
+        run = subprocess.run([os.path.join(HERE, "resolve-settings.sh"), "json", folder], capture_output=True)
+        said = run.stderr.decode("utf-8", errors="replace")
+        if run.returncode == 0:
+            try:
+                answer = json.loads(run.stdout)
+            except ValueError:
+                pass
+    if not isinstance(answer, dict) or not isinstance(answer.get("sources"), dict):
+        answer = None
+    return answer, said
+
+
+def own_field(task_md):
+    """True when a line of the Task.md starts, after any indentation, with [EVIDENCE_CLEANUP] and an equals sign:
+    the owner meant to set the field. Whether the resolver took a value from it is its `sources` answer; a line
+    it does not read at all (indented, or a value without brackets) is a line it took no value from. A
+    commented-out line starts with something else and is no field."""
+    try:
+        with open(task_md, encoding="utf-8", errors="replace") as fh:
+            return any(re.match(r"^\s*\[EVIDENCE_CLEANUP\]\s*=", line) for line in fh)
+    except OSError:
+        return False
+
+
+def untaken_field(folder, answer, said):
+    """True, with the reason on stderr, when the Task.md of folder holds an [EVIDENCE_CLEANUP] line that the
+    resolver took no value from: its answer for the field then comes from the epic, the project or the default,
+    which the owner did not mean."""
+    task_md = os.path.join(folder, "Task.md")
+    if answer["sources"].get("evidence_cleanup") == "task" or not own_field(task_md):
+        return False
+    sys.stderr.write("".join(l + "\n" for l in said.splitlines() if "EVIDENCE_CLEANUP" in l))
+    print("evidence: clean: [EVIDENCE_CLEANUP] in %s is no value the resolver takes, so %s is kept" % (task_md, folder),
+          file=sys.stderr)
+    return True
+
+
+def step_keeps(step):
+    """True when the step's own Task.md says [EVIDENCE_CLEANUP] = [keep] (the resolver's source for the field is
+    `task`: a keep the step inherits from its epic or the project is not its own), and also when its settings
+    cannot be read, or its own field is there but the resolver took no value from it ([kept], keep without
+    brackets, an indented line), which stderr then says with the resolver's own line. A step with no Task.md
+    has no field of its own."""
+    if not os.path.isfile(os.path.join(step, "Task.md")):
+        return False
+    answer, said = settings_of(step)
+    if answer is None:
+        print("evidence: clean: the settings of %s cannot be read, so it is kept" % step, file=sys.stderr)
+        return True
+    if untaken_field(step, answer, said):
+        return True
+    return answer.get("evidence_cleanup") == "keep" and answer["sources"].get("evidence_cleanup") == "task"
+
+
+def clean_roots(folder):
+    """The evidence folders (CHECKED) of folder and of its *.step/ folders, any depth, as evidence_roots has
+    them, but a step folder that is ignored whole, is a repository or keeps its drafts (step_keeps), the
+    steps below it included, is left out, and so is an evidence folder that is a repository."""
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        if entry.name in CHECKED:
+            if not is_repo(entry.path):
+                yield entry.path
+        elif (entry.name.endswith(".step") and not is_repo(entry.path) and not ignored_whole(entry.path)
+              and not step_keeps(entry.path)):
+            yield from clean_roots(entry.path)
+
+
+def tracked_in(top):
+    """(every path the index holds, the paths of its gitlinks), both spelled, from the top of the work tree."""
+    run = git("-C", top, "ls-files", "-s", "-z")
+    if run.returncode != 0:
+        usage("clean: git ls-files failed in %s: %s" % (top, run.stderr.decode("utf-8", "replace").strip()))
+    tracked, links = set(), set()
+    for entry in run.stdout.split(b"\0"):
+        head, _tab, path = os.fsdecode(entry).partition("\t")
+        if not path:
+            continue
+        tracked.add(spelled(path))
+        if head.startswith("160000 "):
+            links.add(spelled(path))
+    return tracked, links
+
+
+def same_file(task, parts, root):
+    """True when the path git named (parts, from the task folder) is no path on the disk, or is the very file the
+    path through root, the spelling the disk holds, names. The entries themselves are compared: a link, dangling
+    or not, is itself and not what it points at."""
+    named, rewritten = (os.path.join(task, *parts), os.path.join(task, *(root + parts[len(root):])))
+    if not os.path.lexists(named):
+        return True
+    try:
+        return os.path.samestat(os.lstat(named), os.lstat(rewritten))
+    except OSError:
+        return False
+
+
+def clean_files(task, top, prefix, tracked, roots):
+    """The ignored, untracked files below roots, as paths relative to task. Git lists them from the top of the
+    work tree and the index's own list is checked against them, so a tracked file the disk spells differently
+    is not taken for an untracked one. Not returned: a repository's entry, a file under a repository or a
+    link, a file outside roots."""
+    spec = [prefix] if prefix else []
+    run = git("--literal-pathspecs", "-C", top, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", *spec)
+    if run.returncode != 0:
+        usage("clean: git ls-files failed in %s: %s" % (task, run.stderr.decode("utf-8", "replace").strip()))
+    lead = [c for c in prefix.split("/") if c]
+    # Git prints a path precomposed, a disk may hold it decomposed: a root is matched in the spelling git uses,
+    # and the path goes on in the spelling of the disk, which is the one the files are opened by.
+    rel_roots = [os.path.relpath(r, task).split(os.sep) for r in roots]
+    composed = lambda comps: [unicodedata.normalize("NFC", c) for c in comps]
+    key_roots = [composed(r) for r in rel_roots]
+    out = []
+    for raw_entry in run.stdout.split(b"\0"):
+        if not raw_entry:
+            continue
+        entry = os.fsdecode(raw_entry)
+        parts = entry.split("/")
+        if entry.endswith("/") or spelled(entry) in tracked:
+            continue
+        if [spelled(c) for c in parts[:len(lead)]] != [spelled(c) for c in lead]:
+            continue
+        parts = parts[len(lead):]
+        # A root whose name is spelled exactly as git printed it wins. Only when none is, a root that composes
+        # to the same name is taken, and then only where the rewritten path is the file git named, or git's
+        # spelling is no path on the disk: two siblings that differ in composition alone (a disk that tells
+        # them apart) are two folders, and the one that is no root is not cleaned through the other.
+        at = next((i for i, r in enumerate(rel_roots) if parts[:len(r)] == r and len(parts) > len(r)), None)
+        if at is None:
+            for i, r in enumerate(key_roots):
+                if composed(parts[:len(r)]) == r and len(parts) > len(r) and same_file(task, parts, rel_roots[i]):
+                    at = i
+                    break
+        if at is None:
+            continue
+        root = rel_roots[at]
+        parts = root + parts[len(root):]
+        # Every folder above the file is a real folder, and from the evidence folder down none is a repository.
+        folder = task
+        for i, comp in enumerate(parts[:-1]):
+            folder = os.path.join(folder, comp)
+            if os.path.islink(folder) or (i >= len(root) - 1 and is_repo(folder)):
+                break
+        else:
+            out.append("/".join(parts))
+    return out
+
+
+def folder_ignored(folder):
+    """True when git answers that folder itself is ignored. Asked by its name from the folder above: asked from
+    inside, git also says yes to a line that names only what the folder holds (`<folder>/*`)."""
+    return git("-C", os.path.dirname(folder), "check-ignore", "--no-index", "-q", "--",
+               os.path.basename(folder)).returncode == 0
+
+
+def cited(task, entry, unread):
+    """True when the committed documents may cite entry, a path from task: a .log that begins with the excerpt
+    header, an image its folder's kept.txt lists, a kept.txt that lists an image of its folder. A .log or a
+    kept.txt that cannot be read is a doubt, read as keep: its path goes to unread."""
+    path = os.path.join(task, entry)
+    folder, name = os.path.split(path)
+    try:
+        if name.lower().endswith(".log"):
+            if not os.path.isfile(path):  # a link to nothing, or to a folder
+                return False
+            with open(path, "rb") as fh:
+                return is_excerpt(fh.readline(4096).decode("utf-8", errors="surrogateescape"))
+        if not is_image(name) and name.lower() != KEPT:
+            return False
+        listed = {spelled(n) for n in kept_list(folder)}
+        if is_image(name):
+            return spelled(name) in listed
+        return any(is_image(f) and spelled(f) in listed for f in os.listdir(folder))
+    except OSError:
+        unread.add(entry if name.lower().endswith(".log") else os.path.join(os.path.dirname(entry), KEPT))
+        return True
+
+
+def only_folders_remain(folder):
+    """True when nothing but folders, and the folder's own .gitignore, is left in folder and below it. A folder
+    that cannot be listed may hold a file: the answer is then False."""
+    unreadable = []
+    for here, dirs, files in os.walk(folder, onerror=unreadable.append):
+        if unreadable:
+            return False
+        if is_repo(here) or any(os.path.islink(os.path.join(here, d)) for d in dirs):
+            return False
+        if any(f != ".gitignore" or here != folder for f in files):
+            return False
+    return not unreadable
+
+
+def prune_empty(folder, at, links, failed, task):
+    """Removes folder and every folder below it that holds nothing, bottom-up; at is its path from the top of
+    the work tree. Enters no link, no repository, and no gitlink's folder, which is empty until the submodule
+    is initialised. A folder that cannot be listed stays, and failed says so."""
+    if os.path.islink(folder) or not os.path.isdir(folder) or is_repo(folder) or spelled(at) in links:
+        return 0
+    removed = 0
+    try:
+        entries = sorted(os.scandir(folder), key=lambda e: e.name)
+    except OSError as e:
+        failed.append("%s: %s" % (os.path.relpath(folder, task), e.strerror or e))
+        return 0
+    for entry in entries:
+        if entry.is_dir(follow_symlinks=False):
+            removed += prune_empty(entry.path, at + "/" + entry.name, links, failed, task)
+    try:
+        os.rmdir(folder)
+        removed += 1
+    except OSError:
+        pass
+    return removed
+
+
+def clean(args):
+    if len(args) != 1 or args[0].startswith("--"):
+        usage("clean takes <task dir>", full=True)
+    task = os.path.abspath(args[0])
+    if not os.path.isfile(os.path.join(task, "Task.md")):
+        usage("%s is not a task folder (no Task.md in it)" % args[0])
+    inside = git("-C", task, "rev-parse", "--is-inside-work-tree", "--show-toplevel", "--show-prefix")
+    where_out = os.fsdecode(inside.stdout).split("\n")
+    if inside.returncode != 0 or where_out[0] != "true" or len(where_out) < 3:
+        print("evidence: %s is not in a git repository: no commit holds its documents, nothing removed" % task,
+              file=sys.stderr)
+        return
+    top, prefix = where_out[1], where_out[2].rstrip("/")
+    if ignored_whole(task):
+        print("evidence: git ignores the task folder %s: no commit holds its documents, nothing removed" % task,
+              file=sys.stderr)
+        return
+    # The folder given on the command line is the caller's decision, a recognized keep included; but settings
+    # nobody can read, or a line the resolver took no value from, are a doubt, and a doubt is read as keep.
+    answer, said = settings_of(task)
+    if answer is None:
+        sys.stderr.write(said)
+        print("evidence: clean: the settings of %s cannot be read, nothing removed" % task, file=sys.stderr)
+        return
+    if untaken_field(task, answer, said):
+        return
+    roots = list(clean_roots(task))
+    tracked, links = tracked_in(top)
+    found = clean_files(task, top, prefix, tracked, roots)
+    # A general line of a .gitignore is no decision about evidence: outside raw/ and outside an evidence folder
+    # ignored whole, what the documents cite stays. Decided for every file before any of them is removed.
+    whole = [r for r in roots if folder_ignored(r)]
+    unread = set()
+
+    def stays(entry):
+        path = os.path.join(task, entry)
+        root = next(r for r in roots if path.startswith(r + os.sep))
+        inside = os.path.relpath(path, root).split(os.sep)[:-1]
+        return root not in whole and "raw" not in inside and cited(task, entry, unread)
+    found = [e for e in found if not stays(e)]
+    for entry in sorted(unread):
+        print("evidence: clean: %s cannot be read, so it is kept" % entry, file=sys.stderr)
+    files, size, failed = 0, 0, []
+
+    def remove(entry):
+        nonlocal files, size
+        path = os.path.join(task, entry)
+        try:
+            n = os.lstat(path).st_size
+            os.unlink(path)
+        except FileNotFoundError:
+            return
+        except OSError as e:
+            failed.append("%s: %s" % (entry, e.strerror or e))
+            return
+        files += 1
+        size += n
+    for entry in found:
+        if os.path.basename(entry) != ".gitignore":
+            remove(entry)
+    # A .gitignore goes last, deepest first, and only where nothing it hides is left: while it stays, git does
+    # not see the files it hides.
+    for entry in sorted((e for e in found if os.path.basename(e) == ".gitignore"), key=lambda e: -e.count("/")):
+        if only_folders_remain(os.path.dirname(os.path.join(task, entry))):
+            remove(entry)
+    folders = sum(prune_empty(r, "/".join([c for c in prefix.split("/") if c] + os.path.relpath(r, task).split(os.sep)),
+                              links, failed, task) for r in roots)
+    if files or folders:
+        print("cleaned files=%d bytes=%d" % (files, size))
+    if failed:
+        usage("clean: cannot remove " + "; ".join(failed))
 
 
 def check(args):
@@ -446,7 +857,7 @@ def check(args):
 if not ARGS:
     usage("a subcommand is needed", full=True)
 cmd = ARGS.pop(0)
-COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check}
+COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check, "clean": clean}
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd, full=True)
 try:
