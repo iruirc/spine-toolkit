@@ -3,7 +3,7 @@
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → Stage leftovers.
 #
 # Usage: scripts/stage-leftovers.sh snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>]
-#                                       [--project <dir>] [--daemon <text>]…
+#                                       [--project <dir>] [--daemon <text>]…  (a text under 12 characters is skipped)
 #        scripts/stage-leftovers.sh diff [--out] <file>
 #        scripts/stage-leftovers.sh daemons <snap>
 #        scripts/stage-leftovers.sh session-name <task dir>
@@ -371,6 +371,7 @@ def env_written(root, path, writes):
     return any(re.fullmatch(w, full) for w in writes)
 
 
+DAEMON_MIN = 12
 SNAP_USAGE = ("snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>] [--project <dir>] "
               "[--daemon <text>]…")
 
@@ -382,10 +383,13 @@ def snap(args):
         if flag in ("--out", "--root", "--exclude", "--task-dir", "--project", "--daemon") and args:
             val = args.pop(0)  # whatever follows the flag is its value, a leading hyphen included
             if flag == "--daemon":
-                # An empty text is in every command line: it would hide, and later kill, everything.
-                if not val.strip():
-                    usage("--daemon needs a non-empty text")
-                daemons.append(val)
+                # A short text, the empty one included, is in too many command lines: it would hide, and
+                # later kill, what is not a daemon. Skipped with a line, as a bad ## EnvironmentWrites entry is.
+                if len(val) < DAEMON_MIN or not val.strip():
+                    print('stage-leftovers: --daemon "%s" is shorter than %d characters: skipped' % (val, DAEMON_MIN),
+                          file=sys.stderr)
+                else:
+                    daemons.append(val)
             elif flag == "--out":
                 out = val
             elif flag == "--task-dir":
@@ -413,27 +417,53 @@ def snap(args):
     json.dump(doc, open(out, "w", encoding="utf-8"))
 
 
-def daemon_tops(table, patterns, skip):
-    # The topmost processes whose command line holds a pattern, as plain text. Not a Bash-tool shell: its
-    # command line holds the text of the command that named the pattern, and it is not the daemon. Not
-    # `skip`: the chain that ran this script.
-    hits = {pid for pid, row in table.items()
-            if pid not in skip and any(p in row[3] for p in patterns) and not SHELL.match(row[3])}
+def is_agent(table, pid):
+    return os.path.basename(table[pid][3].split()[0]) in ("claude", "codex")
+
+
+def holder(table, pid):
+    # (the nearest claude or codex process above pid, the child of it on the way up), or (None, None)
+    # where there is none: the process went to PID 1.
+    child, cur, seen = pid, table[pid][0], set()
+    while cur in table and cur > 1 and cur not in seen:
+        if is_agent(table, cur):
+            return cur, child
+        seen.add(cur)
+        child, cur = cur, table[cur][0]
+    return None, None
+
+
+def daemon_tops(table, patterns, sess, skip):
+    # The topmost processes whose command line holds a pattern, as plain text, that a server started:
+    # not the session's own process, an ancestor of it or any claude/codex process (their command line
+    # holds what the owner typed), not what hangs below a Bash-tool shell (the text of a command that
+    # named the pattern, a build the stage ran itself), and not `skip`, the chain that ran this script.
+    up, cur = set(), sess
+    while cur in table and cur not in up:
+        up.add(cur)
+        cur = table[cur][0]
+    hits = set()
+    for pid, row in table.items():
+        if pid in skip or pid in up or is_agent(table, pid) or not any(p in row[3] for p in patterns):
+            continue
+        above, child = holder(table, pid)
+        if above is None or not SHELL.match(table[child][3]):
+            hits.add(pid)
     tops = []
     for pid in hits:
-        up, seen = table[pid][0], set()
-        while up in table and up not in seen and up not in hits:
-            seen.add(up)
-            up = table[up][0]
-        if up not in hits:
+        up_pid, seen = table[pid][0], set()
+        while up_pid in table and up_pid not in seen and up_pid not in hits:
+            seen.add(up_pid)
+            up_pid = table[up_pid][0]
+        if up_pid not in hits:
             tops.append(pid)
     return sorted(tops)
 
 
-def daemon_pids(table, patterns, skip=frozenset()):
+def daemon_pids(table, patterns, sess, skip=frozenset()):
     # What a driver's server keeps between calls: its processes and everything under them.
     found = set()
-    for pid in daemon_tops(table, patterns, skip):
+    for pid in daemon_tops(table, patterns, sess, skip):
         found |= {pid} | descendants(table, pid)[0]
     return found
 
@@ -635,7 +665,7 @@ def diff(args):
     # A driver's daemon is not the stage's, nor is what runs under it, whenever either was started.
     patterns = doc.get("daemons") or []
     if patterns:
-        keep = daemon_pids(table, patterns)
+        keep = daemon_pids(table, patterns, doc["session"], own_chain(table, doc["session"]))
         hits = [pid for pid in hits if pid not in keep]
     lines, quiet = [], []
     for pid in hits:
@@ -685,14 +715,17 @@ def daemons(args):
         sys.exit(0)
     table = procs()
     sess = doc["session"]
-    below, _ = descendants(table, sess)
     old = {int(p): s for p, s in doc["procs"].items()}
+    # own: this chat's session process is the nearest one above it. Not so where the session pid is gone or
+    # was handed to another process after the snapshot, or where one app-server process hosts several chats.
+    live = (sess in table and table[sess][1] <= doc["taken"]
+            and "app-server" not in table[sess][3].split())
     lines = []
-    for pid in daemon_tops(table, patterns, own_chain(table, sess)):
+    for pid in daemon_tops(table, patterns, sess, own_chain(table, sess)):
         ppid, start, _cpu, cmd = table[pid][:4]
         new = start >= doc["taken"] and not (pid in old and abs(old[pid] - start) <= 1)
         lines.append("daemon pid=%d start=%d new=%d own=%d cmd=%s"
-                     % (pid, start, new, pid in below, cmd[:200]))
+                     % (pid, start, new, live and holder(table, pid)[0] == sess, cmd[:200]))
     if lines:
         print("\n".join(lines))
     sys.exit(1 if lines else 0)

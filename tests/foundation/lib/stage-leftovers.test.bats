@@ -940,10 +940,15 @@ DAEMON='neutral-devices/dist/daemon.js'
   [ "$status" -eq 1 ] && [[ "$output" == "process pid=111 "* ]] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] || { echo "$output"; return 1; }
 }
 
-@test "an empty --daemon is a usage error, not a pattern that matches every process" {
+@test "a --daemon text shorter than 12 characters is skipped with a line, not an error" {
   before
-  run -2 "$SL" snap --out "$T/snap" --daemon ''
-  [[ "$output" == *"--daemon"* ]] && [ ! -e "$T/snap" ] || { echo "$output"; return 1; }
+  run --separate-stderr "$SL" snap --out "$T/snap" --daemon '' --daemon 'node' --daemon "$DAEMON"
+  [ "$status" -eq 0 ] && [[ "$stderr" == *'--daemon ""'* && "$stderr" == *'--daemon "node"'* ]] || { echo "$stderr"; return 1; }
+  [ "$(wc -l <<<"$stderr" | tr -d ' ')" -eq 2 ] || { echo "$stderr"; return 1; }
+  [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["daemons"])' "$T/snap")" = "['$DAEMON']" ]
+  { row 111 110 14:00:00 'node build'; } >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "process pid=111 "* ]] || { echo "$output"; return 1; }
 }
 
 @test "daemons tells this chat's from another's and a new one from an old one" {
@@ -994,4 +999,75 @@ daemon pid=304 new=1 own=0" ] || { echo "$output"; return 1; }
 
 @test "session-name of a folder that does not exist is a usage error" {
   run -2 "$SL" session-name "$T/none"
+}
+
+RUNNER='-scheme NeutralRunner'
+# A snapshot taken two hours before the rows a test adds, which are all after it.
+early() { STAGE_LEFTOVERS_NOW=$((STAGE_LEFTOVERS_NOW - 7200)) "$@"; }
+
+@test "a nested chat's runner and what only mentions the text below a Bash-tool shell are not own" {
+  before; early snap --daemon "$RUNNER"
+  { row 130 100 14:00:00 'zsh -c claude -p x'; row 131 130 14:00:00 'claude -p x'; row 132 131 14:00:00 'node srv'
+    row 300 132 14:00:01 'xcodebuild -scheme NeutralRunner'
+    row 133 130 14:00:02 'claude -p why does -scheme NeutralRunner hang'
+    row 134 130 14:00:02 "python3 -c print('-scheme NeutralRunner')"
+    row 140 100 14:00:03 'node mcp'; row 301 140 14:00:04 'xcodebuild -scheme NeutralRunner'; } >>"$T/ps"
+  run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$(sed -E 's/ start=[0-9]+//; s/ cmd=.*//' <<<"$output")" = "daemon pid=300 new=1 own=0
+daemon pid=301 new=1 own=1" ] || { echo "$output"; return 1; }
+}
+
+@test "diff shows what a Bash-tool shell started even when its command text holds the pattern" {
+  before; snap --daemon "$RUNNER"
+  { row 130 100 14:00:00 "zsh -c python3 -c print('-scheme NeutralRunner')"; row 131 130 14:00:01 "python3 -c print('-scheme NeutralRunner')"; } >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "process pid=131 "* ]] || { echo "$output"; return 1; }
+}
+
+@test "a wrapper shell a server started counts as a daemon" {
+  before; early snap --daemon "$RUNNER"
+  { row 300 121 14:00:00 "sh -c xcodebuild test -scheme NeutralRunner"; row 301 300 14:00:01 'xctest'; } >>"$T/ps"
+  run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "daemon pid=300 start="*" new=1 own=1 "* ]] || { echo "$output"; return 1; }
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "a session whose own command holds the text does not make what is below it a daemon" {
+  { row 100 1 09:00:00 'claude fix the -scheme NeutralRunner build'
+    row 110 100 09:00:01 'node xcodebuildmcp'; row 200 1 09:00:00 claude; } >"$T/ps"
+  early snap --daemon "$RUNNER"
+  { row 111 110 14:00:00 'xcodebuild test -scheme App'
+    row 300 110 14:00:01 'xcodebuild -scheme NeutralRunner'; } >>"$T/ps"
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] && [[ "$output" == "process pid=111 "* ]] || { echo "$output"; return 1; }
+  run "$SL" daemons "$T/snap"
+  [ "$(sed -E 's/ start=[0-9]+//; s/ cmd=.*//' <<<"$output")" = "daemon pid=300 new=1 own=1" ] || { echo "$output"; return 1; }
+}
+
+@test "no daemon is own when the session pid is gone, was recycled after the snapshot, or hosts several threads" {
+  before; snap --daemon "$DAEMON"
+  row 300 121 14:00:00 "node /x/$DAEMON" >>"$T/ps"
+  sed -i.bak "s/^100 1 100 $ME 0.0 Fri Sep 25 09:00:00 2026 claude\$/100 1 100 $ME 0.0 Fri Sep 25 15:30:00 2026 claude/" "$T/ps"
+  run "$SL" daemons "$T/snap"
+  [[ "$output" == "daemon pid=300 "*" own=0 "* ]] || { echo "recycled: $output"; return 1; }
+  before; row 300 121 14:00:00 "node /x/$DAEMON" >>"$T/ps"
+  sed -i.bak "s/^100 1 100 \(.*\) claude\$/100 1 100 \1 codex app-server --listen/" "$T/ps"
+  run "$SL" daemons "$T/snap"
+  [[ "$output" == "daemon pid=300 "*" own=0 "* ]] || { echo "app-server: $output"; return 1; }
+  before; row 300 121 14:00:00 "node /x/$DAEMON" >>"$T/ps"
+  run "$SL" daemons "$T/snap"
+  [[ "$output" == "daemon pid=300 "*" own=1 "* ]] || { echo "plain: $output"; return 1; }
+  grep -v '^100 ' "$T/ps" >"$T/ps2"; mv "$T/ps2" "$T/ps"
+  run "$SL" daemons "$T/snap"
+  [[ "$output" == "daemon pid=300 "*" own=0 "* ]] || { echo "gone: $output"; return 1; }
+}
+
+@test "daemons leaves out the chain that ran it even when no shell is in it" {
+  before; snap --daemon "$DAEMON"
+  { row 140 100 14:00:00 "python3 stage-leftovers.sh daemons --daemon $DAEMON"; row 141 140 14:00:00 'ps'
+    row 300 121 14:00:00 "node /x/$DAEMON"; } >>"$T/ps"
+  STAGE_LEFTOVERS_SELF=141 run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] && [[ "$output" == "daemon pid=300 "* ]] || { echo "$output"; return 1; }
 }
