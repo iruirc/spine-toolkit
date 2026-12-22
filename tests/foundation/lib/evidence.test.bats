@@ -792,7 +792,7 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   chmod 755 "$OUT/raw/sub"
   [ "$status" -eq 2 ] && [[ "$output" =~ ^cleaned\ files=1\  ]] || { echo "$status $output $stderr"; return 1; }
   [ -f "$OUT/raw/.gitignore" ] && [ -f "$OUT/raw/sub/u.log" ] && [ ! -e "$OUT/raw/d.log" ] || { find "$OUT"; return 1; }
-  grep -qF 'raw/sub' <<<"$stderr" && [[ "$stderr" != *Traceback* ]] || { echo "$stderr"; return 1; }
+  grep -qF 'validation-evidence/t/raw/sub' <<<"$stderr" && [[ "$stderr" != *"$TASK"* && "$stderr" != *Traceback* ]] || { echo "$stderr"; return 1; }
 }
 
 @test "clean cleans a step folder whose name the disk holds decomposed" {
@@ -827,4 +827,42 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   [ "$(od -An -tx1 -j8191 -N1 "$TASK/Attachments/edge.log" | tr -d ' ')" = 00 ] || { echo "fixture: no NUL at offset 8191"; return 1; }
   run "$EV" check "$TASK"
   [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "clean keeps a step whose own keep has no brackets or is indented, and cleans one whose line is commented out" {
+  keep_fixture; mkdir -p "$TASK/2.step" "$TASK/3.step" "$TASK/4.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = keep\n' >"$TASK/2.step/Task.md"
+  printf '# Task\n  [EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/3.step/Task.md"
+  printf '# Task\n<!-- [EVIDENCE_CLEANUP] = [keep] -->\n# [EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/4.step/Task.md"
+  step_drafts 2.step; step_drafts 3.step; step_drafts 4.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ -f "$TASK/3.step/phase-evidence/phase-1/raw/m.log" ] \
+    && [ ! -e "$TASK/4.step/phase-evidence/phase-1/raw" ] || { find "$TASK"; return 1; }
+  grep -qF '2.step' <<<"$stderr" && grep -qF '3.step' <<<"$stderr" && ! grep -qF '4.step' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+}
+
+@test "clean removes nothing in the folder given when its own line gives the resolver no value, and says why" {
+  keep_fixture; printf '# Task\n[EVIDENCE_CLEANUP] = [kept]\n' >"$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/raw/app.log" ] || { echo "$status $output $stderr"; find "$OUT"; return 1; }
+  grep -qF "$TASK/Task.md" <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  printf '# Task\n[EVIDENCE_CLEANUP] = keep\n' >"$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/raw/app.log" ] && [ -n "$stderr" ] || { echo "$status $output $stderr"; return 1; }
+  # A keep the resolver took is the caller's decision, as before: the folder is cleaned.
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files= && -z "$stderr" ]] && [ ! -e "$OUT/raw" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "clean takes the step whose name is spelled as git prints it, not its sibling that composes to the same name" {
+  nfc="$TASK/$(printf '\303\251').step"; nfd="$TASK/$(printf 'e\314\201').step"
+  mkdir -p "$nfc" "$nfd"
+  [ "$(ls "$TASK" | grep -c '\.step$')" -eq 2 ] || skip "the disk does not tell a decomposed name from a composed one"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$nfc/Task.md"; printf '# Task\n' >"$nfd/Task.md"
+  for d in "$nfc" "$nfd"; do "$EV" keep "$FIX/secrets.log" "$d/phase-evidence/phase-1" --name m >/dev/null; done
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$nfc/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$nfd/phase-evidence/phase-1/raw" ] || { echo "$output"; find "$TASK"; return 1; }
 }

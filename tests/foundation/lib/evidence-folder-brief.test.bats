@@ -29,16 +29,30 @@ extras() { # $1 profile, $2 stage
   esac
 }
 
+# The reply that gives a stage that implements phases one phase to implement: without it the plan reader
+# returns no phase and no agent that implements one is ever dispatched.
+replies() { # $1 profile, $2 stage
+  case "$2" in
+    Fix|Execute|Refactor|Write)
+      [ "$1" = epic ] || printf '{"%s:read-plan": {"ok": true, "artifact_path": "p", "summary": "s", "phases": [{"id": "1", "title": "t", "kind": "code"}]}}' \
+        "$(tr '[:upper:]' '[:lower:]' <<<"$2")" ;;
+    *) printf '{}' ;;
+  esac
+}
+
 @test "every agent of every stage of every profile is told its stage's evidence folder" {
   for p in bug feature refactor test quick research review epic; do
+    [ -n "$(stages_of "$p")" ] || { echo "profile-$p has no ORDER the test can read"; return 1; }
     for st in $(stages_of "$p"); do
-      out="$(run_profile "$p" "$(contract ", \"start_stage\": \"$st\"$(extras "$p" "$st")")")"
+      out="$(run_profile "$p" "$(contract ", \"start_stage\": \"$st\"$(extras "$p" "$st")")" "$(replies "$p" "$st")")"
       n="$(pick 'o.calls.filter((c) => c.prompt).length' <<<"$out")"
       [ "$n" -gt 0 ] || { echo "profile-$p, stage $st dispatched nothing"; return 1; }
+      named=0
       for i in $(seq 0 $((n - 1))); do
         pr="$(pick "o.calls.filter((c) => c.prompt)[$i].prompt" <<<"$out")"
         s="$(sed -n 's/.*, stage \([A-Za-z]*\)\.$/\1/p' <<<"$pr" | head -n 1)"
         [ -n "$s" ] || continue
+        [ "$s" != "$st" ] || named=$((named + 1))
         case "$s" in
           Fix|Execute|Refactor|Write|Edit) d='phase-evidence/phase-<id>/' ;;
           Validation) d='validation-evidence/<timestamp>/' ;;
@@ -50,6 +64,7 @@ extras() { # $1 profile, $2 stage
         [[ "$(grep -A1 '^Long-running commands:' <<<"$pr" | sed -n 2p)" == "Evidence folder of this stage: "* ]] \
           || { echo "profile-$p, started at $st, brief $i: the evidence line does not follow the Long-running commands line"; return 1; }
       done
+      [ "$named" -gt 0 ] || { echo "profile-$p, started at $st: no brief names stage $st"; return 1; }
     done
   done
 }

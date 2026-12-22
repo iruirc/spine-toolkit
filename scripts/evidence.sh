@@ -40,8 +40,10 @@
 #          *.step/ folder that is a repository, that git ignores whole or whose own Task.md says
 #          `[EVIDENCE_CLEANUP] = [keep]` (a keep it only inherits from its epic or the project does not count, the
 #          steps below it stay with it, and a step whose settings cannot be read, or whose own
-#          [EVIDENCE_CLEANUP] is no word the resolver takes ([kept]), stays too, which stderr says, the exit code
-#          unchanged; the folder given on the command line is the caller's decision, not asked), a
+#          [EVIDENCE_CLEANUP] line gives the resolver no value ([kept], keep without brackets, an indented
+#          line), stays too, which stderr says, the exit code
+#          unchanged; the folder given on the command line is the caller's decision, not asked, except that a
+#          line in its own Task.md the resolver took no value from keeps it too, nothing removed, exit 0), a
 #          path the index holds in another
 #          spelling of case or Unicode, and a .gitignore while a file it hides remains. Takes no git variable
 #          from the environment. Where no commit takes the folder, outside git or with the task folder
@@ -536,17 +538,13 @@ def ignored_whole(folder):
     return git("-C", folder, "check-ignore", "--no-index", "-q", ".").returncode != 1
 
 
-def step_keeps(step):
-    """True when the step's own Task.md says [EVIDENCE_CLEANUP] = [keep] (the resolver's source for the field is
-    `task`: a keep the step inherits from its epic or the project is not its own), and also when its settings
-    cannot be read, or its own field is there but not a word the resolver takes ([kept]), which stderr then says
-    with the resolver's own line. A step with no Task.md has no field of its own."""
-    task_md = os.path.join(step, "Task.md")
-    if not os.path.isfile(task_md):
-        return False
+def settings_of(folder):
+    """(the resolver's answer for folder as a dict, its stderr). The answer is None when the Task.md cannot be
+    read or the resolver gives no usable answer."""
+    task_md = os.path.join(folder, "Task.md")
     answer, said = None, ""
     if os.access(task_md, os.R_OK):
-        run = subprocess.run([os.path.join(HERE, "resolve-settings.sh"), "json", step], capture_output=True)
+        run = subprocess.run([os.path.join(HERE, "resolve-settings.sh"), "json", folder], capture_output=True)
         said = run.stderr.decode("utf-8", errors="replace")
         if run.returncode == 0:
             try:
@@ -554,23 +552,50 @@ def step_keeps(step):
             except ValueError:
                 pass
     if not isinstance(answer, dict) or not isinstance(answer.get("sources"), dict):
-        print("evidence: clean: the settings of %s cannot be read, so it is kept" % step, file=sys.stderr)
-        return True
-    if answer["sources"].get("evidence_cleanup") != "task" and own_field(task_md):
-        sys.stderr.write("".join(l + "\n" for l in said.splitlines() if "EVIDENCE_CLEANUP" in l))
-        print("evidence: clean: [EVIDENCE_CLEANUP] in %s is not a word it takes, so the step is kept" % task_md,
-              file=sys.stderr)
-        return True
-    return answer.get("evidence_cleanup") == "keep" and answer["sources"].get("evidence_cleanup") == "task"
+        answer = None
+    return answer, said
 
 
 def own_field(task_md):
-    """True when the Task.md holds an [EVIDENCE_CLEANUP] = [...] line, read as the resolver reads it."""
+    """True when a line of the Task.md starts, after any indentation, with [EVIDENCE_CLEANUP] and an equals sign:
+    the owner meant to set the field. Whether the resolver took a value from it is its `sources` answer; a line
+    it does not read at all (indented, or a value without brackets) is a line it took no value from. A
+    commented-out line starts with something else and is no field."""
     try:
         with open(task_md, encoding="utf-8", errors="replace") as fh:
-            return any(re.match(r"^\[EVIDENCE_CLEANUP\]\s*=\s*\[", line) for line in fh)
+            return any(re.match(r"^\s*\[EVIDENCE_CLEANUP\]\s*=", line) for line in fh)
     except OSError:
         return False
+
+
+def untaken_field(folder, answer, said):
+    """True, with the reason on stderr, when the Task.md of folder holds an [EVIDENCE_CLEANUP] line that the
+    resolver took no value from: its answer for the field then comes from the epic, the project or the default,
+    which the owner did not mean."""
+    task_md = os.path.join(folder, "Task.md")
+    if answer["sources"].get("evidence_cleanup") == "task" or not own_field(task_md):
+        return False
+    sys.stderr.write("".join(l + "\n" for l in said.splitlines() if "EVIDENCE_CLEANUP" in l))
+    print("evidence: clean: [EVIDENCE_CLEANUP] in %s is no value the resolver takes, so %s is kept" % (task_md, folder),
+          file=sys.stderr)
+    return True
+
+
+def step_keeps(step):
+    """True when the step's own Task.md says [EVIDENCE_CLEANUP] = [keep] (the resolver's source for the field is
+    `task`: a keep the step inherits from its epic or the project is not its own), and also when its settings
+    cannot be read, or its own field is there but the resolver took no value from it ([kept], keep without
+    brackets, an indented line), which stderr then says with the resolver's own line. A step with no Task.md
+    has no field of its own."""
+    if not os.path.isfile(os.path.join(step, "Task.md")):
+        return False
+    answer, said = settings_of(step)
+    if answer is None:
+        print("evidence: clean: the settings of %s cannot be read, so it is kept" % step, file=sys.stderr)
+        return True
+    if untaken_field(step, answer, said):
+        return True
+    return answer.get("evidence_cleanup") == "keep" and answer["sources"].get("evidence_cleanup") == "task"
 
 
 def clean_roots(folder):
@@ -604,6 +629,18 @@ def tracked_in(top):
     return tracked, links
 
 
+def same_file(task, parts, root):
+    """True when the path git named (parts, from the task folder) is no path on the disk, or is the very file the
+    path through root, the spelling the disk holds, names."""
+    named, rewritten = (os.path.join(task, *parts), os.path.join(task, *(root + parts[len(root):])))
+    if not os.path.lexists(named):
+        return True
+    try:
+        return os.path.lexists(rewritten) and os.path.samefile(named, rewritten)
+    except OSError:
+        return False
+
+
 def clean_files(task, top, prefix, tracked, roots):
     """The ignored, untracked files below roots, as paths relative to task. Git lists them from the top of the
     work tree and the index's own list is checked against them, so a tracked file the disk spells differently
@@ -630,8 +667,16 @@ def clean_files(task, top, prefix, tracked, roots):
         if [spelled(c) for c in parts[:len(lead)]] != [spelled(c) for c in lead]:
             continue
         parts = parts[len(lead):]
-        at = next((i for i, r in enumerate(key_roots)
-                   if composed(parts[:len(r)]) == r and len(parts) > len(r)), None)
+        # A root whose name is spelled exactly as git printed it wins. Only when none is, a root that composes
+        # to the same name is taken, and then only where the rewritten path is the file git named, or git's
+        # spelling is no path on the disk: two siblings that differ in composition alone (a disk that tells
+        # them apart) are two folders, and the one that is no root is not cleaned through the other.
+        at = next((i for i, r in enumerate(rel_roots) if parts[:len(r)] == r and len(parts) > len(r)), None)
+        if at is None:
+            for i, r in enumerate(key_roots):
+                if composed(parts[:len(r)]) == r and len(parts) > len(r) and same_file(task, parts, rel_roots[i]):
+                    at = i
+                    break
         if at is None:
             continue
         root = rel_roots[at]
@@ -661,7 +706,7 @@ def only_folders_remain(folder):
     return not unreadable
 
 
-def prune_empty(folder, at, links, failed):
+def prune_empty(folder, at, links, failed, task):
     """Removes folder and every folder below it that holds nothing, bottom-up; at is its path from the top of
     the work tree. Enters no link, no repository, and no gitlink's folder, which is empty until the submodule
     is initialised. A folder that cannot be listed stays, and failed says so."""
@@ -671,11 +716,11 @@ def prune_empty(folder, at, links, failed):
     try:
         entries = sorted(os.scandir(folder), key=lambda e: e.name)
     except OSError as e:
-        failed.append("%s: %s" % (folder, e.strerror or e))
+        failed.append("%s: %s" % (os.path.relpath(folder, task), e.strerror or e))
         return 0
     for entry in entries:
         if entry.is_dir(follow_symlinks=False):
-            removed += prune_empty(entry.path, at + "/" + entry.name, links, failed)
+            removed += prune_empty(entry.path, at + "/" + entry.name, links, failed, task)
     try:
         os.rmdir(folder)
         removed += 1
@@ -700,6 +745,11 @@ def clean(args):
     if ignored_whole(task):
         print("evidence: git ignores the task folder %s: no commit holds its documents, nothing removed" % task,
               file=sys.stderr)
+        return
+    # The folder given on the command line is the caller's decision, a recognized keep included; but a line the
+    # resolver took no value from is a doubt, and a doubt is read as keep.
+    answer, said = settings_of(task)
+    if answer is not None and untaken_field(task, answer, said):
         return
     roots = list(clean_roots(task))
     tracked, links = tracked_in(top)
@@ -728,7 +778,7 @@ def clean(args):
         if only_folders_remain(os.path.dirname(os.path.join(task, entry))):
             remove(entry)
     folders = sum(prune_empty(r, "/".join([c for c in prefix.split("/") if c] + os.path.relpath(r, task).split(os.sep)),
-                              links, failed) for r in roots)
+                              links, failed, task) for r in roots)
     if files or folders:
         print("cleaned files=%d bytes=%d" % (files, size))
     if failed:

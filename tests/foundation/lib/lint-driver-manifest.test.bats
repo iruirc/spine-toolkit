@@ -434,5 +434,5 @@ daemons_block() { # daemons_block <row>... — replace the fixture's block with 
   run "$LINT" "$TMP/d"
   [ "$status" -eq 1 ]
   [[ "$output" == *"two ## Daemons blocks"* ]] || { echo "$output"; false; }
-  [[ "$output" != *"status is read only"* && "$output" != *"two status rows"* && "$output" != *"two 'ends"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"status is read only"* && "$output" != *"two status rows"* && "$output" != *"expected exactly one 'ends =' row"* ]] || { echo "$output"; false; }
 }
