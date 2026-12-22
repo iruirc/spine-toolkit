@@ -451,9 +451,10 @@ def attachment_reason(path, extra):
     if not os.path.isfile(path):
         return None
     with open(path, "rb") as fh:
-        data = fh.read()
-    if b"\0" in data[:NUL_PROBE]:
-        return None
+        head = fh.read(NUL_PROBE)
+        if b"\0" in head:
+            return None
+        data = head + fh.read()
     return "secret" if redact(data.decode("utf-8", errors="surrogateescape"), extra)[1] else None
 
 

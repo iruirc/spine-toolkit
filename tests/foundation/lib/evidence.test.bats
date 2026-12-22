@@ -567,6 +567,13 @@ EOF2
   done
 }
 
+@test "check names an attachment whose secret line holds invalid UTF-8" {
+  mkdir "$TASK/Attachments"
+  printf 'password=FAKE\xff\n' >"$TASK/Attachments/bad.log"
+  run "$EV" check "$TASK"
+  [ "$status" -eq 1 ] && [ "$output" = "evidence path=Attachments/bad.log reason=secret" ] || { echo "$status $output"; return 1; }
+}
+
 @test "check reads text attachments for secrets and nothing else in Attachments" {
   mkdir -p "$TASK/Attachments" "$TASK/a.step/Attachments"
   printf 'all good\n' >"$TASK/Attachments/clean.log"
