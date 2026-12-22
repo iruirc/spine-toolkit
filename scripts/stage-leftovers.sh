@@ -195,15 +195,30 @@ def dirty(root, excludes):
 
 
 # What a task folder may hold (skills/orchestrator/SKILL.md → Stage leftovers): its documents at any
-# depth, Run.json, _archive/, and the evidence folders; a step folder holds the same. experiment/ is held
-# whole. phase-evidence/ and validation-evidence/ are held only as scripts/evidence.sh allows: a raw/
-# folder, and any other file that `evidence.sh check` does not name — an excerpt, a kept screenshot, a
-# document. A raw log copied there by hand, an excerpt a secret is left in and a screenshot nobody
-# approved are foreign. long-run.sh's sidecars are foreign in all three folders. Inside git a raw/ folder
-# holds a .gitignore of `*`, so its files are never candidates: one that is lost its .gitignore, or was
-# saved before `evidence.sh raw` made it, and the commit would take it — it is foreign there.
-EVIDENCE = ("phase-evidence", "validation-evidence", "experiment")
-CHECKED = ("phase-evidence", "validation-evidence")
+# depth, Run.json, _archive/, the evidence folders and Attachments/; a step folder holds the same.
+# experiment/ is held whole. The ten evidence folders, one per stage (CHECKED, the list scripts/evidence.sh
+# holds too), are held only as scripts/evidence.sh allows: a raw/ folder, and any other file that
+# `evidence.sh check` does not name — an excerpt, a kept screenshot, a document. A raw log copied there
+# by hand, an excerpt a secret is left in and a screenshot nobody approved are foreign. long-run.sh's
+# sidecars are foreign in every evidence folder and in experiment/. Inside git a raw/ folder holds a
+# .gitignore of `*`, so its files are never candidates: one that is lost its .gitignore, or was saved
+# before `evidence.sh raw` made it, and the commit would take it — it is foreign there. Attachments/ is
+# the owner's own: any file is lawful there unless `evidence.sh check` names it for a secret; the sidecar
+# and raw/ rules do not apply to it.
+CHECKED = (
+    "reproduce-evidence",
+    "diagnose-evidence",
+    "research-evidence",
+    "analyze-evidence",
+    "plan-evidence",
+    "review-evidence",
+    "acceptance-evidence",
+    "done-evidence",
+    "phase-evidence",
+    "validation-evidence",
+)
+EVIDENCE = CHECKED + ("experiment",)
+ATTACHMENTS = "Attachments"
 SIDECARS = (".pid", ".start", ".cwd", ".exit", ".exit.tmp")
 FINDING = re.compile(r"^evidence path=(.*?) reason=(?:unmarked|secret|unlisted|changed|other)$", re.M | re.S)
 
@@ -226,6 +241,8 @@ def lawful(rel, flagged=None, committed=False):
     # flagged: the paths evidence.sh check named, or None where the evidence folders are not checked.
     # committed: rel is a file git would commit, not one of every file a walk outside git found.
     parts = step_parts(rel)
+    if len(parts) > 1 and parts[0] == ATTACHMENTS:
+        return flagged is None or nfc(rel) not in flagged
     if len(parts) > 1 and parts[0] in EVIDENCE:
         if rel.endswith(SIDECARS):
             return False
@@ -245,12 +262,16 @@ def nfc(path):
 
 def evidence_findings(task_dir, candidates):
     # What evidence.sh check names in task_dir, asked once and only when a file the commit would add sits
-    # in an evidence folder outside raw/. Exit 2 of check — no config, an unreadable ## Redact — is ours,
+    # in an evidence folder outside raw/, or in Attachments/. Exit 2 of check — no config, an unreadable ## Redact — is ours,
     # and so is an evidence.sh that cannot run, or an exit 1 that names no file: no answer passes nothing.
     needed = False
     for rel in candidates:
         parts = evidence_parts(rel)
         if parts and parts[0] in CHECKED and "raw" not in parts[1:-1]:
+            needed = True
+            break
+        parts = step_parts(rel)
+        if len(parts) > 1 and parts[0] == ATTACHMENTS:
             needed = True
             break
     if not needed:

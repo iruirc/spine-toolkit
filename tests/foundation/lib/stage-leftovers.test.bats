@@ -732,6 +732,36 @@ evtask() {
   [ "$status" -eq 1 ] && [ "$output" = "foreign path=validation-evidence/t/other shot.png" ] || { echo "$status $output"; return 1; }
 }
 
+@test "a stage's own evidence folder and the owner's attachments are not leftovers" {
+  before; task; tsnap
+  cd Tasks/ACTIVE/042; mkdir -p reproduce-evidence Attachments 1.step/research-evidence 1.step/Attachments
+  : >reproduce-evidence/a.log; : >Attachments/shot.png; : >1.step/research-evidence/b.log; : >1.step/Attachments/c.mov
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "a folder outside the list is still a leftover" {
+  before; task; tsnap
+  for d in evidence screenshots fix-evidence attachments-old; do mkdir "Tasks/ACTIVE/042/$d"; : >"Tasks/ACTIVE/042/$d/a.png"; done
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 4 ] || { echo "$output"; return 1; }
+}
+
+@test "foreign passes attachments and names only the one that holds a secret" {
+  evtask; mkdir "$EVT/Attachments"; printf 'png' >"$EVT/Attachments/shot.png"; printf 'fine\n' >"$EVT/Attachments/ok.log"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  printf 'password=FAKE0001\n' >"$EVT/Attachments/app.log"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign path=Attachments/app.log" ] || { echo "$status $output"; return 1; }
+}
+
+@test "foreign holds a reproduce folder to the evidence rules" {
+  evtask; mkdir "$EVT/reproduce-evidence"; printf 'x\n' >"$EVT/reproduce-evidence/a.log"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign path=reproduce-evidence/a.log" ] || { echo "$status $output"; return 1; }
+}
+
 # A screenshot saved into raw/ before any keep made raw/.gitignore is no ignored file: inside git, the
 # Done commit's add -A would take it, so foreign names it.
 @test "foreign in git reports a screenshot in raw/ that has no gitignore" {

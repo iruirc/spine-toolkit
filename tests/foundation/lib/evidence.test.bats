@@ -547,3 +547,38 @@ EOF2
     "$ROOT/conventions/agent-tooling.md"
   grep -qF 'error: the step fails with that message; it is not an older core.' "$ROOT/conventions/agent-tooling.md"
 }
+
+@test "check walks the evidence folder of every stage" {
+  for d in reproduce diagnose research analyze plan review acceptance done; do
+    mkdir -p "$TASK/$d-evidence"; printf 'x\n' >"$TASK/$d-evidence/a.log"
+    run "$EV" check "$TASK"
+    [ "$status" -eq 1 ] && [ "$output" = "evidence path=$d-evidence/a.log reason=unmarked" ] || { echo "$output"; return 1; }
+    rm -r "$TASK/$d-evidence"
+  done
+}
+
+@test "both scripts and the profiles agree on the evidence folders" {
+  list() { sed -n '/^CHECKED = (/,/)/p' "$1" | grep -oE '[a-z]+-evidence'; }
+  a="$(list "$ROOT/scripts/evidence.sh")"; b="$(list "$ROOT/scripts/stage-leftovers.sh")"
+  [ "$(wc -l <<<"$a")" -eq 10 ] && [ "$a" = "$b" ] || { diff <(echo "$a") <(echo "$b"); return 1; }
+  for s in $(sed -n 's/^const ORDER = \[\(.*\)\]$/\1/p' "$ROOT"/workflows/profile-*.js | tr -d "',"); do
+    case "$s" in Fix|Execute|Refactor|Write|Edit) d=phase ;; *) d="$(tr '[:upper:]' '[:lower:]' <<<"$s")" ;; esac
+    grep -qx "$d-evidence" <<<"$a" || { echo "stage $s has no evidence folder"; return 1; }
+  done
+}
+
+@test "check reads text attachments for secrets and nothing else in Attachments" {
+  mkdir -p "$TASK/Attachments" "$TASK/a.step/Attachments"
+  printf 'all good\n' >"$TASK/Attachments/clean.log"
+  printf 'png' >"$TASK/Attachments/shot.png"
+  printf 'token=FAKE0001\0binary' >"$TASK/Attachments/dump.bin"
+  printf 'caf\xe9 \xff\n' >"$TASK/Attachments/latin1.txt"
+  run "$EV" check "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  printf 'password=FAKE0002\n' >"$TASK/Attachments/app.log"
+  printf 'acme_live_FAKE3\n' >"$TASK/a.step/Attachments/notes.txt"
+  run "$EV" check "$TASK"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ "$output" = "evidence path=Attachments/app.log reason=secret
+evidence path=a.step/Attachments/notes.txt reason=secret" ] || { echo "$output"; return 1; }
+}

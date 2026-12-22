@@ -21,11 +21,15 @@
 #          `<sha1>  <file name>`, in place of an older line for the same name. Prints
 #          `kept <image path relative to the task folder> sha1=<sha1>`.
 #        scripts/evidence.sh check <task dir>
-#          Walks phase-evidence/ and validation-evidence/ of <task dir> and of its *.step/ folders at any
-#          depth, raw/ folders skipped, and prints `evidence path=<path relative to task dir> reason=<reason>`
+#          Walks the evidence folders of <task dir> and of its *.step/ folders at any depth — reproduce-,
+#          diagnose-, research-, analyze-, plan-, review-, acceptance-, done-, phase- and validation-evidence —
+#          raw/ folders skipped, and prints `evidence path=<path relative to task dir> reason=<reason>`
 #          for each file that must not be committed, in path order. unmarked: a .log without the excerpt
 #          header. secret: an excerpt the rules still find a value in. unlisted: an image not in its folder's
 #          kept.txt. changed: an image whose sha1 is not the listed one. other: any file but kept.txt and .md.
+#          The owner's Attachments/ folder, in the same places, is read for secrets only: a file whose first
+#          8192 bytes hold no NUL byte is read as text, and secret is named when the rules find a value in
+#          it. Any other file, an image or a binary, passes; every subfolder is walked, raw/ no exception.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
 #       a file that cannot be read or moved, or any other error.
@@ -90,7 +94,21 @@ AFTER_SCHEME = re.compile(r"[ \t]+\*\*\*")
 CUES = ("token", "secret", "passw", "api", "auth", "credential", "private", "session", "cookie", "://",
         "eyj", "akia", "gh", "github_pat_", "sk-", "xox", "aiza")
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
-EVIDENCE = ("phase-evidence", "validation-evidence")
+# The evidence folders, one per stage: the same list is in stage-leftovers.sh, and a test holds them equal.
+CHECKED = (
+    "reproduce-evidence",
+    "diagnose-evidence",
+    "research-evidence",
+    "analyze-evidence",
+    "plan-evidence",
+    "review-evidence",
+    "acceptance-evidence",
+    "done-evidence",
+    "phase-evidence",
+    "validation-evidence",
+)
+ATTACHMENTS = "Attachments"
+NUL_PROBE = 8192
 MARK = re.compile(r"# evidence excerpt v1 — raw: raw/.+\.log")
 KEPT = "kept.txt"
 KEPT_LINE = re.compile(r"([0-9a-f]{40})  (.+)")
@@ -384,15 +402,26 @@ def keep_image(args):
     print("kept %s sha1=%s" % (os.path.relpath(dest, task), digest))
 
 
-def evidence_roots(folder):
-    """The phase-evidence/ and validation-evidence/ folders of folder and of its *.step/ folders, any depth."""
+def named_folders(folder, names):
+    """The folders of folder and of its *.step/ folders, any depth, whose name is one of names."""
     for entry in sorted(os.scandir(folder), key=lambda e: e.name):
         if not entry.is_dir(follow_symlinks=False):
             continue
-        if entry.name in EVIDENCE:
+        if entry.name in names:
             yield entry.path
         elif entry.name.endswith(".step"):
-            yield from evidence_roots(entry.path)
+            yield from named_folders(entry.path, names)
+
+
+def evidence_roots(folder):
+    """The evidence folders (CHECKED) of folder and of its *.step/ folders, any depth. Evidence folders only:
+    Attachments/ is walked by attachment_roots."""
+    return named_folders(folder, CHECKED)
+
+
+def attachment_roots(folder):
+    """The Attachments/ folders of folder and of its *.step/ folders, any depth."""
+    return named_folders(folder, (ATTACHMENTS,))
 
 
 def reason_of(path, extra):
@@ -415,9 +444,23 @@ def reason_of(path, extra):
     return "other"
 
 
+def attachment_reason(path, extra):
+    """secret when the file at path is text and the rules find a value in it, else None. A file whose first
+    NUL_PROBE bytes hold a NUL byte is binary and is not read; a text file is decoded as UTF-8 with its
+    undecodable bytes kept apart, so an old encoding is no error. A path that is no regular file is skipped."""
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if b"\0" in data[:NUL_PROBE]:
+        return None
+    return "secret" if redact(data.decode("utf-8", errors="surrogateescape"), extra)[1] else None
+
+
 def check_findings(task_dir):
-    """[(path relative to task_dir, reason)] for each evidence file that must not be committed, in path
-    order. raw/ folders are never read: git ignores them."""
+    """[(path relative to task_dir, reason)] for each evidence file that must not be committed, and each
+    attachment that holds a secret, in path order. raw/ folders of an evidence folder are never read: git
+    ignores them."""
     extra = project_patterns(task_dir)
     found = []
     for root in evidence_roots(task_dir):
@@ -426,6 +469,13 @@ def check_findings(task_dir):
             for f in files:
                 path = os.path.join(folder, f)
                 why = reason_of(path, extra)
+                if why:
+                    found.append((os.path.relpath(path, task_dir), why))
+    for root in attachment_roots(task_dir):
+        for folder, _dirs, files in os.walk(root):
+            for f in files:
+                path = os.path.join(folder, f)
+                why = attachment_reason(path, extra)
                 if why:
                     found.append((os.path.relpath(path, task_dir), why))
     return sorted(found)
