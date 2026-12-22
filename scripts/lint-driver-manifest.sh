@@ -52,10 +52,13 @@ lines = open(manifest, encoding="utf-8").read().splitlines()
 # Blocks are bounded by the next H2, the way the platform lint bounds its tables:
 # an unbounded window reads the following block's rows as this one's and reports
 # a malformed row the manifest never wrote.
-def block(pred):
+# first: only the first matching block is read, so a second one is reported by its caller and not merged.
+def block(pred, first=False):
     out, inside = [], False
     for ln in lines:
         if ln.startswith("## "):
+            if inside and first:
+                break
             inside = pred(ln)
             continue
         if inside:
@@ -224,17 +227,9 @@ daemon_heads = [l for l in lines if l.strip() == "## Daemons"]
 if daemon_heads:
     if len(daemon_heads) > 1:
         bad("two ## Daemons blocks")
-    inside, seen_block, rows = False, False, []
-    for ln in lines:
-        if ln.startswith("## "):
-            if ln.strip() == "## Daemons":
-                if seen_block:
-                    break
-                inside = seen_block = True
-            else:
-                inside = False
-            continue
-        m = re.match(r"^([a-z][a-z0-9_-]*)[ \t]*=(.*)$", ln) if inside else None
+    rows = []
+    for ln in block(lambda h: h.strip() == "## Daemons", first=True):
+        m = re.match(r"^([a-z][a-z0-9_-]*)[ \t]*=(.*)$", ln)
         if m:
             rows.append((m.group(1), m.group(2).strip()))
     for key in dict.fromkeys(k for k, _ in rows):

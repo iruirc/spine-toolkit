@@ -412,3 +412,27 @@ daemons_block() { # daemons_block <row>... — replace the fixture's block with 
   run "$LINT" "$TMP/d"
   [ "$status" -eq 0 ]
 }
+
+@test "fails when status runs an npx package with no version against a pinned .mcp.json" {
+  mcp neutral-devices neutral-devices@1.2.3
+  sed -i.bak 's/^namespace = neutral, neutral-devices$/namespace = neutral-devices, plugin_fixture-driver_neutral-devices/' "$M" && rm -f "$M.bak"
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = npx -y neutral-devices status'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"status runs neutral-devices, .mcp.json pins neutral-devices@1.2.3"* ]] || { echo "$output"; false; }
+}
+
+@test "passes an npx status when the plugin ships no .mcp.json" {
+  [ ! -e "$TMP/d/.mcp.json" ]
+  daemons_block 'process = neutral-devices/dist/daemon.js' 'ends = session' 'status = npx -y neutral-devices@1.2.4 status'
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 0 ]
+}
+
+@test "reads only the first Daemons block, whatever the second one holds" {
+  printf '\n## Daemons\n\nprocess = another-process-text\nends = kill\nstatus = x\n' >> "$M"
+  run "$LINT" "$TMP/d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two ## Daemons blocks"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"status is read only"* && "$output" != *"two status rows"* && "$output" != *"two 'ends"* ]] || { echo "$output"; false; }
+}
