@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# changed: sweep skills
 # The owner's files go to Attachments/: task-new copies them in, the orchestrator does the same at a stop
 # of a run, and a secret found in one is reported with its own message.
 
@@ -12,6 +13,19 @@ setup() {
   for t in '**Attachments.**' '`Attachments/<name>`' 'copied, never moved' '`-2`' \
     'a source file of the project is not an attachment' '`report_attachment_not_saved`' '`cp -n`'; do
     grep -qF -- "$t" "$NEW" || { echo "missing: $t"; return 1; }
+  done
+}
+
+@test "task-new looks for the taken name first, checks the copy and tells the owner when it failed" {
+  for t in 'Look for the taken name before the copy' 'skips an existing file without a word' \
+    'check that the file `Attachments/<name>` exists' '`report_attachment_copy_failed`'; do
+    grep -qF -- "$t" "$NEW" || { echo "missing: $t"; return 1; }
+  done
+  grep -qF '`report_attachment_copy_failed`' "$ORCH" || { echo "the orchestrator does not name the key"; return 1; }
+  for l in en ru; do
+    for sk in task-new orchestrator; do
+      grep -qxF '## report_attachment_copy_failed' "$ROOT/skills/$sk/locales/$l.md" || { echo "$sk $l"; return 1; }
+    done
   done
 }
 

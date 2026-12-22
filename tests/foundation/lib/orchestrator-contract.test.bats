@@ -745,11 +745,14 @@ section() {
 # closed is not somebody else's: neither may pass for a clean end.
 @test "a driver the run could not end is reported as its own, never as another's" {
   para="$(awk '/^\*\*Stage leftovers\.\*\*/{f=1} f&&/^\*\*Per-phase commits/{exit} f' "$SKILL")"
-  for token in 'After `kill`, run `daemons "<snap>"` once more' 'a line with the same pid and start' \
+  for token in 'After `kill`, run `daemons "<snap>"` once more' 'a line with the same pid' \
                'is this run'"'"'s own: report it with `driver_end_failed`, never with `driver_session_open`' \
-               "that the driver's server is not connected" 'never close a session by a command'; do
+               "that the driver's server is not connected" 'never close a session by a command' \
+               'is not reported a second time'; do
     grep -qF -- "$token" <<<"$para" || { echo "the Stage leftovers paragraph does not say $token"; return 1; }
   done
+  # A process that was killed is the same process by its pid: the start is not asked for again.
+  ! tr '\n' ' ' <<<"$para" | tr -s ' ' | grep -qF 'same pid and start' || { echo "after kill, the start is asked for too"; return 1; }
 }
 
 @test "the contract names the driver session, always" {
@@ -820,6 +823,15 @@ section() {
     grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
   done
   ! grep -qF 'AutoMove' <<<"$para" || { echo "REVIEW's stage value is named in the evidence drafts paragraph"; return 1; }
+}
+
+@test "the evidence drafts paragraph leaves Run.json out of the status check, fails on git add, and cleans a REVIEW only when approved" {
+  para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for phrase in "':(exclude,glob)**/Run.json'" 'A `git add` that failed' \
+                'a `git commit` that exits with any code other than 0 and 1, are a failed commit' \
+                'is `APPROVED`' 'already lay in `DONE/` and got `CHANGES_REQUESTED` again'; do
+    grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
+  done
 }
 
 @test "the end-of-task driver check names both spellings of REVIEW's auto-move stage" {

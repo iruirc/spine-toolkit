@@ -89,7 +89,7 @@ it returns something other than `running`. On `done`, read the exit code and the
 state — then `stop`, and report the command as hung or over budget, not as failed.
 Pass `--stall` and `--max` to `wait`, exactly as your brief gives them — `start` takes neither and
 exits 2 on them. Leave out `--log` and `start` picks a unique file in `$TMPDIR`; to name your logs, put them in one directory from `mktemp -d`.
-`--log` is never inside the task folder — any folder with `Task.md` above it, `phase-evidence/` and `validation-evidence/`
+`--log` is never inside the task folder — any folder with `Task.md` above it, the stage's evidence folder
 included — or a project root: `start` writes its sidecars (`.pid`, `.start`, `.cwd`, `.exit`) beside the log, the task
 folder is committed with `add -A`, and `start` exits 2 on such a `--log`. It is never a fixed path such as
 `/tmp/v<task>.log` either, which another clone running the same task writes too. A log a document cites is kept with

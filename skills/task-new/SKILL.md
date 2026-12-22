@@ -107,7 +107,8 @@ For reference, the templates contain these placeholders:
    The prose follows the user's natural language. The headings themselves are not touched.
    Apply the `task-documents` skill, its section on a root task's `Task.md`: keep the owner's words in the what-and-why layer, give an example only where the owner gave one, and write what the owner left open as an open question.
    **Attachments.** A file the owner gave to the task as material is an attachment: a screenshot, a log, a design export. A file the owner only names, as something to change or to look at in the project, is not: a source file of the project is not an attachment. Copy each attachment with a shell copy that never overwrites (`cp -n`), not by reading and writing it, into `<task folder>/Attachments/<name>`, where `<name>` is the file's base name. It is copied, never moved: the original stays where it was.
-   - A name already taken in that folder gets `-2`, then `-3`, before the extension.
+   - A name already taken in that folder gets `-2`, then `-3`, before the extension. Look for the taken name before the copy: `cp -n` skips an existing file without a word, and the new file would never be copied.
+   - After the copy, check that the file `Attachments/<name>` exists. When it does not, the copy failed: tell the owner with key `report_attachment_copy_failed` (`{what}`: the file's path, `{reason}`: what the shell printed or that the file is missing), and leave the original path in `## 1. [Files]`, since no copy stands for it.
    - `## 1. [Files]` names the copy as `Attachments/<name>`, not the original path.
    - A file that is not an attachment stays a path in `## 1. [Files]`, and nothing is copied.
    - A picture the owner pasted into the chat has no path to copy. Describe it in words under `## 2. [Description]`, and report it using key `report_attachment_not_saved` with placeholder `{what}`.

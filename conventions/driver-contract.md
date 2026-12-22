@@ -21,11 +21,11 @@ A working example is `tests/fixtures/fixture-driver/`. `scripts/lint-driver-mani
 ## The manifest skill
 
 Frontmatter `name: manifest`, so the skill resolves as `<plugin>:manifest`. The body is **data**:
-four H2 blocks, one more that is optional, and no procedure. It says so in its own first lines, so the agent that invokes it
+H2 blocks and no procedure. It says so in its own first lines, so the agent that invokes it
 reads the blocks instead of executing them.
 
-`## Driver`, `## Targets` and at least one `## Capabilities: <target>` are required; `## Procedure`
-and `## Daemons` are optional.
+Three kinds of block are required: `## Driver`, `## Targets` and at least one `## Capabilities: <target>`,
+one per target. Two are optional: `## Procedure` and `## Daemons`.
 
 ## Declare capabilities, never calls
 
@@ -359,10 +359,12 @@ checks that the required blocks are present, that one `namespace` row lists well
 every `## Targets` row is a bare surface from core's vocabulary declared once and a row carrying `=`
 is rejected as the retired grammar, that every target has a capabilities block and every
 capabilities block a target, that every capability is in the vocabulary and named once, and that
-`plugin.json` has a name and an object-form dependency on core. When the manifest has a `## Daemons` block, it also
-checks that the block appears once, that it lists at least one `process` of 12 characters or more,
-exactly one `ends` that is `session` or `kill`, at most one `status` and only with `ends = session`,
-that no other key appears, and that a `status` run through `npx` names the package version
-`.mcp.json` pins. When the plugin ships `.mcp.json`,
-it also checks that every server key and its plugin form `plugin_<plugin>_<key>` are in `namespace`, and that
-the package `npx` runs carries an exact version.
+`plugin.json` has a name and an object-form dependency on core.
+
+When the manifest has a `## Daemons` block, the lint also checks that the block appears once, that it lists
+at least one `process` of 12 characters or more, exactly one `ends` that is `session` or `kill`, at most
+one `status` and only with `ends = session`, that no other key appears, and that a `status` run through
+`npx` names the package version `.mcp.json` pins.
+
+When the plugin ships `.mcp.json`, it also checks that every server key and its plugin form
+`plugin_<plugin>_<key>` are in `namespace`, and that the package `npx` runs carries an exact version.
