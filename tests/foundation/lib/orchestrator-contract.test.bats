@@ -795,11 +795,10 @@ section() {
     || { echo "the foreign check comes before the checks that decide the folder is committed at all"; return 1; }
 }
 
-@test "the task's documents paragraph runs evidence.sh clean after the commit and reports it" {
-  para="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"
+@test "the evidence drafts paragraph runs evidence.sh clean after the commit and reports it" {
+  para="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ')"
   [ -n "$para" ] || { echo "no task's documents paragraph in the orchestrator"; return 1; }
-  for token in 'evidence.sh clean' '`evidence_cleanup`' '`AutoMove`' '`evidence_cleaned`' \
-               '`evidence_clean_failed`' 'after the commit'; do
+  for token in 'evidence.sh clean' '`evidence_cleanup`' '`evidence_cleaned`' '`evidence_clean_failed`' 'after the commit'; do
     grep -qF -- "$token" <<<"$para" || { echo "the task's documents paragraph does not name $token"; return 1; }
   done
   for key in evidence_cleaned evidence_clean_failed; do
@@ -807,6 +806,24 @@ section() {
       grep -qx "## $key" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md has no $key"; return 1; }
     done
   done
+}
+
+@test "the evidence drafts paragraph pins when clean does not run, and for which profiles it asks git first" {
+  para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  [ -n "$para" ] || { echo "no evidence drafts paragraph in the orchestrator"; return 1; }
+  for phrase in 'It does not run when `evidence_cleanup` is `keep`' 'when the commit failed' \
+                'when `foreign` stopped the commit with exit 2' 'when the folder is outside git or ignored' \
+                'for REVIEW only when the task'"'"'s folder lies in `DONE/`' \
+                'for REVIEW and RESEARCH, `git -C <task dir> status --porcelain -- .` runs first' \
+                'only when it prints nothing' 'the task'"'"'s documents are not committed' \
+                'git -C <task dir> diff --cached --quiet X' '`cleaned files=0 bytes=<n>` is no report'; do
+    grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
+  done
+  ! grep -qF 'AutoMove' <<<"$para" || { echo "REVIEW's stage value is named in the evidence drafts paragraph"; return 1; }
+}
+
+@test "the end-of-task driver check names both spellings of REVIEW's auto-move stage" {
+  grep -qF '`AutoMove` or `Auto-move`' "$SKILL"
 }
 
 @test "every task-docs foreign key exists in both locales" {

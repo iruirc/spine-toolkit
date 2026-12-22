@@ -729,3 +729,57 @@ commit_task() { git -C "$PROJ" add -A && git -C "$PROJ" -c user.email=t@t -c use
   run "$EV" clean "$TASK"
   [ "$status" -eq 0 ] && [ -d "$TASK/2.step/phase-evidence/raw" ] || { echo "$output"; find "$TASK/2.step" -not -path '*/.git/*'; return 1; }
 }
+
+step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" --name m >/dev/null; }
+
+@test "clean skips a step whose own Task.md says keep, and cleans the rest" {
+  keep_fixture; mkdir -p "$TASK/2.step" "$TASK/3.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/2.step/Task.md"; printf '# Task\n' >"$TASK/3.step/Task.md"
+  step_drafts 2.step; step_drafts 3.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  && -z "$stderr" ]] || { echo "$status $output $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$TASK/3.step/phase-evidence/phase-1/raw" ] \
+    && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+}
+
+@test "clean skips the steps below a step that keeps, whatever they say themselves" {
+  keep_fixture; mkdir -p "$TASK/2.step/4.step"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/2.step/Task.md"
+  printf '# Task\n[EVIDENCE_CLEANUP] = [done]\n' >"$TASK/2.step/4.step/Task.md"
+  step_drafts 2.step; step_drafts 2.step/4.step
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ -f "$TASK/2.step/4.step/phase-evidence/phase-1/raw/m.log" ] \
+    || { find "$TASK"; return 1; }
+}
+
+@test "clean cleans a step that only inherits keep, from the project or from the epic" {
+  printf '# Project\n\n[EVIDENCE_CLEANUP] = [keep]\n\n## Redact\n\n- `acme_live_\\w+`\n' >"$PROJ/SPINE.md"
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  && -z "$stderr" ]] || { echo "$status $output $stderr"; return 1; }
+  [ ! -e "$TASK/2.step/phase-evidence/phase-1/raw" ] || { find "$TASK"; return 1; }
+  cp "$FIX/SPINE.md" "$PROJ/SPINE.md"; printf '# Task\n[EVIDENCE_CLEANUP] = [keep]\n' >"$TASK/Task.md"
+  keep_fixture; step_drafts 2.step
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  ]] || { echo "$status $output"; return 1; }
+}
+
+@test "clean keeps a step whose settings cannot be read, says so, and leaves the exit code alone" {
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  printf '\n## TestScopes\n\n- not a row\n' >>"$PROJ/SPINE.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
+  grep -qF '2.step' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$OUT/raw" ] || { find "$TASK"; return 1; }
+}
+
+@test "clean keeps a step whose Task.md cannot be read" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  chmod 000 "$TASK/2.step/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 600 "$TASK/2.step/Task.md"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
+  grep -qF '2.step' <<<"$stderr" && [ -f "$TASK/2.step/phase-evidence/phase-1/raw/m.log" ] || { echo "$stderr"; return 1; }
+}

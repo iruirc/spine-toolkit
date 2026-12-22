@@ -37,7 +37,11 @@
 #          a file git neither tracks nor ignores, a repository inside an evidence folder, and everything outside
 #          the evidence folders: Attachments/, experiment/, _archive/. Removes a symbolic link, never what it
 #          points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's folder, a
-#          *.step/ folder that is a repository or that git ignores whole, a path the index holds in another
+#          *.step/ folder that is a repository, that git ignores whole or whose own Task.md says
+#          `[EVIDENCE_CLEANUP] = [keep]` (a keep it only inherits from its epic or the project does not count, the
+#          steps below it stay with it, and a step whose settings cannot be read stays too, which stderr says,
+#          the exit code unchanged; the folder given on the command line is the caller's decision, not asked), a
+#          path the index holds in another
 #          spelling of case or Unicode, and a .gitignore while a file it hides remains. Takes no git variable
 #          from the environment. Where no commit takes the folder, outside git or with the task folder
 #          itself ignored, nothing is removed and stderr says which. Prints `cleaned files=<n> bytes=<n>` when it
@@ -498,7 +502,8 @@ def check_findings(task_dir):
 # clean: the helpers below keep whatever they are not certain about. A file goes only when git itself says it
 # is untracked and ignored, and every doubt is read as "keep": a folder git ignores, a repository of any kind
 # (with a .git, or bare), a link, a path the index holds in another spelling, a submodule's folder, a
-# .gitignore that still hides something, an answer git does not give. What the environment says about git
+# .gitignore that still hides something, an answer git does not give, a step whose own Task.md says
+# [EVIDENCE_CLEANUP] = [keep] or whose settings cannot be read. What the environment says about git
 # (GIT_DIR and the like) is no part of the decision.
 GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
                  "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
@@ -530,17 +535,39 @@ def ignored_whole(folder):
     return git("-C", folder, "check-ignore", "--no-index", "-q", ".").returncode != 1
 
 
+def step_keeps(step):
+    """True when the step's own Task.md says [EVIDENCE_CLEANUP] = [keep] (the resolver's source for the field is
+    `task`: a keep the step inherits from its epic or the project is not its own), and also when its settings
+    cannot be read, which stderr then says. A step with no Task.md has no field of its own."""
+    task_md = os.path.join(step, "Task.md")
+    if not os.path.isfile(task_md):
+        return False
+    answer = None
+    if os.access(task_md, os.R_OK):
+        run = subprocess.run([os.path.join(HERE, "resolve-settings.sh"), "json", step], capture_output=True)
+        if run.returncode == 0:
+            try:
+                answer = json.loads(run.stdout)
+            except ValueError:
+                pass
+    if not isinstance(answer, dict) or not isinstance(answer.get("sources"), dict):
+        print("evidence: clean: the settings of %s cannot be read, so it is kept" % step, file=sys.stderr)
+        return True
+    return answer.get("evidence_cleanup") == "keep" and answer["sources"].get("evidence_cleanup") == "task"
+
+
 def clean_roots(folder):
     """The evidence folders (CHECKED) of folder and of its *.step/ folders, any depth, as evidence_roots has
-    them, but a step folder that is ignored whole or is a repository is left out, and so is an evidence
-    folder that is a repository."""
+    them, but a step folder that is ignored whole, is a repository or keeps its drafts (step_keeps), the
+    steps below it included, is left out, and so is an evidence folder that is a repository."""
     for entry in sorted(os.scandir(folder), key=lambda e: e.name):
         if not entry.is_dir(follow_symlinks=False):
             continue
         if entry.name in CHECKED:
             if not is_repo(entry.path):
                 yield entry.path
-        elif entry.name.endswith(".step") and not is_repo(entry.path) and not ignored_whole(entry.path):
+        elif (entry.name.endswith(".step") and not is_repo(entry.path) and not ignored_whole(entry.path)
+              and not step_keeps(entry.path)):
             yield from clean_roots(entry.path)
 
 

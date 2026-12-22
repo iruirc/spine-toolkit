@@ -464,7 +464,7 @@ ask the question; the template ships `per-step`.
 ### [EVIDENCE_CLEANUP]
 
 **Values:** `done` `keep` · **Default:** `done` · **Task override:** `[EVIDENCE_CLEANUP] = [done|keep]` ·
-**Defined by:** [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → **The task's documents.**
+**Defined by:** [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → **The task's evidence drafts.**
 
 What happens to the drafts of evidence a task leaves in its folder once the task is finished. The drafts
 are the raw logs in `raw/` and the other files git ignores in the evidence folders (`reproduce-evidence`,
@@ -477,7 +477,8 @@ nor ignores (for instance one the owner left out of the commit), a repository in
 and everything outside the evidence folders: `Attachments/`, `experiment/`, `_archive/`. Nothing is
 deleted when the task folder is outside git or ignored whole, or when the commit failed. `keep` — nothing
 is deleted. An epic's step run on its own is cleaned after its own Done, and the epic after its own, its
-steps included. The final report says how many files went and how much space they held.
+steps included, except a step whose own `Task.md` says `[EVIDENCE_CLEANUP] = [keep]`: it is left whole, its
+steps with it, while a `keep` a step only inherits from its epic or the project does not spare it. The final report says how many files went and how much space they held.
 
 A project that ignores an evidence folder whole, such as `validation-evidence/`, loses the excerpts its
 documents cite as well, because git holds no copy of them; a project that needs those files after Done
