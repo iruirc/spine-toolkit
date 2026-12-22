@@ -536,7 +536,7 @@ EOF2
 # describes foreign, so nobody reads the folders as allowed whole.
 @test "the orchestrator says foreign asks evidence.sh check for the evidence folders" {
   s="$(tr '\n' ' ' <"$ROOT/skills/orchestrator/SKILL.md")"
-  grep -qF 'In `phase-evidence/` and `validation-evidence/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign' <<<"$s" \
+  grep -qF 'In an evidence folder and in `Attachments/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign' <<<"$s" \
     || { echo "orchestrator does not say foreign asks evidence.sh check"; return 1; }
 }
 
