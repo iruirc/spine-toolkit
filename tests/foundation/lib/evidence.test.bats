@@ -589,3 +589,60 @@ EOF2
   [ "$output" = "evidence path=Attachments/app.log reason=secret
 evidence path=a.step/Attachments/notes.txt reason=secret" ] || { echo "$output"; return 1; }
 }
+
+commit_task() { git -C "$PROJ" add -A && git -C "$PROJ" -c user.email=t@t -c user.name=t commit -qm docs; }
+
+@test "clean removes what git ignores in the evidence folders and the folders left empty" {
+  keep_fixture; mkdir -p "$TASK/1.step/phase-evidence/phase-1" "$TASK/reproduce-evidence/raw"
+  "$EV" keep "$FIX/secrets.log" "$TASK/1.step/phase-evidence/phase-1" --name m >/dev/null
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^cleaned\ files=4\ bytes=[1-9][0-9]*$ ]] || { echo "$status $output"; return 1; }
+  [ -z "$(find "$TASK" -name raw)" ] && [ ! -e "$TASK/reproduce-evidence" ] || { find "$TASK"; return 1; }
+  [ -f "$OUT/app.log" ] && [ -f "$TASK/1.step/phase-evidence/phase-1/m.log" ] && [ -z "$(git -C "$PROJ" status --porcelain)" ]
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "clean touches nothing outside the evidence folders" {
+  mkdir -p "$TASK/Attachments" "$TASK/experiment" "$TASK/media" "$TASK/_archive" "$TASK/empty"
+  printf '*.log\n*.mp4\n' >"$PROJ/.gitignore"
+  : >"$TASK/Attachments/crash.log"; : >"$TASK/experiment/x.log"; : >"$TASK/media/a.mp4"; : >"$TASK/_archive/o.log"; : >"$TASK/run.log"
+  commit_task; before="$(find "$TASK" | sort)"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "$output"; return 1; }
+}
+
+@test "clean keeps a tracked file in raw, a file left out of the commit and a repository inside" {
+  mkdir -p "$OUT/raw"; printf 'x' >"$OUT/raw/kept.log"; git -C "$PROJ" add -f "$OUT/raw/kept.log"
+  "$EV" raw "$OUT" >/dev/null; printf 'y' >"$OUT/raw/draft.log"; commit_task
+  printf 'z' >"$OUT/left-out.txt"; git init -q "$OUT/raw/clone"; git init -q "$OUT/clone"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -f "$OUT/raw/kept.log" ] && [ -f "$OUT/left-out.txt" ] && [ ! -e "$OUT/raw/draft.log" ] || { find "$OUT" -not -path '*/.git/*'; return 1; }
+  [ -d "$OUT/clone/.git/refs/tags" ] && [ -d "$OUT/raw/clone/.git/refs/tags" ]
+}
+
+@test "clean removes a link, not what it points at" {
+  mkdir "$BATS_TEST_TMPDIR/away"; : >"$BATS_TEST_TMPDIR/away/f"; "$EV" raw "$OUT" >/dev/null
+  ln -s "$BATS_TEST_TMPDIR/away" "$OUT/raw/dir"; ln -s "$BATS_TEST_TMPDIR/away" "$TASK/plan-evidence"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$BATS_TEST_TMPDIR/away/f" ] && [ ! -L "$OUT/raw/dir" ] || { echo "$output"; return 1; }
+}
+
+@test "clean removes nothing where no commit takes the folder" {
+  keep_fixture; printf 'Tasks/\n' >"$PROJ/.gitignore"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$output $stderr"; return 1; }
+  rm -rf "$PROJ/.git"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$output $stderr"; return 1; }
+}
+
+@test "clean takes a wholly ignored evidence folder, names with spaces and Cyrillic included" {
+  # The Russian word for "screen" is spelled as UTF-8 bytes: the i18n lint keeps Cyrillic out of a .bats file.
+  keep_fixture; printf '**/validation-evidence/\n' >"$PROJ/.gitignore"
+  printf 'p' >"$OUT/$(printf '\321\215\320\272\321\200\320\260\320\275') 1.png"; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] || { echo "$output"; find "$TASK"; return 1; }
+}

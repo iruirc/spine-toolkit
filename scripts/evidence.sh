@@ -30,9 +30,19 @@
 #          The owner's Attachments/ folder, in the same places, is read for secrets only: a file whose first
 #          8192 bytes hold no NUL byte is read as text, and secret is named when the rules find a value in
 #          it. Any other file, an image or a binary, passes; every subfolder is walked, raw/ no exception.
+#        scripts/evidence.sh clean <task dir>
+#          Deletes for good, after the task's documents are committed, the files git ignores in the evidence
+#          folders of <task dir> and of its *.step/ folders at any depth (the list `check` walks), raw/ included,
+#          then the folders that are left empty, the evidence folder itself with them. Keeps a file git tracks,
+#          a file git neither tracks nor ignores, a repository inside an evidence folder, and everything outside
+#          the evidence folders: Attachments/, experiment/, _archive/. Removes a symbolic link, never what it
+#          points at, and enters none. Where no commit takes the folder, outside git or with the task folder
+#          itself ignored, nothing is removed and stderr says which. Prints `cleaned files=<n> bytes=<n>` when it
+#          removed a file or a folder, nothing otherwise.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
-#       a file that cannot be read or moved, or any other error.
+#       a file that cannot be read, moved or (for clean) removed, a folder without Task.md given to clean,
+#       or any other error.
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
@@ -482,6 +492,99 @@ def check_findings(task_dir):
     return sorted(found)
 
 
+def has_repo(folder):
+    """True when folder holds a .git, a repository of its own."""
+    return os.path.lexists(os.path.join(folder, ".git"))
+
+
+def clean_files(task):
+    """The ignored, untracked files below the evidence folders of task, as paths relative to task. Git's own
+    list is the whole decision: a tracked file is never in it, nor a file git does not ignore. An entry that
+    ends in / is a repository inside, and so is anything with a .git between it and its evidence folder;
+    neither is returned. Nothing outside the evidence folders is returned either."""
+    run = subprocess.run(["git", "-C", task, "ls-files", "--others", "--ignored", "--exclude-standard", "-z"],
+                         capture_output=True)
+    if run.returncode != 0:
+        usage("clean: git ls-files failed in %s: %s" % (task, run.stderr.decode("utf-8", "replace").strip()))
+    out = []
+    for raw_entry in run.stdout.split(b"\0"):
+        if not raw_entry:
+            continue
+        entry = os.fsdecode(raw_entry)
+        if entry.endswith("/"):
+            continue
+        parts = entry.split("/")
+        steps = 0
+        while parts[steps].endswith(".step") and steps < len(parts) - 1:
+            steps += 1
+        # Below the *.step/ folders comes an evidence folder and something inside it.
+        if len(parts) - steps < 2 or parts[steps] not in CHECKED:
+            continue
+        # Every folder above the file is a real folder, and from the evidence folder down none holds a .git.
+        folder, safe = task, True
+        for i, comp in enumerate(parts[:-1]):
+            folder = os.path.join(folder, comp)
+            if os.path.islink(folder) or (i >= steps and has_repo(folder)):
+                safe = False
+                break
+        if safe:
+            out.append(entry)
+    return out
+
+
+def prune_empty(folder):
+    """Removes folder and every folder below it that holds nothing, bottom-up. Enters no link and no folder
+    that holds a .git; leaves a folder that is not empty."""
+    if os.path.islink(folder) or not os.path.isdir(folder) or has_repo(folder):
+        return 0
+    removed = 0
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        if entry.is_dir(follow_symlinks=False):
+            removed += prune_empty(entry.path)
+    try:
+        os.rmdir(folder)
+        removed += 1
+    except OSError:
+        pass
+    return removed
+
+
+def clean(args):
+    if len(args) != 1 or args[0].startswith("--"):
+        usage("clean takes <task dir>", full=True)
+    task = os.path.abspath(args[0])
+    if not os.path.isfile(os.path.join(task, "Task.md")):
+        usage("%s is not a task folder (no Task.md in it)" % args[0])
+    inside = subprocess.run(["git", "-C", task, "rev-parse", "--is-inside-work-tree"],
+                            capture_output=True, text=True)
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        print("evidence: %s is not in a git repository: no commit holds its documents, nothing removed" % task,
+              file=sys.stderr)
+        return
+    if subprocess.run(["git", "-C", task, "check-ignore", "-q", "."], capture_output=True).returncode == 0:
+        print("evidence: git ignores the task folder %s: no commit holds its documents, nothing removed" % task,
+              file=sys.stderr)
+        return
+    files, size, failed = 0, 0, []
+    for entry in clean_files(task):
+        path = os.path.join(task, entry)
+        try:
+            n = os.lstat(path).st_size
+            os.unlink(path)
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            failed.append("%s: %s" % (entry, e.strerror or e))
+            continue
+        files += 1
+        size += n
+    folders = sum(prune_empty(root) for root in list(evidence_roots(task)))
+    if files or folders:
+        print("cleaned files=%d bytes=%d" % (files, size))
+    if failed:
+        usage("clean: cannot remove " + "; ".join(failed))
+
+
 def check(args):
     if len(args) != 1 or args[0].startswith("--"):
         usage("check takes <task dir>", full=True)
@@ -497,7 +600,7 @@ def check(args):
 if not ARGS:
     usage("a subcommand is needed", full=True)
 cmd = ARGS.pop(0)
-COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check}
+COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check, "clean": clean}
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd, full=True)
 try:
