@@ -5,7 +5,7 @@
 # Usage: scripts/stage-leftovers.sh snap --out <file> [--root <dir>]… [--exclude <dir>]… [--task-dir <glob>]
 #                                       [--project <dir>] [--daemon <text>]…  (a text under 12 characters is skipped)
 #        scripts/stage-leftovers.sh diff [--out] <file>
-#        scripts/stage-leftovers.sh daemons <snap>
+#        scripts/stage-leftovers.sh daemons <snap>   (own=1 only for the chat that took the snapshot)
 #        scripts/stage-leftovers.sh session-name <task dir>
 #        scripts/stage-leftovers.sh foreign <task dir>
 #        scripts/stage-leftovers.sh kill <pid>:<start>…
@@ -68,7 +68,8 @@ def procs():
     return table
 
 
-def session_pid(table):
+def find_session(table):
+    # The claude or codex process this script runs under, or None.
     if os.environ.get("STAGE_LEFTOVERS_SESSION_PID"):
         return int(os.environ["STAGE_LEFTOVERS_SESSION_PID"])
     pid = table[SELF][0] if SELF in table else os.getppid()
@@ -76,7 +77,14 @@ def session_pid(table):
         if os.path.basename(table[pid][3].split()[0]) in ("claude", "codex"):
             return pid
         pid = table[pid][0]
-    usage("no claude or codex process above this one: run it from the session's shell tool")
+    return None
+
+
+def session_pid(table):
+    pid = find_session(table)
+    if pid is None:
+        usage("no claude or codex process above this one: run it from the session's shell tool")
+    return pid
 
 
 # The variables a session sets for the commands it runs; only those this script itself has are compared.
@@ -715,7 +723,8 @@ def diff(args):
 
 def daemons(args):
     # One line per live process of a driver's server, the topmost of each: new — started at or after the
-    # snapshot — and own — below this chat's session process. kill is for new and own only.
+    # snapshot — and own — below the session process of the chat that both took the snapshot and asks now.
+    # kill is for new and own only.
     if len(args) != 1:
         usage("daemons <snap>")
     doc = json.load(open(args[0], encoding="utf-8"))
@@ -725,12 +734,15 @@ def daemons(args):
     table = procs()
     sess = doc["session"]
     old = {int(p): s for p, s in doc["procs"].items()}
-    # own: this chat's session process is the nearest one above it. Not so where the session pid is gone or
-    # was handed to another process after the snapshot, or where one app-server process hosts several chats.
-    live = (sess in table and table[sess][1] <= doc["taken"]
+    # own: this chat's session process is the nearest one above it. Not so where another chat took the
+    # snapshot (two chats that name the file alike overwrite each other's) or no chat is found above this
+    # script, where the session pid is gone or was handed to another process after the snapshot, or where one
+    # app-server process hosts several chats.
+    asking = find_session(table)
+    live = (asking == sess and sess in table and table[sess][1] <= doc["taken"]
             and "app-server" not in table[sess][3].split())
     lines = []
-    for pid in daemon_tops(table, patterns, sess, own_chain(table, sess)):
+    for pid in daemon_tops(table, patterns, sess, own_chain(table, asking or sess)):
         ppid, start, _cpu, cmd = table[pid][:4]
         new = start >= doc["taken"] and not (pid in old and abs(old[pid] - start) <= 1)
         lines.append("daemon pid=%d start=%d new=%d own=%d cmd=%s"

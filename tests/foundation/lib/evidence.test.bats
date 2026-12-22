@@ -765,9 +765,100 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  ]] || { echo "$status $output"; return 1; }
 }
 
+# The resolver reads the project config for the folder given too: what stops it for a step stops it there.
+@test "clean removes nothing when the settings of the folder given cannot be read, says why, and exits 0" {
+  keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
+  cp "$PROJ/SPINE.md" "$BATS_TEST_TMPDIR/good.md"; printf '\n## TestScopes\n\n- not a row\n' >>"$PROJ/SPINE.md"
+  before="$(find "$TASK" | sort)"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "$status $output $stderr"; find "$TASK"; return 1; }
+  grep -qF "the settings of $TASK cannot be read" <<<"$stderr" && grep -qF 'TestScopes' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  # No project config above the task folder: the same.
+  rm "$PROJ/SPINE.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "no config: $status $output $stderr"; return 1; }
+  grep -qF "the settings of $TASK cannot be read" <<<"$stderr" && grep -qF 'no project config' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+  cp "$BATS_TEST_TMPDIR/good.md" "$PROJ/SPINE.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  && -z "$stderr" ]] || { echo "good again: $status $output $stderr"; return 1; }
+}
+
+@test "clean removes nothing when the Task.md of the folder given cannot be read" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  keep_fixture; chmod 000 "$TASK/Task.md"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 600 "$TASK/Task.md"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+# A line such as *.log in a project's .gitignore says nothing about evidence, and the committed documents
+# cite the excerpts and screenshots it hides: clean must not take the only copy of one.
+@test "clean keeps an excerpt a general *.log line ignores, takes raw and an unmarked log, and is then silent" {
+  printf '*.log\n' >"$PROJ/.gitignore"; keep_fixture; printf 'plain\n' >"$OUT/plain.log"
+  # In raw/ even a log that begins with the header goes.
+  cp "$OUT/app.log" "$OUT/raw/copy.log"; mkdir "$OUT/raw/sub"; cp "$OUT/app.log" "$OUT/raw/sub/deep.log"
+  mkdir -p "$TASK/1.step"; printf '# Task\n' >"$TASK/1.step/Task.md"; step_drafts 1.step
+  commit_task; git -C "$PROJ" check-ignore -q "$OUT/app.log"
+  run --separate-stderr "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=7\  && -z "$stderr" ]] || { echo "$status $output $stderr"; find "$TASK"; return 1; }
+  [ -f "$OUT/app.log" ] && [ -f "$TASK/1.step/phase-evidence/phase-1/m.log" ] && [ ! -e "$OUT/plain.log" ] \
+    && [ -z "$(find "$TASK" -name raw)" ] || { find "$TASK"; return 1; }
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -z "$stderr" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "clean keeps a listed image a general line ignores and its kept.txt, and takes an unlisted one" {
+  printf '*.png\n*.txt\n' >"$PROJ/.gitignore"
+  "$EV" raw "$OUT" >/dev/null; printf 'a' >"$OUT/raw/seen.png"; "$EV" keep-image "$OUT/raw/seen.png" "$OUT" >/dev/null
+  printf 'b' >"$OUT/unseen.png"; printf 'c' >"$OUT/raw/draft.png"; cp "$OUT/kept.txt" "$OUT/raw/kept.txt"
+  # A kept.txt that lists no image of its folder holds nothing up.
+  mkdir "$TASK/plan-evidence"; cp "$OUT/kept.txt" "$TASK/plan-evidence/kept.txt"; commit_task
+  run "$EV" clean "$TASK"
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=5\  ]] || { echo "$status $output"; find "$TASK"; return 1; }
+  [ -f "$OUT/seen.png" ] && [ -f "$OUT/kept.txt" ] && [ ! -e "$OUT/unseen.png" ] && [ ! -e "$OUT/raw" ] \
+    && [ ! -e "$TASK/plan-evidence" ] || { find "$TASK"; return 1; }
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "clean keeps an ignored kept.txt whose image is committed" {
+  printf '*.txt\n' >"$PROJ/.gitignore"
+  "$EV" raw "$OUT" >/dev/null; printf 'a' >"$OUT/raw/seen.png"; "$EV" keep-image "$OUT/raw/seen.png" "$OUT" >/dev/null
+  commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/seen.png" ] && [ -f "$OUT/kept.txt" ] && [ ! -e "$OUT/raw" ] || { echo "$status $output"; find "$OUT"; return 1; }
+}
+
+@test "clean takes the evidence folder that is ignored whole and keeps the excerpt of the one that is not" {
+  printf '*.log\n**/validation-evidence/\n' >"$PROJ/.gitignore"; keep_fixture
+  "$EV" keep "$FIX/secrets.log" "$TASK/phase-evidence/phase-1" --name m >/dev/null; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] && [ -f "$TASK/phase-evidence/phase-1/m.log" ] \
+    && [ ! -e "$TASK/phase-evidence/phase-1/raw" ] || { echo "$status $output"; find "$TASK"; return 1; }
+}
+
+# git check-ignore answers "ignored" for a folder asked about from inside it when a line names only what it
+# holds: the folder itself is asked about by its name.
+@test "clean keeps an excerpt where the ignore line names what the evidence folder holds, not the folder" {
+  printf '**/validation-evidence/*\n' >"$PROJ/.gitignore"; keep_fixture; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/app.log" ] && [ ! -e "$OUT/raw" ] || { echo "$status $output"; find "$OUT"; return 1; }
+}
+
+@test "clean keeps an ignored log and image it cannot judge, and says so" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  printf '*.log\n*.png\n*.txt\n' >"$PROJ/.gitignore"; mkdir -p "$OUT"
+  printf 'x' >"$OUT/a.log"; printf 'y' >"$OUT/b.png"; : >"$OUT/kept.txt"; chmod 000 "$OUT/a.log" "$OUT/kept.txt"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 600 "$OUT/a.log" "$OUT/kept.txt"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$OUT/a.log" ] && [ -f "$OUT/b.png" ] && [ -f "$OUT/kept.txt" ] || { echo "$status $output $stderr"; find "$OUT"; return 1; }
+  grep -qF 'validation-evidence/t/a.log' <<<"$stderr" && grep -qF 'validation-evidence/t/kept.txt' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }
+}
+
 @test "clean keeps a step whose settings cannot be read, says so, and leaves the exit code alone" {
   keep_fixture; mkdir -p "$TASK/2.step"; printf '# Task\n' >"$TASK/2.step/Task.md"; step_drafts 2.step
-  printf '\n## TestScopes\n\n- not a row\n' >>"$PROJ/SPINE.md"
+  # A config of the step's own stops the resolver for the step alone.
+  printf '# Project\n\n## TestScopes\n\n- not a row\n' >"$TASK/2.step/SPINE.md"
   run --separate-stderr "$EV" clean "$TASK"
   [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=2\  ]] || { echo "$status $output $stderr"; return 1; }
   grep -qF '2.step' <<<"$stderr" || { echo "stderr: $stderr"; return 1; }

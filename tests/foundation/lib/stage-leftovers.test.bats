@@ -1064,6 +1064,36 @@ daemon pid=301 new=1 own=1" ] || { echo "$output"; return 1; }
   [[ "$output" == "daemon pid=300 "*" own=0 "* ]] || { echo "gone: $output"; return 1; }
 }
 
+# Two chats run a task of one name at once and their snapshots are one file: chat B's snap overwrites chat
+# A's, and what chat A then reads as its own is chat B's process.
+@test "no daemon is own when another chat asks than the one that took the snapshot" {
+  before; STAGE_LEFTOVERS_SESSION_PID=200 early snap --daemon "$DAEMON"
+  { row 300 210 14:00:00 "node /b/$DAEMON"; row 301 121 14:00:00 "node /a/$DAEMON"; } >>"$T/ps"
+  bare() { sed -E 's/ start=[0-9]+//; s/ cmd=.*//' <<<"$output"; }
+  STAGE_LEFTOVERS_SESSION_PID=100 run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(bare)" = "daemon pid=300 new=1 own=0
+daemon pid=301 new=1 own=0" ] || { echo "asked by A: $status $output"; return 1; }
+  STAGE_LEFTOVERS_SESSION_PID=200 run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(bare)" = "daemon pid=300 new=1 own=1
+daemon pid=301 new=1 own=0" ] || { echo "asked by B: $status $output"; return 1; }
+}
+
+@test "daemons finds the asking chat above itself and still prints the other chat's process, not own" {
+  { row 50 1 08:00:00 'terminal'; row 100 50 09:00:00 claude; row 120 100 09:00:01 'node srv'
+    row 200 50 09:00:00 claude; row 210 200 09:00:01 'node srv'; } >"$T/ps"
+  STAGE_LEFTOVERS_SESSION_PID=200 early snap --daemon "$DAEMON"
+  { row 300 210 14:00:00 "node /b/$DAEMON"; row 140 100 14:00:00 'zsh -c daemons'; row 141 140 14:00:00 'python3 -'; } >>"$T/ps"
+  STAGE_LEFTOVERS_SESSION_PID='' STAGE_LEFTOVERS_SELF=141 run --separate-stderr "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "daemon pid=300 "*" new=1 own=0 "* && -z "$stderr" ]] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "daemons with no chat above it prints own=0, not an error" {
+  before; snap --daemon "$DAEMON"
+  { row 300 121 14:00:00 "node /x/$DAEMON"; row 400 1 14:00:00 'cron'; row 401 400 14:00:00 'python3 -'; } >>"$T/ps"
+  STAGE_LEFTOVERS_SESSION_PID='' STAGE_LEFTOVERS_SELF=401 run --separate-stderr "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "daemon pid=300 "*" own=0 "* && -z "$stderr" ]] || { echo "$status $output $stderr"; return 1; }
+}
+
 @test "daemons leaves out the chain that ran it, even one a wrapper that is no shell holds" {
   before; snap --daemon "$DAEMON"
   { row 140 100 14:00:00 'env X=1'; row 141 140 14:00:00 "python3 stage-leftovers.sh daemons --daemon $DAEMON"; row 142 141 14:00:00 'ps'
