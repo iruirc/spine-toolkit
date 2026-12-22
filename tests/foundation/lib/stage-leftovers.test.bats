@@ -1064,10 +1064,22 @@ daemon pid=301 new=1 own=1" ] || { echo "$output"; return 1; }
   [[ "$output" == "daemon pid=300 "*" own=0 "* ]] || { echo "gone: $output"; return 1; }
 }
 
-@test "daemons leaves out the chain that ran it even when no shell is in it" {
+@test "daemons leaves out the chain that ran it, even one a wrapper that is no shell holds" {
   before; snap --daemon "$DAEMON"
-  { row 140 100 14:00:00 "python3 stage-leftovers.sh daemons --daemon $DAEMON"; row 141 140 14:00:00 'ps'
+  { row 140 100 14:00:00 'env X=1'; row 141 140 14:00:00 "python3 stage-leftovers.sh daemons --daemon $DAEMON"; row 142 141 14:00:00 'ps'
     row 300 121 14:00:00 "node /x/$DAEMON"; } >>"$T/ps"
-  STAGE_LEFTOVERS_SELF=141 run "$SL" daemons "$T/snap"
+  STAGE_LEFTOVERS_SELF=142 run "$SL" daemons "$T/snap"
   [ "$status" -eq 1 ] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] && [[ "$output" == "daemon pid=300 "* ]] || { echo "$output"; return 1; }
+}
+
+@test "a process that is a direct child of the session is no daemon, what runs under it is not hidden" {
+  before; row 150 100 08:00:00 'xcodebuild test -scheme NeutralRunner' >>"$T/ps"
+  early snap --daemon "$RUNNER"
+  { row 151 100 14:00:00 "python3 -c print('-scheme NeutralRunner')"; row 152 100 14:00:00 'xcodebuild test -scheme NeutralRunner'
+    row 153 150 14:00:01 'xctest App'
+    row 140 100 14:00:02 'node mcp'; row 301 140 14:00:03 'xcodebuild -scheme NeutralRunner'; } >>"$T/ps"
+  run "$SL" daemons "$T/snap"
+  [ "$status" -eq 1 ] && [ "$(wc -l <<<"$output" | tr -d ' ')" -eq 1 ] && [[ "$output" == "daemon pid=301 "*" new=1 own=1 "* ]] || { echo "$output"; return 1; }
+  run "$SL" diff "$T/snap"
+  [ "$status" -eq 1 ] && [[ "$output" == "process pid=153 "* ]] || { echo "$output"; return 1; }
 }

@@ -437,7 +437,9 @@ def daemon_tops(table, patterns, sess, skip):
     # The topmost processes whose command line holds a pattern, as plain text, that a server started:
     # not the session's own process, an ancestor of it or any claude/codex process (their command line
     # holds what the owner typed), not what hangs below a Bash-tool shell (the text of a command that
-    # named the pattern, a build the stage ran itself), and not `skip`, the chain that ran this script.
+    # named the pattern, a build the stage ran itself), not a direct child of a claude/codex process (a
+    # driver's daemon sits below a server; a command the host runs with no shell is the stage's), and not
+    # `skip`, the chain that ran this script.
     up, cur = set(), sess
     while cur in table and cur not in up:
         up.add(cur)
@@ -447,7 +449,8 @@ def daemon_tops(table, patterns, sess, skip):
         if pid in skip or pid in up or is_agent(table, pid) or not any(p in row[3] for p in patterns):
             continue
         above, child = holder(table, pid)
-        if above is None or not SHELL.match(table[child][3]):
+        # A direct child of the session is the host's own: a shell given one command replaces itself with it.
+        if above is None or (child != pid and not SHELL.match(table[child][3])):
             hits.add(pid)
     tops = []
     for pid in hits:
