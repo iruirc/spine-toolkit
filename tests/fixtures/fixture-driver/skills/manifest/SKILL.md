@@ -56,6 +56,12 @@ push biometrics camera location network_conditions
 a11y_audit visual_baseline performance
 record_replay multi_device
 
+## Daemons
+
+process = neutral-devices/dist/daemon.js
+ends = session
+status = neutral-devices status
+
 ## Procedure
 
 The text tree before a screenshot: it is an order of magnitude cheaper, and a tree answers most

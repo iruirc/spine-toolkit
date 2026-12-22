@@ -21,11 +21,11 @@ A working example is `tests/fixtures/fixture-driver/`. `scripts/lint-driver-mani
 ## The manifest skill
 
 Frontmatter `name: manifest`, so the skill resolves as `<plugin>:manifest`. The body is **data**:
-four H2 blocks and no procedure. It says so in its own first lines, so the agent that invokes it
+four H2 blocks, one more that is optional, and no procedure. It says so in its own first lines, so the agent that invokes it
 reads the blocks instead of executing them.
 
 `## Driver`, `## Targets` and at least one `## Capabilities: <target>` are required; `## Procedure`
-is optional.
+and `## Daemons` are optional.
 
 ## Declare capabilities, never calls
 
@@ -99,6 +99,61 @@ the server, the same way in either runtime.
   configuration replaces the plugin's. In Claude Code it does not — both servers run, and the tools
   appear twice, unless the two have the same command and arguments, when Claude Code suppresses the
   plugin's. There, the user's build goes into a copy of the plugin whose `.mcp.json` points at it. Nothing the driver ships names a local build.
+
+## `## Daemons`
+
+An optional block that declares the processes a driver's server keeps running **between calls**: a
+background service that outlives the tool call that started it, and that one process may share
+between every chat on the machine. Such a process is not a stage's leftover. The leftovers check that
+runs after every stage lists the processes that appeared during it and offers to stop them; without
+this block it would offer to stop the server's own service, or stay silent about a session the stage
+forgot to close. With the block, core tells the two apart: a process matching a `process` row, and
+everything started under it, is left out of that list and handled as the `ends` row says.
+
+```
+## Daemons
+
+process = neutral-devices/dist/daemon.js
+ends = session
+status = neutral-devices status
+```
+
+```
+## Daemons
+
+process = -scheme NeutralRunner
+ends = kill
+```
+
+| Row | Meaning |
+|---|---|
+| `process = <text>` | A piece of the process's command line, compared literally, not as a pattern. One row or several. At least 12 characters, so that a text such as `node` cannot hide a process that is not the driver's. |
+| `ends = session` or `ends = kill` | Exactly one. `session`: the process is shared, and only a session ends, closed with the server's own tool. `kill`: the process belongs to one chat and is stopped by its process number. |
+| `status = <command>` | At most one, and only with `ends = session`. A command that prints the open sessions with the device each uses and the project folder it was opened from. It must change nothing: core runs it only to read. |
+
+Lines in the block that do not start with `<key> =` are prose, as in `## Driver`. A key other than
+these three is a violation.
+
+**Why a `session` process is never killed.** One process may serve every chat on the machine, and
+stopping it would cut the sessions of chats that have nothing to do with this task. What a task can
+rightly end is the sessions it opened, so the orchestrator closes those and leaves the process to
+end itself.
+
+**Why the orchestrator closes a session with the connected server's own tool and not with a
+command.** A command that pins a version of the package may, when the user runs another version of
+the server, replace the shared process and cut every session on it. The tool the connected server
+exposes is the one that matches the process actually running. That is also why `status` is safe where
+a close command is not: it only reads.
+
+**`kill` is for a process one chat owns.** The orchestrator stops only a matching process that
+appeared during the stage and belongs to this chat's own process tree. A matching process of another
+chat is never touched.
+
+A `status` that starts with `npx` runs a package, and that package must be the one `.mcp.json` pins,
+version included: another version would fetch a second copy of the server. The lint checks it.
+
+A manifest without the block is valid and behaves as before. A core that predates the block does not
+read it and treats the driver as one that declares none.
 
 ## `## Targets`
 
@@ -304,6 +359,10 @@ checks that the required blocks are present, that one `namespace` row lists well
 every `## Targets` row is a bare surface from core's vocabulary declared once and a row carrying `=`
 is rejected as the retired grammar, that every target has a capabilities block and every
 capabilities block a target, that every capability is in the vocabulary and named once, and that
-`plugin.json` has a name and an object-form dependency on core. When the plugin ships `.mcp.json`,
+`plugin.json` has a name and an object-form dependency on core. When the manifest has a `## Daemons` block, it also
+checks that the block appears once, that it lists at least one `process` of 12 characters or more,
+exactly one `ends` that is `session` or `kill`, at most one `status` and only with `ends = session`,
+that no other key appears, and that a `status` run through `npx` names the package version
+`.mcp.json` pins. When the plugin ships `.mcp.json`,
 it also checks that every server key and its plugin form `plugin_<plugin>_<key>` are in `namespace`, and that
 the package `npx` runs carries an exact version.
