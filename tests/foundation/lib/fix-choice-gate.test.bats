@@ -914,13 +914,14 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
   done
 }
 
-@test "under discuss a deferred finding chosen to fix goes as at the ways prompt" {
+@test "under discuss a deferred finding chosen to fix goes by its id" {
   d="$(grep -F '**The fix choice under `discuss`.**' "$S")"
-  for f in 'a deferred finding the owner chose to fix goes as at `fix_choice_ways_prompt`' \
+  for f in 'a deferred finding the owner chose to fix goes by its id' \
            'and one the owner left as `<id>: ` and `fix_choice_leave_word`' \
            '`--checked` with the findings whose outcome is a fix'; do
     grep -qF -- "$f" <<<"$d" || { echo "discuss lost: $f"; return 1; }
   done
+  ! grep -qF 'goes as at `fix_choice_ways_prompt`' <<<"$d" || { echo "discuss: a deferred finding still goes as at the ways prompt"; return 1; }
   ! grep -qF 'at a stop where `fix_choice_ways_prompt` would carry a deferred finding' <<<"$d" || { echo "discuss: still the old rule"; return 1; }
 }
 
@@ -934,7 +935,7 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
 
 @test "under discuss a deferred finding chosen to fix keeps the way the owner chose" {
   d="$(grep -F '**The fix choice under `discuss`.**' "$S")"
-  grep -qF 'its way in the line is the one the owner chose in the discussion, else its bare id' <<<"$d" \
+  grep -qF 'goes by its id, with the way the owner chose, if any' <<<"$d" \
     || { echo "discuss: the ways-prompt rule may override the owner's way"; return 1; }
 }
 
@@ -1151,7 +1152,8 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
   for f in 'At a stop whose go-on is the close option, when no finding has a checkbox, print `fix_choice_auq_intro` and ask the single-choice question of **The close option.** in place of the window' \
            'At the rounds-spent stop with no checkbox the typed line of step 3 stands in for the window' \
            'at a stop where no finding has a checkbox and the paragraphs above send it here' \
-           'where no finding has a checkbox and so nothing can stand in it, is the word `{outcomes}` gives "stop"'; do
+           'where no finding has a checkbox and so nothing can stand in it, is the word `{outcomes}` gives "stop"' \
+           'or, under `discuss` and under `explain`, to the discussion of the leave-as-is findings, when the stop has any'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
@@ -1162,7 +1164,7 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
            'when nothing is left to go, print `fix_choice_as_is_only` with `{ids}`' \
            'when findings the Done stage closes dropped out too, `fix_choice_done_only` is printed before it' \
            'and so does the reply to `fix_choice_as_is_only`' \
-           'a bare id of a leave-as-is finding prints `fix_choice_as_is_only` again' \
+           'When the reply names some of them and no finding it names goes, a bare id of a leave-as-is finding prints `fix_choice_as_is_only` again' \
            'a bare id of a finding the Done stage closes sends it to a round'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
@@ -1189,7 +1191,9 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
 @test "an id a leave-as-is finding shares keeps the other finding's checkbox" {
   g="$(section "$S" 'Gating')"
   for f in 'A finding whose id another finding shares that carries `**Not now:**` or `**Leave as is:**` is not advised' \
-           'a leave-as-is finding that shares its id with one that is not goes wherever that one goes'; do
+           'a leave-as-is finding that shares its id with one that is not goes wherever that one goes' \
+           'a leave-as-is finding that shares its id with one that goes, goes too and is not announced as dropped' \
+           'every finding of a repeated id goes, each verbatim, for "all" a leave-as-is finding that shares its id with one that goes included'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
@@ -1221,8 +1225,10 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
     done
     key "$l" fix_choice_as_is_only | grep -qF '`<id>:' || { echo "$l: fix_choice_as_is_only names no id form"; return 1; }
     case $l in en) w='as is' ;; ru) w="$ru" ;; esac
-    for k in approved blocking incomplete rounds_spent; do
+    for k in approved blocking rounds_spent; do
       key "$l" "fix_choice_outcomes_$k" | grep -qF -- "$w" || { echo "$l fix_choice_outcomes_$k: \"all\" does not leave them out"; return 1; }
     done
+    # A round left every finding this stop shows, so none of them is a leave-as-is finding.
+    ! key "$l" fix_choice_outcomes_incomplete | grep -qF -- "$w" || { echo "$l fix_choice_outcomes_incomplete names findings the stop never shows"; return 1; }
   done
 }
