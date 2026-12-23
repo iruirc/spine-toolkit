@@ -861,24 +861,21 @@ section() {
   done
 }
 
-@test "the evidence drafts paragraph pins when clean does not run, and for which profiles it asks git first" {
+@test "the evidence drafts paragraph pins when clean does not run" {
   para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
   [ -n "$para" ] || { echo "no evidence drafts paragraph in the orchestrator"; return 1; }
   for phrase in 'At `keep`, stop' 'the commit failed: stop' \
                 'when `foreign` stopped the commit with exit 2' 'outside git or ignored' \
                 'the task'"'"'s folder lies in `DONE/` after the run' \
-                'git -C <task dir> status --porcelain -- .' \
-                'Go on only when it prints nothing' 'the task'"'"'s documents are not committed' \
                 'git -C <task dir> diff --cached --quiet X' '`cleaned files=0 bytes=<n>` is no report'; do
     grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
   done
   ! grep -qF 'AutoMove' <<<"$para" || { echo "REVIEW's stage value is named in the evidence drafts paragraph"; return 1; }
 }
 
-@test "the evidence drafts paragraph leaves Run.json out of the status check, fails on git add, and cleans a REVIEW only when approved" {
+@test "the evidence drafts paragraph fails on git add and cleans a REVIEW only when approved" {
   para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
-  for phrase in "':(exclude,glob)**/Run.json'" 'A `git add` that failed' \
-                'a `git commit` that exits with any code other than 0 and 1, are a failed commit' \
+  for phrase in 'A `git add` that failed' 'a `git commit` that exits with any code other than 0 and 1, are a failed commit' \
                 'is `APPROVED`' 'already lay in `DONE/` and got `CHANGES_REQUESTED` again'; do
     grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
   done
@@ -899,10 +896,11 @@ section() {
     && [ "$cmd" -lt "$(grep -n '^6\. ' <<<"$para" | cut -d: -f1)" ] || { echo "clean is named at: $cmd"; return 1; }
 }
 
-@test "documents a REVIEW or RESEARCH did not commit are reported only when there are drafts to speak of" {
+@test "the evidence drafts paragraph gives REVIEW and RESEARCH no commit rule of their own" {
   para="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
-  for phrase in 'only when the task folder holds an evidence folder' 'With no evidence folder say nothing'; do
-    grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph does not say: $phrase"; return 1; }
+  [ -n "$para" ] || { echo "no evidence drafts paragraph in the orchestrator"; return 1; }
+  for phrase in 'RESEARCH' 'status --porcelain'; do
+    ! grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph still says: $phrase"; return 1; }
   done
 }
 

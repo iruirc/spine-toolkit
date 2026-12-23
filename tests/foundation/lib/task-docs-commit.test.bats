@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # changed: sweep skills conventions templates workflows commands
-# The task's own documents are committed in one place, the orchestrator, after Done — never with Run.json.
+# The task's own documents are committed in one place, the orchestrator, after Done, or after REVIEW's Auto-move — never with Run.json.
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
@@ -65,4 +65,47 @@ S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
   ! git -C "$P" ls-tree -r HEAD --name-only | grep -q '/raw/' || { git -C "$P" ls-tree -r HEAD --name-only; return 1; }
   git -C "$P" ls-tree -r HEAD --name-only | grep -qx 'Tasks/ACTIVE/042/validation-evidence/t/app.log'
+}
+
+@test "REVIEW and RESEARCH leave the commit to the orchestrator, REVIEW's after Auto-move whatever the verdict" {
+  w="$(S_OF "The run's own words" | tr '\n' ' ' | tr -s ' ')"
+  for f in "the task's documents are the orchestrator's in every profile" 'REVIEW has no Done' \
+           '`last_completed_stage` is `AutoMove` or `Auto-move`' 'whatever the verdict' \
+           'a REVIEW that stopped before that is not committed' \
+           "git -C <task dir> ls-files -- <the folder's absolute path before the run>"; do
+    grep -qF -- "$f" <<<"$w" || { echo "the rule lost: $f"; return 1; }
+  done
+  for s in review research; do
+    ! grep -nE 'may commit' "$ROOT/skills/workflow-$s/SKILL.md" || { echo "workflow-$s still may commit"; return 1; }
+    grep -qF 'the orchestrator commits the task' "$ROOT/skills/workflow-$s/SKILL.md" \
+      || grep -qF 'the orchestrator does, after Done' "$ROOT/skills/workflow-$s/SKILL.md" \
+      || { echo "workflow-$s does not say who commits"; return 1; }
+  done
+}
+
+# REVIEW moves the folder with a plain mv: a commit of the new folder alone keeps the task in both places.
+@test "a commit after REVIEW's move holds the old path's removal, and an old path git never knew is left out" {
+  P="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/Moved"; mkdir -p "$P/Tasks/ACTIVE/042" "$P/Tasks/ACTIVE/043" "$P/Tasks/DONE"
+  G=(-c user.email=t@t -c user.name=t)
+  printf '# Task\n' >"$P/Tasks/ACTIVE/042/Task.md"
+  git -C "$P" init -q -b main; git -C "$P" add -A; git -C "$P" "${G[@]}" commit -qm start
+  printf '# Task\n' >"$P/Tasks/ACTIVE/043/Task.md"
+  for id in 042 043; do
+    old="$P/Tasks/ACTIVE/$id"; new="$P/Tasks/DONE/$id"
+    mv "$old" "$P/Tasks/DONE/"
+    printf '[REVIEW_STATUS] = APPROVED\n' >"$new/Review.md"
+    X=(-- . ':(exclude,glob)**/Run.json')
+    known="$(git -C "$new" ls-files -- "$old")"
+    [ -z "$known" ] || X+=("$old")
+    case "$id:${known:+known}" in 042:known|043:) ;; *) echo "$id: $known"; return 1 ;; esac
+    git -C "$new" add -A "${X[@]}"
+    git -C "$new" "${G[@]}" commit -qm docs "${X[@]}"
+    run git -C "$P" status --porcelain -- "Tasks/DONE/$id" "Tasks/ACTIVE/$id"
+    [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$id: $output"; return 1; }
+  done
+  run git -C "$P" ls-tree -r HEAD --name-only
+  [ "$output" = "Tasks/DONE/042/Review.md
+Tasks/DONE/042/Task.md
+Tasks/DONE/043/Review.md
+Tasks/DONE/043/Task.md" ] || { echo "$output"; return 1; }
 }
