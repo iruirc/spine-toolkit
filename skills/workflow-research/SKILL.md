@@ -221,7 +221,7 @@ Workflow-research **does NOT ask the user itself** — it returns control to the
 
 No pauses between stages. Workflow-research runs the stages sequentially within `stage_scope` and returns the final result to the orchestrator.
 
-Workflow-research has no per-phase commits (no phases). It may commit `Research.md`, `Review.md`, and `Done.md` autonomously without a user prompt (docs-only changes). Any flow-level wrap commit the orchestrator initiates is confirmed with the user regardless of mode.
+Workflow-research has no per-phase commits (no phases). It does not commit the task's documents: the orchestrator does, after Done, without a user prompt. What this profile commits itself is the topic report, at Done, and the experiment's code, on the experiment branch (§2c). Any flow-level wrap commit the orchestrator initiates is confirmed with the user regardless of mode.
 
 ## 5. Output Contract
 

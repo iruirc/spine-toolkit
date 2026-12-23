@@ -124,7 +124,7 @@ Manual and auto run the same way for this profile. Auto-move follows Review with
 
 No pauses. Auto-move runs immediately after Review per section 2, with no user confirmation. Workflow-review returns a single final result with auto-move already applied.
 
-Workflow-review has no phases — no per-phase commits. Workflow-review may commit `Review.md`, `Done.md`/`ChangesRequested.md`, `Questions.md`, and the `task-move` result autonomously without a user prompt (these are docs-only changes, not source code). Any flow-level wrap commit the orchestrator initiates is confirmed with the user regardless of mode — that is the orchestrator's responsibility.
+Workflow-review has no phases — no per-phase commits. Workflow-review commits nothing: the orchestrator commits the task's documents and the folder move after Auto-move, whatever the verdict, without a user prompt. Any flow-level wrap commit the orchestrator initiates is confirmed with the user regardless of mode — that is the orchestrator's responsibility.
 
 ## 5. Output Contract
 
@@ -170,4 +170,4 @@ The table lists every stop the script makes, apart from a role's handback and an
 - Does NOT read `Task.md` to determine stack/mode — everything arrives in `args`.
 - Does NOT create backups in `_archive/` — the orchestrator did so before handing off control; the paths are already in `archive_paths`.
 - Does NOT ask the user — auto-move runs after Review in both modes with no confirmation.
-- Does NOT modify production source code — only `Review.md`, `Done.md`/`ChangesRequested.md`, `Questions.md`, the folder move via `task-move`, and the generated direction blocks. Workflow-review may commit those docs-only changes autonomously without a user prompt. The orchestrator handles user-facing commit confirmation only for any flow-level wrap commit it initiates (squash, merge, push). **"Does NOT confirm with user" means "does not interrupt to ask", NOT "does not commit".**
+- Does NOT modify production source code — only `Review.md`, `Done.md`/`ChangesRequested.md`, `Questions.md`, the folder move via `task-move`, and the generated direction blocks. Does NOT commit them: the orchestrator does, after Auto-move, without a user prompt. It asks the user only about a flow-level wrap commit it initiates (squash, merge, push).

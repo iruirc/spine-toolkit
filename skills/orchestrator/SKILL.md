@@ -240,10 +240,13 @@ picture with no path is not saved: say so with key `report_attachment_not_saved`
 the orchestrator's locales hold with the text `task-new` uses. A copy that failed is told with key
 `report_attachment_copy_failed` (`{what}`, `{reason}`), held the same way.
 
-**The task's documents.** Stages commit code, and only REVIEW and RESEARCH commit what they wrote;
-the rest is the orchestrator's, once a return's `last_completed_stage` is `Done` — after `Run.json`
+**The task's documents.** Stages commit code; the task's documents are the orchestrator's in every
+profile, once a return's `last_completed_stage` is `Done` — after `Run.json`
 is deleted and a catch-up's task is back in `DONE/`, so the commit holds the folder as the run leaves
-it, `Walkthrough.md` included. A folder where `git -C <task dir> rev-parse` fails, or
+it, `Walkthrough.md` included. REVIEW has no Done: its documents are committed once the return's
+`last_completed_stage` is `AutoMove` or `Auto-move`, two spellings of one stage, whatever the verdict,
+since nothing later commits them; a REVIEW that stopped before that is not committed. `<task dir>` is
+then the folder after the move. A folder where `git -C <task dir> rev-parse` fails, or
 `check-ignore -q .` matches, is not committed: announce `info_task_docs_uncommitted` (`{path}`).
 Both checks run with `-C <task dir>`, never from the project root: when the task root is
 a repository of its own, the project's `.gitignore` listing it does not reach that repository and is
@@ -269,7 +272,10 @@ excluded like any path, but never removed — it may hold work pushed nowhere. W
 `git -C <tasks_root>/_calibration rev-parse --show-toplevel` prints, and
 `git -C <task dir> check-ignore -q <tasks_root>/_calibration` does not match, append that folder's
 absolute path to `X`: the calibration logs Done wrote go into the same commit, and nothing else
-commits them. Then run `git -C <task dir> add -A X`, then
+commits them. When the run moved the folder, as REVIEW does on `APPROVED`, and
+`git -C <task dir> ls-files -- <the folder's absolute path before the run>` prints anything, append that
+old path to `X`: without it git keeps the task in both places. When it prints nothing, leave the path
+out, since `git add` fails on a path git does not know. Then run `git -C <task dir> add -A X`, then
 `git -C <task dir> commit -m '<message>' X` — one `docs` commit by `conventions/commit-messages.md`,
 holding nothing else the index has; nothing changed, no commit. The direction files ride in that
 commit: before the add, run `<core root>/scripts/directions.sh dir <project root>`, which prints nothing
@@ -299,23 +305,14 @@ unless the step says so. `<task dir>` is the folder as the run leaves it.
    An epic's step dispatched as a run of its own is cleaned after its own Done, and the epic after its own,
    its steps included: `<task dir>` is then the epic's folder.
 3. **A folder no commit takes.** When the folder is outside git or ignored, the case
-   `info_task_docs_uncommitted` names, stop. For REVIEW and RESEARCH, which the commit above does not
-   serve, run its two checks here.
-4. **The commit.** Go on only when the task's documents are in git.
-   - Every profile but REVIEW and RESEARCH, right after the commit above: go on when the commit was made, or
-     had nothing to commit because the documents were already in git. Stop when `foreign` stopped the commit
-     with exit 2, and when the commit failed. A `git add` that failed, and a `git commit` that exits with any
-     code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the commit
-     and when there is nothing to commit; tell them apart with `git -C <task dir> diff --cached --quiet X`,
-     run after the commit. Exit 0 means nothing is staged, so there was nothing to commit: go on. Exit 1
-     means the documents are staged and the commit failed: stop.
-   - REVIEW and RESEARCH commit their own documents and report no commit. Run
-     `git -C <task dir> status --porcelain -- . ':(exclude,glob)**/Run.json'`; `Run.json` is left out because
-     it is the run's own file and no document. Go on only when it prints nothing. When it prints anything,
-     stop, and report `evidence_clean_failed` with the reason that the task's documents are not committed,
-     but only when the task folder holds an evidence folder, one of those the header of
-     `scripts/evidence.sh` lists under `check`, in itself or in a `*.step/` folder at any depth. With no
-     evidence folder say nothing: there are no drafts to speak of.
+   `info_task_docs_uncommitted` names, stop.
+4. **The commit.** Right after the commit above, go on only when the task's documents are in git: the commit
+   was made, or had nothing to commit because the documents were already there. Stop when `foreign` stopped
+   the commit with exit 2, and when the commit failed. A `git add` that failed, and a `git commit` that exits
+   with any code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the
+   commit and when there is nothing to commit; tell them apart with
+   `git -C <task dir> diff --cached --quiet X`, run after the commit. Exit 0 means nothing is staged, so there
+   was nothing to commit: go on. Exit 1 means the documents are staged and the commit failed: stop.
 5. **The command.** Run `<core root>/scripts/evidence.sh clean <task dir>`. `clean` itself leaves a step whose
    own `Task.md` says `[EVIDENCE_CLEANUP] = [keep]`.
 6. **The report.** In the final report, in this order:
