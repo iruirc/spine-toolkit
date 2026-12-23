@@ -121,7 +121,7 @@ doc_section() { # $1 = heading text
 
 @test "the skill stays within its budget and ships no locales" {
   n="$(wc -l <"$SKILL" | tr -d ' ')"
-  [ "$n" -le 200 ] || { echo "the skill runs to $n lines, budget 200"; return 1; }
+  [ "$n" -le 205 ] || { echo "the skill runs to $n lines, budget 205"; return 1; }
   [ ! -d "$ROOT/skills/task-documents/locales" ] || { echo "task-documents must not carry locales/"; return 1; }
 }
 
@@ -208,6 +208,14 @@ doc_section() { # $1 = heading text
     grep -qF -- "$f" <<<"$s" || { echo "Review.md lost: $f"; return 1; }
   done
   grep -qE '^ *\*\*Not now:\*\* .+' <<<"$s" || { echo "Review.md: no example with a Not now line"; return 1; }
+}
+
+@test "Review.md marks advice that names no change with Leave as is" {
+  s="$(doc_section 'Review.md')"
+  for f in '**Leave as is:**' '`finding-leave-as-is`' 'names no change' 'only under Minor' 'goes under `## Scope`'; do
+    grep -qF -- "$f" <<<"$s" || { echo "Review.md lost: $f"; return 1; }
+  done
+  grep -qE '^ *\*\*Leave as is:\*\* .+' <<<"$s" || { echo "Review.md: no example with a Leave as is line"; return 1; }
 }
 
 @test "a re-review carries For Done items and Done records them by id" {

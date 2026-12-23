@@ -15,10 +15,10 @@ A finding whose recommendation leaves a choice between ways carries a line `**Wa
 way as a list item, the recommended one ending in `(recommended)`; the items may be indented under a
 list-form finding, and the first line that is not one of them, a blank line included, ends them. A `**Ways:**` before any finding is not read.
 
-A finding whose recommendation asks no change now - leave it as it is, or change it when a condition
-comes - carries a line `**Not now:** <what and when>`, indented under a list-form finding or not. A
-finding's not_now is the text after its first such label, stripped, '' for an empty one, None without
-one; not_now_count counts its labels. A `**Not now:**` before any finding is not read.
+A finding whose recommendation names a change that waits for a condition carries a line
+`**Not now:** <what and when>`, indented under a list-form finding or not. A finding's not_now is the
+text after its first such label, stripped, '' for an empty one, None without one; not_now_count
+counts its labels. A `**Not now:**` before any finding is not read.
 
 A finding whose recommendation names no change carries a line `**Leave as is:** <why>`, read as a
 `**Not now:**` line is. as_is and as_is_count are its text and its count, the way not_now and

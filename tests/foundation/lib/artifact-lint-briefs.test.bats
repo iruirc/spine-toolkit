@@ -241,7 +241,7 @@ prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8"
   f="$(grep -F 'const FINDING_FORMAT = ' "$ROOT/workflow-src/prelude.js")"
   [ -n "$f" ] || { echo "prelude.js: no FINDING_FORMAT constant"; return 1; }
   [ "$(grep -c 'const FINDING_FORMAT = ' "$ROOT/workflow-src/prelude.js")" -eq 1 ] || { echo "prelude.js: FINDING_FORMAT declared more than once"; return 1; }
-  for t in '**Ways:**' '**Not now:**' '(recommended)' 'DISCOUNTS' 'CAMPAIGNS'; do
+  for t in '**Ways:**' '**Not now:**' '**Leave as is:**' 'only under Minor' '(recommended)' 'DISCOUNTS' 'CAMPAIGNS'; do
     grep -qF -- "$t" <<<"$f" || { echo "FINDING_FORMAT does not carry: $t"; return 1; }
   done
 }

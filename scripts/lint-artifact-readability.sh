@@ -27,6 +27,11 @@ set -euo pipefail
 #                Review.md only: a **Not now:** label of a finding with no text after it, more than
 #                one in a finding, or one beside a **Ways:** label (scripts/lib/review_findings.py
 #                reads it, as scripts/fix-choice.sh does); named like a finding-ways finding
+#   finding-leave-as-is
+#                Review.md only: a **Leave as is:** label of a finding with no text after it, more
+#                than one in a finding, one beside a **Ways:** or a **Not now:** label, or one on a
+#                finding under a Critical or Major heading (scripts/lib/review_findings.py reads it,
+#                as scripts/fix-choice.sh does); named like a finding-ways finding
 #   question-options
 #                an open question of a section the open-questions gate reads, with two or more
 #                options and none ending in (recommended), or with more than one: the gate offers
@@ -412,15 +417,15 @@ def finding_ways_pass(text):
 
 
 def finding_prose_ways_pass(text):
-    """A finding that lists ways in prose, with no Ways and no Not now: its text is the lines from
-    its own to the line before the next finding or heading; code spans and fences are skipped."""
+    """A finding that lists ways in prose, with no Ways, Not now or Leave as is: its text is the
+    lines from its own to the line before the next finding or heading; code spans and fences are skipped."""
     lines = text.splitlines()
     findings = read_findings(text)[0]
     repeated = repeated_ids(findings)
     starts = sorted([f.line for f in findings] + [n for n, l in enumerate(lines, 1) if HEADING.match(l)])
     patterns, out = choice_patterns(), []
     for f in findings:
-        if f.ways_line or f.not_now is not None:
+        if f.ways_line or f.not_now is not None or f.as_is is not None:
             continue
         end = next((n for n in starts if n > f.line), len(lines) + 1)
         if calques('\n'.join(lines[f.line - 1:end - 1]), patterns):
@@ -444,6 +449,26 @@ def finding_not_now_pass(text):
     return out
 
 
+def finding_as_is_pass(text):
+    out, findings = [], read_findings(text)[0]
+    repeated = repeated_ids(findings)
+    for f in findings:
+        if f.as_is is None:
+            continue
+        fid = finding_label(f, repeated)
+        if f.as_is == '':
+            out.append('finding-leave-as-is: Leave as is without text (%s)' % fid)
+        if f.as_is_count > 1:
+            out.append('finding-leave-as-is: more than one Leave as is (%s)' % fid)
+        if f.ways_line:
+            out.append('finding-leave-as-is: Leave as is with Ways (%s)' % fid)
+        if f.not_now is not None:
+            out.append('finding-leave-as-is: Leave as is with Not now (%s)' % fid)
+        if (f.section or '').lower() in ('critical', 'major'):
+            out.append('finding-leave-as-is: Leave as is on a blocking finding (%s)' % fid)
+    return out
+
+
 def question_options_pass(path, text):
     records = open_questions(path, text.splitlines(True))[0]
     return ['question-options: %s (%s)' % (p, r['id']) for r in records for p in [option_problem(r['options'], r['section'], r['text'])] if p]
@@ -459,7 +484,7 @@ for path in FILES:
     if name == 'Questions.md':
         lines += question_pass(text)
     if name == 'Review.md':
-        lines += finding_id_pass(text) + finding_ways_pass(text) + finding_prose_ways_pass(text) + finding_not_now_pass(text)
+        lines += finding_id_pass(text) + finding_ways_pass(text) + finding_prose_ways_pass(text) + finding_not_now_pass(text) + finding_as_is_pass(text)
     lines += question_options_pass(path, text)
     lines += ['calque: %s (%s)' % (label, place(heading)) for label, heading in calques(text)]
     found += ['%s: %s' % (name, line) for line in lines]
