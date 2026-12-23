@@ -50,9 +50,9 @@ fixture4() {
   grouped
   run "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 deferred=0 title=Total goes below zero' \
-    'finding id=m1 section=Minor ways=0 deferred=0 title=Label overlaps the price' \
-    'finding id=m2 section=For Done ways=0 deferred=0 title=Plan count is off')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 deferred=0 as_is=0 title=Total goes below zero' \
+    'finding id=m1 section=Minor ways=0 deferred=0 as_is=0 title=Label overlaps the price' \
+    'finding id=m2 section=For Done ways=0 deferred=0 as_is=0 title=Plan count is off')" ] || { echo "$output"; return 1; }
 }
 
 @test "list reads findings written as headings" {
@@ -67,16 +67,16 @@ fixture4() {
 MD
   run "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 title=Rounding is done twice' \
-    'finding id=M2 section=Findings ways=0 deferred=0 title=Coupon applies twice')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Rounding is done twice' \
+    'finding id=M2 section=Findings ways=0 deferred=0 as_is=0 title=Coupon applies twice')" ] || { echo "$output"; return 1; }
 }
 
 @test "list --only keeps the named findings" {
   grouped
   run "$FC" list "$R" --only m1 m2
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 deferred=0 title=Label overlaps the price' \
-    'finding id=m2 section=For Done ways=0 deferred=0 title=Plan count is off')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 deferred=0 as_is=0 title=Label overlaps the price' \
+    'finding id=m2 section=For Done ways=0 deferred=0 as_is=0 title=Plan count is off')" ] || { echo "$output"; return 1; }
 }
 
 @test "list exits 1 when the review has no finding" {
@@ -100,9 +100,9 @@ MD
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
   grep -qF 'fix-choice: 3: finding without an id' <<<"$stderr" || { echo "$stderr"; return 1; }
   grep -qF 'fix-choice: 7: duplicate id M1' <<<"$stderr" || { echo "$stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=? section=Findings ways=0 deferred=0 title=Total goes below zero' \
-    'finding id=M1 section=Findings ways=0 deferred=0 title=Coupon applies twice' \
-    'finding id=M1 section=Findings ways=0 deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=? section=Findings ways=0 deferred=0 as_is=0 title=Total goes below zero' \
+    'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Coupon applies twice' \
+    'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 }
 
 # Two findings share M1; only the second carries ways and a Not now mark.
@@ -129,20 +129,20 @@ MD
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
   grep -qF 'duplicate id M1' <<<"$stderr" || { echo "$stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 title=First' \
-    'finding id=M1 section=Findings ways=2 deferred=1 title=Second' \
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=First' \
+    'finding id=M1 section=Findings ways=2 deferred=1 as_is=0 title=Second' \
     'not_now text=after the config lands' \
     'way id=M1 recommended=0 text=rename' \
     'way id=M1 recommended=1 text=drop it' \
-    'finding id=M2 section=Findings ways=0 deferred=0 title=Third')" ] || { echo "$output"; return 1; }
+    'finding id=M2 section=Findings ways=0 deferred=0 as_is=0 title=Third')" ] || { echo "$output"; return 1; }
 }
 
 @test "list --only keeps every finding of a repeated id" {
   repeated
   run --separate-stderr "$FC" list "$R" --only M1
   [ "$status" -eq 2 ] || { echo "$status $output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 title=First' \
-    'finding id=M1 section=Findings ways=2 deferred=1 title=Second' \
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=First' \
+    'finding id=M1 section=Findings ways=2 deferred=1 as_is=0 title=Second' \
     'not_now text=after the config lands' \
     'way id=M1 recommended=0 text=rename' \
     'way id=M1 recommended=1 text=drop it')" ] || { echo "$output"; return 1; }
@@ -191,14 +191,14 @@ MD
 MD
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 title=Total goes below zero' ]
+  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Total goes below zero' ]
 }
 
 @test "a fenced block is not read" {
   printf '## Findings\n\n**M1. Total**\n\n```\n**Total goes below zero**\n**M2. Fake**\n```\n' >"$R"
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 title=Total' ]
+  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Total' ]
 }
 
 @test "list exits 2 on a missing file and on no arguments" {
@@ -226,7 +226,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 deferred=0 title=Total goes below zero' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 deferred=0 as_is=0 title=Total goes below zero' ] || { echo "$output"; return 1; }
 }
 
 @test "parse names the findings the reply names" {
@@ -303,7 +303,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 title=Total goes negative' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Total goes negative' ] || { echo "$output"; return 1; }
 }
 
 @test "a short bold check label is not a finding without an id" {
@@ -404,14 +404,14 @@ expect_parse() {
   printf '## Findings\n\n**M1 \302\267 Total goes below zero**\n' >"$R"
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 title=Total goes below zero' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Total goes below zero' ] || { echo "$output"; return 1; }
 }
 
 @test "a short bold line standing alone is a heading, not a finding" {
   printf '## Findings\n\n**Minor**\n\n**m1. Label overlaps the price**\n\n## For Done\n\n**Approve**\n' >"$R"
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Findings ways=0 deferred=0 title=Label overlaps the price' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Findings ways=0 deferred=0 as_is=0 title=Label overlaps the price' ] || { echo "$output"; return 1; }
 }
 
 # A finding whose recommendation leaves a choice lists its ways under **Ways:**, one (recommended).
@@ -443,10 +443,10 @@ MD
   ways_review
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=2 deferred=0 title=Average divides by zero' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=2 deferred=0 as_is=0 title=Average divides by zero' \
     'way id=m1 recommended=1 text=return 0.0' \
     'way id=m1 recommended=0 text=raise ValueError with a message' \
-    'finding id=m2 section=Minor ways=2 deferred=0 title=Percent divides by zero' \
+    'finding id=m2 section=Minor ways=2 deferred=0 as_is=0 title=Percent divides by zero' \
     'way id=m2 recommended=0 text=clamp the total to one' \
     'way id=m2 recommended=1 text=return 0.0')" ] || { echo "$output"; return 1; }
 }
@@ -455,7 +455,7 @@ MD
   ways_review
   run --separate-stderr "$FC" list "$R" --only m2
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m2 section=Minor ways=2 deferred=0 title=Percent divides by zero' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m2 section=Minor ways=2 deferred=0 as_is=0 title=Percent divides by zero' \
     'way id=m2 recommended=0 text=clamp the total to one' \
     'way id=m2 recommended=1 text=return 0.0')" ] || { echo "$output"; return 1; }
 }
@@ -480,7 +480,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 title=Total goes below zero' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=M1 section=Findings ways=0 deferred=0 as_is=0 title=Total goes below zero' ] || { echo "$output"; return 1; }
 }
 
 @test "the ways of a list-form finding are read from its indented sub-items" {
@@ -495,17 +495,17 @@ MD
 MD
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m2 section=Findings ways=2 deferred=0 title=Percent divides by zero' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m2 section=Findings ways=2 deferred=0 as_is=0 title=Percent divides by zero' \
     'way id=m2 recommended=1 text=return 0.0' \
     'way id=m2 recommended=0 text=raise ValueError' \
-    'finding id=m3 section=Findings ways=0 deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+    'finding id=m3 section=Findings ways=0 deferred=0 as_is=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 }
 
 @test "recommended counts only at the end of a way" {
   printf '## Findings\n\n**m1. Old API stays**\n\n**Ways:**\n- keep the (recommended) API as is\n- drop it (recommended)\n' >"$R"
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=2 deferred=0 title=Old API stays' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=2 deferred=0 as_is=0 title=Old API stays' \
     'way id=m1 recommended=0 text=keep the (recommended) API as is' \
     'way id=m1 recommended=1 text=drop it')" ] || { echo "$output"; return 1; }
 }
@@ -514,7 +514,7 @@ MD
   printf '## Findings\n\n**m1. Average divides by zero**\n\n**Ways:**\n- return 0.0 (recommended)\n- raise ValueError\n\n- the empty sample comes from the import job\n' >"$R"
   run --separate-stderr "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=2 deferred=0 title=Average divides by zero' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=2 deferred=0 as_is=0 title=Average divides by zero' \
     'way id=m1 recommended=1 text=return 0.0' \
     'way id=m1 recommended=0 text=raise ValueError')" ] || { echo "$output"; return 1; }
 }
@@ -875,11 +875,11 @@ round_plan() {
 MD
   run --separate-stderr "$FC" list "$R" --only m1 m2 m3 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 title=Renderer drops the raw path' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Renderer drops the raw path' \
     'decision id=m1 recommended=1 text=widen the shared renderer in this task' \
     'decision id=m1 recommended=0 text=keep the renderer and log the raw path' \
-    'finding id=m2 section=Minor ways=0 left=validation deferred=0 title=Label overlaps the price' \
-    'finding id=m3 section=Minor ways=0 left=done deferred=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+    'finding id=m2 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Label overlaps the price' \
+    'finding id=m3 section=Minor ways=0 left=done deferred=0 as_is=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -898,9 +898,9 @@ MD
 MD
   run "$FC" list "$R" --only m1 --plan "$P" --round 2
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
   run "$FC" list "$R" --only m1 --plan "$P" --round 1
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
 }
 
 @test "list --plan skips a ticked item and marks a finding outside the round with a dash" {
@@ -915,9 +915,9 @@ MD
 MD
   run "$FC" list "$R" --only M1 m1 m2 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 left=- deferred=0 title=Total goes below zero' \
-    'finding id=m1 section=Minor ways=0 left=done deferred=0 title=Renderer drops the raw path' \
-    'finding id=m2 section=Minor ways=0 left=- deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 left=- deferred=0 as_is=0 title=Total goes below zero' \
+    'finding id=m1 section=Minor ways=0 left=done deferred=0 as_is=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- deferred=0 as_is=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 }
 
 @test "an unticked item without a mark is left to the owner" {
@@ -930,7 +930,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=owner deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -944,7 +944,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=owner deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
   [[ "$stderr" =~ ^fix-choice:\ 10:\ unknown\ \*\*Left:\*\*\ value:\ later$ ]] || { echo "$stderr"; return 1; }
 
   round_plan <<'MD'
@@ -958,7 +958,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
   [[ "$stderr" =~ ^fix-choice:\ 11:\ \*\*Decisions:\*\*\ without\ \*\*Left:\*\*\ owner$ ]] || { echo "$stderr"; return 1; }
 
   round_plan <<'MD'
@@ -969,7 +969,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 2
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=- deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=- deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
   [[ "$stderr" =~ ^fix-choice:\ 0:\ no\ section\ Review\ fixes\ 2$ ]] || { echo "$stderr"; return 1; }
 }
 
@@ -1014,7 +1014,7 @@ MD
 MD
   run "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 title=Renderer drops the raw path' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Renderer drops the raw path' \
     'decision id=m1 recommended=0 text=keep the renderer and log the raw path')" ] || { echo "$output"; return 1; }
 }
 
@@ -1043,8 +1043,8 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --plan "$P" --round 1
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=done deferred=0 title=Label overlaps' \
-    'finding id=M1 section=Findings ways=0 left=owner deferred=0 title=Price is clipped' \
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=done deferred=0 as_is=0 title=Label overlaps' \
+    'finding id=M1 section=Findings ways=0 left=owner deferred=0 as_is=0 title=Price is clipped' \
     'decision id=M1 recommended=1 text=widen it' \
     'decision id=M1 recommended=0 text=leave it')" ] || { echo "$output"; return 1; }
   [ "$stderr" = 'fix-choice: 4: duplicate id M1' ] || { echo "$stderr"; return 1; }
@@ -1062,8 +1062,8 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --plan "$P" --round 1
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=validation deferred=0 title=Label overlaps' \
-    'finding id=M1 section=Findings ways=0 left=done deferred=0 title=Price is clipped')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=validation deferred=0 as_is=0 title=Label overlaps' \
+    'finding id=M1 section=Findings ways=0 left=done deferred=0 as_is=0 title=Price is clipped')" ] || { echo "$output"; return 1; }
   [ "$stderr" = 'fix-choice: 4: duplicate id M1' ] || { echo "$stderr"; return 1; }
 }
 
@@ -1077,8 +1077,8 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --plan "$P" --round 1
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=- deferred=0 title=Label overlaps' \
-    'finding id=M1 section=Findings ways=0 left=done deferred=0 title=Price is clipped')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Findings ways=0 left=- deferred=0 as_is=0 title=Label overlaps' \
+    'finding id=M1 section=Findings ways=0 left=done deferred=0 as_is=0 title=Price is clipped')" ] || { echo "$output"; return 1; }
   [ "$stderr" = 'fix-choice: 4: duplicate id M1' ] || { echo "$stderr"; return 1; }
 }
 
@@ -1097,8 +1097,8 @@ MD
 MD
   run "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' \
-    'finding id=m2 section=Minor ways=0 left=- deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- deferred=0 as_is=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 }
 
 @test "a section heading that holds Review fixes <n> among other words is the round's section" {
@@ -1116,8 +1116,8 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' \
-    'finding id=m2 section=Minor ways=0 left=- deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- deferred=0 as_is=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
 
   for heading in '### Phase R1 — Review fixes 1' '### R1. Review fixes 1' '## Review fixes 1 (P0)' \
     '## Phase R1 - Review fixes 1:' '## R1 — **Review fixes 1**' \
@@ -1130,7 +1130,7 @@ $heading
 MD
     run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
     [ "$status" -eq 0 ] || { echo "$heading: $output $stderr"; return 1; }
-    [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 title=Renderer drops the raw path' ] || { echo "$heading: $output"; return 1; }
+    [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$heading: $output"; return 1; }
   done
 }
 
@@ -1149,7 +1149,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
 }
 
 @test "round 1 does not read the section of Review fixes 1.2" {
@@ -1175,11 +1175,11 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=- deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=- deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
   [[ "$stderr" =~ ^fix-choice:\ 0:\ no\ section\ Review\ fixes\ 1$ ]] || { echo "$stderr"; return 1; }
   run "$FC" list "$R" --only m1 --plan "$P" --round 10
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=done deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
 }
 
 @test "an item whose id is bold or in backticks carries its mark" {
@@ -1198,10 +1198,10 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only M1 m1 m2 m3 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 left=done deferred=0 title=Total goes below zero' \
-    'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' \
-    'finding id=m2 section=Minor ways=0 left=done deferred=0 title=Label overlaps the price' \
-    'finding id=m3 section=Minor ways=0 left=validation deferred=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=M1 section=Major ways=0 left=done deferred=0 as_is=0 title=Total goes below zero' \
+    'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=done deferred=0 as_is=0 title=Label overlaps the price' \
+    'finding id=m3 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -1225,10 +1225,10 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 m2 m3 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' \
-    'finding id=m2 section=Minor ways=0 left=owner deferred=0 title=Label overlaps the price' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Label overlaps the price' \
     'decision id=m2 recommended=0 text=move the label above the price' \
-    'finding id=m3 section=Minor ways=0 left=done deferred=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+    'finding id=m3 section=Minor ways=0 left=done deferred=0 as_is=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -1248,10 +1248,10 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 title=Renderer drops the raw path' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Renderer drops the raw path' \
     'decision id=m1 recommended=1 text=widen the shared renderer in this task' \
     'decision id=m1 recommended=0 text=keep the renderer and log the raw path' \
-    'finding id=m2 section=Minor ways=0 left=validation deferred=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
+    'finding id=m2 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Label overlaps the price')" ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -1271,9 +1271,9 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 m2 m3 --plan "$P" --round 1
   [ "$status" -eq 2 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=- deferred=0 title=Renderer drops the raw path' \
-    'finding id=m2 section=Minor ways=0 left=- deferred=0 title=Label overlaps the price' \
-    'finding id=m3 section=Minor ways=0 left=done deferred=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=- deferred=0 as_is=0 title=Renderer drops the raw path' \
+    'finding id=m2 section=Minor ways=0 left=- deferred=0 as_is=0 title=Label overlaps the price' \
+    'finding id=m3 section=Minor ways=0 left=done deferred=0 as_is=0 title=Icon is a pixel off')" ] || { echo "$output"; return 1; }
   [ "$stderr" = "$(printf '%s\n' 'fix-choice: 9: finding item m1 not read: write it as "- [ ] m1. <title>"' \
     'fix-choice: 11: finding item m2 not read: write it as "- [ ] m2. <title>"')" ] || { echo "$stderr"; return 1; }
 }
@@ -1293,7 +1293,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Renderer drops the raw path' ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -1317,10 +1317,10 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 m2 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 title=Renderer drops the raw path' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Renderer drops the raw path' \
     'decision id=m1 recommended=1 text=widen the shared renderer in this task' \
     'decision id=m1 recommended=0 text=keep the renderer and log the raw path' \
-    'finding id=m2 section=Minor ways=0 left=owner deferred=0 title=Label overlaps the price' \
+    'finding id=m2 section=Minor ways=0 left=owner deferred=0 as_is=0 title=Label overlaps the price' \
     'decision id=m2 recommended=0 text=move the label above the price')" ] || { echo "$output"; return 1; }
 }
 
@@ -1343,7 +1343,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 title=Preview of the badge never ran in the driver' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Minor ways=0 left=validation deferred=0 as_is=0 title=Preview of the badge never ran in the driver' ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -1373,7 +1373,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m1 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Major ways=2 left=owner deferred=0 title=Notification text loses its line breaks' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Major ways=2 left=owner deferred=0 as_is=0 title=Notification text loses its line breaks' \
     'way id=m1 recommended=1 text=change the shared notification renderer to keep line breaks' \
     'way id=m1 recommended=0 text=wrap the text in the caller before it reaches the renderer' \
     'decision id=m1 recommended=0 text=allow changing the shared renderer in this task')" ] || { echo "$output"; return 1; }
@@ -1398,7 +1398,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only m2
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = 'finding id=m2 section=For Done ways=0 deferred=0 title=Keep the driver run in the Validation plan' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m2 section=For Done ways=0 deferred=0 as_is=0 title=Keep the driver run in the Validation plan' ] || { echo "$output"; return 1; }
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
 
@@ -1693,7 +1693,7 @@ MD
   not_now_review
   run "$FC" list "$R" --only m2
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = 'finding id=m2 section=Findings ways=0 deferred=0 title=Total is off' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m2 section=Findings ways=0 deferred=0 as_is=0 title=Total is off' ] || { echo "$output"; return 1; }
 }
 
 @test "parse marks an id named only as a reference with ref=1" {
@@ -1718,14 +1718,14 @@ MD
   not_now_review
   run "$FC" list "$R" --only s1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 deferred=1 title=Changelog promises export' \
+  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 deferred=1 as_is=0 title=Changelog promises export' \
     'not_now text=narrow the wording at the next edit of this section')" ] || { echo "$output"; return 1; }
 }
 
 @test "an indented Not now under a list-form finding is read" {
   not_now_review
   run "$FC" list "$R" --only m1
-  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=0 deferred=1 title=Label overlaps the price' \
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=0 deferred=1 as_is=0 title=Label overlaps the price' \
     'not_now text=as is')" ] || { echo "$output"; return 1; }
 }
 
@@ -1739,7 +1739,7 @@ MD
   printf '%s\n' '## Findings' '' '**Not now:** x' '' '**m1 — Limit is low**' >"$R"
   run "$FC" list "$R"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = 'finding id=m1 section=Findings ways=0 deferred=0 title=Limit is low' ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Findings ways=0 deferred=0 as_is=0 title=Limit is low' ] || { echo "$output"; return 1; }
 }
 
 @test "with --plan, deferred stands after left" {
@@ -1752,7 +1752,7 @@ MD
 MD
   run --separate-stderr "$FC" list "$R" --only s1 --plan "$P" --round 1
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 left=owner deferred=1 title=Changelog promises export' \
+  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 left=owner deferred=1 as_is=0 title=Changelog promises export' \
     'not_now text=narrow the wording at the next edit of this section')" ] || { echo "$output"; return 1; }
 }
 
@@ -1866,7 +1866,114 @@ MD
 @test "list reads Not now under a heading-form finding" {
   printf '%s\n' '## Findings' '' '### s1. Changelog promises export' '' '**Not now:** later' >"$R"
   run "$FC" list "$R"
-  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 deferred=1 title=Changelog promises export' 'not_now text=later')" ] \
+  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 deferred=1 as_is=0 title=Changelog promises export' 'not_now text=later')" ] \
+    || { echo "$output"; return 1; }
+}
+
+# A review whose m1 carries the not-now mark, whose m2 carries the leave-as-is mark and whose m3 carries neither.
+as_is_review() {
+  cat >"$R" <<'MD'
+## Findings
+
+### Minor
+
+**m1 — Label overlaps the price**
+**Not now:** move the label at the next edit of the card
+
+- **m2 — The rounding test is slow**
+  **Leave as is:** it takes two seconds and guards the total
+
+**m3 — Total is off**
+MD
+}
+
+AS_IS_M2='as_is id=m2 text=it takes two seconds and guards the total'
+
+@test "list prints as_is=1 and the as_is text right after the finding" {
+  as_is_review
+  run "$FC" list "$R" --only m2
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m2 section=Minor ways=0 deferred=0 as_is=1 title=The rounding test is slow' \
+    'as_is text=it takes two seconds and guards the total')" ] || { echo "$output"; return 1; }
+}
+
+@test "list prints as_is=0 and no as_is line without the mark" {
+  as_is_review
+  run "$FC" list "$R" --only m1 m3
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Minor ways=0 deferred=1 as_is=0 title=Label overlaps the price' \
+    'not_now text=move the label at the next edit of the card' \
+    'finding id=m3 section=Minor ways=0 deferred=0 as_is=0 title=Total is off')" ] || { echo "$output"; return 1; }
+}
+
+@test "with --plan, as_is stands after deferred" {
+  as_is_review
+  round_plan <<'MD'
+### Review fixes 1
+
+- [ ] m2 — The rounding test is slow
+  **Left:** owner
+MD
+  run --separate-stderr "$FC" list "$R" --only m2 --plan "$P" --round 1
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m2 section=Minor ways=0 left=owner deferred=0 as_is=1 title=The rounding test is slow' \
+    'as_is text=it takes two seconds and guards the total')" ] || { echo "$output"; return 1; }
+}
+
+@test "Leave as is is read under a heading-form finding, and not before a finding or in a fence" {
+  printf '%s\n' '## Findings' '' '### s1. Changelog promises export' '' '**Leave as is:** it is true' >"$R"
+  run "$FC" list "$R"
+  [ "$output" = "$(printf '%s\n' 'finding id=s1 section=Findings ways=0 deferred=0 as_is=1 title=Changelog promises export' 'as_is text=it is true')" ] \
+    || { echo "$output"; return 1; }
+  printf '%s\n' '## Findings' '' '**Leave as is:** x' '' '**m1 — Limit is low**' '' '```' '**Leave as is:** y' '```' >"$R"
+  run "$FC" list "$R"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'finding id=m1 section=Findings ways=0 deferred=0 as_is=0 title=Limit is low' ] || { echo "$output"; return 1; }
+}
+
+@test "a finding with both marks prints both lines, not_now first" {
+  printf '%s\n' '## Findings' '' '**m1 — Limit is low**' '**Leave as is:** nobody reaches it' '**Not now:** raise it later' >"$R"
+  run "$FC" list "$R"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "$(printf '%s\n' 'finding id=m1 section=Findings ways=0 deferred=1 as_is=1 title=Limit is low' \
+    'not_now text=raise it later' 'as_is text=nobody reaches it')" ] || { echo "$output"; return 1; }
+}
+
+@test "check-line rejects a line that names a leave-as-is finding bare or with a way" {
+  as_is_review
+  for line in 'm3; m2' 'm2: drop the test'; do
+    run "$FC" check-line "$R" <<<"$line"
+    [ "$status" -eq 4 ] || { echo "$line: $status $output"; return 1; }
+    [ "$output" = "$AS_IS_M2" ] || { echo "$line: $output"; return 1; }
+  done
+}
+
+@test "check-line accepts leave, a reference and a checked leave-as-is finding" {
+  as_is_review
+  for line in 'm2: leave' 'm3: the same guard as m2 in the parser'; do
+    run "$FC" check-line "$R" <<<"$line"
+    [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$line: $status $output"; return 1; }
+  done
+  run "$FC" check-line "$R" --checked m2 <<<'m2: drop the test'
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "check-line prints an id with both marks once, as deferred" {
+  printf '%s\n' '## Findings' '' '**M1. First**' '**Leave as is:** why' '**Not now:** later' >"$R"
+  run "$FC" check-line "$R" <<<'M1'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'deferred id=M1 text=later' ] || { echo "$output"; return 1; }
+  printf '%s\n' '## Findings' '' '**M1. First**' '' '**Leave as is:** why' '' '**M1. Second**' '' '**Not now:** later' >"$R"
+  run --separate-stderr "$FC" check-line "$R" <<<'M1'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = 'deferred id=M1 text=later' ] || { echo "$output"; return 1; }
+}
+
+@test "check-line lists deferred and as_is ids in the order of the line, then unknown" {
+  as_is_review
+  run "$FC" check-line "$R" <<<'m2 m1 m7'
+  [ "$status" -eq 4 ] || { echo "$status $output"; return 1; }
+  [ "$output" = "$(printf '%s\n' "$AS_IS_M2" 'deferred id=m1 text=move the label at the next edit of the card' 'unknown token=m7')" ] \
     || { echo "$output"; return 1; }
 }
 

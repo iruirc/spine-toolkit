@@ -5,9 +5,11 @@
 # How a reply names, leaves and gives words to ids: scripts/lib/fix_reply.py (the rules are described below).
 #
 # Usage: scripts/fix-choice.sh list <Review.md> [--only <id>…] [--plan <Plan.md> --round <n>]
-#          One line per finding, "finding id=<id> section=<section> ways=<N> deferred=<0|1> title=<title>";
-#          deferred=1 when it carries **Not now:**, and then the next line is "not_now text=<text>",
-#          the text after the label; then one line per way its **Ways:** label lists,
+#          One line per finding, "finding id=<id> section=<section> ways=<N> deferred=<0|1> as_is=<0|1>
+#          title=<title>" (one line); deferred=1 when it carries **Not now:**, and then the next line is
+#          "not_now text=<text>", the text after the label; as_is=1 when it carries **Leave as is:**, and
+#          then "as_is text=<text>" follows, after the not_now line of a finding with both;
+#          then one line per way its **Ways:** label lists,
 #          "way id=<id> recommended=<0|1> text=<text>" (ways=0 and no way line without the label); a bold
 #          finding without an id is printed with id=?, so "all" can still take it; findings that share
 #          an id are printed each on its own line; --only keeps the findings it names.
@@ -90,17 +92,20 @@
 #          (the offered line on stdin)
 #          Checks the line the orchestrator offers before it prints it. Reads it as parse does, without
 #          --prompt, and prints "deferred id=<id> text=<not now>" for each finding with **Not now:**
-#          the line names (an id findings share, when any of them has it, with the first one's text) - bare or with a way - in the order of its first mention, then parse's
+#          the line names (an id findings share, when any of them has it, with the first one's text) - bare
+#          or with a way - and "as_is id=<id> text=<why>" for each with **Leave as is:**, by the same rules;
+#          an id with both marks, on one finding or across those that share it, is printed once, as
+#          deferred. These lines stand in the order of each id's first mention, then parse's
 #          "unknown token=<t>" lines. A finding the line leaves, or does not name, is fine. --checked
-#          names the ids the owner checked: a finding with **Not now:** whose id is among them is not
-#          printed as deferred and does not make exit 4, bare or with a way, because the owner asked
+#          names the ids the owner checked: a finding with either mark whose id is among them is not
+#          printed and does not make exit 4, bare or with a way, because the owner asked
 #          for it. A --checked id matches only an id of the review written the same way, case included; one
-#          that matches none is ignored, so a mistyped id never lets a deferred finding through.
+#          that matches none is ignored, so a mistyped id never lets a marked finding through.
 #          The flags come in any order; --checked with no id is usage, as --only is.
-#          A finding the line names only as references is not deferred: a round never takes it for that
+#          A finding the line names only as references is not printed: a round never takes it for that
 #          (skills/orchestrator/SKILL.md, step 5).
-#          Exit 0 nothing deferred named and nothing unknown, an empty line included; 4 a deferred
-#          finding named, whatever else; 3 something unknown; 2 usage, a missing file.
+#          Exit 0 no marked finding named and nothing unknown, an empty line included; 4 a deferred
+#          or leave-as-is finding named, whatever else; 3 something unknown; 2 usage, a missing file.
 #        scripts/fix-choice.sh pending <Plan.md>
 #          "true" when an unticked item of any "Review fixes <n>" section carries a line
 #          "→ Validation" (scripts/lib/round_notes.py), else "false"; a missing Plan.md is "false".
@@ -334,10 +339,13 @@ if cmd == 'list':
         fid = f.id or '?'
         note = marks.get(k)
         left = '' if plan is None else ' left=%s' % (note.left if note else '-')
-        print('finding id=%s section=%s ways=%d%s deferred=%d title=%s'
-              % (fid, f.section, len(f.ways), left, int(f.not_now is not None), f.title))
+        print('finding id=%s section=%s ways=%d%s deferred=%d as_is=%d title=%s'
+              % (fid, f.section, len(f.ways), left, int(f.not_now is not None),
+                 int(f.as_is is not None), f.title))
         if f.not_now is not None:
             print('not_now text=%s' % f.not_now)
+        if f.as_is is not None:
+            print('as_is text=%s' % f.as_is)
         for w in f.ways:
             print('way id=%s recommended=%d text=%s' % (fid, int(w.recommended), w.text))
         for d in (note.decisions if note else ()):
@@ -353,18 +361,22 @@ if prompt is not None:
         print('dropped text=%s' % line)
 result = read_reply(reply, ids, letters)
 if cmd == 'check-line':
-    # An id is deferred when any finding with it carries **Not now:**; the first such gives the text.
-    not_now = {}
-    for f in findings:
-        if f.id and f.not_now is not None:
-            not_now.setdefault(f.id, f.not_now)
-    deferred = [i for i in result.named if i not in result.leaves and i not in checked
-                and i not in result.refs_only and i in not_now]
-    for i in deferred:
-        print('deferred id=%s text=%s' % (i, not_now[i]))
+    # An id is deferred when any finding with it carries **Not now:**, else as_is when any carries
+    # **Leave as is:**; the first finding with that mark gives the text.
+    marked = {}
+    for kind, field in (('deferred', 'not_now'), ('as_is', 'as_is')):
+        for f in findings:
+            text = getattr(f, field)
+            if f.id and text is not None:
+                marked.setdefault(f.id, (kind, text))
+    refused = [i for i in result.named if i not in result.leaves and i not in checked
+               and i not in result.refs_only and i in marked]
+    for i in refused:
+        kind, text = marked[i]
+        print('%s id=%s text=%s' % (kind, i, text))
     for t in result.unknown:
         print('unknown token=%s' % t)
-    sys.exit(4 if deferred else 3 if result.unknown else 0)
+    sys.exit(4 if refused else 3 if result.unknown else 0)
 for i in result.named:
     if i in result.leaves:
         print('leave id=%s' % i)

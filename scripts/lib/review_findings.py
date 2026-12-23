@@ -20,6 +20,10 @@ comes - carries a line `**Not now:** <what and when>`, indented under a list-for
 finding's not_now is the text after its first such label, stripped, '' for an empty one, None without
 one; not_now_count counts its labels. A `**Not now:**` before any finding is not read.
 
+A finding whose recommendation names no change carries a line `**Leave as is:** <why>`, read as a
+`**Not now:**` line is. as_is and as_is_count are its text and its count, the way not_now and
+not_now_count are.
+
 Read by scripts/fix-choice.sh and scripts/lint-artifact-readability.sh.
 """
 
@@ -28,7 +32,8 @@ import re
 
 LABEL = r'(?:[A-Z]{1,2}|[a-z])\d{1,2}'
 
-Finding = collections.namedtuple('Finding', 'id section title line ways ways_line not_now not_now_count')
+Finding = collections.namedtuple(
+    'Finding', 'id section title line ways ways_line not_now not_now_count as_is as_is_count')
 Way = collections.namedtuple('Way', 'text recommended line')
 
 _SEP = r'\s*(?:[.:]|—|-|\u00b7)\s+'
@@ -42,6 +47,7 @@ _BOLD_LABEL = re.compile(r'^\*\*[^*\n]{1,40}:\*\*')
 _BOLD_SPAN = re.compile(r'^\*\*([^*\n]+)\*\*(.?)')
 _WAYS = '**Ways:**'
 _NOT_NOW = '**Not now:**'
+_AS_IS = '**Leave as is:**'
 _WAY_ITEM = re.compile(r'^[-*+]\s+(.*)$')
 _RECOMMENDED = '(recommended)'
 LABEL_MAX_WORDS = 3
@@ -117,11 +123,11 @@ def read(text):
     """The findings of a Review.md and the problems met on the way.
 
     Returns (findings, problems): findings in file order, a repeat of an id included, each a finding
-    of its own with its own ways and not_now, its line also a `duplicate id <id>` problem; a bold
+    of its own with its own ways, not_now and as_is, its line also a `duplicate id <id>` problem; a bold
     finding without an id among them with id None; problems as (line, message) with message
     `finding without an id` or `duplicate id <id>`. A finding's ways are a tuple of Way, empty
-    without a `**Ways:**` line, and ways_line is that line's number, 0 without one; not_now and
-    not_now_count as the module says.
+    without a `**Ways:**` line, and ways_line is that line's number, 0 without one; not_now,
+    not_now_count, as_is and as_is_count as the module says.
     """
     findings, problems, seen = [], [], set()
     area = section = None
@@ -130,6 +136,7 @@ def read(text):
     cur = None      # index of the finding the lines below belong to
     ways = {}       # finding index -> (line of **Ways:**, [Way])
     not_now = {}    # finding index -> [text of each **Not now:**]
+    as_is = {}      # finding index -> [text of each **Leave as is:**]
     skip = 0        # lines up to this number were read as the items of a **Ways:** label
 
     def add(fid, title, n):
@@ -137,7 +144,7 @@ def read(text):
         if fid in seen:
             problems.append((n, 'duplicate id %s' % fid))
         seen.add(fid)
-        findings.append(Finding(fid, section, title, n, (), 0, None, 0))
+        findings.append(Finding(fid, section, title, n, (), 0, None, 0, None, 0))
         cur = len(findings) - 1
 
     lines = text.splitlines()
@@ -186,6 +193,9 @@ def read(text):
         if unlisted.startswith(_NOT_NOW) and cur is not None:
             not_now.setdefault(cur, []).append(unlisted[len(_NOT_NOW):].strip())
             continue
+        if unlisted.startswith(_AS_IS) and cur is not None:
+            as_is.setdefault(cur, []).append(unlisted[len(_AS_IS):].strip())
+            continue
         if line[:1].isspace():
             continue
         body = _LIST.sub('', line, count=1)
@@ -197,10 +207,13 @@ def read(text):
         elif not _label(body):
             problems.append((n, 'finding without an id'))
             span = _BOLD_SPAN.match(body)
-            findings.append(Finding(None, section, _plain(span.group(1) if span else body), n, (), 0, None, 0))
+            findings.append(Finding(None, section, _plain(span.group(1) if span else body), n, (), 0, None, 0,
+                                    None, 0))
             cur = len(findings) - 1
     for i, (n, items) in ways.items():
         findings[i] = findings[i]._replace(ways=tuple(items), ways_line=n)
     for i, texts in not_now.items():
         findings[i] = findings[i]._replace(not_now=texts[0], not_now_count=len(texts))
+    for i, texts in as_is.items():
+        findings[i] = findings[i]._replace(as_is=texts[0], as_is_count=len(texts))
     return findings, problems
