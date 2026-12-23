@@ -868,6 +868,54 @@ as_is_expect() { # $1 = the message after the class
   done
 }
 
+# $1 = the lines between ## Findings and the finding M2, which carries Leave as is.
+as_is_grouped() {
+  write Review.md <<MD
+[REVIEW_STATUS] = CHANGES_REQUESTED
+
+## Findings
+
+$1
+
+**M2 — The threshold has no test**
+
+**Impact:** a lowered threshold goes unnoticed.
+**Leave as is:** the test takes a minute
+MD
+}
+
+@test "Leave as is under a severity written as a bold line is on a blocking finding" {
+  for g in '**Critical**' '**Major:**' '- **Major**:' '**Critical (Must Fix)**' "$(printf '%s\n' '**Minor**' '' '**Major**')"; do
+    as_is_grouped "$g"
+    as_is_expect 'Leave as is on a blocking finding (M2)' || { echo "group: $g"; return 1; }
+  done
+}
+
+@test "a sub-heading inside Major keeps its findings blocking" {
+  for g in "$(printf '%s\n' '### Major' '' '#### Checkout')" "$(printf '%s\n' '### Major' '' '#### Checkout' '' '#### Cart')" \
+           "$(printf '%s\n' '### Major' '' '**Checkout screen**')"; do
+    as_is_grouped "$g"
+    as_is_expect 'Leave as is on a blocking finding (M2)' || { echo "group: $g"; return 1; }
+  done
+}
+
+@test "a later group ends a blocking one" {
+  for g in "$(printf '%s\n' '### Major' '' '### Discussion')" "$(printf '%s\n' '**Major**' '' '**Minor**')" \
+           "$(printf '%s\n' '**Major**' '' '### Notes')" "$(printf '%s\n' '**Major**' '' '**Style notes**')" \
+           "$(printf '%s\n' '### Major' '' '**Minor**')" "$(printf '%s\n' '### Major' '' '#### Low')" \
+           "$(printf '%s\n' '### Major' '' '#### Checkout' '' '### Discussion')"; do
+    as_is_grouped "$g"
+    run "$LINT" "$TASK/Review.md"
+    ! grep -qF 'on a blocking finding' <<<"$output" || { echo "group: $g: $output"; return 1; }
+  done
+}
+
+@test "a bold label with text after it inside a finding is no severity group" {
+  as_is_grouped "$(printf '%s\n' '### Minor' '' '**m1 — Label overlaps**' '' '**Major:** only on the smallest screen')"
+  run "$LINT" "$TASK/Review.md"
+  ! grep -qF 'on a blocking finding' <<<"$output" || { echo "$output"; return 1; }
+}
+
 @test "one Leave as is with text under Minor is silent" {
   as_is_lint_review '**Leave as is:** the threshold cannot be checked without these tests'
   run "$LINT" "$TASK/Review.md"

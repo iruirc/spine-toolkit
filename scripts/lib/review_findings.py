@@ -24,6 +24,11 @@ A finding whose recommendation names no change carries a line `**Leave as is:** 
 `**Not now:**` line is. as_is and as_is_count are its text and its count, the way not_now and
 not_now_count are.
 
+A finding's severity is the innermost group it stands in, as written, None outside one: a heading, or a
+bold line standing for one, that opens with a severity word (Critical, Major, Minor and the like). A
+heading of the group's level or above ends it, a deeper one does not; any heading or bold group line
+ends a group a bold line opened. section stays the last heading alone.
+
 Read by scripts/fix-choice.sh and scripts/lint-artifact-readability.sh.
 """
 
@@ -33,7 +38,7 @@ import re
 LABEL = r'(?:[A-Z]{1,2}|[a-z])\d{1,2}'
 
 Finding = collections.namedtuple(
-    'Finding', 'id section title line ways ways_line not_now not_now_count as_is as_is_count')
+    'Finding', 'id section title line ways ways_line not_now not_now_count as_is as_is_count severity')
 Way = collections.namedtuple('Way', 'text recommended line')
 
 _SEP = r'\s*(?:[.:]|—|-|\u00b7)\s+'
@@ -51,6 +56,10 @@ _AS_IS = '**Leave as is:**'
 _WAY_ITEM = re.compile(r'^[-*+]\s+(.*)$')
 _RECOMMENDED = '(recommended)'
 LABEL_MAX_WORDS = 3
+_SEVERITY = re.compile(r'(?:critical|blocker|high|major|medium|minor|low|suggestions?|nits?)\b', re.IGNORECASE)
+# A bold line that opens a group: nothing after it but a colon.
+_BOLD_GROUP = re.compile(r'^\*\*([^*\n]+?)(:?)\*\*\s*(:?)\s*$')
+_BOLD_LEVEL = 7      # below every heading, so any heading ends a group a bold line opened
 _SECTIONS = {'findings': None, 'for done': 'For Done'}
 
 
@@ -139,12 +148,23 @@ def read(text):
     as_is = {}      # finding index -> [text of each **Leave as is:**]
     skip = 0        # lines up to this number were read as the items of a **Ways:** label
 
+    groups = []     # (level, text) of the severity groups open here, the innermost last
+
+    def severity():
+        return groups[-1][1] if groups else None
+
+    def group(level, text):
+        while groups and groups[-1][0] >= level:
+            groups.pop()
+        if _SEVERITY.match(text):
+            groups.append((level, text))
+
     def add(fid, title, n):
         nonlocal cur
         if fid in seen:
             problems.append((n, 'duplicate id %s' % fid))
         seen.add(fid)
-        findings.append(Finding(fid, section, title, n, (), 0, None, 0, None, 0))
+        findings.append(Finding(fid, section, title, n, (), 0, None, 0, None, 0, severity()))
         cur = len(findings) - 1
 
     lines = text.splitlines()
@@ -167,6 +187,7 @@ def read(text):
             if key in _SECTIONS:
                 area, depth = key, level
                 section = _SECTIONS[key] or 'Findings'
+                groups.clear()
                 continue
             if area is not None and level <= depth:
                 hit = _heading(title) if level == depth else None
@@ -181,6 +202,7 @@ def read(text):
                 add(hit[0], hit[1], n)
             elif area == 'findings':
                 section = _plain(title)
+                group(level, section)
             continue
         if area is None:
             continue
@@ -204,11 +226,15 @@ def read(text):
         hit = _bold(body)
         if hit:
             add(hit[0], hit[1], n)
+        elif _BOLD_GROUP.match(body) and _label(body):
+            m = _BOLD_GROUP.match(body)
+            if _SEVERITY.match(m.group(1)) or not (m.group(2) or m.group(3)):
+                group(_BOLD_LEVEL, _plain(m.group(1)))
         elif not _label(body):
             problems.append((n, 'finding without an id'))
             span = _BOLD_SPAN.match(body)
             findings.append(Finding(None, section, _plain(span.group(1) if span else body), n, (), 0, None, 0,
-                                    None, 0))
+                                    None, 0, severity()))
             cur = len(findings) - 1
     for i, (n, items) in ways.items():
         findings[i] = findings[i]._replace(ways=tuple(items), ways_line=n)

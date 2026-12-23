@@ -30,9 +30,8 @@ set -euo pipefail
 #   finding-leave-as-is
 #                Review.md only: a **Leave as is:** label of a finding with no text after it, more
 #                than one in a finding, one beside a **Ways:** or a **Not now:** label, or one on a
-#                finding under a heading whose first word is Critical or Major
-#                (scripts/lib/review_findings.py reads it, as scripts/fix-choice.sh does); named like
-#                a finding-ways finding
+#                finding in a group, a heading or a bold line, whose first word is Critical or Major
+#                (scripts/lib/review_findings.py reads both); named like a finding-ways finding
 #   question-options
 #                an open question of a section the open-questions gate reads, with two or more
 #                options and none ending in (recommended), or with more than one: the gate offers
@@ -450,8 +449,8 @@ def finding_not_now_pass(text):
     return out
 
 
-# A heading may say more after the severity: Critical (Must Fix), Major issues.
-BLOCKING_SECTION = re.compile(r'(?:critical|major)\b', re.IGNORECASE)
+# A group may say more after the severity: Critical (Must Fix), Major issues.
+BLOCKING = re.compile(r'(?:critical|major)\b', re.IGNORECASE)
 
 
 def finding_as_is_pass(text):
@@ -469,7 +468,7 @@ def finding_as_is_pass(text):
             out.append('finding-leave-as-is: Leave as is with Ways (%s)' % fid)
         if f.not_now is not None:
             out.append('finding-leave-as-is: Leave as is with Not now (%s)' % fid)
-        if BLOCKING_SECTION.match(f.section or ''):
+        if BLOCKING.match(f.severity or ''):
             out.append('finding-leave-as-is: Leave as is on a blocking finding (%s)' % fid)
     return out
 
