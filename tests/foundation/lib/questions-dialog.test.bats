@@ -189,9 +189,21 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   ! grep -qF '"owner, <ISO date>:' <<<"$p" || { echo "the evidence is still a quoted argument"; return 1; }
 }
 
-@test "fix choice under discuss: nothing to fix at CHANGES_REQUESTED asks no confirmation" {
+@test "fix choice under discuss: nothing to fix where Review is not approved asks the close question again" {
   p="$(para '**The fix choice under `discuss`.**')"
-  has "$p" 'no line is offered' 'the discussion starts again from the first finding'
+  has "$p" 'except at a stop whose go-on is the close option, which has none: there no line is offered, `fix_choice_blocking_needs_fix` is printed, and the question of **The close option.** is asked again' \
+    '`fix_choice_auq_action_name_findings` there clears every outcome and starts the discussion from the first finding'
+  # A restart by itself leaves the close, which the printed key names, off the screen.
+  ! grep -qF 'the discussion starts again from the first finding' <<<"$p" || { echo "the discussion still restarts by itself"; return 1; }
+  has "$(para '**The close option.**')" 'a typed reply, or a discussion under `discuss` or under `explain`, that sends no finding to a round'
+}
+
+@test "fix choice under explain: nothing to fix asks the close question again, and only the review button restarts" {
+  p="$(para '**The fix choice under `explain`.**')"
+  has "$p" 'At a stop whose go-on is the close option a `{line}` with no finding to fix prints `fix_choice_blocking_needs_fix` and asks the question of **The close option.** again, as under `discuss`' \
+    '`explain_fix_confirm_review` clears every outcome and starts the discussion again from the first finding'
+  [ "$(grep -oF 'starts the discussion again from the first finding' <<<"$p" | wc -l)" -eq 1 ] \
+    || { echo "something beside the review button restarts the discussion"; return 1; }
 }
 
 @test "fix choice under discuss: a waiting finding left goes into the line, so the record sees it" {
@@ -405,14 +417,12 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   has "$p" 'every finding one a later stage closes or a leave-as-is finding' \
     'with one exception: at a stop whose go-on is the close option they ask the question of **The close option.**' \
     'the typed line that stands in at the rounds-spent stop included' \
-    '`fix_choice_auq_action_name_findings` there opens the discussion of the leave-as-is findings' \
-    'at a stop where no finding has a checkbox the question of **The close option.** is asked again instead'
+    '`fix_choice_auq_action_name_findings` there opens the discussion of the leave-as-is findings'
   # Review is not APPROVED at the done-only stop and at the rounds-spent stop either, and neither asks it.
   ! grep -qF 'at a stop where Review is not `APPROVED` they ask' <<<"$p" || { echo "the exception takes in stops with another go-on"; return 1; }
   # A repeated id makes list exit 2, and that stop keeps the typed line, so the discussion has no rule for it.
   ! grep -qF 'another finding with the same id' <<<"$p" || { echo "a rule for an id the discussion never meets"; return 1; }
   has "$(para '**The close option.**')" 'when the stop has any and `list` gave neither exit 2 nor a line with `id=?`, which keep the typed line'
-  has "$(para '**The fix choice under `explain`.**')" 'or asks the question of **The close option.** again where no finding has a checkbox'
 }
 
 @test "fix choice under explain: a leave-as-is finding has no bare fix and no skip" {
