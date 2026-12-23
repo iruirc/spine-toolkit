@@ -369,6 +369,11 @@ expect_parse() {
   expect_parse "m2, m1 $(unescape '\u2014') fix the test" 'named id=m2 bare=0' 'named id=m1 bare=0'
 }
 
+@test "parse keeps the words after an id from the ids before a semicolon" {
+  grouped
+  expect_parse 'm1; m2: rename' 'named id=m1 bare=1' 'named id=m2 bare=0'
+}
+
 @test "parse gives the words before the first id to every id" {
   grouped
   expect_parse 'fix m1 m2' 'named id=m1 bare=0' 'named id=m2 bare=0'

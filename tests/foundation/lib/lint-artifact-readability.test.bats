@@ -863,6 +863,7 @@ as_is_expect() { # $1 = the message after the class
 @test "one Leave as is with text under Minor is silent" {
   as_is_lint_review '**Leave as is:** the threshold cannot be checked without these tests'
   run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   ! grep -qF 'finding-leave-as-is' <<<"$output" || { echo "$output"; return 1; }
 }
 

@@ -450,7 +450,7 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
   for l in en ru; do
     grep -qx '## fix_choice_done_closes_hint' "$L/$l.md" || { echo "$l: no fix_choice_done_closes_hint"; return 1; }
     key "$l" fix_choice_done_closes_hint | grep -qF 'Done' || { echo "$l: the hint names no Done"; return 1; }
-    key "$l" fix_choice_done_closes_hint | grep -qF '`<id>:' || { echo "$l: the hint names no id form"; return 1; }
+    key "$l" fix_choice_done_closes_hint | grep -qF '<id>:' || { echo "$l: the hint names no id form"; return 1; }
   done
 }
 
@@ -756,9 +756,9 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
 }
 
 @test "the other-way hint names every finding to fix and the way for the one that departs" {
-  key en fix_choice_other_way_hint | grep -qF 'name every finding to fix, and give the way for the one that departs from its recommended way' \
+  key en fix_choice_other_way_hint | grep -qF 'name every finding to fix, separated by `;`, and write the way right after the id of the one that departs from its recommended way, as `<id>; <id>: the way`.' \
     || { echo "en: fix_choice_other_way_hint"; return 1; }
-  key ru fix_choice_other_way_hint | grep -qF "$(unescape '\u0443\u043a\u0430\u0436\u0438 \u0441\u043f\u043e\u0441\u043e\u0431 \u0434\u043b\u044f \u0442\u043e\u0439, \u0447\u0442\u043e \u043e\u0442\u0445\u043e\u0434\u0438\u0442 \u043e\u0442 \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u043e\u0432\u0430\u043d\u043d\u043e\u0433\u043e')" \
+  key ru fix_choice_other_way_hint | grep -qF "$(unescape '\u0447\u0435\u0440\u0435\u0437 `;`, \u0438 \u043d\u0430\u043f\u0438\u0448\u0438 \u0441\u043f\u043e\u0441\u043e\u0431 \u0441\u0440\u0430\u0437\u0443 \u043f\u043e\u0441\u043b\u0435 id \u0442\u043e\u0439, \u0447\u0442\u043e \u043e\u0442\u0445\u043e\u0434\u0438\u0442 \u043e\u0442 \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u043e\u0432\u0430\u043d\u043d\u043e\u0433\u043e, \u0432 \u0432\u0438\u0434\u0435 `<id>; <id>: \u0441\u043f\u043e\u0441\u043e\u0431`.')" \
     || { echo "ru: fix_choice_other_way_hint"; return 1; }
 }
 
@@ -1218,7 +1218,7 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
   ru="$(unescape '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c')"
   for l in en ru; do
     [ -n "$(key "$l" fix_choice_reason_as_is | sed '/^$/d')" ] || { echo "$l: no fix_choice_reason_as_is"; return 1; }
-    key "$l" fix_choice_as_is_hint | grep -qF '`<id>:' || { echo "$l: the hint names no id form"; return 1; }
+    key "$l" fix_choice_as_is_hint | grep -qF '<id>:' || { echo "$l: the hint names no id form"; return 1; }
     key "$l" info_fix_choice_as_is_only | grep -qx '{findings}' || { echo "$l: info_fix_choice_as_is_only has no line of findings"; return 1; }
     for k in info_fix_choice_as_is_dropped fix_choice_as_is_only; do
       key "$l" "$k" | grep -qF '{ids}' || { echo "$l $k: no {ids}"; return 1; }
@@ -1231,4 +1231,28 @@ info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
     # A round left every finding this stop shows, so none of them is a leave-as-is finding.
     ! key "$l" fix_choice_outcomes_incomplete | grep -qF -- "$w" || { echo "$l fix_choice_outcomes_incomplete names findings the stop never shows"; return 1; }
   done
+}
+
+# An id list with no breaker shares its text, so a hint without `;` would give one finding's fix to all.
+@test "the hints that ask for a message say how to separate the findings" {
+  for l in en ru; do
+    for k in fix_choice_as_is_hint fix_choice_done_closes_hint fix_choice_other_way_hint; do
+      for f in '`;`' '`<id>; <id>: '; do
+        key "$l" "$k" | grep -qF -- "$f" || { echo "$l $k lost: $f"; return 1; }
+      done
+    done
+    key "$l" info_fix_choice_as_is_only | grep -qF '`<id>: ' || { echo "$l: info_fix_choice_as_is_only names no way to have one fixed"; return 1; }
+  done
+}
+
+@test "a typed request that names a leave-as-is finding by its bare id starts no empty round" {
+  g="$(section "$S" 'Gating')"
+  r="$(grep -F -- '- A typed request — "fix review 001 m1 m2"' <<<"$g")"
+  n="$(grep '^At the `manual` `APPROVED` stop, and at a `CHANGES_REQUESTED` stop shown as it' <<<"$g")"
+  for f in 'is read as a typed reply of step 5' 'a leave-as-is finding it names with `bare=1` drops out'; do
+    grep -qF -- "$f" <<<"$r" || { echo "the typed request lost: $f"; return 1; }
+    grep -qF -- "$f" <<<"$n" || { echo "the no-window paragraph lost: $f"; return 1; }
+  done
+  grep -qF 'with no finding left to go no round starts. Otherwise it goes to `run-file.sh add-decision`' <<<"$r" \
+    || { echo "the round still starts whatever drops out"; return 1; }
 }

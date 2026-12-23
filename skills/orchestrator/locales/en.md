@@ -616,10 +616,10 @@ The reply you can send as it is:
 {line}
 
 ## fix_choice_done_closes_hint
-A finding the Done stage closes has no checkbox: Done does what is said above without a round. To have a fix round do more for it, or to give the confirmation or choice its item waits for, send a message instead of answering here: name every finding to fix, and write its id with what to do, as `<id>: what to do`.
+A finding the Done stage closes has no checkbox: Done does what is said above without a round. To have a fix round do more for it, or to give the confirmation or choice its item waits for, send a message instead of answering here: name every finding to fix, separated by `;`, and write what to do right after the id it is for, as `<id>; <id>: what to do`.
 
 ## fix_choice_other_way_hint
-To fix a finding in a way other than the recommended one, send a message instead of answering here: name every finding to fix, and give the way for the one that departs from its recommended way.
+To fix a finding in a way other than the recommended one, send a message instead of answering here: name every finding to fix, separated by `;`, and write the way right after the id of the one that departs from its recommended way, as `<id>; <id>: the way`.
 
 ## fix_choice_own_way
 {id}: the reviewer advised «{reviewer}»; I suggest «{mine}» instead, because {why}.
@@ -637,10 +637,10 @@ My view, not the reviewer's: {view}.
 the reviewer advises leaving it as it is:
 
 ## fix_choice_as_is_hint
-A finding the reviewer advises leaving as it is has no checkbox: no change is named for it. To have a round fix it, send a message instead of answering here: name every finding to fix, and write its id with what to do, as `<id>: what to do`.
+A finding the reviewer advises leaving as it is has no checkbox: no change is named for it. To have a round fix it, send a message instead of answering here: name every finding to fix, separated by `;`, and write what to do right after the id it is for, as `<id>; <id>: what to do`.
 
 ## info_fix_choice_as_is_only
-The reviewer advises leaving these findings as they are, so there is nothing to choose:
+The reviewer advises leaving these findings as they are, so there is nothing to choose; to have a round fix one, send `<id>: what to do` instead of answering here:
 {findings}
 
 ## info_fix_choice_as_is_dropped
