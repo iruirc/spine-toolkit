@@ -810,6 +810,119 @@ MD
   ! grep -qF 'finding-not-now' <<<"$output" || { echo "$output"; return 1; }
 }
 
+# A finding whose advice names no change carries one **Leave as is:** with text, only under Minor,
+# never beside **Ways:** or **Not now:**.
+as_is_lint_review() { # $1 = what stands under the finding, $2 = the section heading's word, $3 = the id
+  write Review.md <<MD
+[REVIEW_STATUS] = APPROVED
+
+## Findings
+
+### ${2:-Minor}
+
+**${3:-m2} — Coverage threshold has no test**
+
+**Impact:** a lowered threshold goes unnoticed.
+$1
+MD
+}
+
+as_is_expect() { # $1 = the message after the class
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  grep -qxF "Review.md: finding-leave-as-is: $1" <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "an empty Leave as is is a finding-leave-as-is finding" {
+  as_is_lint_review '**Leave as is:**'
+  as_is_expect 'Leave as is without text (m2)'
+}
+
+@test "two Leave as is labels in one finding are a finding-leave-as-is finding" {
+  as_is_lint_review "$(printf '%s\n' '**Leave as is:** harmless' '**Leave as is:** cheap')"
+  as_is_expect 'more than one Leave as is (m2)'
+}
+
+@test "Leave as is together with Ways is a finding-leave-as-is finding" {
+  as_is_lint_review "$(printf '%s\n' '**Leave as is:** harmless' '' '**Ways:**' '- add the test (recommended)' '- drop the threshold')"
+  as_is_expect 'Leave as is with Ways (m2)'
+}
+
+@test "Leave as is together with Not now is a finding-leave-as-is finding" {
+  as_is_lint_review "$(printf '%s\n' '**Leave as is:** harmless' '**Not now:** add the test with the next gate')"
+  as_is_expect 'Leave as is with Not now (m2)'
+}
+
+@test "Leave as is under Critical or Major is a finding-leave-as-is finding" {
+  for s in Critical major 'Critical (Must Fix)' 'Major issues' 'MAJOR:'; do
+    as_is_lint_review '**Leave as is:** harmless' "$s" M2
+    as_is_expect 'Leave as is on a blocking finding (M2)' || { echo "section $s"; return 1; }
+  done
+}
+
+@test "Leave as is is silent under a heading that only mentions Critical or Major" {
+  for s in 'Minor (nothing Critical)' 'Non-critical' 'Majority of notes'; do
+    as_is_lint_review '**Leave as is:** harmless' "$s"
+    run "$LINT" "$TASK/Review.md"
+    [ "$status" -eq 0 ] || { echo "section $s: $output"; return 1; }
+  done
+}
+
+# $1 = the lines between ## Findings and the finding M2, which carries Leave as is.
+as_is_grouped() {
+  write Review.md <<MD
+[REVIEW_STATUS] = CHANGES_REQUESTED
+
+## Findings
+
+$1
+
+**M2 — The threshold has no test**
+
+**Impact:** a lowered threshold goes unnoticed.
+**Leave as is:** the test takes a minute
+MD
+}
+
+@test "Leave as is under a severity written as a bold line is on a blocking finding" {
+  for g in '**Critical**' '**Major:**' '- **Major**:' '**Critical (Must Fix)**' "$(printf '%s\n' '**Minor**' '' '**Major**')"; do
+    as_is_grouped "$g"
+    as_is_expect 'Leave as is on a blocking finding (M2)' || { echo "group: $g"; return 1; }
+  done
+}
+
+@test "a sub-heading inside Major keeps its findings blocking" {
+  for g in "$(printf '%s\n' '### Major' '' '#### Checkout')" "$(printf '%s\n' '### Major' '' '#### Checkout' '' '#### Cart')" \
+           "$(printf '%s\n' '### Major' '' '**Checkout screen**')"; do
+    as_is_grouped "$g"
+    as_is_expect 'Leave as is on a blocking finding (M2)' || { echo "group: $g"; return 1; }
+  done
+}
+
+@test "a later group ends a blocking one" {
+  for g in "$(printf '%s\n' '### Major' '' '### Discussion')" "$(printf '%s\n' '**Major**' '' '**Minor**')" \
+           "$(printf '%s\n' '**Major**' '' '### Notes')" "$(printf '%s\n' '**Major**' '' '**Style notes**')" \
+           "$(printf '%s\n' '### Major' '' '**Minor**')" "$(printf '%s\n' '### Major' '' '#### Low')" \
+           "$(printf '%s\n' '### Major' '' '#### Checkout' '' '### Discussion')"; do
+    as_is_grouped "$g"
+    run "$LINT" "$TASK/Review.md"
+    ! grep -qF 'on a blocking finding' <<<"$output" || { echo "group: $g: $output"; return 1; }
+  done
+}
+
+@test "a bold label with text after it inside a finding is no severity group" {
+  as_is_grouped "$(printf '%s\n' '### Minor' '' '**m1 — Label overlaps**' '' '**Major:** only on the smallest screen')"
+  run "$LINT" "$TASK/Review.md"
+  ! grep -qF 'on a blocking finding' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "one Leave as is with text under Minor is silent" {
+  as_is_lint_review '**Leave as is:** the threshold cannot be checked without these tests'
+  run "$LINT" "$TASK/Review.md"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  ! grep -qF 'finding-leave-as-is' <<<"$output" || { echo "$output"; return 1; }
+}
+
 # A repeated id names no single finding, so a message about one of them carries its title too.
 repeated_id_review() { # $1 = what stands under the first M1, $2 = what stands under the second
   write Review.md <<MD
@@ -877,6 +990,14 @@ prose_ways_review() {
   # Reads: Either add a check of the discount keys, or leave it until the discount config.
   prose_ways_review "$(ru_text '\u041b\u0438\u0431\u043e \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439 \u0441\u043a\u0438\u0434\u043e\u043a, \u043b\u0438\u0431\u043e \u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a.')"
   printf '%s\n' "- **Not now:** $(ru_text '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a; \u0442\u043e\u0433\u0434\u0430 \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439.')" >>"$TASK/Review.md"
+  expect 0
+}
+
+@test "the same finding with Leave as is passes" {
+  # The prose carries a choice pair, so only the Leave as is line keeps it silent.
+  # Reads: Either add a check of the discount keys, or leave it until the discount config.
+  prose_ways_review "$(ru_text '\u041b\u0438\u0431\u043e \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439 \u0441\u043a\u0438\u0434\u043e\u043a, \u043b\u0438\u0431\u043e \u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a.')"
+  printf '%s\n' "- **Leave as is:** $(ru_text '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0444\u0438\u0433\u0430 \u0441\u043a\u0438\u0434\u043e\u043a; \u0442\u043e\u0433\u0434\u0430 \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 \u043a\u043b\u044e\u0447\u0435\u0439.')" >>"$TASK/Review.md"
   expect 0
 }
 

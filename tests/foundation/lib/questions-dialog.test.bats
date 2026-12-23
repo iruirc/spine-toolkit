@@ -364,7 +364,7 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
 
 @test "fix choice under explain: the intro sends no one to a message, and a typed message is Other of the window" {
   p="$(para '**The fix choice under `explain`.**')"
-  has "$p" '`fix_choice_auq_intro` takes `{recommendation}` without `fix_choice_other_way_hint` and `fix_choice_done_closes_hint`' \
+  has "$p" '`fix_choice_auq_intro` takes `{recommendation}` without `fix_choice_other_way_hint` and `fix_choice_done_closes_hint`, and without `fix_choice_as_is_hint`' \
     'A typed message sent instead of answering a finding'"'"'s window or the confirmation window is read as text in "Other" of that window' \
     '`fix_choice_reason_done_closes`' 'not one `list` printed with `left=done`' \
     'in "Other" of the confirmation window' 'the confirmation is never skipped'
@@ -389,6 +389,41 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
     'the confirmation window'"'"'s question, option labels and descriptions'
   k4="$(grep -F -- '- **k ≥ 4.** `explain_fix_recommended`' "$S")"
   has "$k4" '`stage_done_dialog_many_options_hint`'
+}
+
+@test "fix choice under discuss: a leave-as-is finding is discussed and leave is its recommended outcome" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'and the leave-as-is findings, which have no checkbox' 'its recommended outcome is leave' \
+    'a fix with no way named records nothing: the orchestrator asks what to do' 'leave keeps it out of the line' \
+    'quoted verbatim after `fix_choice_reason_as_is`' 'without `fix_choice_as_is_hint`'
+  has "$p" 'a leave-as-is finding the owner chose to fix goes as `<id>: ` and the way the owner chose' \
+    'whose outcome is a fix, a leave-as-is finding among them' 'the way of a leave-as-is finding'
+}
+
+@test "fix choice under discuss: a stop of leave-as-is findings is discussed only after the close question" {
+  p="$(para '**The fix choice under `discuss`.**')"
+  has "$p" 'every finding one a later stage closes or a leave-as-is finding' \
+    'with one exception: at a stop whose go-on is the close option they ask the question of **The close option.**' \
+    'the typed line that stands in at the rounds-spent stop included' \
+    '`fix_choice_auq_action_name_findings` there opens the discussion of the leave-as-is findings' \
+    'at a stop where no finding has a checkbox the question of **The close option.** is asked again instead'
+  # Review is not APPROVED at the done-only stop and at the rounds-spent stop either, and neither asks it.
+  ! grep -qF 'at a stop where Review is not `APPROVED` they ask' <<<"$p" || { echo "the exception takes in stops with another go-on"; return 1; }
+  # A repeated id makes list exit 2, and that stop keeps the typed line, so the discussion has no rule for it.
+  ! grep -qF 'another finding with the same id' <<<"$p" || { echo "a rule for an id the discussion never meets"; return 1; }
+  has "$(para '**The close option.**')" 'when the stop has any and `list` gave neither exit 2 nor a line with `id=?`, which keep the typed line'
+  has "$(para '**The fix choice under `explain`.**')" 'or asks the question of **The close option.** again where no finding has a checkbox'
+}
+
+@test "fix choice under explain: a leave-as-is finding has no bare fix and no skip" {
+  p="$(para '**The fix choice under `explain`.**')"
+  b="$(grep -F -- '- **A leave-as-is finding.**' <<<"$p")"
+  [ -n "$b" ] || { echo "no leave-as-is item in the k list"; return 1; }
+  has "$b" 'Whatever `k` is' '`explain_leave`' '`auq_stage_recovery_recommended_suffix`' '`confirm_dispatch_cancel`' \
+    'no `explain_fix_bare`' 'no `stage_done_dialog_skip`' '`fix_choice_own_way_none`' \
+    "a fix with no way named is asked back, and the finding's window is shown again" \
+    'in "Other" of the confirmation window it is asked back too, and the confirmation window is shown again'
+  [ "$(grep -F -- '- **' <<<"$p" | head -1)" = "$b" ] || { echo "the item is not first in the k list"; return 1; }
 }
 
 @test "the fix choice explain keys are in both locales with their placeholders" {
