@@ -142,8 +142,24 @@ fix_choice_line_for_title fix_choice_line_as_review"
   done
 }
 
+@test "the round brief fixes a leave-as-is finding only by the owner's words" {
+  r='A finding whose entry in Review.md carries **Leave as is:** and no **Not now:** names no change: fix it only the way an owner'"'"'s decision of this round names, and without one leave it as a decision the owner has not given.'
+  grep -qF -- "$r" "$ROOT/workflow-src/prelude.js" || { echo "prelude: no Leave as is rule"; return 1; }
+  for f in "$ROOT"/workflows/profile-*.js; do
+    grep -qF -- "$r" "$f" || { echo "$(basename "$f"): no Leave as is rule"; return 1; }
+  done
+}
+
+@test "the Method B code stage fixes a leave-as-is finding only by the owner's words" {
+  r='A finding whose entry in `Review.md` carries `**Leave as is:**` and no `**Not now:**` names no change: fix it only the way an owner'"'"'s decision of this round names, and without one leave it as a decision the owner has not given.'
+  for p in bug feature refactor quick test; do
+    c="$(grep -F 'phase built from `fix_findings` instead' "$ROOT/skills/workflow-$p/SKILL.md")"
+    grep -qF -- "$r" <<<"$c" || { echo "workflow-$p: no Leave as is rule"; return 1; }
+  done
+}
+
 @test "the round brief fixes a fix-or-leave finding the owner checked" {
-  r='A finding with neither **Ways:** nor **Not now:** whose recommendation chooses between one change and leaving it as it is, is in this list because the owner chose to change it: make that change, unless an owner'"'"'s decision of this round names another.'
+  r='A finding with none of **Ways:**, **Not now:** and **Leave as is:** whose recommendation chooses between one change and leaving it as it is, is in this list because the owner chose to change it: make that change, unless an owner'"'"'s decision of this round names another.'
   grep -qF -- "$r" "$ROOT/workflow-src/prelude.js" || { echo "prelude: no fix-or-leave rule"; return 1; }
   for f in "$ROOT"/workflows/profile-*.js; do
     grep -qF -- "$r" "$f" || { echo "$(basename "$f"): no fix-or-leave rule"; return 1; }
@@ -151,7 +167,7 @@ fix_choice_line_for_title fix_choice_line_as_review"
 }
 
 @test "the Method B code stage fixes a fix-or-leave finding the owner checked" {
-  r='A finding with neither `**Ways:**` nor `**Not now:**` whose recommendation chooses between one change and leaving it as it is, is in this list because the owner chose to change it: make that change, unless an owner'"'"'s decision of this round names another.'
+  r='A finding with none of `**Ways:**`, `**Not now:**` and `**Leave as is:**` whose recommendation chooses between one change and leaving it as it is, is in this list because the owner chose to change it: make that change, unless an owner'"'"'s decision of this round names another.'
   for p in bug feature refactor quick test; do
     c="$(grep -F 'phase built from `fix_findings` instead' "$ROOT/skills/workflow-$p/SKILL.md")"
     grep -qF -- "$r" <<<"$c" || { echo "workflow-$p: no fix-or-leave rule"; return 1; }
