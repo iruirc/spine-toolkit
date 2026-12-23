@@ -403,8 +403,15 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
 @test "fix choice under discuss: a stop of leave-as-is findings is discussed only after the close question" {
   p="$(para '**The fix choice under `discuss`.**')"
   has "$p" 'every finding one a later stage closes or a leave-as-is finding' \
+    'with one exception: at a stop whose go-on is the close option they ask the question of **The close option.**' \
+    'the typed line that stands in at the rounds-spent stop included' \
     '`fix_choice_auq_action_name_findings` there opens the discussion of the leave-as-is findings' \
     'at a stop where no finding has a checkbox the question of **The close option.** is asked again instead'
+  # Review is not APPROVED at the done-only stop and at the rounds-spent stop either, and neither asks it.
+  ! grep -qF 'at a stop where Review is not `APPROVED` they ask' <<<"$p" || { echo "the exception takes in stops with another go-on"; return 1; }
+  # A repeated id makes list exit 2, and that stop keeps the typed line, so the discussion has no rule for it.
+  ! grep -qF 'another finding with the same id' <<<"$p" || { echo "a rule for an id the discussion never meets"; return 1; }
+  has "$(para '**The close option.**')" 'when the stop has any and `list` gave neither exit 2 nor a line with `id=?`, which keep the typed line'
   has "$(para '**The fix choice under `explain`.**')" 'or asks the question of **The close option.** again where no finding has a checkbox'
 }
 
@@ -414,7 +421,8 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   [ -n "$b" ] || { echo "no leave-as-is item in the k list"; return 1; }
   has "$b" 'Whatever `k` is' '`explain_leave`' '`auq_stage_recovery_recommended_suffix`' '`confirm_dispatch_cancel`' \
     'no `explain_fix_bare`' 'no `stage_done_dialog_skip`' '`fix_choice_own_way_none`' \
-    'a fix with no way named is asked back, and the window is shown again'
+    "a fix with no way named is asked back, and the finding's window is shown again" \
+    'in "Other" of the confirmation window it is asked back too, and the confirmation window is shown again'
   [ "$(grep -F -- '- **' <<<"$p" | head -1)" = "$b" ] || { echo "the item is not first in the k list"; return 1; }
 }
 
