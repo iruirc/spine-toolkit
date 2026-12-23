@@ -490,16 +490,16 @@ Round R{n} reverted: {commits}. Its findings are left by the owner.
 {line}
 
 ## fix_choice_outcomes_approved
-Send the line as it is or your own; "all" fixes every finding but those Done closes; "go on" goes to Done; "stop" stops here:
+Send the line as it is or your own; "all" fixes every finding but those Done closes and those the reviewer advises leaving as is; "go on" goes to Done; "stop" stops here:
 
 ## fix_choice_outcomes_blocking
-Send the line as it is or your own; "all" fixes every finding but those Done closes; "stop" stops here. Review is not approved, so the task goes on to Done only after the fixes or through the option "Close with findings open"; a typed word does not close it:
+Send the line as it is or your own; "all" fixes every finding but those Done closes and those the reviewer advises leaving as is; "stop" stops here. Review is not approved, so the task goes on to Done only after the fixes or through the option "Close with findings open"; a typed word does not close it:
 
 ## fix_choice_outcomes_incomplete
-Send the line as it is or your own; "all" fixes all of them but those Done closes in a new round; "go on" leaves them and goes on to Validation; "stop" stops here:
+Send the line as it is or your own; "all" fixes all of them but those Done closes and those the reviewer advises leaving as is in a new round; "go on" leaves them and goes on to Validation; "stop" stops here:
 
 ## fix_choice_outcomes_rounds_spent
-Send the line as it is or your own; "all" runs one more round on them, but not on those Done closes; "go on" leaves them for you to fix; "stop" stops here:
+Send the line as it is or your own; "all" runs one more round on them, but not on those Done closes and those the reviewer advises leaving as is; "go on" leaves them for you to fix; "stop" stops here:
 
 ## fix_choice_blocking_needs_fix
 Review is not approved, so the run does not go on to Done by itself: name the findings to fix, pick "Close with findings open" to close the task with them open, or send "stop".
@@ -633,8 +633,21 @@ The reviewer advises not now: «{not_now}».
 ## fix_choice_not_now_view
 My view, not the reviewer's: {view}.
 
-## fix_choice_not_now_ways
-Ways: {mine}, because {why}; or leave — the reviewer's advice.
+## fix_choice_reason_as_is
+the reviewer advises leaving it as it is:
+
+## fix_choice_as_is_hint
+A finding the reviewer advises leaving as it is has no checkbox: no change is named for it. To have a round fix it, send a message instead of answering here: name every finding to fix, and write its id with what to do, as `<id>: what to do`.
+
+## info_fix_choice_as_is_only
+The reviewer advises leaving these findings as they are, so there is nothing to choose:
+{findings}
+
+## info_fix_choice_as_is_dropped
+{ids}: the reviewer advises leaving as is, and the reply does not say what to do, so the round does not take them.
+
+## fix_choice_as_is_only
+No change is named for {ids}: the reviewer advises leaving as is. To send a finding to a round, send `<id>: what to do`. "stop" stops here. Any other reply takes you back to the findings.
 
 ## info_fix_choice_echo_dropped
 These lines repeat my prompt and are not taken as your words:
@@ -653,7 +666,7 @@ Fix round {n} of {max}: {count} finding(s) from Review go into one plan phase.
 Review's blocking findings {ids} are closed by the Done stage, not by a fix round: no round runs, and the task goes on to Done.
 
 ## info_fix_choice_done_only_approved
-The Done stage closes all of Review's findings, {ids}; a fix round would leave them, so there is nothing to choose.
+The Done stage closes {ids}; a fix round would leave them, so there is nothing to choose there.
 
 ## info_fix_choice_left_next_stage
 The round left {ids} to the stage that closes each; they do not go to a fix round.

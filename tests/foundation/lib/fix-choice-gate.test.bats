@@ -27,8 +27,9 @@ fix_choice_auq_action_fix fix_choice_auq_action_go_on_approved fix_choice_auq_ac
 fix_choice_auq_action_go_on_rounds_spent fix_choice_auq_action_stop fix_choice_ways_prompt fix_choice_ways_missing
 fix_choice_other_way_hint fix_choice_own_way fix_choice_own_way_none info_fix_choice_echo_dropped
 info_fix_choice_left_next_stage fix_choice_reason_validation_closes fix_choice_done_closes_hint
-fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dropped fix_choice_not_now fix_choice_not_now_ways
-fix_choice_line_for_title fix_choice_line_as_review"
+fix_choice_leave_word info_fix_choice_left_by_owner info_fix_choice_reference_dropped fix_choice_not_now
+fix_choice_line_for_title fix_choice_line_as_review fix_choice_reason_as_is fix_choice_as_is_hint
+info_fix_choice_as_is_only info_fix_choice_as_is_dropped fix_choice_as_is_only"
 
 @test "an AUQ choice reaches the agent only as fix_findings, never as a decision" {
   w="$(section "$S" "The run's own words")"
@@ -182,8 +183,8 @@ fix_choice_line_for_title fix_choice_line_as_review"
   grep -qF 'A finding a round left is not such a finding' <<<"$step" || { echo "step 2: the exception does not exclude a finding a round left"; return 1; }
   grep -qF 'is not read as deferred' <<<"$step" || { echo "step 2: the exception does not rank the fix-or-leave reading before the deferral"; return 1; }
   grep -qF 'that change in the finding'"'"'s words; when any finding the window shows has ways' <<<"$step" || { echo "step 2: {recommendation} does not name the change of a fix-or-leave finding"; return 1; }
-  # The six-reason list stays one list: the cosmetic reason follows the needs_way one after a semicolon.
-  grep -qF 'its advice verbatim; `fix_choice_reason_cosmetic`' <<<"$step" || { echo "step 2: the reason list is split"; return 1; }
+  # The list of reasons stays one list: the cosmetic reason follows the needs_way one after a semicolon.
+  grep -qF 'check the finding; `fix_choice_reason_cosmetic`' <<<"$step" || { echo "step 2: the reason list is split"; return 1; }
 }
 
 @test "task-documents says a checked deferred finding is changed now" {
@@ -370,16 +371,16 @@ fix_choice_line_for_title fix_choice_line_as_review"
   done
 }
 
-@test "advice not to fix a finding names one of six reasons" {
+@test "advice not to fix a finding names one of seven reasons" {
   g="$(section "$S" 'Gating')"
-  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic fix_choice_reason_done_closes fix_choice_reason_validation_closes fix_choice_reason_not_now; do
+  for k in fix_choice_reason_out_of_task fix_choice_reason_needs_way fix_choice_reason_cosmetic fix_choice_reason_done_closes fix_choice_reason_validation_closes fix_choice_reason_not_now fix_choice_reason_as_is; do
     grep -qF -- "\`$k\`" <<<"$g" || { echo "Gating: no $k"; return 1; }
     for l in en ru; do grep -qx "## $k" "$L/$l.md" || { echo "$l: no $k"; return 1; }; done
   done
-  grep -qF 'A finding none of the six fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
-  grep -qF 'names one of six reasons' <<<"$g" || { echo "Gating: the reasons are not counted six"; return 1; }
-  ! grep -qF 'names one of five reasons' <<<"$g" || { echo "Gating: still five reasons"; return 1; }
-  ! grep -qF 'none of the five fits' <<<"$g" || { echo "Gating: still none of the five"; return 1; }
+  grep -qF 'A finding none of the seven fits is advised, whatever its severity' <<<"$g" || { echo "Gating: no default to advise"; return 1; }
+  grep -qF 'names one of seven reasons' <<<"$g" || { echo "Gating: the reasons are not counted seven"; return 1; }
+  ! grep -qF 'one of six reasons' <<<"$g" || { echo "Gating: still six reasons"; return 1; }
+  ! grep -qF 'none of the six fits' <<<"$g" || { echo "Gating: still none of the six"; return 1; }
 }
 
 @test "a checked finding that waits for the owner's decision asks it typed" {
@@ -484,11 +485,11 @@ fix_choice_line_for_title fix_choice_line_as_review"
   for f in 'a named finding the Done stage closes goes with them only when its line says `bare=0`; with `bare=1` it drops out of the round.' \
            'when some of them drop out and others go, print `info_fix_choice_done_dropped` with `{ids}`, the ones dropped, comma-separated, before the dispatch' \
            'a reply whose every named finding is one of them prints `fix_choice_done_only` with `{ids}` and waits for a typed reply, read as the paragraph after this list says' \
-           'is a `fix-review` with every finding the stop shows except those the Done stage closes; when it leaves some of them out and others go, print `info_fix_choice_done_dropped` with their `{ids}` before the dispatch' \
-           'when those are all it shows, print `fix_choice_done_only` with their `{ids}` and wait for a typed reply, read as the paragraph after this list says' \
-           'the bare id is the owner'"'"'s word — a finding the Done stage closes with `bare=1` aside —' \
+           'is a `fix-review` with every finding the stop shows except those the Done stage closes and the leave-as-is findings; when it leaves some of them out and others go, print `info_fix_choice_done_dropped` with the `{ids}` of the first and `info_fix_choice_as_is_dropped` with the `{ids}` of the second, each when it has any, before the dispatch' \
+           'when those are all it shows, print `fix_choice_done_only` with the `{ids}` of the first, then `fix_choice_as_is_only` with the `{ids}` of the second, each when it has any, and wait for a typed reply, read as the paragraph after this list says' \
+           'the bare id is the owner'"'"'s word — a finding the Done stage closes and a leave-as-is finding, with `bare=1`, aside —' \
            'for "all", those `list` printed less the findings the Done stage closes' \
-           'never by the exit rules of this step: a bare id there sends the finding to a round'; do
+           'never by the exit rules of this step: a bare id there sends the finding to a round when the Done stage closes it'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
   ! grep -qF 'says what to do with it' <<<"$g" || { echo "Gating still reads the reply by eye"; return 1; }
@@ -526,12 +527,13 @@ fix_choice_line_for_title fix_choice_line_as_review"
   done
 }
 
-# A window over findings no round can close asks a question whose answer changes nothing, and its
+# A window over findings with no checkbox asks a question whose answer changes nothing, and its
 # first option starts an empty round. The approved stop with only such findings goes to the gate.
-@test "an approved stop whose every finding the Done stage closes shows no window" {
+@test "an approved stop with nothing to check shows no window" {
   g="$(section "$S" 'Gating')"
-  for f in 'At the `manual` `APPROVED` stop, and at a `CHANGES_REQUESTED` stop shown as it, whose every finding `list` prints is one the Done stage closes, the window is not shown' \
-           'announce `info_fix_choice_done_only_approved` with `{ids}`' \
+  for f in 'At the `manual` `APPROVED` stop, and at a `CHANGES_REQUESTED` stop shown as it, whose every finding `list` prints is one the Done stage closes or a leave-as-is finding, the window is not shown' \
+           'announce `info_fix_choice_done_only_approved` with `{ids}`, the findings the Done stage closes, when there are any, then `info_fix_choice_as_is_only` with `{findings}`, one line `<id> — <title>: <advice>` per leave-as-is finding, when there are any' \
+           'unless every one of them is one the Done stage closes or a leave-as-is finding: then `stage_done_prompt` follows `info_fix_choice_done_only_approved` and `info_fix_choice_as_is_only`' \
            'then ask `stage_done_prompt`, `{stage}` being the stage just finished, Review, whose continue option goes on to Done' \
            'A line with `id=?`, or exit 2 from `list`, keeps the window' \
            'a stop where only some of them are such findings shows the window'; do
@@ -850,22 +852,13 @@ fix_choice_line_for_title fix_choice_line_as_review"
   done
 }
 
-@test "a deferred finding's own way is given in findings and carried by the line only when checked" {
+@test "a deferred finding no round left waits for nothing: the first line leaves it out, the second takes it checked" {
   g="$(section "$S" 'Gating')"
-  for f in 'at `fix_choice_prompt` the line leaves a deferred finding out' \
-           'at `fix_choice_ways_prompt` the line carries a deferred finding a round left by the rules for a finding a round left, as step 2 says, and a deferred finding no round left — which reaches that prompt only checked and only when its advice names no change — with the orchestrator'"'"'s way of its own, given in `{findings}` with `fix_choice_not_now_ways`, or its bare id when it has none' \
-           "For a deferred finding no round left, a way of the orchestrator's own for it is given in \`{findings}\` with \`fix_choice_not_now_ways\` (step 4), which says it is the orchestrator's, and is never announced with \`fix_choice_own_way\` or \`fix_choice_own_way_none\`." \
+  for f in 'At `fix_choice_prompt` the line leaves out a deferred finding no round left' \
+           'At `fix_choice_ways_prompt` such a finding, once checked, waits for nothing and stands in the line as any other checked finding' \
            'and, before `fix_choice_ways_prompt`, `--checked` with the ids checked in the window'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
-  for f in 'never into the line and never announced with `fix_choice_own_way`' \
-           'at `fix_choice_ways_prompt` the line carries it as `<id>: ` followed by `fix_choice_leave_word`' \
-           'which a deferred finding reaches only checked and only when its advice names no change, or when a round left it' \
-           'for one a round left, the line follows the rules for a finding a round left'; do
-    ! grep -qF -- "$f" <<<"$g" || { echo "Gating still holds the old rule: $f"; return 1; }
-  done
-  ! grep -qF 'announced with `fix_choice_own_way`, `{reviewer}` being that recommendation verbatim' <<<"$g" \
-    || { echo "Gating still announces a deferred finding's own way with fix_choice_own_way"; return 1; }
 }
 
 @test "check-line runs before both prompts that carry a line" {
@@ -877,17 +870,12 @@ fix_choice_line_for_title fix_choice_line_as_review"
   done
 }
 
-@test "a deferred finding is told in findings by the not-now keys" {
+@test "the ways of a deferred finding are gone" {
+  ! grep -rn 'fix_choice_not_now_ways' "$ROOT/skills" "$ROOT/runtimes" || { echo "fix_choice_not_now_ways is still named"; return 1; }
   g="$(section "$S" 'Gating')"
-  for f in '`fix_choice_not_now`' '`{not_now}`' '`fix_choice_not_now_ways` only when the orchestrator has a way of its own'; do
-    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
-  done
-  for l in en ru; do
-    key "$l" fix_choice_not_now | grep -qF '{not_now}' || { echo "$l fix_choice_not_now: no {not_now}"; return 1; }
-    w="$(key "$l" fix_choice_leave_word | sed '/^$/d')"
-    for p in '{mine}' '{why}' "$w"; do
-      key "$l" fix_choice_not_now_ways | grep -qF -- "$p" || { echo "$l fix_choice_not_now_ways: no $p"; return 1; }
-    done
+  for f in 'or the bare id for a deferred finding no round left' 'whose way is never announced' \
+           'For a deferred finding no round left, why it waits is'; do
+    ! grep -qF -- "$f" <<<"$g" || { echo "Gating still asks a way of a deferred finding: $f"; return 1; }
   done
 }
 
@@ -902,12 +890,6 @@ fix_choice_line_for_title fix_choice_line_as_review"
   done
 }
 
-@test "a finding whose advice asks no change now is not advised: whether to change it now is the owner's" {
-  g="$(section "$S" 'Gating')"
-  grep -qF "a deferred finding whose advice names no change — «as it is», «don't touch it», a reason only — takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" <<<"$g" \
-    || { echo "Gating: no-change advice is advised by default"; return 1; }
-}
-
 @test "a checked deferred finding goes to the round, and the window says so" {
   g="$(section "$S" 'Gating')"
   grep -qF 'A deferred finding whose advice names a change waits for nothing: the window names it with `fix_choice_reason_not_now`, and a check sends it to the round, whose brief makes that change now.' <<<"$g" \
@@ -916,9 +898,7 @@ fix_choice_line_for_title fix_choice_line_as_review"
 
 @test "a deferred finding whose advice names a change takes the not-now reason and the orchestrator's view is its own" {
   g="$(section "$S" 'Gating')"
-  for f in 'one of six reasons' 'A finding none of the six fits' \
-           "a deferred finding whose advice names no change — «as it is», «don't touch it», a reason only — takes \`fix_choice_reason_needs_way\`: whether to change it now is the owner's choice" \
-           'A deferred finding whose advice names a change — an edit of code or a document, with a condition or without — is not advised and takes `fix_choice_reason_not_now`, followed by its advice verbatim' \
+  for f in 'A deferred finding whose advice names a change — an edit of code or a document, with a condition or without — is not advised and takes `fix_choice_reason_not_now`, followed by its advice verbatim' \
            'when the orchestrator holds a view of its own on it, `fix_choice_not_now_view` follows at once' \
            "that is the only place the window gives the orchestrator's view of a deferred finding"; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
@@ -947,9 +927,7 @@ fix_choice_line_for_title fix_choice_line_as_review"
 @test "a deferred finding a round left follows the rules for a finding a round left" {
   g="$(section "$S" 'Gating')"
   for f in 'deferred finding a round left is named as any finding a round left, and its line and `{findings}` follow the rules for a finding a round left' \
-           'at `fix_choice_ways_prompt` the line carries a deferred finding a round left by the rules for a finding a round left, as step 2 says, and a deferred finding no round left — which reaches that prompt only checked and only when its advice names no change — with the orchestrator'"'"'s way of its own, given in `{findings}` with `fix_choice_not_now_ways`, or its bare id when it has none' \
-           'For a deferred finding no round left, the rest of this paragraph' \
-           'For a deferred finding no round left, why it waits is `fix_choice_not_now`'; do
+           'The line carries a deferred finding a round left by the rules for a finding a round left, as step 2 says, at both prompts.'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
 }
@@ -960,22 +938,17 @@ fix_choice_line_for_title fix_choice_line_as_review"
     || { echo "discuss: the ways-prompt rule may override the owner's way"; return 1; }
 }
 
-@test "the deferred finding's own way, view and ways line are bounded" {
+@test "the orchestrator's view of a deferred finding is bounded" {
   g="$(section "$S" 'Gating')"
-  for f in '— a deferred finding aside, whose way is never announced, as said above —' \
-           "a reason to offer the sources' way instead, or the bare id for a deferred finding" \
-           'that line is its single ways item, holding both ways' \
-           '`{view}` one sentence without its final period'; do
-    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
-  done
+  grep -qF '`{view}` one sentence without its final period' <<<"$g" || { echo "Gating: {view} unbounded"; return 1; }
 }
 
 @test "in auto a deferred blocking finding goes to the round with the rest" {
   a="$(grep -F -- '- `auto`: a finding the Done stage closes, as **The fix choice.** defines it' "$S")"
   grep -qF 'A deferred blocking finding goes to the round with the rest: the brief makes the change its `**Not now:**` line names.' <<<"$a" \
     || { echo "auto bullet: no rule for a deferred blocking finding"; return 1; }
-  grep -qF 'A deferred blocking finding whose advice names no change goes as it is: the round takes it as it is' <<<"$a" \
-    || { echo "auto bullet: no rule for a deferred blocking finding that names no change"; return 1; }
+  grep -qF 'A blocking leave-as-is finding goes as it is: the round takes it as it is, and its brief, finding no change named, leaves it for the owner.' <<<"$a" \
+    || { echo "auto bullet: no rule for a blocking leave-as-is finding"; return 1; }
 }
 
 @test "the not-now keys and the ways prompt hold their placeholders in both locales" {
@@ -983,12 +956,6 @@ fix_choice_line_for_title fix_choice_line_as_review"
     grep -qx '## fix_choice_reason_not_now' "$L/$l.md" || { echo "$l: no fix_choice_reason_not_now"; return 1; }
     [ -n "$(key "$l" fix_choice_reason_not_now | sed '/^$/d')" ] || { echo "$l: fix_choice_reason_not_now is empty"; return 1; }
     key "$l" fix_choice_not_now_view | grep -qF '{view}' || { echo "$l fix_choice_not_now_view: no {view}"; return 1; }
-    w="$(key "$l" fix_choice_leave_word | sed '/^$/d')"
-    for p in '{mine}' '{why}' "$w"; do
-      key "$l" fix_choice_not_now_ways | grep -qF -- "$p" || { echo "$l fix_choice_not_now_ways: no $p"; return 1; }
-    done
-    case $l in en) r='recommended' ;; ru) r="$(unescape '\u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0443\u044e')" ;; esac
-    ! key "$l" fix_choice_not_now_ways | grep -qF -- "$r" || { echo "$l fix_choice_not_now_ways: still recommends leave"; return 1; }
     p="$(key "$l" fix_choice_ways_prompt | sed '/^$/d')"
     for x in '{ids}' '{findings}' '{line}'; do grep -qF -- "$x" <<<"$p" || { echo "$l ways prompt: no $x"; return 1; }; done
     before="$(key "$l" fix_choice_ways_prompt | awk '$0=="{line}"{print prev; exit} {prev=$0}')"
@@ -1026,7 +993,8 @@ fix_choice_line_for_title fix_choice_line_as_review"
 
 @test "step 1 gives the list line with deferred and the not_now line" {
   g="$(section "$S" 'Gating')"
-  for f in 'ways=<N> deferred=<0|1> title=<title>' '`left=<validation|done|owner|->` before `deferred=`' 'the `not_now text=<text>` line right after a finding with `deferred=1`'; do
+  for f in 'ways=<N> deferred=<0|1> as_is=<0|1> title=<title>' '`left=<validation|done|owner|->` before `deferred=`' 'the `not_now text=<text>` line right after a finding with `deferred=1`' \
+           'the `as_is text=<text>` line right after a finding with `as_is=1`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating step 1 lost: $f"; return 1; }
   done
 }
@@ -1100,15 +1068,13 @@ fix_choice_line_for_title fix_choice_line_as_review"
 
 @test "a deferred finding a round left passes the check of the first line as checked" {
   g="$(section "$S" 'Gating')"
-  for f in 'before `fix_choice_prompt` at a stop that shows the findings a round left, `--checked` with the ids of the deferred findings a round left' \
-           'or the bare id for a deferred finding no round left'; do
-    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
-  done
+  f='before `fix_choice_prompt` at a stop that shows the findings a round left, `--checked` with the ids of the deferred findings a round left and of those it left that `list` prints with `as_is=1`'
+  grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
 }
 
 @test "a deferred finding named only as a reference drops out of the round" {
   g="$(section "$S" 'Gating')"
-  for f in 'a finding `list` prints with `deferred=1` and `parse` with `ref=1` drops out of the round' \
+  for f in 'a finding that `parse` prints with `ref=1`, and that is one `list` prints with `deferred=1` or a leave-as-is finding, drops out of the round' \
            'print `info_fix_choice_reference_dropped` with `{ids}`'; do
     grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
   done
@@ -1152,4 +1118,111 @@ fix_choice_line_for_title fix_choice_line_as_review"
   [ "$(key en fix_choice_line_as_review)" = 'as the review recommends' ] || { echo "en as_review"; return 1; }
   [ "$(key ru fix_choice_line_for_title)" = "$(unescape '\u0434\u043b\u044f \u00ab{title}\u00bb \u2014 {way}')" ] || { echo "ru for_title: $(key ru fix_choice_line_for_title)"; return 1; }
   [ "$(key ru fix_choice_line_as_review)" = "$(unescape '\u043a\u0430\u043a \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0443\u0435\u0442 \u0440\u0435\u0432\u044c\u044e')" ] || { echo "ru as_review"; return 1; }
+}
+
+# A finding whose advice names no change has nothing for a round to do until the owner says what, so it
+# gets no checkbox and never holds up the findings that have one.
+@test "a leave-as-is finding is defined in a paragraph of its own" {
+  d="$(grep '^A leave-as-is finding is one whose advice names no change' "$S")"
+  [ -n "$d" ] || { echo "no definition of its own"; return 1; }
+  for f in '`list` prints it with `as_is=1`' 'its advice is its `as_is` line' 'a `Review.md` written before the mark' \
+           'one `list` prints with `deferred=1` and `as_is=1` is a deferred finding' \
+           'A finding a round left, one the Done stage closes and one the next stage closes is never one, whatever mark it carries'; do
+    grep -qF -- "$f" <<<"$d" || { echo "the definition lost: $f"; return 1; }
+  done
+}
+
+@test "a leave-as-is finding gets no checkbox and takes the seventh reason" {
+  g="$(section "$S" 'Gating')"
+  for f in 'names one of seven reasons' 'A finding none of the seven fits is advised' \
+           'a leave-as-is finding takes `fix_choice_reason_as_is`, followed by its advice verbatim, the seventh reason' \
+           'A leave-as-is finding gets no checkbox, is never advised and does not count toward the questions or the rule of a stop with one finding' \
+           '`{recommendation}` ends with `fix_choice_as_is_hint`, after the other two hints' \
+           'and without `fix_choice_as_is_hint`'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  for f in 'one of six reasons' 'a deferred finding whose advice names no change'; do
+    ! grep -qF -- "$f" <<<"$g" || { echo "Gating still has: $f"; return 1; }
+  done
+}
+
+@test "a not-approved stop with no checkbox asks the close question" {
+  g="$(section "$S" 'Gating')"
+  for f in 'At a stop whose go-on is the close option, when no finding has a checkbox, print `fix_choice_auq_intro` and ask the single-choice question of **The close option.** in place of the window' \
+           'At the rounds-spent stop with no checkbox the typed line of step 3 stands in for the window' \
+           'at a stop where no finding has a checkbox and the paragraphs above send it here' \
+           'where no finding has a checkbox and so nothing can stand in it, is the word `{outcomes}` gives "stop"'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a bare id of a leave-as-is finding never starts a round" {
+  g="$(section "$S" 'Gating')"
+  for f in 'a named leave-as-is finding goes only when its line says `bare=0`; with `bare=1` it drops out, announced with `info_fix_choice_as_is_dropped`' \
+           'when nothing is left to go, print `fix_choice_as_is_only` with `{ids}`' \
+           'when findings the Done stage closes dropped out too, `fix_choice_done_only` is printed before it' \
+           'and so does the reply to `fix_choice_as_is_only`' \
+           'a bare id of a leave-as-is finding prints `fix_choice_as_is_only` again' \
+           'a bare id of a finding the Done stage closes sends it to a round'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+  grep -F -- '   - otherwise the ids of the checked options' <<<"$g" | grep -qF 'A leave-as-is finding the reply names goes by the same `bare=` rule' \
+    || { echo "step 4: the ways reply has no rule for it"; return 1; }
+  section "$S" "The run's own words" | grep -qF '`fix_choice_as_is_only`' || { echo "the run's own words do not name the prompt"; return 1; }
+  grep -F 'Every typed reply of the fix choice is read against' <<<"$g" | grep -qF '`fix_choice_done_only` or `fix_choice_as_is_only`;' \
+    || { echo "the prompt file does not hold the prompt"; return 1; }
+}
+
+@test "\"all\" leaves the leave-as-is findings out" {
+  g="$(section "$S" 'Gating')"
+  for f in 'every finding the stop shows except those the Done stage closes and the leave-as-is findings' \
+           'less the findings the Done stage closes, the leave-as-is findings and those the next stage closes'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a leave-as-is finding named only as a reference drops out" {
+  g="$(section "$S" 'Gating')"
+  grep -F '`ref=1`' <<<"$g" | grep -qF 'with `deferred=1` or a leave-as-is finding' || { echo "the ref=1 rule does not name it"; return 1; }
+}
+
+@test "an id a leave-as-is finding shares keeps the other finding's checkbox" {
+  g="$(section "$S" 'Gating')"
+  for f in 'A finding whose id another finding shares that carries `**Not now:**` or `**Leave as is:**` is not advised' \
+           'a leave-as-is finding that shares its id with one that is not goes wherever that one goes'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "a round that left a leave-as-is finding shows it by the round's rules" {
+  g="$(section "$S" 'Gating')"
+  for f in 'A deferred finding a round left is named as any finding a round left' \
+           'A finding a round left, one the Done stage closes and one the next stage closes is never one'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "check-line's as_is lines drop a finding from the line" {
+  g="$(section "$S" 'Gating')"
+  for f in 'each finding of a `deferred` or `as_is` line' '`fix_choice_reason_not_now` or `fix_choice_reason_as_is`, as step 2 says' \
+           'and at both prompts a leave-as-is finding'; do
+    grep -qF -- "$f" <<<"$g" || { echo "Gating lost: $f"; return 1; }
+  done
+}
+
+@test "the leave-as-is keys are in both locales" {
+  ru="$(unescape '\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u043a\u0430\u043a \u0435\u0441\u0442\u044c')"
+  for l in en ru; do
+    [ -n "$(key "$l" fix_choice_reason_as_is | sed '/^$/d')" ] || { echo "$l: no fix_choice_reason_as_is"; return 1; }
+    key "$l" fix_choice_as_is_hint | grep -qF '`<id>:' || { echo "$l: the hint names no id form"; return 1; }
+    key "$l" info_fix_choice_as_is_only | grep -qx '{findings}' || { echo "$l: info_fix_choice_as_is_only has no line of findings"; return 1; }
+    for k in info_fix_choice_as_is_dropped fix_choice_as_is_only; do
+      key "$l" "$k" | grep -qF '{ids}' || { echo "$l $k: no {ids}"; return 1; }
+    done
+    key "$l" fix_choice_as_is_only | grep -qF '`<id>:' || { echo "$l: fix_choice_as_is_only names no id form"; return 1; }
+    case $l in en) w='as is' ;; ru) w="$ru" ;; esac
+    for k in approved blocking incomplete rounds_spent; do
+      key "$l" "fix_choice_outcomes_$k" | grep -qF -- "$w" || { echo "$l fix_choice_outcomes_$k: \"all\" does not leave them out"; return 1; }
+    done
+  done
 }
