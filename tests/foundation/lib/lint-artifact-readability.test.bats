@@ -854,9 +854,17 @@ as_is_expect() { # $1 = the message after the class
 }
 
 @test "Leave as is under Critical or Major is a finding-leave-as-is finding" {
-  for s in Critical major; do
+  for s in Critical major 'Critical (Must Fix)' 'Major issues' 'MAJOR:'; do
     as_is_lint_review '**Leave as is:** harmless' "$s" M2
     as_is_expect 'Leave as is on a blocking finding (M2)' || { echo "section $s"; return 1; }
+  done
+}
+
+@test "Leave as is is silent under a heading that only mentions Critical or Major" {
+  for s in 'Minor (nothing Critical)' 'Non-critical' 'Majority of notes'; do
+    as_is_lint_review '**Leave as is:** harmless' "$s"
+    run "$LINT" "$TASK/Review.md"
+    [ "$status" -eq 0 ] || { echo "section $s: $output"; return 1; }
   done
 }
 
