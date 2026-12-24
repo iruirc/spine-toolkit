@@ -2,7 +2,7 @@
 # changed: sweep workflows
 # scripts/restart-task.sh: `archive` takes the documents of the stages a restart runs again out of
 # the task folder into _archive/, `landed` says whether any phase of the task was ever done, and
-# `reset` puts a plan's phases, or one of them, back to do.
+# `reset` puts a plan's phases, or one of them, back to waiting.
 # The script runs scripts/lib/restart_task.py.
 
 bats_require_minimum_version 1.5.0

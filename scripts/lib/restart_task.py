@@ -1,5 +1,5 @@
 """What a restart does to a task folder: archives the documents of the stages that run again, reads
-the progress table of Plan.md and puts its phases back to do.
+the progress table of Plan.md and puts its phases back to waiting.
 
 The command line is scripts/restart-task.sh. Standard library only.
 """
@@ -343,9 +343,9 @@ def _replace(path, text):
 
 
 def reset(plan, phase=None, keep_rounds=False, dry_run=False):
-    """Puts the phases of a plan, or the one named `phase`, back to do: the row goes to the waiting
-    icon, the items of its section are unticked and their `ran:` lines dropped. Without `phase` a
-    skipped phase stays, and the review-fix rounds leave the plan unless `keep_rounds`.
+    """Puts the phases of a plan, or the one named `phase`, back to waiting: the row goes to
+    the waiting icon, the items of its section are unticked and their `ran:` lines dropped. Without
+    `phase` a skipped phase stays, and the review-fix rounds leave the plan unless `keep_rounds`.
     Returns the numbers of rows reset, rounds removed and skipped rows left, and the notes on
     sections and rows a full reset could not pair."""
     with open(plan, encoding='utf-8', errors='surrogateescape', newline='') as fh:

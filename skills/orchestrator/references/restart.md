@@ -27,22 +27,24 @@ and Edit writes a new one.
 puts the phases of `Plan.md` back to waiting. Take these steps in this order, once, before the first dispatch of the
 restart and never before a later stage of the same restart. `<P>` is the profile in capitals, `<stage>` the stage the
 restart starts from.
-1. In `manual`, before a code stage: `SKILL.md` → Gating, **Before a code stage: the answers it waits for.** A Plan it
-   repeats is not the first dispatch of the restart: these steps wait for the code stage that is held. Say so to the
-   owner with `info_plan_again`: after a stop before that code stage the owner asks for the same restart again, since a
-   `continue` would pass over the ✅ phases.
+1. In `manual`, before Execute, Fix, Refactor or Write: `SKILL.md` → Gating, **Before a code stage: the answers it waits
+   for.** QUICK's Edit has no such check. A Plan that check repeats is not the first dispatch of the restart: these
+   steps wait for the code stage that is held. Right after `info_plan_again` print `info_restart_ask_again` with
+   `{stage}` that code stage: the plan is not reset yet, so a `continue` after a stop before it would pass over the ✅
+   phases.
 2. At a code stage with no `Plan.md` in the task folder there is nothing to run again: error using key
    `error_restart_no_plan` with `{stage}`, and dispatch nothing. At a code stage of any profile but EPIC, count what the
    reset will change: `bash "<core root>/scripts/restart-task.sh" reset <task dir>/Plan.md --dry-run`. It writes nothing
    and prints `phases=<n> rounds=<n> skipped=<n>`; `{phases}` and `{rounds}` below are the first two. Any other stage
    has no reset: an old plan moves away with the rest.
 3. In `manual` one AUQ. Its question is `restart_confirm`: `{documents}` the files of the table below that belong to
-   `<stage>` and the later stages of the profile and are in the task folder, joined by `, `. With none of them there, as
-   at a code stage nothing was validated after, the question is `restart_confirm_none`. The notes that apply follow it,
-   each on a line of its own: when step 2 ran, `restart_phases_note`, and `restart_rounds_note` when `{rounds}` is above
-   0; from an epic's Research, Plan or Execute `restart_epic_note` alone. Options: `confirm_dispatch_yes`, which goes
-   on, and `confirm_dispatch_cancel`, which returns `{status: cancelled, reason: status_cancelled_user_no}` with nothing
-   moved. In `auto` the same notes are printed, with no question.
+   `<stage>` and the later stages of the profile and are in the task folder, joined by `, `. With none of them there,
+   the question at a code stage is `restart_confirm_none`, and at any other stage it is `confirm_dispatch`, as the
+   closing section, **All redo / restart operations**, says. The notes that apply follow it, each on a line of its own:
+   when step 2 ran, `restart_phases_note`, and `restart_rounds_note` when `{rounds}` is above 0; from an epic's
+   Research, Plan or Execute `restart_epic_note` alone. Options: `confirm_dispatch_yes`, which goes on, and
+   `confirm_dispatch_cancel`, which returns `{status: cancelled, reason: status_cancelled_user_no}` with nothing moved.
+   In `auto` the same notes are printed, with no question.
 4. The window of `SKILL.md` → Gating, **An owner gate before a dispatch.**, when a gate concerns the dispatch and no
    stop has just asked it: a "no" that leaves nothing to dispatch leaves the folder as it was.
 5. A task whose own folder lies in `<tasks_root>/DONE/` moves back to `ACTIVE/` the way `/task-move` does, as **Catch-up
@@ -75,6 +77,9 @@ nothing.
 - From `archive` after it printed paths: the paths it printed have moved; name them together with its stderr.
 - From `archive` or `reset` at a code stage: say too that the plan is not reset, so once the cause is gone the owner
   asks for the same restart again; a `continue` would pass over its ✅ phases.
+- From any call after step 5 moved the task out of `DONE/`: say too that the task now lies in `ACTIVE/`. The same
+  restart asked for again finds it there and will not return it to `DONE/` by itself, so the owner moves it back once
+  Done is completed.
 
 **After the first dispatch of a restart.** Every later dispatch of the restart carries its `action`, since step 5.6
 picks `review_since` and `validation_ranges` by it, and the same `archive_paths`, until a fix round makes a backup of
@@ -90,8 +95,10 @@ there like any task.
 
 **The Plan of a redo.** A `redo` of a code stage or of one phase takes the steps of a restart in the same order, also
 once, before its first dispatch — a dispatch of it again after an owner gate resets nothing —, with these differences:
-nothing moves, and no document is named. What step 1 tells the owner about a stop is here to ask for the same `redo`
-again.
+nothing moves, and no document is named. `info_restart_ask_again` of step 1 is printed here too.
+- With no `Plan.md` the error is `error_redo_no_artifact` (`SKILL.md` → **Command validation**), not
+  `error_restart_no_plan` of step 2, and nothing is dispatched. Its `{from}` is Plan for Execute, Fix, Refactor and
+  Write; for QUICK's Edit it is Edit, since QUICK has no Plan stage.
 - The task folder stays where it is, in `DONE/` too, and step 5 is passed over. The move would not help: `Done.md`
   stays, and State Detection takes a task with a `Done.md` for a finished one in any folder. When a `redo` of such a
   task stops before its end, tell the owner to ask for the same `redo` again instead of a `continue`: a phase whose code

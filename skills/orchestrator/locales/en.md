@@ -58,7 +58,7 @@ Profile: `{profile}`, mode: `{mode}`, stack: `{stack}`, start: `{start_stage}`. 
 Stage `{stage}` requires `Research.md` first. Run Research, or use `--skip-research`.
 
 ## error_redo_no_artifact
-Cannot `redo` `{stage}` — its artifact does not exist. Use `run --from {stage}` instead.
+Cannot `redo` `{stage}` — its artifact does not exist. Use `run --from {from}` instead.
 
 ## restart_confirm
 Restart {task_id} from {stage}? These documents move to _archive/: {documents}.
@@ -829,6 +829,9 @@ or
 
 ## info_plan_again
 The plan does not take these answers in yet: {ids}. Plan runs again with them.
+
+## info_restart_ask_again
+If the run stops before {stage}, ask for the same restart or redo again: `continue` would pass over the phases already done.
 
 ## info_plan_due
 The plan does not take these answers in yet: {ids}. If you continue, Plan runs again with them, not the next stage.

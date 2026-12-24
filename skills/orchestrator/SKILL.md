@@ -2052,7 +2052,7 @@ Triggers (free-form, parsed into `action` + `stage_target`):
 
 Command validation:
 - "only Plan" / "start from Plan" without `Research.md` (for profiles that have a preceding `Research`) → error using key `error_research_required` with placeholder `{stage}`.
-- "redo <stage>" with no `<stage>` artifact present → error using key `error_redo_no_artifact` with placeholder `{stage}`; suggest `run --from <stage>`. The artifact of a code stage (Execute, Fix, Refactor, Write, Edit), and of one phase, is `Plan.md`.
+- "redo <stage>" with no `<stage>` artifact present → error using key `error_redo_no_artifact` with placeholders `{stage}` and `{from}`. `{from}` is the stage to run instead: Plan for Execute, Fix, Refactor and Write, whose phases it writes, and `<stage>` itself for any other. The artifact of a code stage (Execute, Fix, Refactor, Write, Edit), and of one phase, is `Plan.md`.
 - An out-of-profile stage name → handled centrally in Resolution Algorithm step 5.5 (manual: stage picker; auto: hard error using key `error_stage_not_in_profile`).
 
 ## Subagent Context

@@ -69,12 +69,28 @@ step() { awk -v a="$1" -v b="$2" 'index($0, a)==1{f=1} f&&index($0, b)==1{exit} 
 @test "a restart that moves nothing, or has no plan, says so in words" {
   p="$(part 'The Plan of a restart.')"
   has "$p" '`restart_confirm_none`' '`error_restart_no_plan`'
-  hasnt "$p" 'or `—` when there are none'
+  hasnt "$p" 'or `—` when there are none' 'With none of them there, as at a code stage'
+  in_order "$p" 'With none of them there, the question at a code stage' '`restart_confirm_none`' 'at any other stage' '`confirm_dispatch`' 'the closing section'
 }
 
 @test "a restart held by a repeated Plan is asked for again after a stop" {
   first="$(part 'The Plan of a restart.' | grep -oE ' 1\. In .* 2\. ')"
-  has "$first" '`info_plan_again`' 'the same restart again' 'would pass over'
+  has "$first" '`info_plan_again`' '`info_restart_ask_again`' 'would pass over' 'Execute, Fix, Refactor or Write' "QUICK's Edit has no such check"
+  has "$(part 'The Plan of a redo.')" '`info_restart_ask_again`'
+  for l in en ru; do has "$(key "$l" info_restart_ask_again)" restart redo '`continue`'; done
+}
+
+@test "a redo with no plan names the stage that writes one" {
+  p="$(part 'The Plan of a redo.')"
+  has "$p" '`error_redo_no_artifact`' 'not `error_restart_no_plan`' '`{from}` is Plan' "for QUICK's Edit it is Edit"
+  v="$(awk '/^Command validation:/{f=1} f&&/^## /{exit} f' "$S" | flat)"
+  has "$v" '`{from}`' 'the stage to run instead: Plan for Execute, Fix, Refactor and Write'
+  for l in en ru; do has "$(key "$l" error_redo_no_artifact)" '`run --from {from}`'; done
+}
+
+@test "a restart that fails after the move out of DONE/ says where the task lies" {
+  p="$(part 'The Plan of a restart.')"
+  has "$p" 'after step 5 moved the task out of `DONE/`' 'now lies in `ACTIVE/`' 'will not return it to `DONE/`' 'moves it back' 'once Done is completed'
 }
 
 @test "an epic is asked in its own words" {
@@ -144,6 +160,8 @@ step() { awk -v a="$1" -v b="$2" 'index($0, a)==1{f=1} f&&index($0, b)==1{exit} 
       got="$(grep -oE '\{[a-z_]+\}' <<<"$t" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)"
       [ "$got" = "$want" ] || { echo "$l $k: '$got', expected '$want'"; return 1; }
     done <<'KEYS'
+error_redo_no_artifact {from} {stage}
+info_restart_ask_again {stage}
 restart_confirm {documents} {stage} {task_id}
 restart_confirm_none {stage} {task_id}
 error_restart_no_plan {stage}
