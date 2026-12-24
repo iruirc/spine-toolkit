@@ -564,11 +564,12 @@ with no platform, leave the flag out. `<config home>` is `${CODEX_HOME:-~/.codex
   access. `{config_path}` below is the `config.toml` of `<config home>`. {host} = `Codex`,
   {how} = `perm_how_codex`, {when} = `perm_when_codex`, {setting} = `perm_setting_codex`. `apply`
   runs with `sandbox_permissions: "require_escalated"`: `.codex/` is protected like `.git`, and
-  `{config_path}` lies outside the project, so Codex asks the user once — one approval for every
-  file. Codex reads rules and its config when a session starts,
-  so what was written applies after a restart with `codex app-server daemon restart`, which
-  `perm_when_codex` names. This skill does not commit `.codex/`: whether it goes into the repository
-  is the user's call.
+  `{config_path}` lies outside the project, so it takes one approval for every file — the user's, or
+  Codex's automatic review where the session has it on. Codex reads rules and its config when a
+  session starts, so what was written applies after a restart with `codex app-server daemon restart`,
+  and only from a folder it trusts: the first start after `.codex/` appears asks about that.
+  `perm_when_codex` names both. This skill does not commit `.codex/`: whether it goes into the
+  repository is the user's call.
 - In Claude Code, `check` and `apply` are ordinary Bash calls, nothing escalated: `apply` writes only
   `.claude/settings.local.json`, the project's local settings. When `apply` warns on stderr that git
   does not ignore that file, the write still happened: report `report_permissions_not_ignored` with
@@ -579,13 +580,37 @@ with no platform, leave the flag out. `<config home>` is `${CODEX_HOME:-~/.codex
   `perm_when_claude_code` says; the `<path>` there stays as written, and the user types one of the
   folders just listed in its place.
 
+**A session that cannot ask (Codex CLI).** In a folder that is not trusted and holds neither `.git`
+nor `.codex`, Codex starts without a word under an approval policy that rejects `require_escalated`
+instead of asking, so `apply` cannot succeed, whatever the user answers. Your own permission
+instructions say so before you ask: they list `sandbox_approval` among the categories that are
+automatically rejected, or name the approval policy `never`. Take the newest ones: the user can change
+the mode in the middle of a session. Do not probe with an escalated command, and do not guess from the
+folder.
+
+- They say so → AUQ `auq_permissions_blocked` with options `auq_permissions_blocked_options`, in
+  place of `auq_permissions`; {items} is the same list, and with one item the second option is left
+  out the same way. It is asked as plain text, because the user types `/permissions` before answering.
+  - First and second option → as the first and second option of `auq_permissions` below. When your
+    newest instructions still say so, the mode was not switched: skip `apply` and report
+    `report_permissions_refused`, {error} being that the session still rejects the request.
+  - Third option → write nothing; report `report_permissions_declined_blocked` in full: it is the only
+    place the user learns that Codex will refuse Spine's commits and builds, not ask about them.
+- They do not → `auq_permissions`, as below.
+- `apply` refused by Codex itself, after either question — `you cannot ask for escalated permissions`,
+  or a rejection by its automatic review → report `report_permissions_refused` with {error} = Codex's
+  reason in one line, never `report_permissions_written`; do not try again in this run, and carry on
+  with the next step. A user who answered No to Codex's own request made a choice: report
+  `report_permissions_declined`.
+
 What `check` exits with:
 
 - Exit 0 → every setting is in place: no question, no report line.
 - Exit 2 → report `report_permissions_error` with {error} = what it printed, and carry on.
-- Exit 1 → it printed one item per line. AUQ `auq_permissions` with options
-  `auq_permissions_options`; {items} is one line per item, each in the key its kind maps to. The
-  runtime column says which runtime's `check` prints the item:
+- Exit 1 → it printed one item per line. In Codex CLI, first see whether this session can write them
+  at all (**A session that cannot ask** above); when it cannot, that question replaces this one.
+  AUQ `auq_permissions` with options `auq_permissions_options`; {items} is one line per item, each in
+  the key its kind maps to. The runtime column says which runtime's `check` prints the item:
 
   | item | runtime | key | placeholders |
   |---|---|---|---|

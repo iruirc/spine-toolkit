@@ -492,3 +492,12 @@ codex_section() { awk -v h="$1" '$0==h{on=1; next} on && /^## /{exit} on' "$ROOT
   grep -qF 'source-command-setup' <<<"$sec" || { echo "Known limits does not name it"; false; }
   grep -qF '$ARGUMENTS' <<<"$sec" || { echo "Known limits does not say why"; false; }
 }
+
+# With the menu open the user cannot type /permissions, which is what this question asks for.
+@test "the Codex map asks auq_permissions_blocked as plain text and explains an untrusted folder" {
+  grep -F '| `AskUserQuestion`' "$ROOT/runtimes/codex-cli.md" | grep -qF '`auq_permissions_blocked`' || { echo "the question row does not name it"; false; }
+  sec="$(awk '/^## Known limits$/{on=1; next} on && /^## /{exit} on' "$ROOT/runtimes/codex-cli.md")"
+  for s in 'does not trust' 'you cannot ask for escalated permissions' '/permissions' 'Trust and continue'; do
+    grep -qF -- "$s" <<<"$sec" || { echo "Known limits lacks: $s"; false; }
+  done
+}

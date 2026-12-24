@@ -255,6 +255,20 @@ Directions: {directions_status}
 ## auq_permissions_options
 Применить всё | Выбрать по одному | Ничего не менять — подтверждать каждый шаг
 
+## auq_permissions_blocked
+В этой сессии Codex отклоняет любой запрос на выход из песочницы и не показывает его тебе. Чаще всего причина в том, что он ещё не доверяет этой папке. Spine не сможет записать свои настройки, пока ты не сменишь режим:
+
+{items}
+
+Чтобы Spine смог их записать:
+1. Набери `/permissions` и выбери `Ask for approval`. Режим сменится сразу, без перезапуска.
+2. Вернись сюда и ответь одним из вариантов ниже.
+
+{how}
+
+## auq_permissions_blocked_options
+Режим сменил — применить всё | Режим сменил — выбрать по одному | Ничего не менять
+
 ## auq_permission_item
 {item}
 
@@ -287,14 +301,22 @@ Directions: {directions_status}
 ## report_permissions_written
 Настройки {host} записаны. {when}
 
+## report_permissions_refused
+Настройки Codex не записаны: Codex отклонил запись ({error}). Чтобы записать их:
+1. Набери `/permissions` и выбери `Ask for approval`.
+2. Запусти `/setup` ещё раз. Если он спросит, что делать с готовым конфигом, выбери Cancel: конфиг не изменится, а настройка дойдёт до этого шага.
+
+## report_permissions_declined_blocked
+Настройки Codex не изменены. Пока сессия в этом режиме, Codex отклоняет коммиты, сборки и тестовые прогоны, которые Spine запускает вне песочницы. Чтобы это изменить, набери `/permissions`, выбери `Ask for approval` и запусти `/setup` ещё раз; Cancel на его первый вопрос сохранит конфиг.
+
 ## perm_how_codex
-Codex один раз попросит подтвердить запись этих файлов. Всё заработает после перезапуска: выйди из Codex, выполни `codex app-server daemon restart` и запусти Codex снова. Чтобы отменить настройку, удали названный файл или строку.
+Codex может один раз попросить подтвердить запись этих файлов. Всё заработает после перезапуска: выйди из Codex, выполни `codex app-server daemon restart` и запусти Codex снова. Чтобы отменить настройку, удали названный файл или строку.
 
 ## perm_how_claude_code
 Spine запишет их в `.claude/settings.local.json`; чтобы отменить, убери путь из `additionalDirectories`.
 
 ## perm_when_codex
-Заработают после перезапуска: выйди из Codex, выполни `codex app-server daemon restart` и запусти Codex снова.
+Заработают после перезапуска: выйди из Codex, выполни `codex app-server daemon restart` и запусти Codex снова. Если он спросит `Trust this folder?`, выбери `Trust and continue`: Codex читает эти правила только в папке, которой доверяет.
 
 ## perm_when_claude_code
 Заработают со следующей сессии Claude Code; чтобы папка стала доступна уже в этой, выполни `/add-dir <path>`.
