@@ -620,3 +620,63 @@ INLINE='options in the question line'
   run --separate-stderr "$OQ" "$A"
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
+
+@test "a closing mark after a plain id closes the item, whatever follows the id" {
+  printf '## Open Questions\n\n- Q1. [RESOLVED] a?\n- Q2: [DEFERRED] b?\n- Q3 [RESOLVED] c?\n- [Q4], [RESOLVED] d?\n- Q5) [DEFERRED] e?\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] && [ "$output" = '[]' ] && [ -z "$stderr" ] || { echo "$output$stderr"; return 1; }
+}
+
+@test "a closing mark later in the text closes nothing" {
+  printf '## Open Questions\n\n- Q1. Does [RESOLVED] stay in the list?\n  - Yes (recommended)\n  - No\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$(field 'i["id"]' <<<"$output")" = Q1 ] || { echo "$output"; return 1; }
+}
+
+log() { # the log the next tests read
+  cat >"$BATS_TEST_TMPDIR/Questions.md" <<'MD'
+# Questions
+
+## Open Questions Log
+
+- [Research] q1 — **Question:** which store keeps the cart?
+  **Decision:** deferred
+  **Rejected:** none offered
+  **Decided by:** owner, 2026-12-01
+- [Plan] C2 — **Question:** the load test has run
+  **Decision:** accepted
+  **Rejected:** deferred; resolved
+  **Decided by:** owner, 2026-12-02
+- [Plan] [Q1] — **Question:** which store keeps the cart?
+  **Decision:** the server copy,
+  since the cart follows the account
+  **Rejected:** the local copy
+  **Decided by:** owner, 2026-12-03
+
+## Notes
+
+- [Plan] Q2 — **Question:** not an entry of the log
+MD
+}
+
+@test "--log gives each item its last log entry, the id read whatever its case and brackets" {
+  log
+  printf '## Open Questions\n\n- Q1. Which store?\n  - A (recommended)\n- Q2. Which key?\n  - A (recommended)\n- C2. Which load?\n  - A (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" --log "$BATS_TEST_TMPDIR/Questions.md" "$A"
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  [ "$(field '(i["logged"] or {}).get("decision")' <<<"$output")" = "$(printf 'the server copy, since the cart follows the account\nNone\nNone')" ] || { echo "$output"; return 1; }
+  [ "$(field 'i["logged"] and i["logged"]["question"] + "|" + i["logged"]["decided_by"]' <<<"$output" | head -1)" = 'which store keeps the cart?|owner, 2026-12-03' ] || { echo "$output"; return 1; }
+}
+
+@test "--log with no such file leaves every logged null, and without --log there is no such field" {
+  printf '## Open Questions\n\n- Q1. Which store?\n  - A (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" --log "$BATS_TEST_TMPDIR/none.md" "$A"
+  [ "$status" -eq 0 ] && [ "$(field 'i["logged"]' <<<"$output")" = None ] || { echo "$output$stderr"; return 1; }
+  run --separate-stderr "$OQ" "$A"
+  [ "$(field '"logged" in i' <<<"$output")" = False ] || { echo "$output"; return 1; }
+}
+
+@test "--log with no value or no artifact is exit 2" {
+  run "$OQ" --log; [ "$status" -eq 2 ] || return 1
+  run "$OQ" --log "$A"; [ "$status" -eq 2 ]
+}

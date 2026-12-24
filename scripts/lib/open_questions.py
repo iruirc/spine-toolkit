@@ -8,10 +8,13 @@ import re
 SECTIONS = {"designer questions", "backend questions", "known unknowns", "open questions"}
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 ITEM = re.compile(r"^(\s*)(?:[-*]|\d+[.)])\s+(.*)$")
-ID = re.compile(r"^(\[?[A-Za-z]{1,3}\d+\]?)(?=[\s:.,)]|$)")
+ID_FORM = r"\[?[A-Za-z]{1,3}\d+\]?"
+ID = re.compile(r"^(%s)(?=[\s:.,)]|$)" % ID_FORM)
 # A closed item: the mark leads, bare or in bold ("**[RESOLVED]** …", "**[RESOLVED] Q5. …**"), or
-# follows a bold id ("**U3** [RESOLVED]: …").
-CLOSED = re.compile(r"^(?:\*\*)?\[(RESOLVED|DEFERRED)\]|^\*\*[^*]+\*\*\s+\[(RESOLVED|DEFERRED)\]")
+# follows a bold id ("**U3** [RESOLVED]: …") or a plain one ("Q3. [RESOLVED] …").
+CLOSED = re.compile(r"^(?:\*\*)?\[(RESOLVED|DEFERRED)\]|^\*\*[^*]+\*\*\s+\[(RESOLVED|DEFERRED)\]"
+                    r"|^%s[.:,)]?\s+\[(RESOLVED|DEFERRED)\]" % ID_FORM)
+LEADING_MARK = re.compile(r"^\[(?:RESOLVED|DEFERRED)\]\s*")
 MARK = re.compile(r"\s*\(recommended\)", re.I)
 # The mark with its reason after a dash: "(recommended — why)". The reason stays, in brackets.
 MARK_WHY = re.compile(r"\(recommended\s*[\u2014\u2013-]\s*", re.I)
@@ -52,6 +55,12 @@ DECIDES = {"open questions", "known unknowns"}
 
 def indent(line):
     return len(line) - len(line.lstrip(" "))
+
+
+def item_id(head):
+    """The item's id without brackets, bold or closing mark, lowercased; None when it has none."""
+    token = ID.match(LEADING_MARK.sub("", head.replace("**", "").strip()))
+    return token.group(1).strip("[]").lower() if token else None
 
 
 def done(cur):

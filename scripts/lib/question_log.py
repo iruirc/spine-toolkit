@@ -1,0 +1,71 @@
+"""The entries of a task's decision log, Questions.md, by question id.
+
+The form of an entry: skills/task-documents/SKILL.md → Questions.md. Read by
+scripts/open-questions.sh --log.
+"""
+import re
+
+from open_questions import FENCE, HEADING, LOG, item_id
+
+# "- [<stage>] <id> — <first field>"
+ENTRY = re.compile(r"^-\s+\[([^\]]*)\]\s+(.+?)\s+—\s+(.*)$")
+FIELD = re.compile(r"^\*\*(Question|Decision|Rejected|Decided by):\*\*(.*)$")
+KEYS = {"Question": "question", "Decision": "decision", "Decided by": "decided_by"}
+# The estimation gate numbers its own questions C<number> and logs them under Plan.
+GATE_ID = re.compile(r"^c\d+$")
+
+
+def _entries(lines):
+    """(stage, id token, lines) of every entry under an "Open Questions Log" heading, code left out."""
+    level, cur, fence = None, None, None
+    for line in lines:
+        line = line.rstrip("\r\n").expandtabs(4)
+        if fence:
+            if line.strip().startswith(fence):
+                fence = None
+            continue
+        f = FENCE.match(line)
+        if f:
+            fence = f.group(1)
+            continue
+        h = HEADING.match(line)
+        e = ENTRY.match(line)
+        text = line.strip()
+        # Anything at the margin but a field label ends the entry.
+        if cur and (h or (text and line[0] != " " and not FIELD.match(text))):
+            yield cur
+            cur = None
+        if h:
+            depth = len(line) - len(line.lstrip("#"))
+            if h.group(1).lower().startswith(LOG):
+                level = depth
+            elif level is not None and depth <= level:
+                level = None
+        elif level is not None and e:
+            cur = (e.group(1), e.group(2), [e.group(3)])
+        elif cur and text:
+            cur[2].append(text)
+    if cur:
+        yield cur
+
+
+def read_log(lines):
+    """Normalized id → {question, decision, decided_by} of the last entry with that id.
+
+    The estimation gate's entries and those whose id is not a question's are left out.
+    """
+    out = {}
+    for stage, token, body in _entries(lines):
+        key = item_id(token)
+        if key is None or (stage.strip().lower() == "plan" and GATE_ID.match(key)):
+            continue
+        fields, label = {}, None
+        for line in body:
+            m = FIELD.match(line)
+            if m:
+                label, line = m.group(1), m.group(2)
+                fields[label] = []
+            if label:
+                fields[label].append(line.strip())
+        out[key] = {name: " ".join(filter(None, fields.get(label, []))) for label, name in KEYS.items()}
+    return out
