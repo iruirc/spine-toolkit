@@ -1275,6 +1275,20 @@ validation-evidence/t/unmarked.log" ] || { echo "$named"; return 1; }
   done
 }
 
+@test "local names a committed file whose new version a commit left out, and no longer once it is committed" {
+  keep_fixture; mkdir "$TASK/Attachments"; printf 'fine\n' >"$TASK/Attachments/a b.txt"; : >"$OUT/run.sh"
+  printf 'password=FAKE0\n' >"$TASK/Attachments/old.txt"; commit_task
+  printf 'password=FAKE1\n' >>"$OUT/app.log"; printf 'token=FAKE9\n' >>"$TASK/Attachments/a b.txt"; printf 'ls\n' >>"$OUT/run.sh"
+  : >"$TASK/stray.txt"
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "local path=stray.txt by=uncommitted reason=other
+local path=Attachments/a b.txt by=changed reason=secret
+local path=validation-evidence/t/app.log by=changed reason=secret" ] || { echo "$status $output"; return 1; }
+  rm "$TASK/stray.txt"; commit_task
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
 @test "local leaves out raw/ and .gitignore that git ignores, and Run.json and .DS_Store always" {
   keep_fixture; commit_task
   printf '.gitignore\n' >"$TASK/.gitignore"; printf '{}' >"$TASK/Run.json"; : >"$TASK/.DS_Store"

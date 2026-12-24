@@ -814,6 +814,9 @@ Direction files changed, but they sit in another repository than the task, so th
 ## task_docs_foreign_file
 The task folder holds `{path}`, which is not a task document.
 
+## task_docs_changed_file
+`{path}` is already in git, and its new version must not be committed: {reason}.
+
 ## task_docs_attachment_secret
 The attachment `{path}` holds what looks like a secret: a token, a password or a key.
 
@@ -824,7 +827,7 @@ How to commit the task's documents?
 Commit without these files
 
 ## task_docs_foreign_option_remove
-Delete these files, then commit
+Delete those not in git yet
 
 ## task_docs_foreign_option_commit_all
 Commit everything as it is
@@ -852,6 +855,9 @@ On this disk only: `{path}`, hidden by the rule `{rule}`.
 
 ## task_local_uncommitted
 Not committed, on this disk only: `{path}` ({reason}). Commit it by hand if the task needs it.
+
+## task_local_changed
+Git holds the older version of `{path}`; the new one is on this disk only: {reason}.
 
 ## local_reason_unmarked
 the log was not scrubbed of secrets

@@ -231,6 +231,7 @@ EVIDENCE = CHECKED + ("experiment",)
 ATTACHMENTS = "Attachments"
 SIDECARS = (".pid", ".start", ".cwd", ".exit", ".exit.tmp")
 FINDING = re.compile(r"^evidence path=(.*?) reason=(?:unmarked|secret|unlisted|changed|other)$", re.M | re.S)
+CHANGED = re.compile(r"^changed path=(.*?) reason=(unmarked|secret|unlisted|changed)$", re.M | re.S)
 
 
 def step_parts(rel):
@@ -331,6 +332,20 @@ def task_candidates(task_dir):
     return sorted(found)
 
 
+def changed_findings(task_dir):
+    # [(path, reason)] of the committed files whose new version must not be committed, as evidence.sh changed
+    # names them. A script that cannot answer passes nothing.
+    try:
+        run = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(SCRIPT)), "evidence.sh"), "changed",
+                              task_dir], capture_output=True)
+    except OSError as e:
+        usage("cannot run evidence.sh changed for %s: %s" % (task_dir, e))
+    if run.returncode != 0:
+        sys.stderr.write(run.stderr.decode("utf-8", errors="replace"))
+        usage("evidence.sh changed exited %d for %s" % (run.returncode, task_dir))
+    return CHANGED.findall(run.stdout.decode("utf-8", errors="surrogateescape"))
+
+
 def resolve_task_dirs(pattern):
     # Every folder the glob matches: a failed move can leave the task under two status directories.
     return sorted(h for h in glob.glob(literal(pattern)) if os.path.isdir(h))
@@ -342,9 +357,11 @@ def foreign(args):
     found = task_candidates(args[0])
     flagged = evidence_findings(args[0], found)
     git = in_git(args[0])
-    hits = [p for p in found if not lawful(p, flagged, git)]
+    hits = ["foreign path=%s" % quoted(p) for p in found if not lawful(p, flagged, git)]
+    if git:
+        hits += ["foreign tracked reason=%s path=%s" % (why, quoted(p)) for p, why in changed_findings(args[0])]
     if hits:
-        print("\n".join("foreign path=%s" % quoted(p) for p in hits))
+        print("\n".join(hits))
     sys.exit(1 if hits else 0)
 
 

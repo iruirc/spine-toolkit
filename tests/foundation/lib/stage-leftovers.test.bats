@@ -842,6 +842,101 @@ evtask() {
   [ "$status" -eq 1 ] && [ "$output" = "foreign path=validation-evidence/t/run.log.pid" ] || { echo "$status $output"; return 1; }
 }
 
+# A file git already holds: the commit takes its new version, so foreign names it when evidence.sh check does.
+G() { git -C "$T/repo" -c user.email=t@t -c user.name=t "$@"; }
+tracked_task() {
+  evtask; D="$EVT/validation-evidence/t"; mkdir -p "$D/raw" "$EVT/Attachments"
+  "$EV" keep "$ROOT/tests/foundation/fixtures/evidence/secrets.log" "$D" --name 'écran app' >/dev/null
+  "$EV" keep "$ROOT/tests/foundation/fixtures/evidence/secrets.log" "$D" --name over >/dev/null
+  printf 'png' >"$D/raw/shot.png"; "$EV" keep-image "$D/raw/shot.png" "$D" >/dev/null
+  printf 'png' >"$D/loose.png"; : >"$D/run.sh"; printf 'fine\n' >"$EVT/Attachments/a b.txt"
+  G add -A; G commit -qm docs
+}
+
+@test "foreign names a committed file whose change must not be committed, with the reason" {
+  tracked_task
+  printf 'password=FAKE123\n' >>"$D/écran app.log"; printf 'token=FAKE9\n' >>"$EVT/Attachments/a b.txt"
+  printf 'password=FAKE1\n' >"$D/over.log"; printf 'x' >>"$D/shot.png"; printf 'x' >>"$D/loose.png"; : >"$EVT/x.log"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign path=x.log
+foreign tracked reason=secret path=Attachments/a b.txt
+foreign tracked reason=unlisted path=validation-evidence/t/loose.png
+foreign tracked reason=unmarked path=validation-evidence/t/over.log
+foreign tracked reason=changed path=validation-evidence/t/shot.png
+foreign tracked reason=secret path=validation-evidence/t/écran app.log" ] || { echo "$status $output"; return 1; }
+}
+
+@test "foreign passes a committed file that did not change, a clean change, a script and a deletion" {
+  tracked_task; printf 'password=FAKE1\n' >"$EVT/Attachments/old.txt"; G add -A; G commit -qm old
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  printf 'one more line\n' >>"$D/over.log"; printf 'fine too\n' >>"$EVT/Attachments/a b.txt"; printf 'ls\n' >>"$D/run.sh"
+  rm "$D/écran app.log"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+@test "foreign names a committed file whose change is staged, and quotes a control character" {
+  tracked_task; printf 'fine\n' >"$EVT/Attachments/a"$'\n'"b.txt"; G add -A; G commit -qm odd
+  printf 'password=FAKE1\n' >"$EVT/Attachments/a"$'\n'"b.txt"; G add -A
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = 'foreign tracked reason=secret path="Attachments/a\nb.txt"' ] || { echo "$status $output"; return 1; }
+}
+
+# git diff prints the spelling of the index, check the one on the disk.
+@test "foreign and local name a committed file the disk spells in another case, as git spells it" {
+  tracked_task; mv "$EVT/Attachments/a b.txt" "$EVT/Attachments/tmp"; mv "$EVT/Attachments/tmp" "$EVT/Attachments/A B.txt"
+  [ -e "$EVT/Attachments/a b.txt" ] || skip "the disk tells case apart"
+  printf 'token=FAKE9\n' >>"$EVT/Attachments/A B.txt"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign tracked reason=secret path=Attachments/a b.txt" ] || { echo "$status $output"; return 1; }
+  run "$EV" local "$EVT"
+  [ "$status" -eq 0 ] && [ "$output" = "local path=Attachments/a b.txt by=changed reason=secret" ] || { echo "$status $output"; return 1; }
+  mv "$EVT/Attachments" "$EVT/tmp"; mv "$EVT/tmp" "$EVT/attachments"; mv "$EVT/attachments/A B.txt" "$EVT/attachments/a b.txt"
+  G add -A; G commit -qm all; G mv Tasks/ACTIVE/042/Attachments Tasks/ACTIVE/042/t2; G mv Tasks/ACTIVE/042/t2 Tasks/ACTIVE/042/attachments
+  G commit -qm lower; mv "$EVT/attachments" "$EVT/tmp"; mv "$EVT/tmp" "$EVT/Attachments"; printf 'token=FAKE8\n' >>"$EVT/Attachments/a b.txt"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign tracked reason=secret path=attachments/a b.txt" ] || { echo "$status $output"; return 1; }
+}
+
+@test "foreign and local pass a committed secret whose content did not change, a new mode or date included" {
+  tracked_task; printf 'password=FAKE1\n' >"$EVT/Attachments/old.txt"; G add -A; G commit -qm old
+  G config diff.autoRefreshIndex false; touch -t 203001010101 "$EVT/Attachments/old.txt"; chmod +x "$EVT/Attachments/old.txt"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  run "$EV" local "$EVT"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
+# git keeps following the files it holds when a later .gitignore line names their folder.
+@test "foreign and local name a changed committed file of a task folder ignored later" {
+  tracked_task; printf 'Tasks/\n' >"$T/repo/.gitignore"; printf 'token=FAKE9\n' >>"$EVT/Attachments/a b.txt"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign tracked reason=secret path=Attachments/a b.txt" ] || { echo "$status $output"; return 1; }
+  run "$EV" local "$EVT"
+  [ "$status" -eq 0 ] && [ "$output" = "local path=Attachments/a b.txt by=changed reason=secret" ] || { echo "$status $output"; return 1; }
+}
+
+@test "foreign names a committed screenshot replaced by a link to nothing" {
+  tracked_task; rm "$D/loose.png"; ln -s /nonexistent/x "$D/loose.png"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign tracked reason=unlisted path=validation-evidence/t/loose.png" ] || { echo "$status $output"; return 1; }
+}
+
+@test "foreign names a changed committed file whatever the diff settings of git say" {
+  tracked_task; printf 'token=FAKE9\n' >>"$EVT/Attachments/a b.txt"
+  G config diff.orderFile /nonexistent/order; G config diff.external false; G config diff.noprefix true
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign tracked reason=secret path=Attachments/a b.txt" ] || { echo "$status $output"; return 1; }
+}
+
+@test "foreign works in a repository without a commit" {
+  mkdir -p "$T/fresh/Attachments"; git init -q "$T/fresh"; : >"$T/fresh/Task.md"
+  cp "$ROOT/tests/foundation/fixtures/evidence/SPINE.md" "$T/fresh/SPINE.md"; printf 'password=FAKE1\n' >"$T/fresh/Attachments/a.txt"
+  run --separate-stderr "$SL" foreign "$T/fresh"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign path=Attachments/a.txt" ] && [ -z "$stderr" ] || { echo "$status $output $stderr"; return 1; }
+}
+
 @test "foreign without a directory is a usage error" {
   run "$SL" foreign
   [ "$status" -eq 2 ] || { echo "$output"; return 1; }

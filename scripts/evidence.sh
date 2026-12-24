@@ -30,6 +30,12 @@
 #          The owner's Attachments/ folder, in the same places, is read for secrets only: a file whose first
 #          8192 bytes hold no NUL byte is read as text, and secret is named when the rules find a value in
 #          it. Any other file, an image or a binary, passes; every subfolder is walked, raw/ no exception.
+#        scripts/evidence.sh changed <task dir>
+#          Prints `changed path=<path relative to task dir> reason=<reason>` for each file of the last commit whose
+#          content on disk differs from it and which check names, for any reason but other: git holds an older
+#          version, and the new one must not be committed. The path is as git spells it. A new mode is no change.
+#          Prints nothing outside git or in a repository without a commit; a task folder ignored after it was
+#          committed is still read, since git follows the files it holds.
 #        scripts/evidence.sh hide <task dir> [--set evidence_commit=<value>]
 #          Brings the .gitignore of each evidence folder of <task dir> and of its *.step/ folders in line with
 #          `[EVIDENCE_COMMIT]`, read for each task folder and each step on its own (a step without a Task.md takes
@@ -78,12 +84,13 @@
 #          folders, their number in place of their paths, a folder ignored whole counted as one;
 #          `local path=<path> by=<file>:<line>:<pattern>`, anything else git ignores, a folder ignored whole as one
 #          `<folder>/`, the evidence in it not counted again; `local path=<path> by=uncommitted reason=<reason>`, an
-#          untracked file git does not ignore (a staged file and a changed tracked file are not listed), the reason
-#          as check gives it or other, each on a line of its own however many there are. Paths are relative to
+#          untracked file git does not ignore (a staged one is not listed), the reason
+#          as check gives it or other, each on a line of its own however many there are;
+#          `local path=<path> by=changed reason=<reason>`, a file the changed subcommand prints. Paths are relative to
 #          <task dir> and sorted; one with a control character or bytes that are not UTF-8 is quoted as git quotes
 #          it. A repository and a link are one entry and are not entered. Left out: Run.json and .DS_Store always,
 #          raw/ of an evidence folder and .gitignore where git ignores them; one git sees is `by=uncommitted` like
-#          any other file. Outside git, or with the task folder itself ignored, prints nothing.
+#          any other file. Outside git prints nothing, with the task folder itself ignored only the by=changed lines.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
 #       a file that cannot be read, moved, written or (for clean) removed, a folder that clean or hide cannot
@@ -1191,6 +1198,61 @@ def by_setting(top, prefix, rule):
     return first < line < last
 
 
+def tracked_changes(task):
+    """[(path, reason)] for each file of the last commit whose content on disk differs from it and which check names,
+    in path order. other is no reason here: the kind of a file was settled when it was committed. The path is as git
+    spells it, which a disk that ignores case may spell in another way, and only that spelling leaves the file out
+    of a commit."""
+    if git("-C", task, "rev-parse", "-q", "--verify", "HEAD").returncode != 0:
+        return []  # no commit yet
+    # diff-index, not diff: the diff settings of the owner's git config are not for this.
+    run = git("-C", task, "diff-index", "--name-only", "--no-renames", "--relative", "--diff-filter=MT", "-z", "HEAD", "--", ".")
+    if run.returncode != 0:
+        usage("%s: git diff-index failed in %s: %s" % (cmd, task, run.stderr.decode("utf-8", "replace").strip()))
+    changed = [p for p in os.fsdecode(run.stdout).split("\0") if p]
+    folders = {spelled(name) for name in (*CHECKED, ATTACHMENTS)}
+    changed = [p for p in changed if len(step_parts(p)) > 1 and spelled(step_parts(p)[0]) in folders]
+    if not changed:
+        return []
+    named = {}
+    for path, why in check_findings(task):
+        named.setdefault(spelled(path), []).append((path, why))
+    found = []
+    for rel in sorted(changed):
+        here = os.lstat(os.path.join(task, rel))
+        for path, why in named.get(spelled(rel), []):
+            if why != "other" and os.path.samestat(here, os.lstat(os.path.join(task, path))) and not same_content(task, rel):
+                found.append((rel, why))
+                break
+    return found
+
+
+def same_content(task, rel):
+    """True when the commit of rel would hold what the last one holds: a new mode or a new date is no new content."""
+    if os.path.islink(os.path.join(task, rel)):
+        return False
+    old = git("-C", task, "rev-parse", "-q", "--verify", "HEAD:./" + rel)
+    new = git("-C", task, "hash-object", "--", rel)
+    return old.returncode == 0 and new.returncode == 0 and old.stdout == new.stdout
+
+
+def show_changed(args):
+    if len(args) != 1 or args[0].startswith("--"):
+        usage("changed takes <task dir>", full=True)
+    task = os.path.abspath(args[0])
+    if not os.path.isdir(task):
+        usage("%s is not a folder" % args[0])
+    # Not task_repo: git follows the files it holds when a later .gitignore line names their folder.
+    if work_tree(task) is not None:
+        for path, why in tracked_changes(task):
+            print("changed path=%s reason=%s" % (path, why))
+
+
+def local_changed(task):
+    for path, why in tracked_changes(task):
+        print("local path=%s by=changed reason=%s" % (quoted(path), why))
+
+
 def local_files(args):
     if len(args) != 1 or args[0].startswith("--"):
         usage("local takes <task dir>", full=True)
@@ -1199,6 +1261,8 @@ def local_files(args):
         usage("%s is not a task folder (no Task.md in it)" % args[0])
     repo = task_repo(task)
     if repo is None:
+        if work_tree(task) is not None:
+            local_changed(task)
         return
     top, prefix = repo
     tracked, _links = tracked_in(top)
@@ -1240,6 +1304,7 @@ def local_files(args):
         print("local path=%s by=%s" % (quoted(entry), quoted("%s:%d:%s" % rules[entry])))
     for entry in sorted(visible):
         print("local path=%s by=uncommitted reason=%s" % (quoted(entry), reasons.get(nfc(entry), "other")))
+    local_changed(task)
 
 
 def check(args):
@@ -1257,7 +1322,7 @@ def check(args):
 if not ARGS:
     usage("a subcommand is needed", full=True)
 cmd = ARGS.pop(0)
-COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check, "hide": hide, "clean": clean,
+COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check, "changed": show_changed, "hide": hide, "clean": clean,
             "local": local_files}
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd, full=True)
