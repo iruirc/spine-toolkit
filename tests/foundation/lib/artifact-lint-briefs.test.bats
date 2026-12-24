@@ -72,6 +72,27 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
   [ "$n" -eq 5 ] || { echo "checked $n brief(s), expected 5"; return 1; }
 }
 
+@test "every Plan brief carries the question format and the plan's question rules once" {
+  for t in $PLAN_BRIEFS; do
+    b="$(stage_brief "${t%%:*}" "${t##*:}")"
+    for v in '${QUESTION_FORMAT}' '${PLAN_QUESTIONS}'; do
+      [ "$(count "$v" <<<"$b")" -eq 1 ] || { echo "profile-${t%%:*}.js Plan: $v is not there exactly once"; return 1; }
+    done
+  done
+}
+
+@test "the plan's question rules are in the prelude, in task-documents and named by every workflow skill" {
+  f="$(grep -F 'const PLAN_QUESTIONS = ' "$ROOT/workflow-src/prelude.js")"
+  s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
+  for t in '**Waits for answer:**' '**Plan again:**' 'the next free number' 'the recommended option'; do
+    grep -qF -- "$t" <<<"$f" || { echo "PLAN_QUESTIONS does not carry: $t"; return 1; }
+    grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
+  done
+  for p in feature bug refactor test epic; do
+    grep -F -A14 -e '- **Plan** —' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF '`**Waits for answer:**`' || { echo "workflow-$p"; return 1; }
+  done
+}
+
 @test "QUICK writes its one-phase Plan.md by the skill, and runs no lint on it" {
   b="$(stage_brief quick Edit)"
   [ "$(count "$(sentence_1 Plan)" <<<"$b")" -eq 1 ] || { echo "profile-quick.js Edit: the Plan.md writing sentence is not there exactly once"; return 1; }

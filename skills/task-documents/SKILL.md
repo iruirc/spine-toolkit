@@ -80,6 +80,11 @@ Written by the epic's planner from the epic's `Task.md`, `Research.md` and `Ques
 - Say why the order is what it is.
 - A decision is stated in words, its label in brackets: "the cart keeps its items after sign-out (`u3`)", never "per `u3`".
 - Carry no history of superseded revisions: the decision goes to `Questions.md`, the plan states the current one.
+- `Open Questions` holds only questions that wait for an answer: a decision already taken goes to `Questions.md`, and a change to the plan is made in the plan.
+- The plan is written for the recommended option of each open question.
+- A new question takes the next free number across the task's documents and the log of `Questions.md`. A question carried over from another document keeps its number and its `[RESOLVED]` or `[DEFERRED]` mark, and one still open there that a phase waits for is carried over.
+- A phase that cannot start without an answer has, in its detail section, a line of its own `**Waits for answer:** Q1, Q3`, with the numbers only, in English at any `[LANG]`. No other phase has one. In an epic a phase is a step.
+- When `Questions.md` already holds the owner's answers, each goes into the plan. Its question stays, marked `[RESOLVED]`. Its number leaves every `**Waits for answer:**` line, and a line `**Plan again:**` under it is removed.
 
 Phases added later keep this shape: the progress table stays a top-level table in the first part. A review-fix round (`Review fixes <n>`) or a catch-up (`Catch-up: commits after Done`) adds its row there, and its detail section under `## For the implementer`. A review-fix round leaves a finding unfixed with its checkbox unticked, in the round's detail section, whose heading holds `Review fixes <n>`. Under the item come its prose, then a line of its own, never a list item: `**Left:** validation`, `**Left:** done` or `**Left:** owner`, the value lowercase and with no backticks.
 

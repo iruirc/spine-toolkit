@@ -121,7 +121,7 @@ doc_section() { # $1 = heading text
 
 @test "the skill stays within its budget and ships no locales" {
   n="$(wc -l <"$SKILL" | tr -d ' ')"
-  [ "$n" -le 205 ] || { echo "the skill runs to $n lines, budget 205"; return 1; }
+  [ "$n" -le 210 ] || { echo "the skill runs to $n lines, budget 210"; return 1; }
   [ ! -d "$ROOT/skills/task-documents/locales" ] || { echo "task-documents must not carry locales/"; return 1; }
 }
 
