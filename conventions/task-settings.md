@@ -194,6 +194,7 @@ answers.
 | `manual_checks_style` | `[MANUAL_CHECKS_STYLE]` | `[MANUAL_CHECKS_STYLE]` | `brief` `full` | `brief` |
 | `manual_checks_pass` | `[MANUAL_CHECKS_PASS]` | `[MANUAL_CHECKS_PASS]` | `per-step` `end` | `per-step` |
 | `evidence_cleanup` | `[EVIDENCE_CLEANUP]` | `[EVIDENCE_CLEANUP]` | `done` `keep` | `done` |
+| `evidence_commit` | `[EVIDENCE_COMMIT]` | `[EVIDENCE_COMMIT]` | `all` `text` `none` | `all` |
 | `driver` | `[DRIVER]` | `[DRIVER]` | a plugin name, `auto`, `—` | `auto` |
 | `device` | `[DEVICE]` | `[DEVICE]` | `auto`, or a device in the platform's own terms | `auto` |
 | `phase_verification` | `[PHASE_VERIFICATION]` | `[PHASE_VERIFICATION]` | `proportional` `full` | `proportional` |

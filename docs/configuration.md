@@ -495,6 +495,14 @@ A file the project's `.gitignore` names, an attachment in `Attachments/` include
 of the task's documents, although a document may link to it. `done` leaves the three kinds above and every
 attachment on this machine, but the link leads nowhere in another clone.
 
+### [EVIDENCE_COMMIT]
+
+**Values:** `all` `text` `none` · **Default:** `all` · **Task override:** `[EVIDENCE_COMMIT] = [all|text|none]` ·
+**Defined by:** [`../conventions/task-settings.md`](../conventions/task-settings.md)
+
+Which files of a task's `<stage>-evidence/` folders go to git. `all` — every one of them that git does not
+ignore. `text` — everything but the kept screenshots. `none` — nothing from these folders.
+
 ### [REPORT]
 
 **Values:** `auto` `on` `off` · **Default:** `auto` — stays `auto` for `TEST`, `FEATURE`, `RESEARCH` and `EPIC`, `off` for `QUICK`, `BUG` and `REFACTOR`, always `off` for `REVIEW` ·

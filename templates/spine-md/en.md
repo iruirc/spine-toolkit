@@ -27,6 +27,7 @@
 [MANUAL_CHECKS_STYLE] = [brief]         # brief | full
 [MANUAL_CHECKS_PASS] = [per-step]       # per-step | end
 [EVIDENCE_CLEANUP] = [done]            # done | keep
+[EVIDENCE_COMMIT] = [all]              # all | text | none
 [REPORT] = [auto]                      # auto | on | off
 [DRIVER] = [auto]                      # <driver-plugin> | auto | —
 [DEVICE] = [auto]                      # auto | <device>
