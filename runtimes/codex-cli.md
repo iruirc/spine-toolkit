@@ -116,9 +116,11 @@ repository instead of `cd … &&`, and pass the message as `-m '<subject>' -m '<
 quotes — no `$(…)`, no heredoc. Without the rule, or when the command is refused, run the same command with
 escalation. A task root that is a repository of its own (`<tasks_root>` with its own `.git`) is writable: its
 documents commit there, inside the sandbox, even when the project's `.gitignore` lists it. The
-`git -C <task dir> reset -q -- .` the orchestrator runs when an earlier commit of a task's documents left files
-staged is outside the rule: when the documents go to the project's own repository, run it as written, with
-escalation. The `git diff --cached` before it only reads and needs none. `task-moved.sh`, which commits the
+`git -C <task dir> reset -q -- .` the orchestrator runs before it commits a task's documents is outside the rule.
+When the documents go to the project's own repository, first run
+`git -C <task dir> diff --cached --ita-visible-in-index --quiet -- .`, which only reads and needs no escalation.
+Exit 0 means the reset has nothing to take back: skip it. On any other exit, an unknown option included, run the
+reset as written, with escalation. `task-moved.sh`, which commits the
 move of a task folder, only reads when nothing moved: run it in the sandbox first, and only when it exits
 with 1 or 2 because `.git` cannot be written, run the same command again with escalation and go by that second run.
 

@@ -255,10 +255,10 @@ say so, and this commit runs whatever it says.
 
 A folder that is committed is prepared and checked before the commit. A commit that a hook refused leaves its
 files staged, and `hide` below never hides a staged file, so a changed `[EVIDENCE_COMMIT]` would not reach them.
-First run `git -C <task dir> diff --cached --quiet -- .`. Exit 0 means nothing is staged there: run no reset.
-Exit 1 means something is: run `git -C <task dir> reset -q -- .`, which takes back what is staged in the task
-folder and changes no file on disk. On any other exit, or when the reset fails, make no commit: announce what
-the command printed on stderr as is, and run neither `hide` nor `foreign`.
+A file added with `git add -N` is in the index by its name alone, and neither `git diff --cached` nor `foreign`
+below sees it. So first run `git -C <task dir> reset -q -- .`, every time, whatever is staged: it takes back what
+is staged in the task folder, makes such a file a new one again, and changes no file on disk. When the reset
+fails, make no commit: announce what the command printed on stderr as is, and run neither `hide` nor `foreign`.
 
 Then run `<core root>/scripts/task-moved.sh <task dir> -m '<message>'`, whatever the profile. A task folder
 moves with a plain `mv`, so git may still hold it in the status folder it left: REVIEW moves it on `APPROVED`,
@@ -289,12 +289,14 @@ Then, with `X` for `-- . ':(exclude,glob)**/Run.json'`, run
 file the commit would add that the task folder may not hold — a log, a long-run sidecar, anything
 outside the allowlist the script names. It prints `foreign tracked reason=<reason> path=<path>` for a file git
 already holds whose new version must not be committed: a secret in it, a log that was not scrubbed, a
-screenshot nobody approved. `<reason>` is one word, and the path is everything after ` path=` in both kinds of line.
+screenshot nobody approved. It prints `foreign blocked reason=<reason> path=<path>` for such a file when git holds
+its name in another spelling, a Unicode form for one, than it now reads from the disk: an exclude does not keep
+the new version out of the commit. `<reason>` is one word, and the path is everything after ` path=` in every kind of line.
 In an evidence folder and in `Attachments/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign: a log that is no scrubbed excerpt, a
 screenshot not kept with `keep-image`, a text attachment with a secret in it. On exit 1 what follows depends on
 `mode`, the run's resolved `[WORKFLOW_MODE]`.
 
-In `manual`, report each `foreign tracked` line with key `task_docs_changed_file` (`{path}`, `{reason}`),
+In `manual`, report each `foreign tracked` and each `foreign blocked` line with key `task_docs_changed_file` (`{path}`, `{reason}`),
 `{reason}` being the text of key `local_reason_<reason>`, and each `foreign path=` line with key `task_docs_foreign_file`
 (`{path}`), except a line whose path has the component `Attachments`: that one is reported with key
 `task_docs_attachment_secret` (`{path}`), because the only reason `foreign` names an attachment is a secret in it. Then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
@@ -305,15 +307,17 @@ path in double quotes and one that ends in `/`, and it is not offered when no li
 commit too; `task_docs_foreign_option_commit_all` commits with `X` as it was.
 They run again because a deleted `.gitignore` may have held the names `hide` wrote, and `hide` takes the same
 arguments as the first time. Exit 2 of either stops the commit, as it does the first time. When this `foreign`
-exits 0, go on to the commit; when it exits 1, report its lines as above and ask again. With a path in double
-quotes in the list, `task_docs_foreign_option_exclude` makes no commit, since it cannot leave that file out:
-report each such path with key `task_docs_auto_blocked` (`{path}`), as `auto` does below, and exclude nothing.
+exits 0, go on to the commit; when it exits 1, report its lines as above and ask again. With a `foreign blocked`
+line or a path in double quotes in the list, `task_docs_foreign_option_exclude` makes no commit, since it cannot
+leave that file out: report each `foreign blocked` line with key `task_docs_blocked_spelling` (`{path}`,
+`{reason}`, the text of key `local_reason_<reason>`) and each other path in double quotes with key
+`task_docs_auto_blocked` (`{path}`), as `auto` does below, and exclude nothing.
 
-In `auto` there is no question and none of the messages above. When no path is in double quotes, append
+In `auto` there is no question and none of the messages above. When there is no `foreign blocked` line and no path is in double quotes, append
 `':(exclude,literal)<path>'` to `X` for each path, one that ends in `/` included, leave the files on disk and
-go on to the commit; **What stayed on disk only.** names them in the final report. When at least one path is
-in double quotes, make no commit: report each path in double quotes with key `task_docs_auto_blocked`
-(`{path}`), and exclude nothing and remove nothing, the paths without quotes included.
+go on to the commit; **What stayed on disk only.** names them in the final report. When there is a
+`foreign blocked` line or at least one path is in double quotes, make no commit: report each of them with the
+keys the option above uses, and exclude nothing and remove nothing, the other paths included.
 
 In both modes, exit 2 of `foreign` stops the commit and is announced as is. A path in double quotes is one
 whose name holds a control character, quoted as git quotes it: it is shown, never removed and never excluded, and `foreign` reports it again
@@ -335,7 +339,7 @@ after `->`. When `D`'s toplevel equals the task folder's, append to `X` the abso
 file. When it differs, and the list is not empty, announce `info_directions_uncommitted` (`{paths}`, those
 files) and commit nothing there. When `D` is in no git repository, announce it with `{paths}` = `D`. An
 empty list announces nothing. An epic's commit holds its step
-folders: its `diff`, `reset`, `task-moved.sh`, `hide` and `foreign` run on the epic's folder, which covers the steps, and never
+folders: its `reset`, `task-moved.sh`, `hide` and `foreign` run on the epic's folder, which covers the steps, and never
 once per step.
 
 **The task's evidence drafts.** Once the task is finished and its documents are in git, the orchestrator
@@ -361,8 +365,8 @@ the step says so. **What stayed on disk only.** below has a condition of its own
    `info_task_docs_uncommitted` names, stop.
 4. **The commit.** Right after the commit above, go on only when the task's documents are in git: the commit
    was made, or had nothing to commit because the documents were already there. Stop when `hide` exited 2,
-   when the `diff` or the `reset` before it failed, when `task-moved.sh` exited with anything but 0, when `foreign` stopped the commit with exit 2, when a run
-   made no commit over a path in double quotes, and when the commit failed. A `git add` that failed, and a
+   when the `reset` before it failed, when `task-moved.sh` exited with anything but 0, when `foreign` stopped the commit with exit 2, when a run
+   made no commit over a `foreign blocked` line or a path in double quotes, and when the commit failed. A `git add` that failed, and a
    `git commit` that exits with any code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the
    commit and when there is nothing to commit; tell them apart with
    `git -C <task dir> diff --cached --quiet X`, run after the commit. Exit 0 means nothing is staged, so there

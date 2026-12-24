@@ -89,6 +89,23 @@ S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   grep -q FAKE9 "$TASK/Attachments/a.txt"
 }
 
+# git add -N puts only the name into the index, and neither the staged diff nor the list of new files shows it.
+@test "the reset before the commit makes a file added with git add -N a new one again" {
+  TASK="$BATS_TEST_TMPDIR/Named/Tasks/ACTIVE/042"; P="$BATS_TEST_TMPDIR/Named"
+  mkdir -p "$TASK/Attachments"; cp "$ROOT/tests/foundation/fixtures/evidence/SPINE.md" "$P/SPINE.md"; printf '# Task\n' >"$TASK/Task.md"
+  printf 'password=FAKE1\n' >"$TASK/Attachments/a.txt"
+  git -C "$P" init -q -b main
+  # Once in a repository with no commit yet, once with one; the reset has nothing to take back the first time.
+  for n in 1 2; do
+    git -C "$TASK" reset -q -- . || { echo "$n: reset with nothing staged failed"; return 1; }
+    git -C "$TASK" add -N Attachments/a.txt
+    git -C "$TASK" reset -q -- . || { echo "$n: reset failed"; return 1; }
+    run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
+    [ "$status" -eq 1 ] && [ "$output" = "foreign path=Attachments/a.txt" ] || { echo "$n: $status $output"; return 1; }
+    git -C "$P" add SPINE.md; git -C "$P" -c user.email=t@t -c user.name=t commit -q --allow-empty -m "$n"
+  done
+}
+
 @test "REVIEW and RESEARCH leave the commit to the orchestrator, REVIEW's after Auto-move whatever the verdict" {
   w="$(S_OF "The run's own words" | tr '\n' ' ' | tr -s ' ')"
   for f in "the task's documents are the orchestrator's in every profile" 'REVIEW has no Done' \

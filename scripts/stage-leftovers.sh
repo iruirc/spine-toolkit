@@ -346,6 +346,36 @@ def changed_findings(task_dir):
     return CHANGED.findall(run.stdout.decode("utf-8", errors="surrogateescape"))
 
 
+def second_names(task_dir, candidates):
+    # {candidate: the index's path of the same file}. After core.precomposeunicode or core.ignorecase changed, git
+    # lists a file it holds as a new one too, under the name it now reads from the disk. It is not new: deleting it
+    # deletes the committed file.
+    run = subprocess.run(["git", "-C", task_dir, "ls-files", "-z"], capture_output=True)
+    if run.returncode != 0:
+        usage("git ls-files failed in %s: %s" % (task_dir, run.stderr.decode("utf-8", errors="replace").strip()))
+    index = {}
+    for path in os.fsdecode(run.stdout).split("\0"):
+        if path:
+            index.setdefault(nfc(nfc(path).casefold()), []).append(path)
+    out = {}
+    for name in candidates:
+        for path in index.get(nfc(nfc(name).casefold()), []):
+            try:
+                if os.path.samestat(os.lstat(os.path.join(task_dir, name)), os.lstat(os.path.join(task_dir, path))):
+                    out[name] = path
+                    break
+            except OSError:
+                continue
+    return out
+
+
+def excludable(task_dir, path):
+    # Whether git finds a path of the index by the name the index holds. With core.precomposeunicode on, git
+    # composes the paths it is given, so a name held decomposed matches no pathspec, an exclude included.
+    return subprocess.run(["git", "-C", task_dir, "ls-files", "--error-unmatch", "--", ":(literal)" + path],
+                          capture_output=True).returncode == 0
+
+
 def resolve_task_dirs(pattern):
     # Every folder the glob matches: a failed move can leave the task under two status directories.
     return sorted(h for h in glob.glob(literal(pattern)) if os.path.isdir(h))
@@ -355,11 +385,15 @@ def foreign(args):
     if len(args) != 1 or not os.path.isdir(args[0]):
         usage("foreign <task dir>")
     found = task_candidates(args[0])
-    flagged = evidence_findings(args[0], found)
     git = in_git(args[0])
+    held = second_names(args[0], found) if git else {}
+    found = [p for p in found if p not in held]
+    flagged = evidence_findings(args[0], found)
     hits = ["foreign path=%s" % quoted(p) for p in found if not lawful(p, flagged, git)]
     if git:
-        hits += ["foreign tracked reason=%s path=%s" % (why, quoted(p)) for p, why in changed_findings(args[0])]
+        twice = set(held.values())
+        hits += ["foreign %s reason=%s path=%s" % ("blocked" if p in twice or not excludable(args[0], p) else "tracked",
+                                                   why, quoted(p)) for p, why in changed_findings(args[0])]
     if hits:
         print("\n".join(hits))
     sys.exit(1 if hits else 0)

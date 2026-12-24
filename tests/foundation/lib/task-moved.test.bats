@@ -23,7 +23,7 @@ in_head() { git -C "${1:-$P}" ls-tree -r --name-only HEAD | grep 001-x | tr '\n'
 refuse() { printf '#!/bin/sh\necho no commits today >&2\nexit 1\n' >"$P/.git/hooks/pre-commit"; chmod +x "$P/.git/hooks/pre-commit"; }
 # The orchestrator's order for a task folder with nothing foreign in it.
 documents() {
-  git -C "$NEW" diff --cached --quiet -- . || git -C "$NEW" reset -q -- . || return 1
+  git -C "$NEW" reset -q -- . || return 1
   moved >/dev/null || return 1
   git -C "$NEW" add -A -- . && git -C "$NEW" commit -qm docs -- .
 }
