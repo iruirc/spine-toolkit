@@ -38,34 +38,33 @@
 #          never written. The names go into a block between `# spine evidence_commit: begin` and
 #          `# spine evidence_commit: end`, after the owner's lines, which stay; without such lines the block hides
 #          the .gitignore too, and check passes that file. The block is built anew on every run, and goes, with a
-#          file it leaves empty, when there is nothing to hide. A name with a line break cannot be written: the
-#          file stays visible and stderr names it. Enters no link, no repository, no step or evidence folder git
-#          ignores whole. Outside git, or with the task folder itself ignored, does nothing. All is decided before
-#          the first file is written. Prints `hidden files=<n>` when it hides any, nothing otherwise.
+#          file it leaves empty (one in the index stays, empty), when there is nothing to hide. A name with a
+#          line break cannot be written: the file stays visible and stderr names it. Enters no link, no
+#          repository, no step or evidence folder git ignores whole. Outside git, or with the task folder itself
+#          ignored, does nothing. All is decided before the first file is written. Prints `hidden files=<n>`
+#          when it hides any, nothing otherwise.
 #        scripts/evidence.sh clean <task dir>
-#          Deletes for good, after the task's documents are committed, the files git ignores in the evidence
-#          folders of <task dir> and of its *.step/ folders at any depth (the list `check` walks), raw/ included,
-#          then the folders that are left empty, the evidence folder itself with them. Keeps a file git tracks,
-#          a file git neither tracks nor ignores, a repository inside an evidence folder, and everything outside
-#          the evidence folders: Attachments/, experiment/, _archive/. Outside raw/, keeps an ignored .log that
-#          begins with the excerpt header, an ignored image its folder's kept.txt lists, and a kept.txt that lists
-#          an image of its folder, unless git ignores the evidence folder itself: a line such as *.log is no
-#          decision about evidence, and the committed documents cite these files. A .log or a kept.txt that
-#          cannot be read stays, and stderr says so. raw/ always goes. Removes a symbolic link, never what it
-#          points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's folder, a
-#          *.step/ folder that is a repository, that git ignores whole or whose own Task.md says
-#          `[EVIDENCE_CLEANUP] = [keep]` (a keep it only inherits from its epic or the project does not count, the
-#          steps below it stay with it, and a step whose settings cannot be read, or whose own
-#          [EVIDENCE_CLEANUP] line gives the resolver no value ([kept], keep without brackets, an indented
-#          line), stays too, which stderr says, the exit code
+#          Deletes for good, after the task's documents are committed, the drafts git ignores in the evidence
+#          folders of <task dir> and of its *.step/ folders at any depth (the list `check` walks), then the
+#          folders that are left empty, the evidence folder itself with them. A draft is every file in raw/ and,
+#          outside raw/, a .log that does not begin with the excerpt header and an image its folder's kept.txt
+#          does not list. Every other ignored file stays, in a folder git ignores whole too: the committed
+#          documents may cite it, and git holds no copy. A .log or a kept.txt that cannot be read is no draft
+#          either, and stderr says so. Keeps a file git tracks, a file git neither tracks nor ignores, a
+#          repository inside an evidence folder, and everything outside the evidence folders: Attachments/,
+#          experiment/, _archive/. Removes a symbolic link that is a draft, never what it points at, and enters
+#          none. Keeps a repository of any kind, bare ones too, a submodule's folder, a *.step/ folder that is a
+#          repository, that git ignores whole or whose own Task.md says `[EVIDENCE_CLEANUP] = [keep]` (a keep it
+#          only inherits from its epic or the project does not count, the steps below it stay with it, and a
+#          step whose settings cannot be read, or whose own [EVIDENCE_CLEANUP] line gives the resolver no value
+#          ([kept], keep without brackets, an indented line), stays too, which stderr says, the exit code
 #          unchanged; the folder given on the command line is the caller's decision, not asked, except that
 #          settings that cannot be read at all, a missing project config included, or a line in its own Task.md
-#          the resolver took no value from keep it too: nothing removed, stderr says why, exit 0), a
-#          path the index holds in another
-#          spelling of case or Unicode, and a .gitignore while a file it hides remains. Takes no git variable
-#          from the environment. Where no commit takes the folder, outside git or with the task folder
-#          itself ignored, nothing is removed and stderr says which. Prints `cleaned files=<n> bytes=<n>` when it
-#          removed a file or a folder, nothing otherwise.
+#          the resolver took no value from keep it too: nothing removed, stderr says why, exit 0), a path the
+#          index holds in another spelling of case or Unicode, and a .gitignore while a file beside or below it
+#          remains. Takes no git variable from the environment. Where no commit takes the folder, outside git or
+#          with the task folder itself ignored, nothing is removed and stderr says which. Prints `cleaned
+#          files=<n> bytes=<n>` when it removed a file or a folder, nothing otherwise.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
 #       a file that cannot be read, moved, written or (for clean) removed, a folder that clean or hide cannot
@@ -74,7 +73,7 @@
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
-import hashlib, json, os, re, shutil, subprocess, sys, unicodedata
+import hashlib, json, os, re, shutil, stat, subprocess, sys, unicodedata
 
 SCRIPT = sys.argv[1]
 HERE = os.path.dirname(SCRIPT)
@@ -500,10 +499,14 @@ def ignore_text(path):
 
 
 def only_our_block(path):
-    """True when the .gitignore at path, a file and no link, holds the block of hide and nothing else."""
+    """True when the .gitignore at path, a file and no link, holds the block of hide and nothing else. False for
+    one that cannot be read."""
     if os.path.islink(path) or not os.path.isfile(path):
         return False
-    own, _block, first, _last = split_block(ignore_text(path))
+    try:
+        own, _block, first, _last = split_block(ignore_text(path))
+    except OSError:
+        return False
     return first > 0 and not own.strip()
 
 
@@ -764,27 +767,30 @@ def folder_ignored(folder):
                os.path.basename(folder)).returncode == 0
 
 
-def cited(task, entry, unread):
-    """True when the committed documents may cite entry, a path from task: a .log that begins with the excerpt
-    header, an image its folder's kept.txt lists, a kept.txt that lists an image of its folder. A .log or a
-    kept.txt that cannot be read is a doubt, read as keep: its path goes to unread."""
+def draft(task, entry, unread):
+    """True when entry, a path from task outside raw/, is a draft no document may cite: a .log without the excerpt
+    header, a link to nothing or to a folder included, or an image its folder's kept.txt does not list. A .log or
+    a kept.txt that cannot be read is a doubt, read as keep: its path goes to unread."""
     path = os.path.join(task, entry)
     folder, name = os.path.split(path)
+    if name.lower().endswith(".log"):
+        asked = entry
+    elif is_image(name):
+        asked = os.path.join(os.path.dirname(entry), KEPT)
+    else:
+        return False
     try:
-        if name.lower().endswith(".log"):
-            if not os.path.isfile(path):  # a link to nothing, or to a folder
-                return False
-            with open(path, "rb") as fh:
-                return is_excerpt(fh.readline(4096).decode("utf-8", errors="surrogateescape"))
-        if not is_image(name) and name.lower() != KEPT:
-            return False
-        listed = {spelled(n) for n in kept_list(folder)}
         if is_image(name):
-            return spelled(name) in listed
-        return any(is_image(f) and spelled(f) in listed for f in os.listdir(folder))
-    except OSError:
-        unread.add(entry if name.lower().endswith(".log") else os.path.join(os.path.dirname(entry), KEPT))
+            return spelled(name) not in {spelled(n) for n in kept_list(folder)}
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return True
+        with open(path, "rb") as fh:
+            return not is_excerpt(fh.readline(4096).decode("utf-8", errors="surrogateescape"))
+    except FileNotFoundError:
         return True
+    except OSError:
+        unread.add(asked)
+        return False
 
 
 def only_folders_remain(folder):
@@ -919,10 +925,12 @@ def hide(args):
     # The files are listed before check reads them: one that appears in between is not taken for a checked one.
     wanted = [(root, [f for f in evidence_files(root) if value == "none" or (value == "text" and is_image(f))])
               for root, value in hide_roots(task)]
-    named, tracked = set(), set()
+    if not wanted:
+        return
+    named = set()
     if any(files for _root, files in wanted):
         named = {path for path, _why in check_findings(task)}
-        tracked, _links = tracked_in(top)
+    tracked, _links = tracked_in(top)
     count, writes = 0, []
     for root, files in wanted:
         lines, at = set(), os.path.relpath(root, task)
@@ -951,9 +959,10 @@ def hide(args):
                 new += "\n"
             new += "\n".join([BLOCK_BEGIN] + ([] if new else ["/.gitignore"]) + sorted(lines) + [BLOCK_END]) + "\n"
         if new != old:
-            writes.append((ignore, new))
-    for ignore, text in writes:
-        if text:
+            # A .gitignore in the index is emptied, never deleted: the owner committed it.
+            writes.append((ignore, new, spelled(os.path.join(prefix, at, ".gitignore")) in tracked))
+    for ignore, text, stays in writes:
+        if text or stays:
             write_ignore(ignore, text)
         else:
             os.unlink(ignore)
@@ -989,17 +998,11 @@ def clean(args):
     roots = list(clean_roots(task))
     tracked, links = tracked_in(top)
     found = clean_files(task, top, prefix, tracked, roots)
-    # A general line of a .gitignore is no decision about evidence: outside raw/ and outside an evidence folder
-    # ignored whole, what the documents cite stays. Decided for every file before any of them is removed.
-    whole = [r for r in roots if folder_ignored(r)]
+    # In raw/ everything goes, outside it only drafts. A .gitignore outside raw/ is left to the last loop below.
+    # Decided for every file before any of them is removed.
     unread = set()
-
-    def stays(entry):
-        path = os.path.join(task, entry)
-        root = next(r for r in roots if path.startswith(r + os.sep))
-        inside = os.path.relpath(path, root).split(os.sep)[:-1]
-        return root not in whole and "raw" not in inside and cited(task, entry, unread)
-    found = [e for e in found if not stays(e)]
+    found = [e for e in found if "raw" in e.split("/")[:-1] or os.path.basename(e) == ".gitignore"
+             or draft(task, e, unread)]
     for entry in sorted(unread):
         print("evidence: clean: %s cannot be read, so it is kept" % entry, file=sys.stderr)
     files, size, failed = 0, 0, []

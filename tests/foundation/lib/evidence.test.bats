@@ -642,12 +642,12 @@ commit_task() { git -C "$PROJ" add -A && git -C "$PROJ" -c user.email=t@t -c use
   [ "$status" -eq 0 ] && [ -z "$output" ] && [ -n "$stderr" ] && [ -f "$OUT/raw/app.log" ] || { echo "$output $stderr"; return 1; }
 }
 
-@test "clean takes a wholly ignored evidence folder, names with spaces and Cyrillic included" {
+@test "clean takes drafts from a wholly ignored evidence folder, names with spaces and Cyrillic included" {
   # The Russian word for "screen" is spelled as UTF-8 bytes: the i18n lint keeps Cyrillic out of a .bats file.
   keep_fixture; printf '**/validation-evidence/\n' >"$PROJ/.gitignore"
   printf 'p' >"$OUT/$(printf '\321\215\320\272\321\200\320\260\320\275') 1.png"; commit_task
   run "$EV" clean "$TASK"
-  [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] || { echo "$output"; find "$TASK"; return 1; }
+  [ "$status" -eq 0 ] && [ "$(ls -A "$OUT")" = app.log ] || { echo "$output"; find "$TASK"; return 1; }
 }
 
 @test "clean keeps a task folder ignored whole even when it holds a tracked file" {
@@ -812,12 +812,12 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   printf '*.png\n*.txt\n' >"$PROJ/.gitignore"
   "$EV" raw "$OUT" >/dev/null; printf 'a' >"$OUT/raw/seen.png"; "$EV" keep-image "$OUT/raw/seen.png" "$OUT" >/dev/null
   printf 'b' >"$OUT/unseen.png"; printf 'c' >"$OUT/raw/draft.png"; cp "$OUT/kept.txt" "$OUT/raw/kept.txt"
-  # A kept.txt that lists no image of its folder holds nothing up.
+  # A kept.txt is no draft, even one that lists no image of its folder.
   mkdir "$TASK/plan-evidence"; cp "$OUT/kept.txt" "$TASK/plan-evidence/kept.txt"; commit_task
   run "$EV" clean "$TASK"
-  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=5\  ]] || { echo "$status $output"; find "$TASK"; return 1; }
+  [[ "$status" -eq 0 && "$output" =~ ^cleaned\ files=4\  ]] || { echo "$status $output"; find "$TASK"; return 1; }
   [ -f "$OUT/seen.png" ] && [ -f "$OUT/kept.txt" ] && [ ! -e "$OUT/unseen.png" ] && [ ! -e "$OUT/raw" ] \
-    && [ ! -e "$TASK/plan-evidence" ] || { find "$TASK"; return 1; }
+    && [ -f "$TASK/plan-evidence/kept.txt" ] || { find "$TASK"; return 1; }
   run "$EV" clean "$TASK"
   [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
 }
@@ -830,16 +830,14 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   [ "$status" -eq 0 ] && [ -f "$OUT/seen.png" ] && [ -f "$OUT/kept.txt" ] && [ ! -e "$OUT/raw" ] || { echo "$status $output"; find "$OUT"; return 1; }
 }
 
-@test "clean takes the evidence folder that is ignored whole and keeps the excerpt of the one that is not" {
+@test "clean keeps the excerpts of a folder ignored whole and of one that is not" {
   printf '*.log\n**/validation-evidence/\n' >"$PROJ/.gitignore"; keep_fixture
   "$EV" keep "$FIX/secrets.log" "$TASK/phase-evidence/phase-1" --name m >/dev/null; commit_task
   run "$EV" clean "$TASK"
-  [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] && [ -f "$TASK/phase-evidence/phase-1/m.log" ] \
-    && [ ! -e "$TASK/phase-evidence/phase-1/raw" ] || { echo "$status $output"; find "$TASK"; return 1; }
+  [ "$status" -eq 0 ] && [ -f "$OUT/app.log" ] && [ -f "$TASK/phase-evidence/phase-1/m.log" ] \
+    && [ -z "$(find "$TASK" -name raw)" ] || { echo "$status $output"; find "$TASK"; return 1; }
 }
 
-# git check-ignore answers "ignored" for a folder asked about from inside it when a line names only what it
-# holds: the folder itself is asked about by its name.
 @test "clean keeps an excerpt where the ignore line names what the evidence folder holds, not the folder" {
   printf '**/validation-evidence/*\n' >"$PROJ/.gitignore"; keep_fixture; commit_task
   run "$EV" clean "$TASK"
@@ -1094,4 +1092,59 @@ validation-evidence/t/kept.txt" ] || { echo "$output"; seen; return 1; }
   run "$EV" check "$TASK"; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   printf '*.tmp\n' >>"$TASK/validation-evidence/.gitignore"
   run "$EV" check "$TASK"; [ "$output" = "evidence path=validation-evidence/.gitignore reason=other" ]
+}
+
+@test "check names a .gitignore it cannot read, and hide refuses it" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  setting text; image "$OUT" shot.png; gi="$TASK/validation-evidence/.gitignore"; printf '*.tmp\n' >"$gi"; chmod 000 "$gi"
+  run --separate-stderr "$EV" check "$TASK"
+  checked="$status $output"
+  run --separate-stderr "$EV" hide "$TASK"
+  chmod 644 "$gi"
+  [ "$checked" = "1 evidence path=validation-evidence/.gitignore reason=other" ] || { echo "$checked"; return 1; }
+  [ "$status" -eq 2 ] && [ -z "$output" ] && grep -qF '.gitignore' <<<"$stderr" && [ "$(cat "$gi")" = '*.tmp' ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "hide empties a .gitignore the index holds instead of deleting it" {
+  setting text; image "$OUT" shot.png; "$EV" hide "$TASK" >/dev/null; gi="$TASK/validation-evidence/.gitignore"
+  git -C "$PROJ" add -f "$gi"; setting all
+  run "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ -f "$gi" ] && [ ! -s "$gi" ] || { echo "$status $output"; ls -la "$TASK/validation-evidence"; return 1; }
+  # The same with no file left to hide.
+  setting text; "$EV" hide "$TASK" >/dev/null; [ -s "$gi" ] || return 1
+  rm -r "$OUT"; run "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$gi" ] && [ ! -s "$gi" ] || { echo "$status $output"; return 1; }
+}
+
+@test "clean in a folder ignored whole keeps documents, scripts and kept files" {
+  printf '**/validation-evidence/\n' >"$PROJ/.gitignore"; keep_fixture; image "$OUT" shot.png
+  printf 'n\n' >"$OUT/notes.md"; printf 'x' >"$OUT/run.sh"; printf 'x' >"$OUT/clip.mp4"
+  printf 'plain\n' >"$OUT/plain.log"; printf 'x' >"$OUT/unseen.png"; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cd "$OUT" && ls -A | LC_ALL=C sort | tr '\n' ' ')" = "app.log clip.mp4 kept.txt notes.md run.sh shot.png " ] || { ls -A "$OUT"; return 1; }
+}
+
+@test "clean keeps everything hide hid" {
+  setting none; keep_fixture; image "$OUT" shot.png; printf 'n\n' >"$OUT/notes.md"
+  "$EV" hide "$TASK" >/dev/null; commit_task
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ ! -e "$OUT/raw" ] && [ -f "$TASK/validation-evidence/.gitignore" ] || { echo "$output"; return 1; }
+  [ -f "$OUT/app.log" ] && [ -f "$OUT/shot.png" ] && [ -f "$OUT/kept.txt" ] && [ -f "$OUT/notes.md" ] && [ -z "$(git -C "$PROJ" status --porcelain)" ]
+}
+
+@test "clean takes the .gitignore of hide once nothing it hides is left" {
+  setting none; mkdir -p "$OUT"; printf 'n\n' >"$OUT/notes.md"; "$EV" hide "$TASK" >/dev/null; commit_task
+  rm "$OUT/notes.md"
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ ! -e "$TASK/validation-evidence" ] || { echo "$status $output"; find "$TASK"; return 1; }
+}
+
+@test "clean takes a .log link to nothing and keeps one whose target it cannot reach" {
+  [ "$(id -u)" -ne 0 ] || skip "root reaches any file"
+  printf '*.log\n' >"$PROJ/.gitignore"; mkdir -p "$OUT" "$BATS_TEST_TMPDIR/shut"; printf 'x' >"$BATS_TEST_TMPDIR/shut/f"
+  ln -s nowhere "$OUT/gone.log"; ln -s "$BATS_TEST_TMPDIR/shut/f" "$OUT/shut.log"; chmod 000 "$BATS_TEST_TMPDIR/shut"
+  run --separate-stderr "$EV" clean "$TASK"
+  chmod 755 "$BATS_TEST_TMPDIR/shut"
+  [ "$status" -eq 0 ] && [ ! -L "$OUT/gone.log" ] && [ -L "$OUT/shut.log" ] && grep -qF 'shut.log' <<<"$stderr" || { echo "$status $output $stderr"; ls -la "$OUT"; return 1; }
 }

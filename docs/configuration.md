@@ -469,30 +469,38 @@ ask the question; the template ships `per-step`.
 **Values:** `done` `keep` · **Default:** `done` · **Task override:** `[EVIDENCE_CLEANUP] = [done|keep]` ·
 **Defined by:** [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → **The task's evidence drafts.**
 
-What happens to the drafts of evidence a task leaves in its folder once the task is finished. The drafts
-are the raw logs in `raw/` and most other files git ignores in the evidence folders (`reproduce-evidence`,
-`diagnose-evidence`, `research-evidence`, `analyze-evidence`, `plan-evidence`, `review-evidence`,
-`acceptance-evidence`, `done-evidence`, `phase-evidence`, `validation-evidence`). `done` — the orchestrator
-runs `scripts/evidence.sh clean` on the task folder after the commit of the task's documents, once the
-task's last stage is done: it deletes for good the files git ignores in the evidence folders, `raw/`
-included, and then the folders that are left empty. Outside `raw/` it keeps three kinds of file though git
-ignores them: a scrubbed excerpt of a log, a screenshot listed in its folder's `kept.txt`, and that
-`kept.txt`. A general line of the project's `.gitignore`, such as `*.log` or `*.png`, was not written
-about evidence, and the committed documents cite these files. It also keeps what git tracks, a file git neither tracks
-nor ignores (for instance one the owner left out of the commit), a repository inside an evidence folder,
-and everything outside the evidence folders: `Attachments/`, `experiment/`, `_archive/`. Nothing is
-deleted when the task folder is outside git or ignored whole, when the commit failed, or when the task's
-settings cannot be read. `keep` — nothing
-is deleted. An epic's step run on its own is cleaned after its own Done, and the epic after its own, its
-steps included, except a step whose own `Task.md` says `[EVIDENCE_CLEANUP] = [keep]`: it is left whole, its
-steps with it, while a `keep` a step only inherits from its epic or the project does not spare it. The final report says how many files went and how much space they held.
+What happens to the drafts of evidence a task leaves in its folder once the task is finished. The evidence
+folders are `reproduce-evidence`, `diagnose-evidence`, `research-evidence`, `analyze-evidence`,
+`plan-evidence`, `review-evidence`, `acceptance-evidence`, `done-evidence`, `phase-evidence` and
+`validation-evidence`. A draft is a file there that git ignores and that is one of these:
 
-A project that ignores an evidence folder whole, such as `validation-evidence/`, loses the excerpts its
-documents cite as well, because git holds no copy of them; a project that needs those files after Done
-sets `keep`. A screenshot cited from `raw/` lives only until Done for the same reason.
+- any file in `raw/`: the raw logs and the screenshots nobody kept;
+- outside `raw/`, a log that is not a scrubbed excerpt;
+- outside `raw/`, a screenshot its folder's `kept.txt` does not list.
+
+`done` — the orchestrator runs `scripts/evidence.sh clean` on the task folder after the commit of the task's
+documents, once the task's last stage is done: it deletes the drafts for good, and then the folders that are
+left empty. `keep` — nothing is deleted.
+
+Every other file in the evidence folders stays on this machine, whatever line of a `.gitignore` hides it: a
+general one such as `*.log`, or one that ignores the evidence folder whole. The committed documents may cite
+such a file (an excerpt, a kept screenshot, its `kept.txt`, a document, a script), and git holds no copy of
+it. A log that cannot be read stays too, and so do the screenshots of a `kept.txt` that cannot be read. `clean`
+also keeps what git tracks, a file git neither tracks nor ignores (for instance one the owner left out of the
+commit), a repository inside an evidence folder, and everything outside the evidence folders: `Attachments/`,
+`experiment/`, `_archive/`. Nothing is deleted when the task folder is outside git or ignored whole, when the
+commit failed, or when the task's settings cannot be read.
+
+An epic's step run on its own is cleaned after its own Done, and the epic after its own, its steps included,
+except a step whose own `Task.md` says `[EVIDENCE_CLEANUP] = [keep]`: it is left whole, its steps with it,
+while a `keep` a step only inherits from its epic or the project does not spare it. The final report says how
+many files went and how much space they held.
+
+A screenshot cited from `raw/` lives only until Done; a project that needs those files after Done sets
+`keep`.
 
 A file the project's `.gitignore` names, an attachment in `Attachments/` included, does not reach the commit
-of the task's documents, although a document may link to it. `done` leaves the three kinds above and every
+of the task's documents, although a document may link to it. `done` leaves every file but the drafts and every
 attachment on this machine, but the link leads nowhere in another clone.
 
 ### [EVIDENCE_COMMIT]
