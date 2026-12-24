@@ -508,7 +508,7 @@ Core dispatches by role; which agent that means is yours. This is where each one
 | `validator` | Validation, on FEATURE / BUG / REFACTOR / TEST / QUICK |
 | `security` | the lens at FEATURE Research, BUG Diagnose and REFACTOR Analyze, or before Plan at `lite`, and its triage as a `light` call — whether either runs is `[SECURITY]` and `spine-toolkit:security-lens` · RESEARCH Research, when `research_agent=security` |
 | `diagnostics` | BUG Reproduce, Diagnose (panel) · RESEARCH Research, when `research_agent=diagnostics` |
-| `init` | Never dispatched by a workflow. Core's routing points the user at it for "create a project", and the platform usually also exposes it as its own command (`/swift-init`). |
+| `init` | Never dispatched by a workflow. Core's routing points the user at it for "create a project", and the platform usually also exposes it as a skill of the same name (`/swift-init`), which Codex gets too. |
 
 A **panel** stage runs two or three agents on one stage, in the order its profile gives (BUG's Diagnose:
 the lenses in parallel, then an `architect` synthesis; TEST's Analyze: `architect`, then `tester` —
