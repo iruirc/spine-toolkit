@@ -376,6 +376,7 @@ EOF2
     [[ "$stderr" == *"scripts/evidence.sh raw <evidence dir>"* ]] || { echo "$stderr"; return 1; }
     [[ "$stderr" == *"scripts/evidence.sh check <task dir>"* ]] || { echo "$stderr"; return 1; }
     [[ "$stderr" == *"scripts/evidence.sh hide <task dir>"* ]] || { echo "$stderr"; return 1; }
+    [[ "$stderr" == *"scripts/evidence.sh local <task dir>"* ]] || { echo "$stderr"; return 1; }
     [[ "$stderr" == *"Exit:"* ]] || { echo "$stderr"; return 1; }
   done
 }
@@ -1147,4 +1148,90 @@ validation-evidence/t/kept.txt" ] || { echo "$output"; seen; return 1; }
   run --separate-stderr "$EV" clean "$TASK"
   chmod 755 "$BATS_TEST_TMPDIR/shut"
   [ "$status" -eq 0 ] && [ ! -L "$OUT/gone.log" ] && [ -L "$OUT/shut.log" ] && grep -qF 'shut.log' <<<"$stderr" || { echo "$status $output $stderr"; ls -la "$OUT"; return 1; }
+}
+
+@test "local names what stayed on disk, by cause" {
+  printf '*.mp4\nbuild/\n**/phase-evidence/\n' >"$PROJ/.gitignore"
+  setting text; keep_fixture; image "$OUT" shot.png; "$EV" keep "$FIX/secrets.log" "$TASK/phase-evidence/p" --name m >/dev/null
+  mkdir -p "$TASK/build/deep"; for i in 1 2 3; do : >"$TASK/build/deep/$i.o"; done; : >"$TASK/demo.mp4"
+  "$EV" hide "$TASK" >/dev/null; commit_task
+  mkdir "$TASK/tools"; printf 'x' >"$TASK/tools/scan.py"; printf 'x' >"$OUT/unseen.png"; printf '{}' >"$TASK/Run.json"
+  before="$(find "$TASK" | sort)"
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "local evidence files=1 by=setting
+local evidence files=1 by=.gitignore:3:**/phase-evidence/
+local path=build/ by=.gitignore:2:build/
+local path=demo.mp4 by=.gitignore:1:*.mp4
+local path=tools/scan.py by=uncommitted reason=other
+local path=validation-evidence/t/unseen.png by=uncommitted reason=unlisted" ] || { echo "$output"; return 1; }
+  [ "$before" = "$(find "$TASK" | sort)" ]
+}
+
+@test "local says nothing when everything is in git, outside git and in an ignored task folder" {
+  keep_fixture; commit_task
+  run "$EV" local "$TASK"; [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+  printf 'Tasks/\n' >"$PROJ/.gitignore"; run "$EV" local "$TASK"; [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+  rm -rf "$PROJ/.git"; run "$EV" local "$TASK"; [ "$status" -eq 0 ] && [ -z "$output" ]
+}
+
+@test "local lists an excluded attachment with a secret and not the files of a step's own repository" {
+  commit_task; mkdir "$TASK/Attachments"; printf 'password=FAKE1\n' >"$TASK/Attachments/a.log"
+  git init -q "$TASK/3.step"; : >"$TASK/3.step/x.py"
+  run "$EV" local "$TASK"
+  [ "$output" = "local path=3.step/ by=uncommitted reason=other
+local path=Attachments/a.log by=uncommitted reason=secret" ] || { echo "$output"; return 1; }
+}
+
+@test "local names an ignored step folder once and does not count the evidence in it" {
+  printf '1.step/\n' >"$PROJ/.gitignore"; "$EV" keep "$FIX/secrets.log" "$TASK/1.step/phase-evidence/p" --name m >/dev/null; commit_task
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "local path=1.step/ by=.gitignore:1:1.step/" ] || { echo "$output"; return 1; }
+}
+
+@test "local tells the setting's block from the owner's lines, and names files of a folder that is not ignored itself" {
+  setting text; image "$OUT" shot.png; mkdir -p "$TASK/media" "$TASK/void" "$TASK/m/n"; : >"$TASK/media/a.mp4"; : >"$TASK/m/n/b.mp4"; printf 'n\n' >"$OUT/x.tmp"
+  printf '*.mp4\n!media/\nvoid/\n' >"$PROJ/.gitignore"; printf '*.tmp\n' >"$TASK/validation-evidence/.gitignore"
+  "$EV" hide "$TASK" >/dev/null; commit_task
+  run "$EV" local "$TASK"
+  [ "$output" = "local evidence files=1 by=setting
+local evidence files=1 by=Tasks/ACTIVE/042/validation-evidence/.gitignore:1:*.tmp
+local path=m/n/b.mp4 by=.gitignore:1:*.mp4
+local path=media/a.mp4 by=.gitignore:1:*.mp4" ] || { echo "$output"; return 1; }
+}
+
+@test "local quotes a name with a control character, leaves others as they are, and enters no repository and no link" {
+  printf 'clone/\nlink\n' >"$PROJ/.gitignore"; commit_task; mkdir "$BATS_TEST_TMPDIR/away"; : >"$BATS_TEST_TMPDIR/away/f"
+  git init -q "$TASK/clone"; : >"$TASK/clone/f"; ln -s "$BATS_TEST_TMPDIR/away" "$TASK/link"
+  : >"$TASK/$(printf 'a\nb.txt')"; : >"$TASK/$(printf 'e\314\201 c.txt')"
+  run "$EV" local "$TASK"
+  [ "$output" = "local path=clone/ by=.gitignore:1:clone/
+local path=link by=.gitignore:2:link
+local path=\"a\\nb.txt\" by=uncommitted reason=other
+$(git -C "$PROJ" -c core.quotePath=false ls-files --others --exclude-standard | sed -n 's/^.*042\/\(.* c\.txt\)$/local path=\1 by=uncommitted reason=other/p')" ] || { echo "$output"; return 1; }
+}
+
+@test "local gives the reason of check for a file whose name the disk holds decomposed" {
+  commit_task; mkdir -p "$OUT"; printf 'x' >"$OUT/$(printf 'e\314\201.png')"
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" == "local path=validation-evidence/t/"*".png by=uncommitted reason=unlisted" ]] || { echo "$output"; return 1; }
+}
+
+@test "local leaves out a tracked file the disk spells in another case, and the index as it was" {
+  printf 'n\n' >"$TASK/Notes.txt"; commit_task; mv "$TASK/Notes.txt" "$TASK/n.tmp"; mv "$TASK/n.tmp" "$TASK/notes.txt"
+  [ -e "$TASK/Notes.txt" ] || skip "this disk tells case apart"
+  git -C "$PROJ" config core.ignorecase false; before="$(sha1_of "$PROJ/.git/index")"
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(sha1_of "$PROJ/.git/index")" ] || { echo "$output"; return 1; }
+}
+
+@test "local stops on a folder that is no task" {
+  mkdir "$BATS_TEST_TMPDIR/loose"
+  run "$EV" local "$BATS_TEST_TMPDIR/loose"; [ "$status" -eq 2 ] && [[ "$output" == *"not a task folder"* ]] || { echo "$output"; return 1; }
+  run "$EV" local; [ "$status" -eq 2 ]
+}
+
+@test "clean keeps the images beside a kept.txt that is a link to nothing, and says so" {
+  printf '*.png\n' >"$PROJ/.gitignore"; mkdir -p "$OUT"; printf 'x' >"$OUT/a.png"; ln -s nowhere "$OUT/kept.txt"
+  run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$OUT/a.png" ] && [ -L "$OUT/kept.txt" ] && grep -qF 'validation-evidence/t/kept.txt cannot be read' <<<"$stderr" || { echo "$status $output $stderr"; return 1; }
 }

@@ -485,7 +485,8 @@ left empty. `keep` — nothing is deleted.
 Every other file in the evidence folders stays on this machine, whatever line of a `.gitignore` hides it: a
 general one such as `*.log`, or one that ignores the evidence folder whole. The committed documents may cite
 such a file (an excerpt, a kept screenshot, its `kept.txt`, a document, a script), and git holds no copy of
-it. A log that cannot be read stays too, and so do the screenshots of a `kept.txt` that cannot be read. `clean`
+it. The one exception is an ignored `.gitignore`: it goes last, once nothing is left beside or below it. A log
+that cannot be read stays too, and so do the screenshots of a `kept.txt` that cannot be read. `clean`
 also keeps what git tracks, a file git neither tracks nor ignores (for instance one the owner left out of the
 commit), a repository inside an evidence folder, and everything outside the evidence folders: `Attachments/`,
 `experiment/`, `_archive/`. Nothing is deleted when the task folder is outside git or ignored whole, when the
