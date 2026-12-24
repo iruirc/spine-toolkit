@@ -1294,3 +1294,71 @@ validation-evidence/t/unmarked.log" ] || { echo "$named"; return 1; }
   run --separate-stderr "$EV" clean "$TASK"
   [ "$status" -eq 0 ] && [ -f "$OUT/a.png" ] && [ -L "$OUT/kept.txt" ] && grep -qF 'validation-evidence/t/kept.txt cannot be read' <<<"$stderr" || { echo "$status $output $stderr"; return 1; }
 }
+
+@test "hide takes the run's own value over the task's and over a step's" {
+  setting none; image "$OUT" shot.png; printf 'n\n' >"$OUT/notes.md"
+  for s in 1 2; do mkdir -p "$TASK/$s.step"; image "$TASK/$s.step/phase-evidence/p" s.png; done
+  setting all "$TASK/1.step"
+  run --separate-stderr "$EV" hide "$TASK" --set evidence_commit=text
+  [ "$status" -eq 0 ] && [ "$output" = "hidden files=3" ] && [ -z "$stderr" ] || { echo "$status $output $stderr"; return 1; }
+  [ "$(seen | grep -c 'notes\.md$')" -eq 1 ] && ! seen | grep -q '\.png$' || { seen; return 1; }
+  # The run's all beats the project's, the task's and a step's own value, and takes the blocks away.
+  setting none "$TASK/1.step"
+  run "$EV" hide --set evidence_commit=all "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$(seen | grep -c '\.png$')" -eq 3 ] || { echo "$status $output"; seen; return 1; }
+}
+
+@test "hide refuses another --set and a value the resolver does not take" {
+  setting text; image "$OUT" shot.png
+  for pair in evidence_cleanup=keep evidence_commit=txt evidence_commit= evidence_commit 'evidence_commit.x=text'; do
+    run "$EV" hide "$TASK" --set "$pair"
+    [ "$status" -eq 2 ] && grep -qF -- "--set $pair" <<<"$output" && [ ! -e "$TASK/validation-evidence/.gitignore" ] || { echo "$pair: $status $output"; return 1; }
+  done
+  run "$EV" hide "$TASK" --set; [ "$status" -eq 2 ] || return 1
+  run "$EV" hide "$TASK" --all; [ "$status" -eq 2 ]
+}
+
+@test "hide says which Task.md line gave no value, and the resolver's value applies" {
+  image "$OUT" shot.png; mkdir "$TASK/1.step"; image "$TASK/1.step/phase-evidence/p" s.png; setting text
+  for line in '[EVIDENCE_COMMIT] = none' '  [EVIDENCE_COMMIT] = [none]'; do
+    printf '# Task\n%s\n' "$line" >"$TASK/1.step/Task.md"
+    run --separate-stderr "$EV" hide "$TASK"
+    [ "$status" -eq 0 ] && [ "$output" = "hidden files=2" ] || { echo "$line: $status $output"; return 1; }
+    [ "$stderr" = "evidence: hide: [EVIDENCE_COMMIT] in $TASK/1.step/Task.md is no value the resolver takes, so text applies" ] || { echo "$line: $stderr"; return 1; }
+    run --separate-stderr "$EV" hide "$TASK" --set evidence_commit=none
+    [ "$status" -eq 0 ] && [ -z "$stderr" ] || { echo "$line, --set: $status $stderr"; return 1; }
+  done
+}
+
+# The files of a refused commit stay in the index, and hide leaves alone what the index holds.
+@test "after a refused commit a reset lets hide take the images out of the next one" {
+  printf '#!/bin/sh\n! git diff --cached --name-only | grep -q "\\.png$"\n' >"$PROJ/.git/hooks/pre-commit"; chmod +x "$PROJ/.git/hooks/pre-commit"
+  git -C "$PROJ" config core.hooksPath "$PROJ/.git/hooks"
+  image "$OUT" shot.png
+  docs() { git -C "$TASK" add -A -- .; git -C "$TASK" -c user.email=t@t -c user.name=t commit -qm docs -- .; }
+  # Once in a repository with no commit yet, once with one.
+  for n in 1 2; do
+    setting all; "$EV" hide "$TASK"; ! docs || { echo "$n: the hook let the image in"; return 1; }
+    setting text
+    run "$EV" hide "$TASK"; [ -z "$output" ] || { echo "$n: hide took a staged file without the reset"; return 1; }
+    git -C "$TASK" reset -q -- . || { echo "$n: reset failed"; return 1; }
+    run "$EV" hide "$TASK"; [ "$output" = "hidden files=$n" ] || { echo "$n: $output"; return 1; }
+    docs || { echo "$n: the commit was refused"; return 1; }
+    ! git -C "$PROJ" log --name-only --format= | grep -q '\.png$' && [ -f "$OUT/shot.png" ] && [ -z "$(git -C "$TASK" status --porcelain -- .)" ] || { echo "$n:"; git -C "$PROJ" log --name-only --format=; git -C "$PROJ" status --porcelain; return 1; }
+    image "$OUT" two.png
+  done
+}
+
+@test "local counts by rule more than five entries of one rule, and names up to five" {
+  printf '*.mp4\nbuild/\n*.tmp\n' >"$PROJ/.gitignore"; mkdir -p "$TASK/build"; : >"$TASK/build/x.o"
+  for i in 1 2 3 4 5; do : >"$TASK/$i.mp4"; done; mkdir -p "$OUT"; : >"$OUT/e.tmp"; printf 'n\n' >"$TASK/Done.md"; commit_task
+  for i in 1 2 3 4 5 6 7; do : >"$TASK/n$i.txt"; done
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ "$(grep -c '^local path=[1-5]\.mp4 by=\.gitignore:1:\*\.mp4$' <<<"$output")" -eq 5 ] && ! grep -q '^local files=' <<<"$output" || { echo "$output"; return 1; }
+  : >"$TASK/6.mp4"
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "local evidence files=1 by=.gitignore:3:*.tmp
+local files=6 by=.gitignore:1:*.mp4
+local path=build/ by=.gitignore:2:build/
+$(for i in 1 2 3 4 5 6 7; do echo "local path=n$i.txt by=uncommitted reason=other"; done)" ] || { echo "$output"; return 1; }
+}

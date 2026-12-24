@@ -526,7 +526,7 @@ already in git stays there: the value removes nothing from the repository, and a
 is still committed. Outside git, or when git ignores the task folder whole, nothing is hidden.
 
 A step of an epic (a `<name>.step/` folder inside the epic's folder) may set its own value in its own
-`Task.md`; otherwise it takes the epic's.
+`Task.md`; otherwise it takes the epic's. A value you give for one run applies to the task and to all its steps.
 
 What the two evidence settings do in each folder of a task:
 
@@ -550,13 +550,17 @@ attachment with a secret too. No value hides such a file. What happens to it, an
 folder may not hold, such as a log beside `Task.md`, depends on `[WORKFLOW_MODE]`, which says whether you take
 part in the run. In `manual` the orchestrator asks you: leave it out of the commit (recommended), delete it, or
 commit it all the same. In `auto` nothing is asked: the file is left out of the commit, stays on disk, and the
-final report names it. The one case where `auto` commits nothing is a file name with a control character, such
-as a line break: the report asks you to rename it.
+final report names it. Among such files, only one makes `auto` commit nothing at all: a file whose name holds a
+control character, such as a line break, or bytes that are not UTF-8. The report then asks you to rename it.
 
 **What you see afterwards.** A hidden file is on the machine of the run only, so a document's link to it leads
-nowhere in another clone. Once the documents are committed, the final report names the files that stayed on
-disk and why. A hidden file is one git ignores, so at `done` the cleanup treats it as any other ignored file:
-it deletes the drafts and keeps the excerpts, the kept screenshots and the documents.
+nowhere in another clone. It also goes with the working copy: `git worktree remove` and `git clean -fdX` delete
+it without a warning, so copy what you need out of the working copy first.
+
+Once the documents are committed, the final report says what stayed on disk. The evidence files that this
+setting or a line of a `.gitignore` kept there it only counts. Every other file it names one by one with the
+reason; when one ignore line hides more than five of them, it gives that line and their number instead. The
+cleanup at `[EVIDENCE_CLEANUP] = [done]` never deletes a file this setting hid.
 
 **Moving to this setting.** A project may already ignore an evidence folder with a line such as
 `validation-evidence/` in a `.gitignore`. Git ignores that folder before the setting is asked, so at `all` and

@@ -2249,6 +2249,14 @@ PY
   grep -qF 'says in words what the screenshot shows' "$ROOT/skills/task-documents/SKILL.md"
 }
 
+@test "the guide says a hidden file goes with the working copy, and what the report names" {
+  sec="$(awk '$0=="### [EVIDENCE_COMMIT]"{f=1; next} f&&/^###? /{exit} f' "$ROOT/docs/configuration.md" | tr '\n' ' ')"
+  for t in '`git worktree remove`' '`git clean -fdX`' 'only counts' 'not UTF-8' 'never deletes a file this setting hid'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "[EVIDENCE_COMMIT] does not say: $t"; return 1; }
+  done
+  ! grep -qF 'The one case where `auto` commits nothing' <<<"$sec"
+}
+
 @test "evidence_commit in the template, the field table and task-new" {
   grep -qF '[EVIDENCE_COMMIT] = [all]              # all | text | none' "$ROOT/templates/spine-md/en.md"
   grep -qF '| `evidence_commit` | `[EVIDENCE_COMMIT]` | `[EVIDENCE_COMMIT]` | `all` `text` `none` | `all` |' "$ROOT/conventions/task-settings.md"
