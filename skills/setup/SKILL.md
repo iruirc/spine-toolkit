@@ -594,7 +594,8 @@ folder.
   - First and second option → as the first and second option of `auq_permissions` below. When your
     newest instructions still say so, the mode was not switched: skip `apply` and report
     `report_permissions_refused`, {error} being that the session still rejects the request.
-  - Third option → write nothing; report `report_permissions_declined_blocked`.
+  - Third option → write nothing; report `report_permissions_declined_blocked` in full: it is the only
+    place the user learns that Codex will refuse Spine's commits and builds, not ask about them.
 - They do not → `auq_permissions`, as below.
 - `apply` refused by Codex itself, after either question — `you cannot ask for escalated permissions`,
   or a rejection by its automatic review → report `report_permissions_refused` with {error} = Codex's
