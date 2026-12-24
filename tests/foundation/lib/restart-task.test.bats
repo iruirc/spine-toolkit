@@ -476,3 +476,203 @@ PY
   want='phases=2 rounds=0 skipped=0' reset
   [ "$(cat "$P")" = $'| Phase | What | Status |\n|---|---|---|\n| 1 | a | ⚪ |\n| 2 | b | ⚪ |' ] || { cat "$P"; return 1; }
 }
+
+# table <row>...: a plan in $P with these `id|status` rows, then the text of stdin
+table() {
+  P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"
+  { printf '| Phase | Status |\n|---|---|\n'; printf '| %s |\n' "$@"; printf '\n'; cat; } >"$P"
+  cp "$P" "$B"
+}
+
+# refused <args>...: exit 2, a message, the plan as it was
+refused() {
+  cp "$P" "$B"
+  run --separate-stderr "$RT" reset "$P" "$@"
+  [ "$status" -eq 2 ] && [ -n "$stderr" ] && [ -z "$output" ] || { echo "$*: $status $output $stderr"; return 1; }
+  cmp "$P" "$B"
+}
+
+steps_plan() {
+  table '1 | ✅' '2 | ✅' '3 | ⏭️' <<'MD'
+## Risk 2 - notes
+
+- [x] risk
+
+### Phase 1
+
+#### Step 2
+
+- [x] one-two
+
+#### Step 3
+
+- [x] one-three
+
+### Phase 2
+
+- [x] two
+
+### Phase 3
+
+- [x] three
+MD
+}
+
+@test "a Phase heading beats a heading that only carries the number" {
+  steps_plan
+  want='phases=1 rounds=0 skipped=0' reset --phase 2
+  [ "$(changes)" = '< | 2 | ✅ |
+> | 2 | ⚪ |
+< - [x] two
+> - [ ] two' ] || { changes; return 1; }
+  steps_plan
+  want='phases=2 rounds=0 skipped=1' reset
+  grep -qxF -- '- [x] three' "$P"
+  grep -qxF -- '- [ ] one-three' "$P"
+  table '2 | ✅' <<'MD'
+## 2. Critical paths
+
+- [x] path
+
+### Phase 2
+
+- [x] two
+MD
+  want='phases=1 rounds=0 skipped=0' reset --phase 2
+  grep -qxF -- '- [x] path' "$P"
+  grep -qxF -- '- [ ] two' "$P"
+}
+
+@test "the Russian word for a phase counts as Phase, in a heading and in a cell" {
+  P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"
+  python3 -I - "$P" <<'PY'
+import sys
+word = '\u0424\u0430\u0437\u0430'
+with open(sys.argv[1], 'w', encoding='utf-8') as fh:
+    fh.write('| Phase | Status |\n|---|---|\n| %s 2 | \u2705 |\n\n## Step 2\n- [x] step\n\n## %s 2\n- [x] two\n'
+             % (word, word.upper()))
+PY
+  want='phases=1 rounds=0 skipped=0' reset --phase 2
+  grep -qxF -- '- [x] step' "$P"
+  grep -qxF -- '- [ ] two' "$P"
+}
+
+@test "a heading inside another phase's section is not the named phase's" {
+  table '1 | ✅' '2 | ✅' <<'MD'
+## 1. Model
+
+### 2. a numbered step
+
+- [x] step
+
+## 2. Screen
+
+- [x] two
+MD
+  want='phases=1 rounds=0 skipped=0' reset --phase 2
+  grep -qxF -- '- [x] step' "$P"
+  grep -qxF -- '- [ ] two' "$P"
+}
+
+@test "two sections for the named phase are refused with their lines" {
+  table '2 | ✅' <<'MD'
+### Phase 2
+
+- [x] a
+
+### Phase 2
+
+- [x] b
+MD
+  refused --phase 2
+  [[ "$stderr" == *"5"*"9"* ]] || { echo "$stderr"; return 1; }
+}
+
+@test "an id cell that holds the title too gives the id alone" {
+  run python3 -I - "$ROOT/scripts/lib" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from restart_task import progress
+cells = ['1: Setup', '**2.** Baseline capture', 'Phase 3 - Reshape', 'R1 \u2014 fixes', '2.3) list',
+         '\u0424\u0430\u0437\u0430 4 \u2013 x', 'A1. y', 'Step 5: z', '6 things', '7-8: range', 'Setup']
+lines = ['| Phase | Status |', '|---|---|'] + ['| %s | \u2705 |' % c for c in cells]
+for row in progress(lines):
+    print(row.id)
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = $'1\n2\n3\nR1\n2.3\n4\nA1\nStep 5: z\n6 things\n7-8: range\nSetup' ] || { echo "$output"; return 1; }
+  table '1: Setup | ✅' '1. Again | ✅' <<'MD'
+## Phase 1
+
+- [x] a
+MD
+  refused --phase 1
+}
+
+@test "a status cell may open with a checkbox" {
+  P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"
+  printf '%s\n' '| Done | Phase | What |' '|---|---|---|' '| - [x] ✅ | 1 | a |' '' '## Phase 1' '- [x] a' >"$P"
+  want='phases=1 rounds=0 skipped=0' reset --phase 1
+  grep -qxF -- '| - [ ] ⚪ | 1 | a |' "$P"
+  grep -qxF -- '- [ ] a' "$P"
+  printf '%s\n' '| Box | Phase | Status |' '|---|---|---|' '| - [x] | 1 | ✅ |' '' '## Phase 1' >"$P"
+  want='phases=1 rounds=0 skipped=0' reset --phase 1
+  grep -qxF -- '| - [x] | 1 | ⚪ |' "$P"
+}
+
+@test "a decision mark belongs to the item it is indented under" {
+  table 'R1 | ✅' <<'MD'
+## Review fixes 1
+
+- [x] m1 — Parent
+  - [x] nested
+  → R2
+- [x] m2 — Other
+  - [x] inner
+    → R2
+- [x] m3 — Third
+  - [x] sub
+→ R2
+MD
+  want='phases=1 rounds=0 skipped=0' reset --phase R1
+  [ "$(changes)" = '< | R1 | ✅ |
+> | R1 | ⚪ |
+< - [x] m2 — Other
+> - [ ] m2 — Other' ] || { changes; return 1; }
+}
+
+@test "numbered items are unticked too" {
+  table '1 | ✅' <<'MD'
+## Phase 1
+
+1. [x] a
+2) [X] b
+MD
+  want='phases=1 rounds=0 skipped=0' reset
+  grep -qxF '1. [ ] a' "$P"
+  grep -qxF '2) [ ] b' "$P"
+}
+
+@test "a full reset notes the sections and rows it could not pair" {
+  orphans() {
+    table '1 | ✅' '2 | ⏭️' 'R1 | ✅' <<'MD'
+## Phase 1
+
+- [x] a
+
+## Review fixes 4
+
+- [x] old
+MD
+  }
+  orphans
+  want='phases=1 rounds=1 skipped=1' reset
+  [ "${#stderr_lines[@]}" -eq 3 ] || { echo "$stderr"; return 1; }
+  [[ "$stderr" == *"phase 2"* && "$stderr" == *R1* && "$stderr" == *"Review fixes 4"* ]] || { echo "$stderr"; return 1; }
+  run grep -E 'Review fixes|old' "$P"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  orphans
+  want='phases=1 rounds=0 skipped=1' reset --keep-rounds
+  [[ "$stderr" == *"Review fixes 4"* && "$stderr" != *R1* ]] || { echo "$stderr"; return 1; }
+  grep -qxF -- '- [x] old' "$P"
+}

@@ -18,22 +18,28 @@ set -euo pipefail
 # landed   prints `true` when a progress table of Plan.md or of any _archive/Plan-*.md has a ✅
 #          phase, else `false`.
 # reset    puts the phases of the progress table back to do: a row's status cell becomes the bare
-#          waiting icon, the ticked items of its section are unticked and their `ran:` lines
-#          dropped. A skipped phase stays as it is, and each R<n> row leaves the plan with its
-#          `Review fixes <n>` section. Ticks and `ran:` lines outside every phase section are reset
-#          too; code blocks are never touched.
+#          waiting icon (`- [ ] ` before it when the cell opened with a checkbox), the ticked items
+#          of its section are unticked and their `ran:` lines dropped. A skipped phase stays as it
+#          is, and each R<n> row leaves the plan with its `Review fixes <n>` section, as does such a
+#          section with no row. Ticks and `ran:` lines outside every phase section are reset too;
+#          code blocks are never touched.
 #          --phase <id>   that phase alone, a skipped one included; in an R<n> phase an item with a
-#                         decision mark under it stays as it is
-#          --keep-rounds  the R<n> rows and sections stay as they are
+#                         decision mark indented under it stays as it is, nested items too
+#          --keep-rounds  the R<n> rows and the Review fixes sections stay as they are
 #          --dry-run      writes nothing
 #          Prints `phases=<n> rounds=<n> skipped=<n>`: rows set to waiting, R<n> rows removed,
-#          skipped rows left.
+#          skipped rows left. A full reset also notes on stderr a skipped row or a removed round
+#          with no section, and a Review fixes section with no row.
+#          An id is the cell that names the phase, less a leading `Phase` (or its Russian form)
+#          and less a title after `:`, `.`, `)` or a spaced dash. Its section is a heading after
+#          the table: `Phase <id>` first, else `<id>`, else one other word and <id>; a heading
+#          inside another phase's section gives way to one outside.
 #
 # Profiles are the upper-case names, stages those of the profile's workflow.
 #
 # Exit: 0 done, 2 wrong usage, an unknown profile, a stage the profile does not have, no such folder,
-# for reset a plan with no progress table, no row <id> or no section for it, or an error of the
-# system. On 2 nothing changes, with one exception: after an error of the system
+# for reset a plan with no progress table, not exactly one row <id> or one section for it, or an
+# error of the system. On 2 nothing changes, with one exception: after an error of the system
 # during archive some files may have moved, and their paths are the lines already printed.
 
 exec python3 -I "$(dirname "$0")/lib/restart_task.py" "$@"
