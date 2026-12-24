@@ -797,7 +797,10 @@ or
 {stage} did not do part of the owner's directive: {what}
 
 ## info_plan_again
-The answers to {ids} differ from what the plan was written for. Plan runs again with them.
+The plan does not take these answers in yet: {ids}. Plan runs again with them.
+
+## info_plan_due
+The plan does not take these answers in yet: {ids}. If you continue, Plan runs again with them, not the next stage.
 
 ## info_decision_conflict
 {stage} kept a decision you made in a question window, though your last typed message disputes it: {what}. If the message is the newer word, type it again as a directive for the next stage.

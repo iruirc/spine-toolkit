@@ -86,7 +86,7 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
   s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
   for t in '**Waits for answer:**' '**Plan again:**' 'the next free number' 'the recommended option' \
            'only a question that waits for an answer' 'before the number and without bold' '- [RESOLVED] Q1. …' \
-           'a line left with no number is removed' 'the last one counts' 'deferral is no answer'; do
+           'a line left with no number is removed' 'under the estimation conditions table' 'the last one counts' 'deferral is no answer'; do
     grep -qF -- "$t" <<<"$f" || { echo "PLAN_QUESTIONS does not carry: $t"; return 1; }
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done

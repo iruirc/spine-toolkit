@@ -7,6 +7,8 @@
 # orchestrator to the discussion and to explain at the stops that list items: the open questions,
 # the fix choice, the findings of a Review that is not approved, the estimation gate.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   S="$ROOT/skills/orchestrator/SKILL.md"
@@ -486,15 +488,62 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   [ -n "$p" ] || { echo "no paragraph"; return 1; }
   has "$p" '`manual`' 'FEATURE, BUG, REFACTOR, TEST and EPIC' 'open-questions.sh --log' '`logged`' \
     'no new log entry' 'asked as usual' '`recommended`' 'corrected' '`**Plan again:** <decision>`' \
-    '`info_plan_again`' '`start_stage=Plan`' 'one dispatch' 'never the code stage' 'In `auto`'
+    '`info_plan_again`' '`start_stage=Plan` with `stage_scope=single`' 'one dispatch' 'never the code stage' 'In `auto`'
   # The check before a code stage refers to these rules by name.
-  has "$p" '- **Same question.**' '- **Matching answer.**' '- **Any other answer.**' '- **Plan is due.**'
+  has "$p" '- **Same question.**' '- **Matching answer.**' '- **Any other answer.**' '- **Edited by hand.**' \
+    '- **Plan is due.**' '- **The repeat.**' '- **A window while Plan is due.**'
   has "$p" 'never a list item' 'whichever value of `questions_dialog`'
   s="$(para '**Scope:**')"
   ! grep -qF 'NOT run after Plan' <<<"$s" || { echo "Scope still forbids Plan"; return 1; }
   has "$s" 'does NOT run after Execute / Validation / Review / Done' '**After Plan: its open questions.**'
-  has "$(egate | grep -F 'With no `pending_user` row left')" '**After Plan: its open questions.**'
+  has "$(egate | grep -F 'With no `pending_user` row left')" '**After Plan: its open questions.**' \
+    'one dispatch of Plan alone' 'in `auto` the dispatch has `start_stage=Plan`, in the run'\''s mode and up to the run'\''s end stage'
   has "$(para 'After the dialog finishes')" '**After Plan: its open questions.**'
-  for lang in en ru; do has "$(key "$lang" info_plan_again)" '{ids}'; done
+  for lang in en ru; do has "$(key "$lang" info_plan_again)" '{ids}'; has "$(key "$lang" info_plan_due)" '{ids}'; done
   grep -qF 'asked after Plan' "$ROOT/conventions/task-scale.md"
+}
+
+# One item of the paragraph, by its bold name.
+after_plan() { para '**After Plan: its open questions.**' | grep -F -- "- **$1**"; }
+
+@test "after Plan: a logged answer the plan was not written for marks the item and dispatches nothing itself" {
+  has "$(after_plan 'Same question.')" 'is not the item'\''s `recommended`, or that is in doubt, or `recommended` is `null`' \
+    'the line of **Any other answer.**, with `logged.decision`' 'That alone dispatches nothing' 'its continue runs Plan'
+}
+
+@test "after Plan: while Plan is due every window says so, and its continue runs Plan" {
+  has "$(after_plan 'Plan is due.')" 'open-questions.sh waits' '`replan`' '`C<row>`' '`Plan.md:<line>`'
+  has "$(after_plan 'A window while Plan is due.')" 'the general stop included' '`info_plan_due`' \
+    '`stage_done_option_continue`' 'never the code stage'
+}
+
+@test "after Plan: an item edited by hand is the owner's decision" {
+  has "$(after_plan 'Edited by hand.')" '`stage_done_option_edit`' '`[RESOLVED]`' 'needs Plan again' \
+    '`[DEFERRED]` the owner removed' 'does not close it in that stop'
+}
+
+@test "after Plan: the conditions come first, and only an asked one left pending holds the questions back" {
+  has "$(after_plan 'With `estimation_gate: blocked`.')" 'With every one of them answered' \
+    'When a condition that was asked is left pending' 'A blocked gate that asked no condition'
+}
+
+@test "answered conditions leave a Plan again line that the scripts read, and Run.json waits for the repeat" {
+  has "$(egate | grep -F -- '- After each answer:')" 'In `manual`' 'under the conditions table' \
+    '`**Plan again:** C1, C3`' 'at once' 'never a second line'
+  has "$(awk '/^- \*\*Deleted\*\*/{f=1;print;next} f&&/^- /{exit} f' "$S")" 'never while Plan is due' \
+    '**After Plan: its open questions.**'
+  f="$BATS_TEST_TMPDIR/Plan.md"
+  printf '%s\n' '## Open Questions' '' '- [RESOLVED] Q1. Which size?' '' '## Estimation' '' '### Estimation conditions' '' \
+    '| Condition | Owner | Status | Evidence / next action |' '|---|---|---|---|' \
+    '| Contract frozen | Backend | pending_user | Ask |' '| Design ready | Designer | pending_user | Ask |' '' \
+    '**Plan again:** C1' '' '## Notes' >"$f"
+  printf 'owner, 2026-12-24: yes' | "$ROOT/scripts/estimation-conditions.sh" set "$f" 2 accepted
+  run --separate-stderr "$ROOT/scripts/estimation-conditions.sh" list "$f"
+  [ "$status" -eq 0 ] && [ -z "$stderr" ] || { echo "$status $stderr"; return 1; }
+  [ "$(python3 -c 'import json,sys; print([r["status"] for r in json.loads(sys.argv[1])])' "$output")" = "['pending_user', 'accepted']" ] \
+    || { echo "$output"; return 1; }
+  grep -qxF '**Plan again:** C1' "$f"
+  run "$ROOT/scripts/open-questions.sh" waits "$f"
+  [ "$(python3 -c 'import json,sys; print([(r["id"], r["state"], r["line"]) for r in json.loads(sys.argv[1])])' "$output")" = "[(None, 'replan', 14)]" ] \
+    || { echo "$output"; return 1; }
 }
