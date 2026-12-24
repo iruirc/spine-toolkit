@@ -48,11 +48,16 @@ PHASE_WORD = r'(?:phase|\u0444\u0430\u0437\u0430)'
 TITLED_RE = re.compile(r'([A-Za-z]{0,3}\d+(?:\.\d+)*)(?:[:.)]\s+|\s+[-\u2013\u2014]\s+)\S.*')
 
 ROUND_RE = re.compile(r'R(\d+)')
-# A round's own heading: `Review fixes <n>`, at most after a label naming the same round and before
-# the closing forms of round_notes._SECTION.
-OWN_ROUND_RE = re.compile(
-    r'(?:(?:(?i:%s)\s+)?R(\d+)\s*[.:)\u00b7\u2013\u2014-]\s*)?Review fixes (\d+)'
-    r':?(?:\s*\([^()]*\))?:?' % PHASE_WORD)
+# The headings of a round's own section. Strict: `Review fixes <n>`, at most after a label naming
+# the same round and before the closing forms of round_notes._SECTION. With the round's row in the
+# table also titled, a colon or a dash and any text after that, and else the label alone.
+_ROUND_LABEL = r'(?:(?i:%s)\s+)?R(\d+)' % PHASE_WORD
+_ROUND_SEP = r'\s*[.:)\u00b7\u2013\u2014-]'
+_ROUND_HEAD = r'(?:%s%s\s*)?Review fixes (\d+)' % (_ROUND_LABEL, _ROUND_SEP)
+_PARENTHETICAL = r'(?:\s*\([^()]*\))?'
+OWN_ROUND_RE = re.compile(_ROUND_HEAD + r':?' + _PARENTHETICAL + r':?')
+TITLED_ROUND_RE = re.compile(_ROUND_HEAD + _PARENTHETICAL + r'\s*[:\u2013\u2014-](?!\d).*')
+LABEL_ROUND_RE = re.compile(r'%s(?:%s(?!\d).*)?' % (_ROUND_LABEL, _ROUND_SEP))
 ITEM_RE = re.compile(r'^(\s*)(?:[-*+]|\d+[.)])\s+\[[ xX]\]')
 TICK_RE = re.compile(r'^(\s*(?:[-*+]|\d+[.)])\s+)\[[xX]\]')
 RAN_RE = re.compile(r'^\s*(?:[-*+]\s+)?`?ran:\s')
@@ -116,7 +121,9 @@ def _row(index, line):
                  if i != status and not ICON_RE.fullmatch(bare[i]) and not BOX_RE.fullmatch(c)), '')
     name = re.sub(r'^%s\s+' % PHASE_WORD, '', name, flags=re.IGNORECASE)
     titled = TITLED_RE.fullmatch(name)
-    return Row(index, titled.group(1) if titled else name, icon, status)
+    name = titled.group(1) if titled else name
+    # A round's row may give its title where its id stands.
+    return Row(index, re.sub(r'^Review fixes (\d+)$', r'R\1', name), icon, status)
 
 
 def progress(lines):
@@ -200,17 +207,24 @@ def _sections(lines, rows):
     A heading names a phase by `Phase <id>` (tier 1), by `<id>` (tier 2) or by another word and
     the id (tier 3); a row's candidates are those of its best tier, less the ones inside a tier 1
     or 2 section of another phase while one outside remains. A round's sections are its own
-    headings (OWN_ROUND_RE), tier 1. A candidate inside another one of the same row is ignored."""
+    headings, tier 1: those with `Review fixes <n>`, else, for a round with a row, those with its
+    label alone. A candidate inside another one of the same row is ignored."""
     headings = list(_headings(lines))
     # The empty string after the last newline belongs to no section.
     last = len(lines) - 1 if lines[-1] == '' else len(lines)
     spans = [(start, next((i for i, depth, _ in headings[k + 1:] if depth <= level), last), text)
              for k, (start, level, text) in enumerate(headings) if start > rows[-1].line]
-    own = {}
+    own, titled, labelled = {}, {}, {}
     for start, end, text in spans:
-        found = OWN_ROUND_RE.fullmatch(text)
-        if found and found.group(1) in (None, found.group(2)):
-            own.setdefault(int(found.group(2)), []).append((start, end, 1))
+        for form, found_by in ((OWN_ROUND_RE, own), (TITLED_ROUND_RE, titled)):
+            found = form.fullmatch(text)
+            if found and found.group(1) in (None, found.group(2)):
+                found_by.setdefault(int(found.group(2)), []).append((start, end, 1))
+                break
+        else:
+            found = LABEL_ROUND_RE.fullmatch(text)
+            if found and 'Review fixes' not in text:
+                labelled.setdefault(int(found.group(1)), []).append((start, end, 1))
 
     def outermost(found):
         return [c for c in found if not any(o[0] < c[0] < o[1] for o in found)]
@@ -219,7 +233,9 @@ def _sections(lines, rows):
     for row in rows:
         number = ROUND_RE.fullmatch(row.id)
         if number:
-            rounds += [(row,) + c for c in outermost(own.get(int(number.group(1)), []))]
+            n = int(number.group(1))
+            headed = sorted(own.get(n, []) + titled.get(n, [])) or labelled.get(n, [])
+            rounds += [(row,) + c for c in outermost(headed)]
             continue
         tail = re.escape(row.id) + r'(?!\w|\.\d)'
         forms = [re.compile(r'(?i:%s)\s+%s' % (PHASE_WORD, tail)), re.compile(tail),
@@ -366,8 +382,9 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
                 names = sorted({owner[i].id for i in held if i in owner})
                 notes.append('%s keeps the lines of phase %s' % (where, ', '.join(names)))
         in_rounds -= stay
+        untouched = _lines_of(reviews) if keep_rounds else in_rounds
         editable = [i for i in range(len(lines))
-                    if i not in in_rounds and owner.get(i) not in skipped]
+                    if i not in untouched and owner.get(i) not in skipped]
         if not keep_rounds:
             gone = in_rounds
     else:
@@ -391,6 +408,10 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
         if ROUND_RE.fullmatch(target.id):
             phase_lines = _lines_of(s for s in phases if start <= s[1] < end)
             editable = [i for i in editable if i not in phase_lines]
+            names = sorted({s[0].id for s in phases if start <= s[1] < end})
+            if names:
+                notes.append('section Review fixes %s at line %d keeps the lines of phase %s'
+                             % (target.id[1:], start + 1, ', '.join(names)))
             kept = _decided(lines, start, end)
 
     dropped = {row.line for row in removed} | gone

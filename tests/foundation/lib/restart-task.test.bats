@@ -845,3 +845,85 @@ MD
   run grep -c '^- \[x\]' "$P"
   [ "$output" = 3 ] || { cat "$P"; return 1; }
 }
+
+@test "a round with its row may head its section with a title or with its label alone" {
+  local head
+  for head in 'Phase R1 - Review fixes 1: tests of the adapter' 'Review fixes 1 - tests from the review' \
+              'Phase R1 - Review fixes 1 – three minors' 'R1. Review fixes 1 — minors' 'Phase R1' 'R1' 'R1: adapter tests'; do
+    table 'R1 | ✅' <<<$'## '"$head"$'\n\n- [x] old'
+    want='phases=0 rounds=1 skipped=0' reset
+    run grep -c 'old' "$P"
+    [ "$output" = 0 ] || { echo "kept: $head"; return 1; }
+  done
+  for head in 'Phase 14 - Review fixes 1: tests' 'Phase 3: Clean up after Review fixes 1' 'Notes - Review fixes 1' \
+              'R2 - Review fixes 1: tests' 'R1 — Review fixes 2: tests' 'R1.2 split'; do
+    table 'R1 | ✅' <<<$'## '"$head"$'\n\n- [x] old'
+    want='phases=0 rounds=1 skipped=0' reset
+    grep -q 'old' "$P" || { echo "removed: $head"; return 1; }
+  done
+  table '1 | ✅' <<<$'## Review fixes 1 - tests\n\n- [x] old\n\n## R1 - data loss\n\n- [x] risk'
+  want='phases=1 rounds=0 skipped=0' reset
+  grep -qx '## Review fixes 1 - tests' "$P"
+  grep -qx '## R1 - data loss' "$P"
+  table 'R1 | ✅' <<<$'## R1 - data loss\n\n- [x] risk\n\n## Review fixes 1\n\n- [x] old'
+  want='phases=0 rounds=1 skipped=0' reset
+  grep -qx '## R1 - data loss' "$P"
+  run grep -c 'old' "$P"
+  [ "$output" = 0 ]
+}
+
+@test "a row whose id reads Review fixes <n> is round n" {
+  titled() {
+    table 'Review fixes 1 | ✅' '2 | ✅' <<'MD'
+## Phase 2
+
+- [x] two
+
+## Review fixes 1
+
+- [x] old
+MD
+  }
+  titled
+  want='phases=1 rounds=1 skipped=0' reset
+  run grep -cE 'Review fixes|old' "$P"
+  [ "$output" = 0 ] || { cat "$P"; return 1; }
+  titled
+  want='phases=1 rounds=0 skipped=0' reset --keep-rounds
+  grep -qx '| Review fixes 1 | ✅ |' "$P"
+  grep -qxF -- '- [x] old' "$P"
+  titled
+  want='phases=1 rounds=0 skipped=0' reset --phase R1
+  grep -qxF -- '- [ ] old' "$P"
+}
+
+@test "--keep-rounds edits nothing inside a round's section" {
+  table '2 | ✅' 'R1 | ✅' <<'MD'
+## Review fixes 1
+
+- [x] old
+
+### Phase 2
+
+- [x] two
+ran: x
+MD
+  want='phases=1 rounds=0 skipped=0' reset --keep-rounds
+  [ "$(changes)" = '< | 2 | ✅ |
+> | 2 | ⚪ |' ] || { changes; return 1; }
+}
+
+@test "reset --phase R1 says which lines of its section it left to another phase" {
+  table '2 | ✅' 'R1 | ✅' <<'MD'
+## Review fixes 1
+
+- [x] old
+
+### 2. Screen
+
+- [x] two
+MD
+  want='phases=1 rounds=0 skipped=0' reset --phase R1
+  grep -qxF -- '- [x] two' "$P"
+  [[ "$stderr" == *"keeps the lines of phase 2"* ]] || { echo "$stderr"; return 1; }
+}
