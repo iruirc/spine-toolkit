@@ -375,6 +375,7 @@ EOF2
     [[ "$stderr" == *"scripts/evidence.sh keep-image <image> <evidence dir>"* ]] || { echo "$stderr"; return 1; }
     [[ "$stderr" == *"scripts/evidence.sh raw <evidence dir>"* ]] || { echo "$stderr"; return 1; }
     [[ "$stderr" == *"scripts/evidence.sh check <task dir>"* ]] || { echo "$stderr"; return 1; }
+    [[ "$stderr" == *"scripts/evidence.sh hide <task dir>"* ]] || { echo "$stderr"; return 1; }
     [[ "$stderr" == *"Exit:"* ]] || { echo "$stderr"; return 1; }
   done
 }
@@ -957,4 +958,140 @@ step_drafts() { "$EV" keep "$FIX/secrets.log" "$TASK/$1/phase-evidence/phase-1" 
   commit_task
   run "$EV" clean "$TASK"
   [ "$status" -eq 0 ] && [ -f "$nfc/phase-evidence/phase-1/raw/m.log" ] && [ ! -e "$nfd/phase-evidence/phase-1/raw" ] || { echo "$output"; find "$TASK"; return 1; }
+}
+
+image() { "$EV" raw "$1" >/dev/null; printf '%s' "$2" >"$1/raw/$2"; "$EV" keep-image "$1/raw/$2" "$1" >/dev/null; }
+setting() { printf '# Task\n[EVIDENCE_COMMIT] = [%s]\n' "$1" >"${2:-$TASK}/Task.md"; }
+seen() { git -C "$TASK" -c core.quotePath=false ls-files --others --exclude-standard | sort; }
+
+@test "hide at text leaves excerpts to git and hides kept screenshots and itself" {
+  setting text; keep_fixture; image "$OUT" shot.png
+  run "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "hidden files=1" ] || { echo "$status $output"; return 1; }
+  [ "$(seen)" = "Task.md
+validation-evidence/t/app.log
+validation-evidence/t/kept.txt" ] || { seen; return 1; }
+  commit_task; [ -z "$(git -C "$PROJ" status --porcelain)" ]
+}
+
+@test "hide at none hides every checked file" {
+  setting none; keep_fixture; image "$OUT" shot.png; printf 'n\n' >"$OUT/notes.md"
+  run "$EV" hide "$TASK"
+  [ "$output" = "hidden files=4" ] && [ "$(seen)" = Task.md ] || { echo "$output"; seen; return 1; }
+}
+
+@test "hide at all writes nothing" {
+  keep_fixture; image "$OUT" shot.png; before="$(find "$TASK" | sort)"
+  run "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "$output"; return 1; }
+}
+
+@test "hide leaves what check names to the foreign question" {
+  for v in text none; do
+    setting "$v"; image "$OUT" shot.png; printf 'x' >"$OUT/unseen.png"; printf 'plain\n' >"$OUT/plain.log"; printf 'x' >"$OUT/run.sh"
+    "$EV" hide "$TASK" >/dev/null
+    run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
+    [ "$status" -eq 1 ] && [ "$output" = "foreign path=validation-evidence/t/plain.log
+foreign path=validation-evidence/t/run.sh
+foreign path=validation-evidence/t/unseen.png" ] || { echo "$v: $output"; return 1; }
+  done
+  printf 'changed' >"$OUT/shot.png"; "$EV" hide "$TASK" >/dev/null
+  run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
+  grep -qxF 'foreign path=validation-evidence/t/shot.png' <<<"$output"
+}
+
+@test "hide follows a changed value, and a second run rewrites nothing" {
+  gi="$TASK/validation-evidence/.gitignore"; keep_fixture; image "$OUT" shot.png
+  setting text; "$EV" hide "$TASK" >/dev/null; touch -t 202001010000 "$gi"; "$EV" hide "$TASK" >/dev/null
+  [ -z "$(find "$gi" -newermt 2021-01-01)" ] || { echo "rewritten"; return 1; }
+  setting none; run "$EV" hide "$TASK"; [ "$output" = "hidden files=3" ] || { echo "$output"; return 1; }
+  setting all; run "$EV" hide "$TASK"; [ -z "$output" ] && [ ! -e "$gi" ]
+}
+
+@test "hide keeps the owner's lines, skips tracked files and survives a move" {
+  setting text; image "$OUT" old.png; commit_task; image "$OUT" new.png
+  gi="$TASK/validation-evidence/.gitignore"; printf '*.tmp\n' >"$gi"
+  run "$EV" hide "$TASK"
+  [ "$output" = "hidden files=1" ] && head -1 "$gi" | grep -qxF '*.tmp' && ! grep -qE 'old\.png|^/\.gitignore$' "$gi" || { cat "$gi"; return 1; }
+  mkdir -p "$PROJ/Tasks/DONE"; mv "$TASK" "$PROJ/Tasks/DONE/042"
+  git -C "$PROJ" check-ignore -q Tasks/DONE/042/validation-evidence/t/new.png || return 1
+  TASK="$PROJ/Tasks/DONE/042"; setting all; "$EV" hide "$TASK"; [ "$(cat "$TASK/validation-evidence/.gitignore")" = '*.tmp' ]
+}
+
+@test "hide escapes names and hides a decomposed one" {
+  setting text
+  for n in 'a b.png' 'x[1].png' 'st*r.png' 'q?.png' '#h.png' '!n.png' "$(printf 'e\314\201.png')"; do image "$OUT" "$n"; done
+  run "$EV" hide "$TASK"
+  [ "$output" = "hidden files=7" ] && [ "$(seen)" = "Task.md
+validation-evidence/t/kept.txt" ] || { echo "$output"; seen; return 1; }
+}
+
+@test "hide reads each step's own value and enters no repository and no link" {
+  setting text; for s in 1 2 3; do mkdir -p "$TASK/$s.step"; printf '# Task\n' >"$TASK/$s.step/Task.md"; image "$TASK/$s.step/phase-evidence/p" s.png; done
+  setting all "$TASK/2.step"; git init -q "$TASK/3.step"
+  mkdir "$BATS_TEST_TMPDIR/away"; ln -s "$BATS_TEST_TMPDIR/away" "$TASK/plan-evidence"
+  run "$EV" hide "$TASK"
+  [ "$output" = "hidden files=1" ] && [ -f "$TASK/1.step/phase-evidence/.gitignore" ] || { echo "$output"; return 1; }
+  [ ! -e "$TASK/2.step/phase-evidence/.gitignore" ] && [ ! -e "$TASK/3.step/phase-evidence/.gitignore" ] && [ -z "$(ls -A "$BATS_TEST_TMPDIR/away")" ]
+}
+
+@test "hide does nothing outside git and in an ignored task folder" {
+  setting none; keep_fixture; printf 'Tasks/\n' >"$PROJ/.gitignore"; before="$(find "$TASK" | sort)"
+  run --separate-stderr "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output$stderr" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "$status $output $stderr"; return 1; }
+  rm "$PROJ/.gitignore"; mv "$PROJ/.git" "$BATS_TEST_TMPDIR/away.git"
+  GIT_CEILING_DIRECTORIES= run --separate-stderr "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output$stderr" ] && [ "$before" = "$(find "$TASK" | sort)" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "hide writes nothing when any settings cannot be read" {
+  setting none; keep_fixture; printf '\n## TestScopes\n\n- not a row\n' >>"$PROJ/SPINE.md"
+  run --separate-stderr "$EV" hide "$TASK"
+  [ "$status" -eq 2 ] && [ -z "$output" ] && grep -qF "$TASK" <<<"$stderr" || { echo "$status $output $stderr"; return 1; }
+  [ ! -e "$TASK/validation-evidence/.gitignore" ] || return 1
+  cp "$FIX/SPINE.md" "$PROJ/SPINE.md"; mkdir "$TASK/9.step"; printf '# Task\n' >"$TASK/9.step/Task.md"; chmod 000 "$TASK/9.step/Task.md"
+  [ ! -r "$TASK/9.step/Task.md" ] || skip "this user reads every file"
+  run --separate-stderr "$EV" hide "$TASK"
+  [ "$status" -eq 2 ] && grep -qF 9.step <<<"$stderr" && [ ! -e "$TASK/validation-evidence/.gitignore" ] || { echo "$status $output $stderr"; return 1; }
+}
+
+@test "hide leaves a name with a line break to git and says so" {
+  setting none; mkdir -p "$OUT"; printf 'n\n' >"$OUT/$(printf 'a\nb.md')"; printf 'n\n' >"$OUT/c.md"
+  run --separate-stderr "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "hidden files=1" ] && grep -qF 'a\nb.md' <<<"$stderr" || { echo "$status $output $stderr"; return 1; }
+  [ "$(seen | grep -c 'b\.md')" -eq 1 ]
+}
+
+@test "hide enters an evidence folder whose lines git ignores but not all of them, and no folder ignored whole" {
+  printf 'validation-evidence/*\n!validation-evidence/t/\n**/phase-evidence/\n' >"$TASK/.gitignore"
+  setting text; image "$OUT" shot.png; image "$TASK/phase-evidence/p" s.png
+  run "$EV" hide "$TASK"
+  [ "$output" = "hidden files=1" ] && [ ! -e "$TASK/phase-evidence/.gitignore" ] || { echo "$output"; return 1; }
+  ! grep -qF shot.png <<<"$(seen)"
+}
+
+@test "hide replaces its block alone, wherever the owner wrote around it" {
+  setting text; image "$OUT" shot.png; gi="$TASK/validation-evidence/.gitignore"
+  "$EV" hide "$TASK" >/dev/null; { printf '*.a\r\n'; cat "$gi"; printf '*.b'; } >"$gi.new"; mv "$gi.new" "$gi"
+  "$EV" hide "$TASK" >/dev/null
+  printf '*.a\r\n*.b\n# spine evidence_commit: begin\n/t/shot.png\n# spine evidence_commit: end\n' | cmp - "$gi" || { cat "$gi"; return 1; }
+  # A begin line that lost its end takes no line of the owner's with it.
+  printf '# spine evidence_commit: begin\n*.c\n' >"$gi"; "$EV" hide "$TASK" >/dev/null; "$EV" hide "$TASK" >/dev/null
+  setting all; "$EV" hide "$TASK"; grep -qxF '*.c' "$gi" && ! grep -qF shot.png "$gi"
+}
+
+@test "hide refuses a .gitignore that is a link, and check still names it" {
+  setting text; image "$OUT" shot.png; printf '*.x\n' >"$BATS_TEST_TMPDIR/theirs"
+  ln -s "$BATS_TEST_TMPDIR/theirs" "$TASK/validation-evidence/.gitignore"
+  run --separate-stderr "$EV" hide "$TASK"
+  [ "$status" -eq 2 ] && grep -qF 'is not a regular file' <<<"$stderr" && [ -L "$TASK/validation-evidence/.gitignore" ] && [ "$(cat "$BATS_TEST_TMPDIR/theirs")" = '*.x' ] || { echo "$status $stderr"; return 1; }
+  run "$EV" check "$TASK"
+  [ "$output" = "evidence path=validation-evidence/.gitignore reason=other" ]
+}
+
+@test "check passes a .gitignore that holds only the block of hide" {
+  setting text; image "$OUT" shot.png; "$EV" hide "$TASK" >/dev/null
+  run "$EV" check "$TASK"; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '*.tmp\n' >>"$TASK/validation-evidence/.gitignore"
+  run "$EV" check "$TASK"; [ "$output" = "evidence path=validation-evidence/.gitignore reason=other" ]
 }

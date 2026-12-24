@@ -30,6 +30,18 @@
 #          The owner's Attachments/ folder, in the same places, is read for secrets only: a file whose first
 #          8192 bytes hold no NUL byte is read as text, and secret is named when the rules find a value in
 #          it. Any other file, an image or a binary, passes; every subfolder is walked, raw/ no exception.
+#        scripts/evidence.sh hide <task dir>
+#          Brings the .gitignore of each evidence folder of <task dir> and of its *.step/ folders in line with
+#          `[EVIDENCE_COMMIT]`, read for each task folder and each step on its own (a step without a Task.md takes
+#          the value of the folder above). all hides nothing, text the images check passes, none every file
+#          outside raw/ that check passes. A file check names, one in the index, .DS_Store and any .gitignore are
+#          never written. The names go into a block between `# spine evidence_commit: begin` and
+#          `# spine evidence_commit: end`, after the owner's lines, which stay; without such lines the block hides
+#          the .gitignore too, and check passes that file. The block is built anew on every run, and goes, with a
+#          file it leaves empty, when there is nothing to hide. A name with a line break cannot be written: the
+#          file stays visible and stderr names it. Enters no link, no repository, no step or evidence folder git
+#          ignores whole. Outside git, or with the task folder itself ignored, does nothing. All is decided before
+#          the first file is written. Prints `hidden files=<n>` when it hides any, nothing otherwise.
 #        scripts/evidence.sh clean <task dir>
 #          Deletes for good, after the task's documents are committed, the files git ignores in the evidence
 #          folders of <task dir> and of its *.step/ folders at any depth (the list `check` walks), raw/ included,
@@ -56,12 +68,13 @@
 #          removed a file or a folder, nothing otherwise.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
-#       a file that cannot be read, moved or (for clean) removed, a folder that clean cannot list, a folder
-#       without Task.md given to clean, or any other error.
+#       a file that cannot be read, moved, written or (for clean) removed, a folder that clean or hide cannot
+#       list, a folder without Task.md given to check, hide or clean, settings hide cannot read, or any other
+#       error.
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
-import hashlib, json, os, re, subprocess, sys, unicodedata
+import hashlib, json, os, re, shutil, subprocess, sys, unicodedata
 
 SCRIPT = sys.argv[1]
 HERE = os.path.dirname(SCRIPT)
@@ -137,6 +150,9 @@ NUL_PROBE = 8192
 MARK = re.compile(r"# evidence excerpt v1 — raw: raw/.+\.log")
 KEPT = "kept.txt"
 KEPT_LINE = re.compile(r"([0-9a-f]{40})  (.+)")
+# The lines around the block hide writes into an evidence folder's .gitignore.
+BLOCK_BEGIN = "# spine evidence_commit: begin"
+BLOCK_END = "# spine evidence_commit: end"
 
 
 def usage_text():
@@ -454,9 +470,48 @@ def attachment_roots(folder):
     return named_folders(folder, (ATTACHMENTS,))
 
 
+def split_block(text):
+    """(own_text, block_lines, first_line, last_line) of a .gitignore: the text without the block hide writes, the
+    lines between the block's begin and end lines, and the 1-based numbers of those two lines, 0 and 0 without a
+    block. A begin line with no end line after it is the owner's text, so that no line of theirs goes with it. Of
+    several blocks none is own text, and the last one is described."""
+    own, begin, block, first, last = [], None, [], 0, 0
+    for n, line in enumerate(re.findall(r"[^\n]*\n|[^\n]+", text), 1):
+        own.append(line)
+        bare = line.rstrip("\r\n")
+        if bare == BLOCK_BEGIN:
+            begin = (len(own) - 1, n)
+        elif bare == BLOCK_END and begin:
+            at, first = begin
+            last = n
+            block = [l.rstrip("\r\n") for l in own[at + 1:-1]]
+            del own[at:]
+            begin = None
+    return "".join(own), block, first, last
+
+
+def ignore_text(path):
+    """The text of the .gitignore at path, its bytes and line ends kept; "" when there is none."""
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape", newline="") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return ""
+
+
+def only_our_block(path):
+    """True when the .gitignore at path, a file and no link, holds the block of hide and nothing else."""
+    if os.path.islink(path) or not os.path.isfile(path):
+        return False
+    own, _block, first, _last = split_block(ignore_text(path))
+    return first > 0 and not own.strip()
+
+
 def reason_of(path, extra):
     """Why the file at path must not be committed, or None."""
     name = os.path.basename(path)
+    if name == ".gitignore" and only_our_block(path):
+        return None
     if name in (KEPT, ".DS_Store") or name.lower().endswith(".md"):
         return None
     if is_image(name):
@@ -626,7 +681,7 @@ def tracked_in(top):
     """(every path the index holds, the paths of its gitlinks), both spelled, from the top of the work tree."""
     run = git("-C", top, "ls-files", "-s", "-z")
     if run.returncode != 0:
-        usage("clean: git ls-files failed in %s: %s" % (top, run.stderr.decode("utf-8", "replace").strip()))
+        usage("%s: git ls-files failed in %s: %s" % (cmd, top, run.stderr.decode("utf-8", "replace").strip()))
     tracked, links = set(), set()
     for entry in run.stdout.split(b"\0"):
         head, _tab, path = os.fsdecode(entry).partition("\t")
@@ -769,19 +824,155 @@ def prune_empty(folder, at, links, failed, task):
     return removed
 
 
+def work_tree(task):
+    """(the top of the work tree task lies in, task's path from it), or None outside git."""
+    inside = git("-C", task, "rev-parse", "--is-inside-work-tree", "--show-toplevel", "--show-prefix")
+    out = os.fsdecode(inside.stdout).split("\n")
+    if inside.returncode != 0 or out[0] != "true" or len(out) < 3:
+        return None
+    return out[1], out[2].rstrip("/")
+
+
+def task_repo(task):
+    """work_tree's (top, prefix), or None where no commit takes the task folder: outside git, or ignored whole."""
+    repo = work_tree(task)
+    return None if repo is None or ignored_whole(task) else repo
+
+
+def hide_roots(folder, above=None):
+    """(evidence folder, its [EVIDENCE_COMMIT] value) for folder and its *.step/ folders, any depth; above is the
+    value a folder without a Task.md takes. Not entered: a link, a repository, a folder that is ignored itself.
+    A folder of which git ignores only what it holds (`<folder>/*`) is entered: a later line may take some of it
+    back. Settings that cannot be read stop the run."""
+    value = above
+    if above is None or os.path.lexists(os.path.join(folder, "Task.md")):
+        answer, said = settings_of(folder)
+        value = (answer or {}).get("evidence_commit")
+        if value not in ("all", "text", "none"):
+            sys.stderr.write(said)
+            usage("hide: the settings of %s cannot be read, nothing hidden" % folder)
+        sys.stderr.write("".join(l + "\n" for l in said.splitlines() if "EVIDENCE_COMMIT" in l))
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        step = entry.name.endswith(".step")
+        if (not (step or entry.name in CHECKED) or not entry.is_dir(follow_symlinks=False) or is_repo(entry.path)
+                or folder_ignored(entry.path)):
+            continue
+        if step:
+            yield from hide_roots(entry.path, value)
+        else:
+            yield entry.path, value
+
+
+def evidence_files(root):
+    """The files of an evidence folder as paths from it: raw/ folders, repositories and linked folders are not
+    entered, .DS_Store and .gitignore are left out. A folder that cannot be listed stops the run."""
+    def stop(e):
+        raise e
+    for folder, dirs, files in os.walk(root, onerror=stop):
+        dirs[:] = [d for d in dirs if d != "raw" and not is_repo(os.path.join(folder, d))]
+        for f in files:
+            if f not in (".DS_Store", ".gitignore"):
+                yield os.path.relpath(os.path.join(folder, f), root)
+
+
+def ignore_lines(root, rel):
+    """The .gitignore lines that hide the file rel of root and no other. Git may compose a name the disk holds
+    decomposed, so such a name gets a line in each spelling, unless the composed one is another file."""
+    names = [rel]
+    composed = unicodedata.normalize("NFC", rel)
+    if composed != rel:
+        there = os.path.join(root, composed)
+        if not os.path.lexists(there) or os.path.samestat(os.lstat(there), os.lstat(os.path.join(root, rel))):
+            names.append(composed)
+    out = []
+    for name in names:
+        bare = name.rstrip(" ")
+        out.append("/" + re.sub(r"([\\*?\[])", r"\\\1", bare) + "\\ " * (len(name) - len(bare)))
+    return out
+
+
+def write_ignore(path, text):
+    """Puts text at path in one step, the mode of the file there kept."""
+    temp = "%s.%d.tmp" % (path, os.getpid())
+    try:
+        with open(temp, "x", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+            fh.write(text)
+        if os.path.exists(path):
+            shutil.copymode(path, temp)
+        os.replace(temp, path)
+    except OSError:
+        if os.path.lexists(temp):
+            os.unlink(temp)
+        raise
+
+
+def hide(args):
+    if len(args) != 1 or args[0].startswith("--"):
+        usage("hide takes <task dir>", full=True)
+    task = os.path.abspath(args[0])
+    if not os.path.isfile(os.path.join(task, "Task.md")):
+        usage("%s is not a task folder (no Task.md in it)" % args[0])
+    repo = task_repo(task)
+    if repo is None:
+        return
+    top, prefix = repo
+    # The files are listed before check reads them: one that appears in between is not taken for a checked one.
+    wanted = [(root, [f for f in evidence_files(root) if value == "none" or (value == "text" and is_image(f))])
+              for root, value in hide_roots(task)]
+    named, tracked = set(), set()
+    if any(files for _root, files in wanted):
+        named = {path for path, _why in check_findings(task)}
+        tracked, _links = tracked_in(top)
+    count, writes = 0, []
+    for root, files in wanted:
+        lines, at = set(), os.path.relpath(root, task)
+        for rel in files:
+            path = os.path.join(at, rel)
+            if path in named or spelled(os.path.join(prefix, path)) in tracked:
+                continue
+            if "\n" in rel or "\r" in rel:
+                print("evidence: hide: a name with a line break cannot be hidden, git still sees %r" % path,
+                      file=sys.stderr)
+                continue
+            lines.update(ignore_lines(root, rel))
+            count += 1
+        ignore = os.path.join(root, ".gitignore")
+        if os.path.islink(ignore) or (os.path.lexists(ignore) and not os.path.isfile(ignore)):
+            if lines:
+                usage("hide: %s is not a regular file, nothing hidden" % ignore)
+            continue
+        old = ignore_text(ignore)
+        own, _block, first, _last = split_block(old)
+        if not lines and not first:
+            continue
+        new = own if own.strip() else ""
+        if lines:
+            if new and not new.endswith("\n"):
+                new += "\n"
+            new += "\n".join([BLOCK_BEGIN] + ([] if new else ["/.gitignore"]) + sorted(lines) + [BLOCK_END]) + "\n"
+        if new != old:
+            writes.append((ignore, new))
+    for ignore, text in writes:
+        if text:
+            write_ignore(ignore, text)
+        else:
+            os.unlink(ignore)
+    if count:
+        print("hidden files=%d" % count)
+
+
 def clean(args):
     if len(args) != 1 or args[0].startswith("--"):
         usage("clean takes <task dir>", full=True)
     task = os.path.abspath(args[0])
     if not os.path.isfile(os.path.join(task, "Task.md")):
         usage("%s is not a task folder (no Task.md in it)" % args[0])
-    inside = git("-C", task, "rev-parse", "--is-inside-work-tree", "--show-toplevel", "--show-prefix")
-    where_out = os.fsdecode(inside.stdout).split("\n")
-    if inside.returncode != 0 or where_out[0] != "true" or len(where_out) < 3:
+    repo = work_tree(task)
+    if repo is None:
         print("evidence: %s is not in a git repository: no commit holds its documents, nothing removed" % task,
               file=sys.stderr)
         return
-    top, prefix = where_out[1], where_out[2].rstrip("/")
+    top, prefix = repo
     if ignored_whole(task):
         print("evidence: git ignores the task folder %s: no commit holds its documents, nothing removed" % task,
               file=sys.stderr)
@@ -857,7 +1048,7 @@ def check(args):
 if not ARGS:
     usage("a subcommand is needed", full=True)
 cmd = ARGS.pop(0)
-COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check, "clean": clean}
+COMMANDS = {"keep": keep, "raw": raw, "keep-image": keep_image, "check": check, "hide": hide, "clean": clean}
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd, full=True)
 try:
