@@ -84,7 +84,8 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
 @test "the plan's question rules are in the prelude, in task-documents and named by every workflow skill" {
   f="$(grep -F 'const PLAN_QUESTIONS = ' "$ROOT/workflow-src/prelude.js")"
   s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
-  for t in '**Waits for answer:**' '**Plan again:**' 'the next free number' 'the recommended option'; do
+  for t in '**Waits for answer:**' '**Plan again:**' 'the next free number' 'the recommended option' \
+           'A logged deferral is no answer'; do
     grep -qF -- "$t" <<<"$f" || { echo "PLAN_QUESTIONS does not carry: $t"; return 1; }
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done
