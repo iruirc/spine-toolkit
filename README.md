@@ -39,11 +39,8 @@ From there, tasks are managed with `/spine-toolkit:task-new`, `:task-run`, `:tas
 `:direction-new` and `:direction-assign`, or the equivalent natural-language
 phrases ("create task: …", "run 001", "status 001").
 
-Write the `spine-toolkit:` prefix and you are always right. The short `/task-new`, `/task-move`,
-`/task-status`, `/direction-new`, `/direction-assign`, `/setup`, `/lang` and `/agent-status` also work, because each has a skill of the
-same name to catch them;
-`/task-run`, `/task-continue`, `/task-redo` and `/task-restart` are commands with no matching skill,
-and bare they resolve to nothing — verified in both an interactive and a headless session.
+Write the `spine-toolkit:` prefix and you are always right. The short form (`/task-run`, `/task-new`,
+`/setup`) works too, because each of these is a skill. In Codex write `$spine-toolkit:task-run`.
 
 The plugin's hooks run in every session where it is enabled, inside a task or not. One of them,
 `long-sleep-guard`, refuses a foreground `sleep` over 60 s: it would wait its whole length after the

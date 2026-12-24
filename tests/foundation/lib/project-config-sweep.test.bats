@@ -36,6 +36,8 @@ core_grep() {
       core/*) ;;
       *) continue ;;
     esac
+    # Core ships no commands; the platforms do, and they vendor this file byte for byte.
+    [ "$f:$p" != 'conventions/i18n.md:commands/<name>.md' ] || continue
     base="$ROOT"
     case "$f" in
       tests/fixtures/*)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills workflows conventions templates commands docs runtimes
+# changed: sweep skills workflows conventions templates docs runtimes
 # The task root is written as the placeholder <tasks_root>, defined once in conventions/task-settings.md.
 # A bare Tasks/ path in a text sends an agent to <project>/Tasks even when the project configures
 # another root, so the texts are held to the placeholder.
@@ -10,7 +10,7 @@ setup() {
 
 @test "bare Tasks/ paths are gone from the texts" {
   cd "$ROOT"
-  files="$(find skills conventions commands docs templates workflows workflow-src runtimes -type f ! -path 'docs/migrations/*')"
+  files="$(find skills conventions docs templates workflows workflow-src runtimes -type f ! -path 'docs/migrations/*')"
   files="$files"$'\n'"README.md"$'\n'"AGENTS.md"
   run python3 -c '
 import re, sys
@@ -39,7 +39,7 @@ sys.exit(1 if hits else 0)
 
 @test "no <Tasks> placeholder is left" {
   cd "$ROOT"
-  run grep -rlF '<Tasks>' skills conventions commands docs templates workflows workflow-src runtimes README.md AGENTS.md \
+  run grep -rlF '<Tasks>' skills conventions docs templates workflows workflow-src runtimes README.md AGENTS.md \
     --exclude-dir=migrations
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
 }

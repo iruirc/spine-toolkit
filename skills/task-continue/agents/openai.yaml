@@ -1,0 +1,5 @@
+interface:
+  display_name: "Task Continue"
+  short_description: "Continue a task from its last stop point"
+policy:
+  allow_implicit_invocation: false

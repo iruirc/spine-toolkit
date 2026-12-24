@@ -1,0 +1,5 @@
+interface:
+  display_name: "Task Restart"
+  short_description: "Restart a task from a stage to the end"
+policy:
+  allow_implicit_invocation: false

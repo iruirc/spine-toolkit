@@ -1,0 +1,5 @@
+interface:
+  display_name: "Task Run"
+  short_description: "Run a task from its first unfinished stage"
+policy:
+  allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep skills conventions templates workflows commands
+# changed: sweep skills conventions templates workflows
 # Core composes the briefs a platform's agents execute. A tool or framework name
 # in one of them is not a slip of prose: it is core telling somebody else's
 # validator that two Apple-only MCP tools are mandatory, on an Android project, in
@@ -66,10 +66,10 @@ offenders_in() {
 
 @test "core names no external driving tool anywhere in a brief or a config it writes" {
   # "Anywhere" is the claim, so the list is every surface core writes or ships:
-  # the agent manifests, commands, the stub template, the dispatch contract the
+  # the agent manifests, the stub template, the dispatch contract the
   # hook injects, and the conventions a brief points an agent at.
   files=("$ROOT"/workflows/profile-*.js "$ROOT"/skills/*/SKILL.md "$ROOT"/skills/*/references/*.md "$ROOT"/skills/*/locales/*.md \
-         "$ROOT"/skills/*/agents/*.yaml "$ROOT"/commands/*.md "$ROOT"/conventions/*.md \
+         "$ROOT"/skills/*/agents/*.yaml "$ROOT"/conventions/*.md \
          "$ROOT"/templates/spine-md/*.md "$ROOT"/templates/task-md/*.md \
          "$ROOT"/templates/claude-md-stub/*.md "$ROOT"/hooks/dispatch-contract.md)
   # Floored at the real count: a loose floor lets a whole class go unscanned.

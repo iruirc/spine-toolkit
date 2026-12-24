@@ -1,0 +1,5 @@
+interface:
+  display_name: "Task Redo"
+  short_description: "Redo a single stage or phase of a task"
+policy:
+  allow_implicit_invocation: false
