@@ -2240,6 +2240,15 @@ PY
   [ "$(field evidence_commit <<<"$out")" = all ] || { echo "$out"; return 1; }
 }
 
+@test "the guide says what evidence_commit covers and how to move to it" {
+  sec="$(awk '$0=="### [EVIDENCE_COMMIT]"{f=1; next} f&&/^###? /{exit} f' "$ROOT/docs/configuration.md" | tr '\n' ' ')"
+  for t in '`[EVIDENCE_COMMIT] = [all|text|none]`' '`Attachments/`' '`_archive/`' '`experiment/`' '`raw/`' \
+           'remove the line' 'already in git stays' 'another clone' '`auto`'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "[EVIDENCE_COMMIT] does not say: $t"; return 1; }
+  done
+  grep -qF 'says in words what the screenshot shows' "$ROOT/skills/task-documents/SKILL.md"
+}
+
 @test "evidence_commit in the template, the field table and task-new" {
   grep -qF '[EVIDENCE_COMMIT] = [all]              # all | text | none' "$ROOT/templates/spine-md/en.md"
   grep -qF '| `evidence_commit` | `[EVIDENCE_COMMIT]` | `[EVIDENCE_COMMIT]` | `all` `text` `none` | `all` |' "$ROOT/conventions/task-settings.md"

@@ -569,6 +569,22 @@ EOF2
   done
 }
 
+@test "both scripts quote a path the same way" {
+  run python3 - "$ROOT/scripts/evidence.sh" "$ROOT/scripts/stage-leftovers.sh" <<'PY'
+import ast, re, sys
+def body(script):
+    with open(script, encoding="utf-8") as fh:
+        found = re.findall(r"^def quoted\(.*\n(?:(?:[ \t].*)?\n)+", fh.read(), re.M)
+    assert len(found) == 1, "%s: %d definitions of quoted" % (script, len(found))
+    func = ast.parse(found[0]).body[0]
+    if ast.get_docstring(func) is not None:
+        del func.body[0]
+    return ast.dump(func)
+sys.exit(0 if body(sys.argv[1]) == body(sys.argv[2]) else "the two bodies of quoted differ")
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
 @test "check names an attachment whose secret line holds invalid UTF-8" {
   mkdir "$TASK/Attachments"
   printf 'password=FAKE\xff\n' >"$TASK/Attachments/bad.log"

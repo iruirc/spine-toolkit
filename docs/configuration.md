@@ -507,10 +507,60 @@ attachment on this machine, but the link leads nowhere in another clone.
 ### [EVIDENCE_COMMIT]
 
 **Values:** `all` `text` `none` · **Default:** `all` · **Task override:** `[EVIDENCE_COMMIT] = [all|text|none]` ·
-**Defined by:** [`../conventions/task-settings.md`](../conventions/task-settings.md)
+**Defined by:** [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → **The task's documents.**
 
-Which files of a task's `<stage>-evidence/` folders go to git. `all` — every one of them that git does not
-ignore. `text` — everything but the kept screenshots. `none` — nothing from these folders.
+Which files of a task's evidence folders go into the commit of the task's documents. An evidence folder is a
+`<stage>-evidence/` folder of the task, such as `validation-evidence/`; `[EVIDENCE_CLEANUP]` above lists all
+of them. It holds what a stage saved to back its claims: excerpts of logs (an *excerpt* is the part of a log
+that `scripts/evidence.sh keep` copies out and scrubs of secrets), screenshots that were viewed and kept, and
+other documents.
+
+- `all` — everything in these folders that git does not ignore, save a file that must not be committed (below).
+- `text` — the same without the kept screenshots, which stay on the machine of the run.
+- `none` — nothing from these folders.
+
+Before it commits, the orchestrator runs `scripts/evidence.sh hide`: it writes the names of the files to leave
+out into a marked block of each evidence folder's `.gitignore`, and keeps your own lines there. The block is
+written anew at every such commit, so a changed value takes effect at the task's next commit. A file that is
+already in git stays there: the value removes nothing from the repository, and a later change to such a file
+is still committed. Outside git, or when git ignores the task folder whole, nothing is hidden.
+
+A step of an epic (a `<name>.step/` folder inside the epic's folder) may set its own value in its own
+`Task.md`; otherwise it takes the epic's.
+
+What the two evidence settings do in each folder of a task:
+
+| Folder in the task folder | What `[EVIDENCE_COMMIT]` does | What `[EVIDENCE_CLEANUP] = [done]` does |
+|---|---|---|
+| an evidence folder, outside `raw/` | decides what is committed, as above | deletes the drafts that git ignores |
+| `raw/` inside an evidence folder | nothing: the `.gitignore` the toolkit puts in it keeps git from seeing it at any value | deletes every file git ignores |
+| `Attachments/`, your own files | nothing: committed unless a file holds a secret | nothing |
+| `_archive/`, earlier copies of documents | nothing: committed | nothing |
+| `experiment/`, the experiment of a research task | nothing: committed, save the helper files of a long run (`.pid`, `.exit` and the like) | nothing |
+| a step, `<name>.step/` | the same rules inside it, by the step's value | the same, unless the step's own `Task.md` says `keep` |
+| any other folder | nothing: only documents (`.md`) may be committed | nothing |
+
+The table leaves out the lines of your project's own `.gitignore`: a file they hide is not committed, whatever
+the value.
+
+**A file that must not be committed.** `scripts/evidence.sh check` names such a file in an evidence folder: a
+log that was not scrubbed or still holds a secret, a screenshot nobody kept, a script, and any other file that
+is not a document, an excerpt, a kept screenshot or the `kept.txt` that lists those screenshots. It names a text
+attachment with a secret too. No value hides such a file. What happens to it, and to any other file a task
+folder may not hold, such as a log beside `Task.md`, depends on `[WORKFLOW_MODE]`, which says whether you take
+part in the run. In `manual` the orchestrator asks you: leave it out of the commit (recommended), delete it, or
+commit it all the same. In `auto` nothing is asked: the file is left out of the commit, stays on disk, and the
+final report names it. The one case where `auto` commits nothing is a file name with a control character, such
+as a line break: the report asks you to rename it.
+
+**What you see afterwards.** A hidden file is on the machine of the run only, so a document's link to it leads
+nowhere in another clone. Once the documents are committed, the final report names the files that stayed on
+disk and why. A hidden file is one git ignores, so at `done` the cleanup treats it as any other ignored file:
+it deletes the drafts and keeps the excerpts, the kept screenshots and the documents.
+
+**Moving to this setting.** A project may already ignore an evidence folder with a line such as
+`validation-evidence/` in a `.gitignore`. Git ignores that folder before the setting is asked, so at `all` and
+at `text` the excerpts would stay out of git. To move, remove the line and set the value you want.
 
 ### [REPORT]
 

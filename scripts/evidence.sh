@@ -72,8 +72,9 @@
 #          `local evidence files=<n> by=<file>:<line>:<pattern>`, those another line ignores, one entry per
 #          rule, <file> as git names it from the top of the work tree; `local path=<path> by=<file>:<line>:<pattern>`,
 #          anything else git ignores, a folder ignored whole as one `<folder>/`, the evidence in it not counted
-#          again; `local path=<path> by=uncommitted reason=<reason>`, a file git sees and no commit took, the
-#          reason as check gives it or other. Paths are relative to <task dir> and sorted; one with a control
+#          again; `local path=<path> by=uncommitted reason=<reason>`, an untracked file git does not ignore (a
+#          staged file and a changed tracked file are not listed), the reason as check gives it or other. Paths
+#          are relative to <task dir> and sorted; one with a control
 #          character or bytes that are not UTF-8 is quoted as git quotes it. A repository and a link are one entry
 #          and are not entered. Left out: Run.json and .DS_Store always, raw/ of an evidence folder and .gitignore
 #          where git ignores them; one git sees is `by=uncommitted` like any other file. Outside git, or with the
