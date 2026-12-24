@@ -550,3 +550,44 @@ after_plan() { para '**After Plan: its open questions.**' | grep -F -- "- **$1**
   [ "$(python3 -c 'import json,sys; print([(r["id"], r["state"], r["line"]) for r in json.loads(sys.argv[1])])' "$output")" = "[(None, 'replan', 14)]" ] \
     || { echo "$output"; return 1; }
 }
+
+@test "before a code stage: a phase that waits for an answer holds it" {
+  p="$(para '**Before a code stage: the answers it waits for.**')"
+  [ -n "$p" ] || { echo "no paragraph"; return 1; }
+  has "$p" '`manual`' 'open-questions.sh waits' '`continue`' '`start_phase`' '`fix-review`' '`catch-up`' \
+    '`open`' '`deferred`' '`unknown`' '`replan`' '`answer_wait_intro`' '`answer_wait_unknown`' '`answer_wait_needs_decision`' \
+    'no `stage_done_dialog_defer` and no `stage_done_dialog_skip`' '`[DEFERRED]` becomes `[RESOLVED]`' \
+    '**After Plan: its open questions.**' '`status_cancelled_user_no`' 'before `run-file.sh grant`'
+  for lang in en ru; do
+    has "$(key "$lang" answer_wait_intro)" '{stage}' '{waits}'
+    has "$(key "$lang" answer_wait_unknown)" '{stage}' '{lines}'
+    has "$(key "$lang" answer_wait_needs_decision)" '{phase}'
+  done
+  d="$(awk '/^### \[QUESTIONS_DIALOG\]/{f=1;next} f&&/^### /{exit} f' "$ROOT/docs/configuration.md")"
+  has "$d" 'open questions after Plan' 'before a code stage' 'At `lite`'
+}
+
+# One item of that paragraph, by its bold name.
+before_code() { para '**Before a code stage: the answers it waits for.**' | grep -F -- "- **$1"; }
+
+@test "before a code stage: the order of the states, and what each one leads to" {
+  has "$(before_code '`unknown`, and no `replan`.')" 'nothing is dispatched' 'Beside a `replan` this item does not apply'
+  has "$(before_code '`open` and `deferred`')" '**Same question.**' 'each question once' '`item: null`' '`**Rejected:**`'
+  has "$(before_code 'How they are asked.')" 'no `stage_done_dialog_hidden_hint`' '`answer_wait_discuss_hint`' 'ask the same question again'
+  has "$(before_code 'When everything is answered.')" '**The repeat.**' '`info_plan_again`' 'with no window' '`start_phase`'
+  has "$(before_code 'Cancel.')" 'neither the code stage nor Plan' 'stay recorded'
+  for lang in en ru; do has "$(key "$lang" answer_wait_discuss_hint)" '{cancel_word}'; done
+  # The two places a dispatch is read from send to the check.
+  has "$(para '**An owner gate before a dispatch.**')" '**Before a code stage: the answers it waits for.**'
+  has "$(para '**Method A — manual mode.**')" '**Before a code stage: the answers it waits for.**'
+}
+
+@test "before a code stage: an answer to a question the plan does not hold leaves a mark waits reads" {
+  has "$(before_code 'Recording.')" '`**Plan again:** <id>: <decision>`' 'under the first `**Waits for answer:**` line'
+  f="$BATS_TEST_TMPDIR/Plan.md"; q="$BATS_TEST_TMPDIR/Questions.md"
+  printf '%s\n' '## Phase 1' '' '**Waits for answer:** Q3' '' '**Plan again:** Q3: keep both' '' '- [ ] Do it' >"$f"
+  printf '%s\n' '## Open Questions Log' '' '- [Plan] Q3 — **Question:** Which one?' '  **Decision:** keep both' >"$q"
+  run "$ROOT/scripts/open-questions.sh" waits "$f" --log "$q"
+  [ "$(python3 -c 'import json,sys; print([(r["state"], r["line"]) for r in json.loads(sys.argv[1])])' "$output")" = "[('replan', 5)]" ] \
+    || { echo "$output"; return 1; }
+}
