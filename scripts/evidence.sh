@@ -663,9 +663,14 @@ def own_field(task_md, field):
         return False
 
 
-def said_about(said, field):
-    """Passes on the lines of said, the resolver's stderr, that are about field."""
-    sys.stderr.write("".join(l + "\n" for l in said.splitlines() if field in l))
+def said_about(said, field, seen=None):
+    """Passes on the lines of said, the resolver's stderr, that are about field; with seen, a set, only those not
+    in it yet, and adds them: a step's answer repeats what its epic's and the project's files were told."""
+    for line in said.splitlines():
+        if field in line and (seen is None or line not in seen):
+            print(line, file=sys.stderr)
+            if seen is not None:
+                seen.add(line)
 
 
 def untaken_field(folder, answer, said, field, then):
@@ -883,13 +888,13 @@ def task_repo(task):
     return None if repo is None or ignored_whole(task) else repo
 
 
-def hide_roots(folder, run_set, above=None):
+def hide_roots(folder, run_set, above=None, seen=None):
     """(evidence folder, its [EVIDENCE_COMMIT] value) for folder and its *.step/ folders, any depth; run_set is the
     --set of this run, for every one of them, above the value a folder without a Task.md takes. Not entered: a
     link, a repository, a folder that is ignored itself.
     A folder of which git ignores only what it holds (`<folder>/*`) is entered: a later line may take some of it
-    back. Settings that cannot be read stop the run."""
-    value = above
+    back. Settings that cannot be read stop the run. seen holds the resolver's lines passed on so far."""
+    value, seen = above, set() if seen is None else seen
     if above is None or os.path.lexists(os.path.join(folder, "Task.md")):
         answer, said = settings_of(folder, run_set)
         value = (answer or {}).get("evidence_commit")
@@ -897,15 +902,19 @@ def hide_roots(folder, run_set, above=None):
             sys.stderr.write(said)
             usage("hide: the settings of %s cannot be read, nothing hidden" % folder)
         # What a file says about the field decides nothing when the run gave the value.
-        if not run_set and not untaken_field(folder, answer, said, "EVIDENCE_COMMIT", "%s applies" % value):
-            said_about(said, "EVIDENCE_COMMIT")
+        if not run_set:
+            said_about(said, "EVIDENCE_COMMIT", seen)
+            # A badly formed line the resolver named with its path; an unknown word it puts in some `Task.md`.
+            if not any(l.startswith(os.path.abspath(os.path.join(folder, "Task.md")) + ":") and "[EVIDENCE_COMMIT]: '" in l
+                       for l in said.splitlines()):
+                untaken_field(folder, answer, "", "EVIDENCE_COMMIT", "%s applies" % value)
     for entry in sorted(os.scandir(folder), key=lambda e: e.name):
         step = entry.name.endswith(".step")
         if (not (step or entry.name in CHECKED) or not entry.is_dir(follow_symlinks=False) or is_repo(entry.path)
                 or folder_ignored(entry.path)):
             continue
         if step:
-            yield from hide_roots(entry.path, run_set, value)
+            yield from hide_roots(entry.path, run_set, value, seen)
         else:
             yield entry.path, value
 

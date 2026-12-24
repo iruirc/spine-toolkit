@@ -2262,3 +2262,78 @@ PY
   grep -qF '| `evidence_commit` | `[EVIDENCE_COMMIT]` | `[EVIDENCE_COMMIT]` | `all` `text` `none` | `all` |' "$ROOT/conventions/task-settings.md"
   grep -qF '`[EVIDENCE_COMMIT] = [<all|text|none>]`' "$ROOT/skills/task-new/SKILL.md"
 }
+
+# A line that names a known field but is not in the form [FIELD] = [value] from the first column.
+form_lines() { grep -c 'is not in the form the resolver reads, skipped' "$ERR" || true; }
+form_line() {   # <file> <line number> <field> <value as written> <value to write>
+  printf "%s:%s [%s]: '%s' is not in the form the resolver reads, skipped; write [%s] = [%s] at the start of the line" "$1" "$2" "$3" "$4" "$3" "$5"
+}
+
+@test "a known field without brackets or indented is reported once with its file and line, and the next source applies" {
+  SPINE="$PROJ/CLAUDE-spine-toolkit.md"
+  while IFS='|' read -r line field written value name default; do
+    for where in project task; do
+      printf '# config\n\n' >"$SPINE"; printf '[TASK_TYPE] = [BUG]\n\n' >"$TASK/Task.md"
+      file="$SPINE"; [ "$where" = project ] || file="$TASK/Task.md"
+      printf '%s\n' "$line" >>"$file"
+      out="$("$RESOLVE" json "$TASK" 2>"$ERR")"
+      [ "$(cat "$ERR")" = "$(form_line "$file" 3 "$field" "$written" "$value")" ] || { echo "$where, $line:"; cat "$ERR"; return 1; }
+      [ "$(field "$name" <<<"$out")" = "$default" ] && [ "$(source_of "$name" <<<"$out")" = default ] || { echo "$where, $line: $out"; return 1; }
+    done
+  done <<'EOF'
+[EVIDENCE_COMMIT] = none|EVIDENCE_COMMIT|none|none|evidence_commit|all
+  [EVIDENCE_COMMIT] = [none]|EVIDENCE_COMMIT|[none]|none|evidence_commit|all
+[WORKFLOW_MODE] = auto   # manual, auto|WORKFLOW_MODE|auto|auto|mode|manual
+[FIX_ROUNDS] = [5|FIX_ROUNDS|[5|5|fix_rounds|2
+[FIX_ROUNDS] =|FIX_ROUNDS||<value>|fix_rounds|2
+EOF
+}
+
+@test "a badly formed task line falls to the project, and maps, budgets and the pre-split name are covered" {
+  printf '[SCALE] = [lite]\n[LANG] = ru\n[PROGRESS] = live\n[MODEL_TIERS] = fast@claude-code: sonnet\n' >"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '[SCALE] = full\n[MODELS] = tester: opus\n[BUDGETS] = words-per-sentence: 20\n[ARTIFACT_CHECK] = on\n' >"$TASK/Task.md"
+  out="$("$RESOLVE" json "$TASK" 2>"$ERR")"
+  [ "$(field scale <<<"$out")" = lite ] && [ "$(source_of scale <<<"$out")" = project ] || { echo "$out"; return 1; }
+  [ "$(form_lines)" -eq 7 ] || { cat "$ERR"; return 1; }
+  for f in LANG PROGRESS MODEL_TIERS SCALE MODELS BUDGETS ARTIFACT_CHECK; do
+    grep -qF " [$f]: '" "$ERR" || { echo "no line for $f"; cat "$ERR"; return 1; }
+  done
+}
+
+@test "an unknown field, a comment, a code block and a field a task cannot set are not reported" {
+  body='[MY_NOTE] = text\n# [SCALE] = lite\n<!-- [SCALE] = lite -->\n<!--\n[SCALE] = lite\n-->\n```\n[SCALE] = lite\n```\n~~~~ text\n```\n~~~\n[SCALE] = lite\n~~~~\n- [SCALE] = lite\n'
+  printf "$body" >"$PROJ/CLAUDE-spine-toolkit.md"
+  printf "[TASK_TYPE] = BUG\n[LANG] = ru\n[MODEL_TIERS] = x\n$body" >"$TASK/Task.md"
+  "$RESOLVE" json "$TASK" >/dev/null 2>"$ERR"
+  [ ! -s "$ERR" ] || { cat "$ERR"; return 1; }
+  # The comment and the block end where they end: a line after them is reported again.
+  printf '[SCALE] = lite\n' >>"$TASK/Task.md"
+  "$RESOLVE" json "$TASK" >/dev/null 2>"$ERR"
+  [ "$(form_lines)" -eq 1 ] || { cat "$ERR"; return 1; }
+}
+
+@test "the shipped templates give no form warning" {
+  cp "$ROOT/templates/spine-md/en.md" "$PROJ/CLAUDE-spine-toolkit.md"
+  cp "$ROOT/templates/task-md/task-root.md" "$TASK/Task.md"
+  "$RESOLVE" json "$TASK" >/dev/null 2>"$ERR"
+  [ "$(form_lines)" -eq 0 ] || { cat "$ERR"; return 1; }
+  cp "$ROOT/templates/task-md/task-step.md" "$TASK/Task.md"
+  "$RESOLVE" json "$TASK" >/dev/null 2>"$ERR"
+  [ "$(form_lines)" -eq 0 ] || { cat "$ERR"; return 1; }
+}
+
+@test "a step reports its own bad line and its epic's, each under its own path" {
+  mkdir "$TASK/1.step"
+  printf '[SCALE] = lite\n' >"$TASK/Task.md"; printf '\n[SCALE] = lite\n' >"$TASK/1.step/Task.md"
+  "$RESOLVE" json "$TASK/1.step" >/dev/null 2>"$ERR"
+  [ "$(form_lines)" -eq 2 ] && grep -qF "$TASK/Task.md:1 [SCALE]" "$ERR" && grep -qF "$TASK/1.step/Task.md:2 [SCALE]" "$ERR" || { cat "$ERR"; return 1; }
+}
+
+@test "the badly formed line has a key in both locales and is in both documents" {
+  grep -qF '| `is not in the form the resolver reads, skipped; write …` | any field |' "$ROOT/skills/orchestrator/SKILL.md"
+  for l in en ru; do
+    grep -A1 -xF '## warn_setting_form' "$ROOT/skills/orchestrator/locales/$l.md" | grep -qF '`{line}`' || { echo "$l"; return 1; }
+  done
+  grep -qF 'is not in the form the resolver reads' "$ROOT/conventions/task-settings.md"
+  grep -qF 'is not in the form the resolver reads' "$ROOT/docs/configuration.md"
+}

@@ -26,6 +26,11 @@ the project's choice rather than on the built-in default. `[PROGRESS]` is the on
 value is skipped in silence — the opening block names what it resolved to, so the mismatch with
 the file is visible already.
 
+The brackets are part of the form, and the line starts at the first column. `[SCALE] = lite` or an indented
+`[SCALE] = [lite]` sets nothing: it is named on stderr with its file and line number
+(`is not in the form the resolver reads`), with the line to write instead, and the chain goes on. Commented-out lines and fenced code
+blocks are left alone.
+
 [`../conventions/task-settings.md`](../conventions/task-settings.md) is the normative statement of
 the chain — including the one extra step `[WALKTHROUGH]` inserts into it — and
 `scripts/resolve-settings.sh` is its only implementation. To see what a given task actually resolves
