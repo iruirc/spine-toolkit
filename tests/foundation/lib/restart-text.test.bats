@@ -33,8 +33,10 @@ step() { awk -v a="$1" -v b="$2" 'index($0, a)==1{f=1} f&&index($0, b)==1{exit} 
   p="$(part 'The Plan of a restart.')"
   [ -n "$p" ] || { echo "no paragraph"; return 1; }
   in_order "$p" '**Before a code stage: the answers it waits for.**' 'reset <task dir>/Plan.md --dry-run' '`restart_confirm`' \
-    '`confirm_dispatch_yes`' '`confirm_dispatch_cancel`' 'task-ranges.sh' 'restart-task.sh" archive <task dir> --profile <P> --from <stage>' \
-    '`archive_paths`' 'restart-task.sh" reset <task dir>/Plan.md' 'dispatch'
+    '`confirm_dispatch_yes`' '`confirm_dispatch_cancel`' '**An owner gate before a dispatch.**' 'moves back to `ACTIVE/`' \
+    'task-ranges.sh record' 'restart-task.sh" archive <task dir> --profile <P> --from <stage>' \
+    '`archive_paths`' 'restart-task.sh" reset <task dir>/Plan.md' \
+    'The other bullets of step 5.6' 'then the grant and the dispatch'
   has "$p" 'once, before the first dispatch of the restart' 'never before a later stage of the same restart' 'exit 2' 'dispatch nothing' \
     '`restart_phases_note`' '`restart_rounds_note`' '`restart_epic_note`' 'QUICK' 'EPIC' 'In `auto`' 'no question' 'as they are'
 }
@@ -43,6 +45,52 @@ step() { awk -v a="$1" -v b="$2" 'index($0, a)==1{f=1} f&&index($0, b)==1{exit} 
   p="$(part 'The Plan of a restart.')"
   has "$p" 'the paths it printed have moved' 'the plan is not reset'
   has "$(part 'After the first dispatch of a restart.')" 'carries its `action`' 'the same `archive_paths`' 'resets nothing' 'A `continue` after an interrupted restart archives nothing' 'the files that are there'
+}
+
+@test "a finished task leaves DONE/ before anything is archived, and goes back once Done is completed" {
+  p="$(part 'The Plan of a restart.')"
+  has "$p" '`<tasks_root>/DONE/`' 'the way `/task-move` does' 'every path below is the new one' 'A cancel leaves the task in `DONE/`'
+  has "$(part 'After the first dispatch of a restart.')" 'back into `DONE/`' 'with Done completed'
+  # A redo leaves Done.md in place, so no move would let a continue go on.
+  has "$(part 'The Plan of a redo.')" 'in `DONE/` too' '`Done.md` stays' 'the same `redo` again'
+  has "$(cat "$S")" "a catch-up's or a restart's task is back in \`DONE/\`" 'a catch-up and a restart move it out of `DONE/` and back'
+}
+
+@test "QUICK's Edit is a code stage for a redo alone" {
+  has "$(flat <"$R")" 'A code stage below is Execute, Fix, Refactor or Write' "A \`redo\` counts QUICK's Edit as one too"
+  hasnt "$(flat <"$R")" "Refactor, Write, and QUICK's Edit"
+}
+
+@test "auto names the documents a restart has archived" {
+  p="$(part 'The Plan of a restart.')"
+  in_order "$p" 'restart-task.sh" archive' 'In `auto`' '`info_restart_archived`' 'restart-task.sh" reset <task dir>/Plan.md'
+}
+
+@test "a restart that moves nothing, or has no plan, says so in words" {
+  p="$(part 'The Plan of a restart.')"
+  has "$p" '`restart_confirm_none`' '`error_restart_no_plan`'
+  hasnt "$p" 'or `—` when there are none'
+}
+
+@test "a restart held by a repeated Plan is asked for again after a stop" {
+  first="$(part 'The Plan of a restart.' | grep -oE ' 1\. In .* 2\. ')"
+  has "$first" '`info_plan_again`' 'the same restart again' 'would pass over'
+}
+
+@test "an epic is asked in its own words" {
+  has "$(part 'The Plan of a restart.')" "from an epic's Research, Plan or Execute"
+  p="$(part 'The Plan of a redo.')"
+  has "$p" '`redo_epic_confirm`'
+  hasnt "$p" '`{phases}` `0`'
+}
+
+@test "the texts name the phases as the plan does" {
+  hasnt "$(key en redo_stage_confirm)" 'Review fixes'
+  for l in en ru; do has "$(key "$l" redo_stage_confirm)" '`R<n>`'; done
+  for k in restart_phases_note redo_phase_confirm; do
+    hasnt "$(key en "$k")" 'back to do'
+    has "$(key en "$k")" 'back to waiting'
+  done
 }
 
 @test "a phase redo resets that phase" {
@@ -97,11 +145,15 @@ step() { awk -v a="$1" -v b="$2" 'index($0, a)==1{f=1} f&&index($0, b)==1{exit} 
       [ "$got" = "$want" ] || { echo "$l $k: '$got', expected '$want'"; return 1; }
     done <<'KEYS'
 restart_confirm {documents} {stage} {task_id}
+restart_confirm_none {stage} {task_id}
+error_restart_no_plan {stage}
+info_restart_archived {paths}
 restart_phases_note {phases}
 restart_rounds_note {rounds}
 restart_epic_note
 redo_stage_confirm {phases} {stage} {task_id}
 redo_phase_confirm {phase} {task_id}
+redo_epic_confirm {stage} {task_id}
 KEYS
     # The plan's R<n> phases hold follow-up work of more than one kind.
     has "$(key "$l" restart_rounds_note)" '`R<n>`'

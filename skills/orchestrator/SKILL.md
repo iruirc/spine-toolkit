@@ -244,7 +244,7 @@ the orchestrator's locales hold with the text `task-new` uses. A copy that faile
 
 **The task's documents.** Stages commit code; the task's documents are the orchestrator's in every
 profile, once a return's `last_completed_stage` is `Done` — after `Run.json`
-is deleted and a catch-up's task is back in `DONE/`, so the commit holds the folder as the run leaves
+is deleted and a catch-up's or a restart's task is back in `DONE/`, so the commit holds the folder as the run leaves
 it, `Walkthrough.md` included. REVIEW has no Done: its documents are committed once the return's
 `last_completed_stage` is `AutoMove` or `Auto-move`, two spellings of one stage, whatever the verdict,
 since nothing later commits them; a REVIEW that stopped before that is not committed. `<task dir>` is
@@ -264,7 +264,7 @@ fails, make no commit: announce what the command printed on stderr as is, and ru
 
 Then run `<core root>/scripts/task-moved.sh <task dir> -m '<message>'`, whatever the profile. A task folder
 moves with a plain `mv`, so git may still hold it in the status folder it left: REVIEW moves it on `APPROVED`,
-a catch-up moves it out of `DONE/` and back, the owner moves it by hand. The script finds that old place in
+a catch-up and a restart move it out of `DONE/` and back, the owner moves it by hand. The script finds that old place in
 `HEAD`, so it needs no memory of the move and works after a refused commit and in a new chat. It commits the
 move alone, the files as git holds them, before the documents are committed: from there on git knows the
 folder where it lies, `foreign` names a changed file as `foreign tracked`, and a file left out of the
@@ -752,8 +752,8 @@ Algorithm:
        → bash "<core root>/scripts/task-ranges.sh" record <task dir>      # writes Base.md once
      # `true`: a phase already landed, by Plan.md or by a plan in _archive/. Today's tip is not the
      # task's start, so the base fallback decides
-     # restart, restart-full and redo: this bullet runs after the owner's yes and before anything is
-     # moved or reset, the bullets below after it (references/restart.md, **The Plan of a restart.**)
+     # restart, restart-full and redo: this bullet runs after the owner's yes and before a document is
+     # archived or the plan is reset, the bullets below after it (references/restart.md, **The Plan of a restart.**)
      # a dispatch step 6.5 checks records only once 6.5 lets it go: a cancel there must not leave the
      # task's range starting at an old commit
    • the range includes Review, or action=catch-up:
@@ -867,7 +867,7 @@ Algorithm:
              (qualitative, no counts); a Task.md silent on a sign does not show it
        if this dispatch is an entry of an epic's `pending_steps` — the orchestrator offers the step, nobody asked for it:
            → references/epic.md, **The step question**
-       else if this is the first dispatch of a `restart` or `restart-full`, or of a `redo` of a code stage or a phase:
+       else if this is the first dispatch of a `restart` or `restart-full`, or of a `redo` of a code stage, QUICK's Edit included, or of a phase:
            no window here: the one question of references/restart.md, **The Plan of a restart.**, comes after
            step 6.5 and takes the place of `confirm_dispatch`. Its last paragraph names the restart that moves
            nothing and is asked `confirm_dispatch` as below
