@@ -12,19 +12,96 @@ Action and archival semantics:
 | Action | Semantics | What gets archived in `_archive/` | Where it starts |
 |---|---|---|---|
 | `run --from <stage>` | Skip previous stages | nothing | from `<stage>` |
-| `redo <stage>` | Redo one stage | `<stage>` artifact | from `<stage>`, after = untouched |
-| `restart <stage>` | Reset and rerun from stage to end | `<stage>` and all subsequent | from `<stage>` to end of profile |
-| `restart-full` | Full reset | all artifacts (a RESEARCH task's `experiment/` stays in place) | from the profile's first stage |
-| `catch-up` | Validate, review and close the commits after Done | `Review.md`, `Done.md` | from `Validation` to the end |
-| `fix-review` | Fix Review's findings as one plan phase, then validate, review and close — after `CHANGES_REQUESTED`, or after `APPROVED` with the findings the owner chose | `Review.md`, `Done.md`, `Validation.md` — so each round leaves in `_archive/` the `Validation.md` that stood before it | from the code-changing stage to the end |
+| `redo <stage>` | Redo one stage | copied: the `<stage>` artifact; for a code stage or one phase, `Plan.md` | from `<stage>`, after = untouched |
+| `restart <stage>` | Reset and rerun from stage to end | moved: the documents of `<stage>` and every later stage; from a code stage `Plan.md` is copied and reset | from `<stage>` to end of profile |
+| `restart-full` | Full reset | moved: the document of every stage (a RESEARCH task's `experiment/` stays in place) | from the profile's first stage |
+| `catch-up` | Validate, review and close the commits after Done | copied: `Review.md`, `Done.md` | from `Validation` to the end |
+| `fix-review` | Fix Review's findings as one plan phase, then validate, review and close — after `CHANGES_REQUESTED`, or after `APPROVED` with the findings the owner chose | copied: `Review.md`, `Done.md`, `Validation.md` — so each round leaves in `_archive/` the `Validation.md` that stood before it | from the code-changing stage to the end |
 
-**The Plan of a restart.** The backup is a copy, so the old `Plan.md` stays in the task folder with its
-phases ✅, and the code stage skips those. A Plan stage in the range of a `restart` or `restart-full` is
-therefore written anew, every phase ⚪. Plan knows this from the contract's `action`, so in `manual`
-every stage dispatch of such a run carries its `action`, not the first alone. In an epic a step whose
-folder exists keeps its row and state. The one exception is a Plan repeated after an answer
-(`SKILL.md` → Gating, **After Plan: its open questions.**).
+Moved: `restart-task.sh archive` takes the file out of the task folder, so State Detection no longer finds it. Copied:
+the file stays, by `SKILL.md` → **Backup before overwriting / removing an artifact**. A code stage below is Execute, Fix,
+Refactor, Write, and QUICK's Edit.
+
+**The Plan of a restart.** A `restart` and a `restart-full` move the old documents away, and a start at a code stage
+puts the phases of `Plan.md` back to do. Take these steps in this order, once, before the first dispatch of the restart
+and never before a later stage of the same restart. `<P>` is the profile in capitals, `<stage>` the stage the restart
+starts from.
+1. In `manual`, before Execute, Fix, Refactor or Write: `SKILL.md` → Gating, **Before a code stage: the answers it waits
+   for.** A Plan it repeats is not the first dispatch of the restart: these steps wait for the code stage that is held.
+2. When `<stage>` is Execute, Fix, Refactor or Write and the profile is not EPIC, count what the reset will change:
+   `bash "<core root>/scripts/restart-task.sh" reset <task dir>/Plan.md --dry-run`. It writes nothing and prints
+   `phases=<n> rounds=<n> skipped=<n>`; `{phases}` and `{rounds}` below are the first two. QUICK's Edit and any other
+   stage have no reset: an old plan moves away with the rest.
+3. In `manual` one AUQ. Its question is `restart_confirm`: `{documents}` the files of the table below that belong to
+   `<stage>` and the later stages of the profile and are in the task folder, joined by `, `, or `—` when there are none.
+   The notes that apply follow it, each on a line of its own: when step 2 ran, `restart_phases_note`, and
+   `restart_rounds_note` when `{rounds}` is above 0; at EPIC's Execute `restart_epic_note` alone. Options:
+   `confirm_dispatch_yes`, which goes on, and `confirm_dispatch_cancel`, which returns
+   `{status: cancelled, reason: status_cancelled_user_no}` with nothing moved. In `auto` the same notes are printed, with
+   no question.
+4. The window of `SKILL.md` → Gating, **An owner gate before a dispatch.**, when a gate concerns the dispatch and no stop
+   has just asked it: a "no" that leaves nothing to dispatch leaves the folder as it was.
+5. The first bullet of Resolution step 5.6, the one that ends in `task-ranges.sh record`: it reads the plan as it was.
+6. `bash "<core root>/scripts/restart-task.sh" archive <task dir> --profile <P> --from <stage>`. Each line it prints is
+   the path of one archived document, and the lines are the contract's `archive_paths`.
+7. When step 2 ran, the reset itself: `bash "<core root>/scripts/restart-task.sh" reset <task dir>/Plan.md`. An epic's step
+   rows do not change.
+8. The other bullets of step 5.6, which read the folder as it is now, then the grant and the dispatch.
+
+| Stage | Its document |
+|---|---|
+| Reproduce | `Reproduce.md` |
+| Diagnose, Research, Analyze | `Research.md` |
+| Plan; QUICK's Edit | `Plan.md` |
+| Validation; an epic's Acceptance | `Validation.md` |
+| Review | `Review.md` |
+| Done | `Done.md` |
+| Execute, Fix, Refactor, Write | none of their own: `Plan.md` is copied and stays |
+
+Notes a `reset` prints on stderr at exit 0 are passed on to the owner as they are, once: those of the dry run, before
+the question, and not the same ones again after step 7. An exit 2 from any call is a stop: show its stderr and dispatch nothing.
+- From the dry run — no progress table, an ambiguous or missing phase: nothing has moved, and no question is asked.
+- From `archive` after it printed paths: the paths it printed have moved; name them together with its stderr.
+- From `archive` or `reset` at a code stage: say too that the plan is not reset, so once the cause is gone the owner asks
+  for the same restart again; a `continue` would pass over its ✅ phases.
+
+**After the first dispatch of a restart.** Every later dispatch of the restart carries its `action`, since step 5.6 picks
+`review_since` and `validation_ranges` by it, and the same `archive_paths`, until a fix round makes a backup of its own. It
+archives nothing, resets nothing and asks no `restart_confirm`: a later stage in `manual`, a Plan repeated for the owner's
+answers in either mode, a stage run again after an owner gate, the second call of an EPIC range in `auto`. A fix round
+goes by its own action. Whether Plan revises or writes a new `Plan.md` follows from the file being there, not from the
+action; in an epic a step whose folder exists keeps its row in both cases, with the state its `Task.md` gives. A
+`continue` after an interrupted restart archives nothing either: it goes by the files that are there, and the documents
+of the stages still to run are no longer among them.
+
+**The Plan of a redo.** A `redo` of a code stage or of one phase takes the steps of a restart in the same order, also
+once, before its first dispatch — a dispatch of it again after an owner gate resets nothing —, with these differences:
+nothing moves, and no document is named.
+- **A code stage**, QUICK's Edit included. The count of step 2 is `reset <task dir>/Plan.md --keep-rounds --dry-run`, the
+  question of step 3 is `redo_stage_confirm` with no notes, and the reset of step 7 is
+  `reset <task dir>/Plan.md --keep-rounds`: the `R<n>` phases stay, since Review does not run again and the plan has to
+  match the `Review.md` that stands.
+- **One phase**, `start_phase` its id. The count is `reset <task dir>/Plan.md --phase <id> --dry-run`, the question is
+  `redo_phase_confirm` with `{phase}` that id, and the reset is `reset <task dir>/Plan.md --phase <id>`. For `R<n>` while
+  State Detection item 8 holds for it, the action is `fix-review` (the trigger table), with that round's own backup: it
+  takes none of these steps and resets nothing.
+- **EPIC's Execute**, a step named or not. There is no count and no reset: an epic's steps do not change. The question is
+  `redo_stage_confirm` with `{phases}` `0`, and `restart_epic_note` follows it.
+- In place of step 6 `Plan.md` is copied into `_archive/` by the backup rule, and that path is `archive_paths`.
+- In `auto` print `restart_phases_note` with the count's `{phases}`; for EPIC's Execute `restart_epic_note` alone.
+
+A `redo` of any other stage has no count and no reset: its artifact is copied after the owner's yes, and the stage is
+dispatched.
 
 **Catch-up from `DONE/`.** A `catch-up` of a task in `<tasks_root>/DONE/` first moves it back to `ACTIVE/` the way `/task-move` does — before any backup is taken, so `archive_paths` name files under `ACTIVE/` — and moves it back into `DONE/` once the run returns with `Done` completed. A catch-up stopped at `CHANGES_REQUESTED` goes on with `fix-review`: `after_done` gives its Done the catch-up phase, and the task moves back into `DONE/` the same way.
 
-**All redo / restart operations in manual mode require a structured confirmation BEFORE archiving.**
+**All redo / restart operations in manual mode require a structured confirmation BEFORE archiving.** There is one question, never two:
+- `restart`, `restart-full` and a `redo` of a code stage or a phase ask the question of step 3 above. It takes the place of
+  `confirm_dispatch` (Resolution step 6), and comes after the check of step 6.5. It is asked too when the command named the
+  profile and the mode, for a task in `DONE/`, and when `restart-full` was picked in the window of State Detection item 1,
+  which does not say what moves.
+- A restart that starts at no code stage and finds none of its documents in the task folder, as a `restart-full` of a task
+  that never ran, moves nothing: `confirm_dispatch` is asked as for a `run`, and `restart_confirm` is not.
+- A `redo` of any other stage is confirmed by `confirm_dispatch`, which is then never skipped. A code stage picked in
+  its picker gets the question of step 3 instead.
+- A `redo` the owner has just picked in a window of Gating, as `review_not_approved_resolve`, is confirmed by that pick.

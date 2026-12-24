@@ -14,6 +14,6 @@ Arguments: `<id> <stage|phase>`
 
 If task_id is missing — print the orchestrator's `error_no_task_id` localized string and stop: do not look for a task to run.
 
-The orchestrator archives the indicated stage's/phase's artifact under `_archive/` and re-runs only that stage/phase. Subsequent stages are not touched.
+The orchestrator copies the stage's artifact into `_archive/` and re-runs only that stage or phase. For a stage that writes code (Execute, Fix, Refactor, Write, Edit) or one phase the artifact is `Plan.md`, and the phases to run go back to waiting first (the steps of an epic do not change); the code and its commits stay. Subsequent stages are not touched.
 
-In manual mode — structured confirmation before archiving.
+In manual mode — one structured confirmation before archiving.

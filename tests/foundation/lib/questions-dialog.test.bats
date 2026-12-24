@@ -494,13 +494,12 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
     '- **Plan is due.**' '- **The repeat.**' '- **A window while Plan is due.**'
   has "$p" 'never a list item' 'whichever value of `questions_dialog`'
   has "$(after_plan 'The repeat.')" 'It is not a `redo`' 'nothing is archived and no confirmation is asked' \
-    'a held `redo` or `restart` keeps its action for the dispatch that follows' \
-    'goes with `action=continue`, whatever the run'\''s own `action`' 'back to ⚪'
-  # In auto the same dispatch reaches Review and Validation, whose bases the run's own action picks.
-  has "$(egate | grep -F 'With no `pending_user` row left')" '`action=continue`' \
-    '`review_since` and `validation_ranges` still computed from the run'\''s own `action`'
-  has "$(cat "$ROOT/skills/orchestrator/references/restart.md")" 'every stage dispatch of such a run carries its `action`' \
-    'written anew, every phase ⚪' '**After Plan: its open questions.**'
+    'a held `redo` or `restart` keeps its action for the dispatch that follows'
+  # Plan goes by whether Plan.md exists, so neither repeat needs an action of its own.
+  for r in "$(after_plan 'The repeat.')" "$(egate | grep -F 'With no `pending_user` row left')"; do
+    has "$r" "the run's own \`action\`"
+    ! grep -qF 'action=continue' <<<"$r" || { echo "a repeat still goes with action=continue"; return 1; }
+  done
   s="$(para '**Scope:**')"
   ! grep -qF 'NOT run after Plan' <<<"$s" || { echo "Scope still forbids Plan"; return 1; }
   has "$s" 'does NOT run after Execute / Validation / Review / Done' '**After Plan: its open questions.**'

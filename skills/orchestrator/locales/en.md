@@ -60,6 +60,24 @@ Stage `{stage}` requires `Research.md` first. Run Research, or use `--skip-resea
 ## error_redo_no_artifact
 Cannot `redo` `{stage}` — its artifact does not exist. Use `run --from {stage}` instead.
 
+## restart_confirm
+Restart {task_id} from {stage}? These documents move to _archive/: {documents}.
+
+## restart_phases_note
+{phases} phase(s) of the plan go back to do and run again over the code that is there. The code and its commits stay.
+
+## restart_rounds_note
+{rounds} follow-up phase(s) `R<n>` leave the plan: Review fixes, or work added after a manual check. Their code stays, and a new Review may raise again a finding you chose to leave.
+
+## restart_epic_note
+Finished steps do not run again: restart each one by its own number.
+
+## redo_stage_confirm
+Redo {stage} of {task_id}? {phases} phase(s) of the plan run again over the code that is there. The code, its commits and the Review fixes phases stay.
+
+## redo_phase_confirm
+Redo phase {phase} of {task_id}? Only this phase goes back to do. The code and its commits stay.
+
 ## stage_done_prompt
 `{stage}` complete. Continue to next?
 

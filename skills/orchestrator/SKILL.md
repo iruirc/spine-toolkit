@@ -558,7 +558,7 @@ Algorithm:
 1.6. Unmet dependencies — Method A and Method B:
    • checked only at the task's first run: the task folder holds no stage artifact — the list of step 6's
      suggest_lite condition. No condition on the action: `run` or `continue` of an empty folder is a first
-     run; a `restart-full` of a task that already ran is not, its artifacts are still there. Once a task has
+     run; a `restart-full` of a task that already ran is not, its artifacts are still there, or in `_archive/`. Once a task has
      run, the owner has decided, and no later action asks again.
    • checked only for the task the owner named, never for an entry of an epic's `pending_steps` or a push
      dispatch of a step: those run in the epic's order, and a stop there would end the epic's walk.
@@ -748,9 +748,12 @@ Algorithm:
      Review dispatched on its own (manual) gets a review_since picked afresh, and counts its ranges
      itself after the commits the earlier stages made:
    • the range includes the profile's code-changing stage (Execute / Fix / Refactor / Write / Edit),
-     and there is no Plan.md yet or no phase of its progress table is marked ✅
+     and bash "<core root>/scripts/restart-task.sh" landed <task dir> prints `false`
        → bash "<core root>/scripts/task-ranges.sh" record <task dir>      # writes Base.md once
-     # a phase already landed: today's tip is not the task's start, so the base fallback decides
+     # `true`: a phase already landed, by Plan.md or by a plan in _archive/. Today's tip is not the
+     # task's start, so the base fallback decides
+     # restart, restart-full and redo: this bullet runs after the owner's yes and before anything is
+     # moved or reset, the bullets below after it (references/restart.md, **The Plan of a restart.**)
      # a dispatch step 6.5 checks records only once 6.5 lets it go: a cancel there must not leave the
      # task's range starting at an old commit
    • the range includes Review, or action=catch-up:
@@ -857,12 +860,17 @@ Algorithm:
            • profile is FEATURE, BUG or REFACTOR
            • nothing of the task has run yet: action is `run` or `restart-full`, start_stage is
              profile_stages[0], and the task folder holds no stage artifact (Research.md, Plan.md,
-             Validation.md, Review.md, Done.md, a reproduce or analysis file). Step 6 runs for every action;
+             Validation.md, Review.md, Done.md, a reproduce or analysis file), nor one in `_archive/`, where
+             a restart moves them. Step 6 runs for every action;
              a task past its first stage is under the ratchet, which only raises
            • Task.md reads as a small task by the signs of `conventions/task-scale.md` → Suggesting lite
              (qualitative, no counts); a Task.md silent on a sign does not show it
        if this dispatch is an entry of an epic's `pending_steps` — the orchestrator offers the step, nobody asked for it:
            → references/epic.md, **The step question**
+       else if this is the first dispatch of a `restart` or `restart-full`, or of a `redo` of a code stage or a phase:
+           no window here: the one question of references/restart.md, **The Plan of a restart.**, comes after
+           step 6.5 and takes the place of `confirm_dispatch`. Its last paragraph names the restart that moves
+           nothing and is asked `confirm_dispatch` as below
        otherwise:
            AUQ using key `confirm_dispatch` with placeholders `{profile}`, `{mode}`, `{stack}`, `{start_stage}`;
            when suggest_lite, the text of key `scale_lite_suggest` (placeholder `{reason}`: the signs that held, in
@@ -892,7 +900,7 @@ Algorithm:
    else:
        skip confirmation, go straight to Dispatch   # no suggestion in `auto`
 
-   Confirmation is also skipped if both key parameters (profile AND mode) are explicitly stated in the user's original command; the `scale_lite_suggest` offer is skipped with it, since it is asked only inside that confirmation. That skip holds except when unmet_deps is not empty: the confirmation is then asked all the same, since it is where `manual` shows the dependencies.
+   Confirmation is also skipped if both key parameters (profile AND mode) are explicitly stated in the user's original command; the `scale_lite_suggest` offer is skipped with it, since it is asked only inside that confirmation. That skip holds except when unmet_deps is not empty: the confirmation is then asked all the same, since it is where `manual` shows the dependencies. Nor does the skip hold for a `redo`, `restart` or `restart-full` that archives something: its one question is always asked (references/restart.md).
    → references/epic.md, **The step question**
    "Explicitly stated" = present as literal keywords in the request text.
    Example: `run 026 as BUG automatically` — confirmation skipped (both "BUG" and "automatically" are present).
@@ -903,6 +911,9 @@ Algorithm:
    if mode == manual and (action is not fix-review and not catch-up) and (start_stage is Execute / Fix / Refactor / Write, or the dispatch is the first one of a pending step):
        → Gating, **Before a code stage: the answers it waits for.** Only when it lets the dispatch go: Base.md by
          step 5.6, the archiving, the grant, then Dispatch
+   the first dispatch of a `redo`, `restart` or `restart-full`, at any stage and in either mode:
+       → references/restart.md, **The Plan of a restart.**, gives the order from here: its question comes before
+         Base.md and the archiving
 ```
 
 **Stack resolution (step 4) delegates to `spine-toolkit:stack-detect`.** The
@@ -1559,7 +1570,7 @@ needs it; options `gate_allow` and `gate_stop`.
 - `discuss`: **The discussion (`questions_dialog = discuss`).**, the message opening with `estimation_row_question`; it says what the condition is, why the plan cannot start without it, what `accepted`, `deferred` and `resolved` each mean for it, and which one is recommended. An answer in the owner's own words that settles the condition is `resolved`; the defer word is `deferred`; the skip word leaves the row pending.
 - `explain`: **Explain (`questions_dialog = explain`).**, the message the `discuss` item gives — opening with `estimation_row_question`, saying what the condition is, why the plan cannot start without it, what `accepted`, `deferred` and `resolved` each mean for it, and which one is recommended —, then, in the same turn, the window of the `buttons` item: `estimation_row_accept`, `estimation_row_defer`, `confirm_dispatch_cancel`, the button of the recommended status, when it is `accepted` or `deferred`, taking the suffix `auq_stage_recovery_recommended_suffix` on its label. Text in "Other" is read as in the `buttons` item — a request to accept or defer is that button, text that settles the condition is `resolved` —, except text that settles nothing: it writes nothing, no `set` and no log entry, the orchestrator answers it in a message, and the window of the row is shown again, the row going to the `discuss` item only when the text asks for every row left to be discussed.
 - After each answer: `estimation-conditions.sh set <task dir>/Plan.md <row> <status>` with the evidence `owner, <ISO date>: <the owner's words, or the outcome>` on its stdin, never as an argument the shell would expand, and an entry in `## Open Questions Log` of `Questions.md` (created if absent) — `- [Plan] C<row> — **Question:** <condition>`, then `**Decision:**` the status and the words, `**Rejected:**` the other two statuses, `**Decided by:** owner, <ISO date>`. In `manual` the answer also goes, at once, into one line under the conditions table, `**Plan again:** C<row>`, a plain line with a blank line before and after it; each next answer adds its number to that line, `**Plan again:** C1, C3`, and never a second line. It keeps the answers from being lost at a stop before Plan runs again. Once the rows are done, run `<core root>/scripts/lint-artifact-readability.sh` on `Questions.md` once, with `--words-per-sentence` from the contract's `words_per_sentence`.
-- With no `pending_user` row left, Plan is dispatched again: the architect takes the answers into the plan — a resolved unknown may add a phase — and the gate is checked again. In `manual` the plan's open questions are asked first, and one dispatch of Plan alone carries both (**After Plan: its open questions.**); in `auto` the dispatch has `start_stage=Plan`, in the run's mode and up to the run's end stage, with `action=continue`, so that Plan revises the plan that holds the answers, and with `review_since` and `validation_ranges` still computed from the run's own `action`. The cancel option, the cancel word, a dismissed window, or a row left pending dispatches nothing: the remaining rows stay `pending_user` and the general stop follows.
+- With no `pending_user` row left, Plan is dispatched again: the architect takes the answers into the plan — a resolved unknown may add a phase — and the gate is checked again. In `manual` the plan's open questions are asked first, and one dispatch of Plan alone carries both (**After Plan: its open questions.**); in `auto` the dispatch has `start_stage=Plan`, in the run's mode and up to the run's end stage. Either dispatch goes with the run's own `action` and archives nothing: Plan revises the plan that holds the answers, since `Plan.md` is there. The cancel option, the cancel word, a dismissed window, or a row left pending dispatches nothing: the remaining rows stay `pending_user` and the general stop follows.
 
 **After Validation: failures outside the task.** FEATURE, BUG, REFACTOR, TEST and QUICK. The source is the stage's `validation_status`, `outside_failures` and `known_failures_cleared`: the return of Method A, or of Method B, which carries the same fields in `key=value` form. When this session holds no such return, read the rows of `## Outside the task` in `Validation.md` and its `KF-<N> no longer fails` lines instead. The registry is the file the contract names in `known_failures`; its form and its rules are `conventions/known-failures.md`.
 
@@ -1752,7 +1763,7 @@ After the dialog finishes (all items processed OR user aborted), re-run the open
 - **Any other answer.** Another option, a decision in the owner's own words, a corrected recommendation (**A corrected recommendation.**) that is not that `recommended`, or any answer to an item whose `recommended` is `null`: the plan is not written for it. Together with recording that answer, before the next item, write into the item the line `**Plan again:** <decision>`, `<decision>` being the log's `**Decision:**` put on one line. The line stands under the item's sub-bullets, indented deeper than the item's bullet, a plain line and never a list item, its key in English at any `[LANG]`. The orchestrator does not judge whether the answer touches a phase. A deferral and a skip are no answers and get no such line. The Plan stage removes the line once the answer is in the plan.
 - **Edited by hand.** After `stage_done_option_edit`, compare the items with what they were before the edit. An item marked by hand is one that did not carry `[RESOLVED]` before the edit and carries it now, or a `[RESOLVED]` item with a number and no log entry for that number. Its answer is the owner's decision: it is logged like any answer of the dialog, the `**Decision:**` taken from the item's own text, and when it is not the `recommended`, **Any other answer.** adds its line. When the item holds no answer text, the mark comes off and the item is asked. An item whose `[RESOLVED]` or `[DEFERRED]` the owner removed is open again and is asked: a `**Plan again:**` line left in it comes off, and **Same question.** does not close it in that stop.
 - **Plan is due.** Plan is due while `Plan.md` holds a `**Plan again:**` line, that is, while `<core root>/scripts/open-questions.sh waits <task dir>/Plan.md` prints a record whose `state` is `replan`. `{ids}` below are the `id` of those records, joined with `, `; for a record with no `id`, the `C<row>` numbers of its line when that is the line under the conditions table, otherwise `Plan.md:<line>`.
-- **The repeat.** When the dialog has gone through all its items, whichever value of `questions_dialog` led it, and Plan is due, no window follows, a skipped item left open included: print `info_plan_again` (`{ids}`), then make one dispatch for all the answers, Plan alone, `start_stage=Plan` with `stage_scope=single`, as **Method A — manual mode** does. The only window before it is the one of **An owner gate before a dispatch.**, where a gate concerns Plan. The run's range is unchanged and goes on from the stop after that Plan, where this paragraph runs again from the start; `Run.json` is kept until then (**Deleted**). It is not a `redo`: nothing is archived and no confirmation is asked, and a held `redo` or `restart` keeps its action for the dispatch that follows. The repeat goes with `action=continue`, whatever the run's own `action`: under `restart` or `restart-full` Plan writes `Plan.md` anew, and the phases the run has already landed would go back to ⚪. The run's own `action` returns with the dispatch after it. When Plan is not due, what follows the dialog is the paragraph above.
+- **The repeat.** When the dialog has gone through all its items, whichever value of `questions_dialog` led it, and Plan is due, no window follows, a skipped item left open included: print `info_plan_again` (`{ids}`), then make one dispatch for all the answers, Plan alone, `start_stage=Plan` with `stage_scope=single`, as **Method A — manual mode** does. The only window before it is the one of **An owner gate before a dispatch.**, where a gate concerns Plan. The run's range is unchanged and goes on from the stop after that Plan, where this paragraph runs again from the start; `Run.json` is kept until then (**Deleted**). It is not a `redo`: nothing is archived and no confirmation is asked, and a held `redo` or `restart` keeps its action for the dispatch that follows. The repeat goes with the run's own `action` and no `start_phase`: Plan revises the `Plan.md` that is there and keeps its done phases whatever the action. When Plan is not due, what follows the dialog is the paragraph above.
 - **A window while Plan is due.** The next stage of every window shown after Plan, the general stop included, is then Plan: `info_plan_due` (`{ids}`) is printed above it, and `stage_done_option_continue`, or its gated form, makes the dispatch of **The repeat.**, never the code stage. Answer 7 dispatches nothing by itself: the window of the table comes back, and the answers given stay recorded.
 - **With `estimation_gate: blocked`.** The conditions are asked first, by **After Plan: the estimation gate.** With every one of them answered, these questions come next, then **The repeat.** for both; when no question is open and there are no warnings, it follows at once, with no `stage_done_prompt`. When a condition that was asked is left pending, the general stop follows and these questions are not asked at it. A blocked gate that asked no condition gets these questions before its general stop.
 
@@ -2005,7 +2016,7 @@ printed, do not restart it, and let the stage go on. Method B has no watch: the 
 
 **Per-phase commits vs flow-level commits.** The "commit always confirmed with user" rule applies ONLY to flow-level wrap commits the orchestrator itself initiates (squash, merge, push) — these are user-confirmed regardless of mode. **Per-phase commits inside a workflow-* multi-phase stage (Refactor / Execute / Fix / Write) are autonomous** — the workflow-* skill creates one commit per green phase without a user prompt, in both manual and auto modes. The orchestrator MUST NOT misread "does not confirm commit with user" inside workflow-* skills as "does not commit at all"; per-phase commits are mandatory for the phase invariant ("each phase independently buildable+test-passing+committed") to hold against interrupts.
 
-**Backup before overwriting / removing an artifact:** copy to `<tasks_root>/<STATUS>/<task_id>-*/_archive/<stage>-<timestamp>.md`, where `<timestamp>` is ISO-8601 without colons (`2026-04-25T143022`). The orchestrator makes the backup BEFORE calling workflow-* and passes the paths via `archive_paths` in the outbound contract.
+**Backup before overwriting / removing an artifact:** copy to `<tasks_root>/<STATUS>/<task_id>-*/_archive/<stage>-<timestamp>.md`, where `<timestamp>` is ISO-8601 without colons (`2026-04-25T143022`). The orchestrator makes the backup BEFORE calling workflow-* and passes the paths via `archive_paths` in the outbound contract. The copied file stays in the task folder. A `restart` and a `restart-full` make no such copy: `restart-task.sh archive` moves their documents (references/restart.md, **The Plan of a restart.**).
 
 In `manual` mode, a structured confirmation is mandatory before the backup / removal.
 
@@ -2041,7 +2052,7 @@ Triggers (free-form, parsed into `action` + `stage_target`):
 
 Command validation:
 - "only Plan" / "start from Plan" without `Research.md` (for profiles that have a preceding `Research`) → error using key `error_research_required` with placeholder `{stage}`.
-- "redo <stage>" with no `<stage>` artifact present → error using key `error_redo_no_artifact` with placeholder `{stage}`; suggest `run --from <stage>`.
+- "redo <stage>" with no `<stage>` artifact present → error using key `error_redo_no_artifact` with placeholder `{stage}`; suggest `run --from <stage>`. The artifact of a code stage (Execute, Fix, Refactor, Write, Edit), and of one phase, is `Plan.md`.
 - An out-of-profile stage name → handled centrally in Resolution Algorithm step 5.5 (manual: stage picker; auto: hard error using key `error_stage_not_in_profile`).
 
 ## Subagent Context
