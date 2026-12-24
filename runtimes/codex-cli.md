@@ -118,7 +118,9 @@ escalation. A task root that is a repository of its own (`<tasks_root>` with its
 documents commit there, inside the sandbox, even when the project's `.gitignore` lists it. The
 `git -C <task dir> reset -q -- .` the orchestrator runs when an earlier commit of a task's documents left files
 staged is outside the rule: when the documents go to the project's own repository, run it as written, with
-escalation. The `git diff --cached` before it only reads and needs none.
+escalation. The `git diff --cached` before it only reads and needs none. `task-moved.sh`, which commits the
+move of a task folder, only reads when nothing moved: run it in the sandbox first, and only when it exits
+with 1 or 2 because `.git` cannot be written, run the same command again with escalation and go by that second run.
 
 ## Scripts
 

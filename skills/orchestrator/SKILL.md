@@ -260,6 +260,20 @@ Exit 1 means something is: run `git -C <task dir> reset -q -- .`, which takes ba
 folder and changes no file on disk. On any other exit, or when the reset fails, make no commit: announce what
 the command printed on stderr as is, and run neither `hide` nor `foreign`.
 
+Then run `<core root>/scripts/task-moved.sh <task dir> -m '<message>'`, whatever the profile. A task folder
+moves with a plain `mv`, so git may still hold it in the status folder it left: REVIEW moves it on `APPROVED`,
+a catch-up moves it out of `DONE/` and back, the owner moves it by hand. The script finds that old place in
+`HEAD`, so it needs no memory of the move and works after a refused commit and in a new chat. It commits the
+move alone, the files as git holds them, before the documents are committed: from there on git knows the
+folder where it lies, `foreign` names a changed file as `foreign tracked`, and a file left out of the
+documents commit keeps its older version. `<message>` is a `docs` subject by `conventions/commit-messages.md`
+that says the task folder moved to its status folder. Exit 0 with nothing printed means there was nothing to
+move. Its `moved from=<old> to=<new>` lines are not reported. Each `both path=<path>` line is an unfinished
+move, one task folder in two status folders on the disk: report it with key `task_docs_two_folders`
+(`{path}`, and `{kept}`, which is `<task dir>`), delete neither folder, and go on. Any other exit stops
+the documents commit: announce what the command printed on stderr as is, and run neither `hide` nor `foreign`.
+The next attempt starts from the beginning.
+
 Then run `<core root>/scripts/evidence.sh hide <task dir>`: it hides from git the evidence files that
 `[EVIDENCE_COMMIT]` keeps out of the commit. It takes that setting from `Task.md`, each step's own included, and
 from the project config, and does not know a value the owner gave for this run alone. When
@@ -309,10 +323,8 @@ excluded like any path, but never removed — it may hold work pushed nowhere. W
 `git -C <tasks_root>/_calibration rev-parse --show-toplevel` prints, and
 `git -C <task dir> check-ignore -q <tasks_root>/_calibration` does not match, append that folder's
 absolute path to `X`: the calibration logs Done wrote go into the same commit, and nothing else
-commits them. When the run moved the folder, as REVIEW does on `APPROVED`, and
-`git -C <task dir> ls-files -- <the folder's absolute path before the run>` prints anything, append that
-old path to `X`: without it git keeps the task in both places. When it prints nothing, leave the path
-out, since `git add` fails on a path git does not know. Then run `git -C <task dir> add -A X`, then
+commits them. Never append the folder's old path to `X`: `task-moved.sh` committed the move, and `git add`
+fails on a path git no longer knows. Then run `git -C <task dir> add -A X`, then
 `git -C <task dir> commit -m '<message>' X` — one `docs` commit by `conventions/commit-messages.md`,
 holding nothing else the index has; nothing changed, no commit. The direction files ride in that
 commit: before the add, run `<core root>/scripts/directions.sh dir <project root>`, which prints nothing
@@ -323,7 +335,7 @@ after `->`. When `D`'s toplevel equals the task folder's, append to `X` the abso
 file. When it differs, and the list is not empty, announce `info_directions_uncommitted` (`{paths}`, those
 files) and commit nothing there. When `D` is in no git repository, announce it with `{paths}` = `D`. An
 empty list announces nothing. An epic's commit holds its step
-folders: its `diff`, `reset`, `hide` and `foreign` run on the epic's folder, which covers the steps, and never
+folders: its `diff`, `reset`, `task-moved.sh`, `hide` and `foreign` run on the epic's folder, which covers the steps, and never
 once per step.
 
 **The task's evidence drafts.** Once the task is finished and its documents are in git, the orchestrator
@@ -349,7 +361,7 @@ the step says so. **What stayed on disk only.** below has a condition of its own
    `info_task_docs_uncommitted` names, stop.
 4. **The commit.** Right after the commit above, go on only when the task's documents are in git: the commit
    was made, or had nothing to commit because the documents were already there. Stop when `hide` exited 2,
-   when the `diff` or the `reset` before it failed, when `foreign` stopped the commit with exit 2, when a run
+   when the `diff` or the `reset` before it failed, when `task-moved.sh` exited with anything but 0, when `foreign` stopped the commit with exit 2, when a run
    made no commit over a path in double quotes, and when the commit failed. A `git add` that failed, and a
    `git commit` that exits with any code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the
    commit and when there is nothing to commit; tell them apart with

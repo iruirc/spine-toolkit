@@ -811,6 +811,9 @@ The task's `Task.md` already says `[SCALE] = [full]`, so "lite for this run" is 
 ## info_directions_uncommitted
 Direction files changed, but they sit in another repository than the task, so they were not committed with its documents: {paths}.
 
+## task_docs_two_folders
+The task lies in two status folders: `{kept}` and `{path}`. The first is the one committed; the second stays as it is, on the disk and in git. Delete the one you do not need.
+
 ## task_docs_foreign_file
 The task folder holds `{path}`, which is not a task document.
 
