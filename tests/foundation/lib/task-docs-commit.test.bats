@@ -67,6 +67,28 @@ S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   git -C "$P" ls-tree -r HEAD --name-only | grep -qx 'Tasks/ACTIVE/042/validation-evidence/t/app.log'
 }
 
+# The second commit of a task: a file the first one took has a secret in its new version.
+@test "a task's commit leaves out the new version of a committed file with a secret in it" {
+  FIX="$ROOT/tests/foundation/fixtures/evidence"
+  P="$BATS_TEST_TMPDIR/Again"; TASK="$P/Tasks/DONE/042"; G=(-c user.email=t@t -c user.name=t)
+  mkdir -p "$TASK/Attachments"; cp "$FIX/SPINE.md" "$P/SPINE.md"; printf '# Task\n' >"$TASK/Task.md"
+  "$ROOT/scripts/evidence.sh" keep "$FIX/secrets.log" "$TASK/validation-evidence/t" --name app
+  printf 'fine\n' >"$TASK/Attachments/a.txt"
+  git -C "$P" init -q -b main; git -C "$P" add -A; git -C "$P" "${G[@]}" commit -qm first
+  printf 'password=FAKE123\n' >>"$TASK/validation-evidence/t/app.log"; printf 'token=FAKE9\n' >>"$TASK/Attachments/a.txt"
+  printf 'done\n' >"$TASK/Done.md"
+  run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  X=(-- . ':(exclude,glob)**/Run.json')
+  while IFS= read -r line; do X+=(":(exclude,literal)${line#foreign tracked reason=* path=}"); done <<<"$output"
+  git -C "$TASK" add -A "${X[@]}"
+  git -C "$TASK" "${G[@]}" commit -qm docs "${X[@]}"
+  run git -C "$P" grep FAKE HEAD
+  [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  [ "$(git -C "$P" show HEAD:Tasks/DONE/042/Attachments/a.txt)" = fine ] && git -C "$P" cat-file -e HEAD:Tasks/DONE/042/Done.md
+  grep -q FAKE9 "$TASK/Attachments/a.txt"
+}
+
 @test "REVIEW and RESEARCH leave the commit to the orchestrator, REVIEW's after Auto-move whatever the verdict" {
   w="$(S_OF "The run's own words" | tr '\n' ' ' | tr -s ' ')"
   for f in "the task's documents are the orchestrator's in every profile" 'REVIEW has no Done' \

@@ -273,17 +273,22 @@ value, is passed on to the owner as is.
 Then, with `X` for `-- . ':(exclude,glob)**/Run.json'`, run
 `<core root>/scripts/stage-leftovers.sh foreign <task dir>`: it prints `foreign path=<path>` for each
 file the commit would add that the task folder may not hold — a log, a long-run sidecar, anything
-outside the allowlist the script names.
+outside the allowlist the script names. It prints `foreign tracked reason=<reason> path=<path>` for a file git
+already holds whose new version must not be committed: a secret in it, a log that was not scrubbed, a
+screenshot nobody approved. `<reason>` is one word, and the path is everything after ` path=` in both kinds of line.
 In an evidence folder and in `Attachments/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign: a log that is no scrubbed excerpt, a
 screenshot not kept with `keep-image`, a text attachment with a secret in it. On exit 1 what follows depends on
 `mode`, the run's resolved `[WORKFLOW_MODE]`.
 
-In `manual`, report each line with key `task_docs_foreign_file`
+In `manual`, report each `foreign tracked` line with key `task_docs_changed_file` (`{path}`, `{reason}`),
+`{reason}` being the text of key `local_reason_<reason>`, and each `foreign path=` line with key `task_docs_foreign_file`
 (`{path}`), except a line whose path has the component `Attachments`: that one is reported with key
 `task_docs_attachment_secret` (`{path}`), because the only reason `foreign` names an attachment is a secret in it. Then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
 and with the suffix `auq_stage_recovery_recommended_suffix`, appends `':(exclude,literal)<path>'` to
-`X` for each path and leaves the files on disk; `task_docs_foreign_option_remove` runs `rm -f` on
-them, then `hide` and `foreign` again; `task_docs_foreign_option_commit_all` commits with `X` as it was.
+`X` for each path and leaves the files on disk, so git keeps the older version of a changed one; `task_docs_foreign_option_remove` runs `rm -f` on
+them, then `hide` and `foreign` again: it deletes only the files of the `foreign path=` lines, and it
+is not offered when there is no such line, since deleting a committed file would take its older version out of the
+commit too; `task_docs_foreign_option_commit_all` commits with `X` as it was.
 They run again because a deleted `.gitignore` may have held the names `hide` wrote, and `hide` takes the same
 arguments as the first time. Exit 2 of either stops the commit, as it does the first time. When this `foreign`
 exits 0, go on to the commit; when it exits 1, report its lines as above and ask again.
@@ -381,11 +386,13 @@ after the lines about `clean`, give one line for each:
 | `local evidence files=<n> by=<rule>` | `evidence_local_rule` (`{files}`, `{rule}`) |
 | `local files=<n> by=<rule>` | `task_local_rule` (`{files}`, `{rule}`) |
 | `local path=<path> by=uncommitted reason=<reason>` | `task_local_uncommitted` (`{path}`, `{reason}`) |
+| `local path=<path> by=changed reason=<reason>` | `task_local_changed` (`{path}`, `{reason}`) |
 | `local path=<path> by=<rule>` | `task_local_path` (`{path}`, `{rule}`) |
 
 A path and a rule may hold spaces and `=`, so do not split a line at spaces. A line that begins with
 `local path=` and ends in ` by=uncommitted reason=<reason>`, where `<reason>` is one word, takes
-`task_local_uncommitted`: ` reason=` is its last field, and the path is everything between `local path=` and
+`task_local_uncommitted`, and one that ends in ` by=changed reason=<reason>` takes `task_local_changed`:
+` reason=` is the last field of both, and the path is everything between `local path=` and
 that ending. In every other line the first ` by=` separates the count or the path from the cause, and `{rule}`
 is everything after it. A path or a rule in double quotes is shown as printed, quotes included. `{reason}` is the text of key `local_reason_<reason>`:
 `local_reason_unmarked`, `local_reason_secret`, `local_reason_unlisted`, `local_reason_changed` or

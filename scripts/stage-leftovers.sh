@@ -230,7 +230,7 @@ CHECKED = (
 EVIDENCE = CHECKED + ("experiment",)
 ATTACHMENTS = "Attachments"
 SIDECARS = (".pid", ".start", ".cwd", ".exit", ".exit.tmp")
-FINDING = re.compile(r"^evidence path=(.*?) reason=(?:unmarked|secret|unlisted|changed|other)$", re.M | re.S)
+FINDING = re.compile(r"^evidence path=(.*?) reason=(unmarked|secret|unlisted|changed|other)$", re.M | re.S)
 
 
 def step_parts(rel):
@@ -277,8 +277,8 @@ def nfc(path):
 
 
 def evidence_findings(task_dir, candidates):
-    # What evidence.sh check names in task_dir, asked once and only when a file the commit would add sits
-    # in an evidence folder outside raw/, or in Attachments/. Exit 2 of check — no config, an unreadable
+    # {path: reason} of what evidence.sh check names in task_dir, asked once and only when a file the commit
+    # would take sits in an evidence folder outside raw/, or in Attachments/. Exit 2 of check — no config, an unreadable
     # ## Redact — is ours, and so is an evidence.sh that cannot run, or an exit 1 that names no file: no
     # answer passes nothing.
     needed = False
@@ -291,13 +291,13 @@ def evidence_findings(task_dir, candidates):
             needed = True
             break
     if not needed:
-        return set()
+        return {}
     try:
         run = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(SCRIPT)), "evidence.sh"), "check",
                               task_dir], capture_output=True)
     except OSError as e:
         usage("cannot run evidence.sh check for %s: %s" % (task_dir, e))
-    found = {nfc(m.group(1)) for m in FINDING.finditer(run.stdout.decode("utf-8", errors="surrogateescape"))}
+    found = {nfc(m.group(1)): m.group(2) for m in FINDING.finditer(run.stdout.decode("utf-8", errors="surrogateescape"))}
     if run.returncode not in (0, 1) or (run.returncode == 1 and not found):
         sys.stderr.write(run.stderr.decode("utf-8", errors="replace"))
         usage("evidence.sh check exited %d%s for %s" % (run.returncode, " naming no file" if run.returncode == 1 else "",
@@ -331,6 +331,19 @@ def task_candidates(task_dir):
     return sorted(found)
 
 
+def tracked_changes(task_dir):
+    # The files of the last commit whose new content a commit of the folder would take. A deleted file has none.
+    if not in_git(task_dir):
+        return []
+    git = lambda *a: subprocess.run(["git", "-C", task_dir] + list(a), capture_output=True)
+    if git("rev-parse", "-q", "--verify", "HEAD").returncode != 0:
+        return []  # no commit yet
+    run = git("diff", "--name-only", "--no-renames", "--relative", "--diff-filter=MT", "-z", "HEAD", "--", ".")
+    if run.returncode != 0:
+        usage("git diff failed in %s: %s" % (task_dir, run.stderr.decode("utf-8", errors="replace").strip()))
+    return sorted(p for p in run.stdout.decode("utf-8", errors="surrogateescape").split("\0") if p)
+
+
 def resolve_task_dirs(pattern):
     # Every folder the glob matches: a failed move can leave the task under two status directories.
     return sorted(h for h in glob.glob(literal(pattern)) if os.path.isdir(h))
@@ -340,11 +353,16 @@ def foreign(args):
     if len(args) != 1 or not os.path.isdir(args[0]):
         usage("foreign <task dir>")
     found = task_candidates(args[0])
-    flagged = evidence_findings(args[0], found)
+    changed = tracked_changes(args[0])
+    flagged = evidence_findings(args[0], found + changed)
     git = in_git(args[0])
-    hits = [p for p in found if not lawful(p, flagged, git)]
+    hits = ["foreign path=%s" % quoted(p) for p in found if not lawful(p, flagged, git)]
+    # A committed file is named for content nobody checked, never for its kind (other): that was settled when
+    # it was committed. evidence.sh local holds the same rule.
+    hits += ["foreign tracked reason=%s path=%s" % (flagged[nfc(p)], quoted(p))
+             for p in changed if flagged.get(nfc(p), "other") != "other"]
     if hits:
-        print("\n".join("foreign path=%s" % quoted(p) for p in hits))
+        print("\n".join(hits))
     sys.exit(1 if hits else 0)
 
 

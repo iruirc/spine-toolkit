@@ -78,8 +78,10 @@
 #          folders, their number in place of their paths, a folder ignored whole counted as one;
 #          `local path=<path> by=<file>:<line>:<pattern>`, anything else git ignores, a folder ignored whole as one
 #          `<folder>/`, the evidence in it not counted again; `local path=<path> by=uncommitted reason=<reason>`, an
-#          untracked file git does not ignore (a staged file and a changed tracked file are not listed), the reason
-#          as check gives it or other, each on a line of its own however many there are. Paths are relative to
+#          untracked file git does not ignore (a staged one is not listed), the reason
+#          as check gives it or other, each on a line of its own however many there are;
+#          `local path=<path> by=changed reason=<reason>`, a file of the last commit whose content on disk differs
+#          from it and check names, for any reason but other: git holds the older version. Paths are relative to
 #          <task dir> and sorted; one with a control character or bytes that are not UTF-8 is quoted as git quotes
 #          it. A repository and a link are one entry and are not entered. Left out: Run.json and .DS_Store always,
 #          raw/ of an evidence folder and .gitignore where git ignores them; one git sees is `by=uncommitted` like
@@ -1191,6 +1193,16 @@ def by_setting(top, prefix, rule):
     return first < line < last
 
 
+def tracked_changes(task):
+    """The files of the last commit whose content on disk differs from it, as paths from the task folder."""
+    if git("-C", task, "rev-parse", "-q", "--verify", "HEAD").returncode != 0:
+        return []  # no commit yet
+    run = git("-C", task, "diff", "--name-only", "--no-renames", "--relative", "--diff-filter=MT", "-z", "HEAD", "--", ".")
+    if run.returncode != 0:
+        usage("local: git diff failed in %s: %s" % (task, run.stderr.decode("utf-8", "replace").strip()))
+    return [p for p in os.fsdecode(run.stdout).split("\0") if p]
+
+
 def local_files(args):
     if len(args) != 1 or args[0].startswith("--"):
         usage("local takes <task dir>", full=True)
@@ -1224,7 +1236,8 @@ def local_files(args):
         else:
             counts[rule] = counts.get(rule, 0) + 1
     reasons = {}
-    if any(in_evidence(e) or step_parts(e)[0] == ATTACHMENTS for e in visible):
+    changed = tracked_changes(task)
+    if any(in_evidence(e) or step_parts(e)[0] == ATTACHMENTS for e in visible + changed):
         reasons = {nfc(path): why for path, why in check_findings(task)}
     if setting:
         print("local evidence files=%d by=setting" % setting)
@@ -1240,6 +1253,9 @@ def local_files(args):
         print("local path=%s by=%s" % (quoted(entry), quoted("%s:%d:%s" % rules[entry])))
     for entry in sorted(visible):
         print("local path=%s by=uncommitted reason=%s" % (quoted(entry), reasons.get(nfc(entry), "other")))
+    # The rule of stage-leftovers.sh foreign: a committed file is never named for its kind.
+    for entry in sorted(e for e in changed if reasons.get(nfc(e), "other") != "other"):
+        print("local path=%s by=changed reason=%s" % (quoted(entry), reasons[nfc(entry)]))
 
 
 def check(args):

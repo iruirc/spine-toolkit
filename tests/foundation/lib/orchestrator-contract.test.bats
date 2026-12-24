@@ -994,6 +994,22 @@ section() {
   grep -qF '`AutoMove` or `Auto-move`' "$SKILL"
 }
 
+@test "a changed committed file is told apart, never deleted, and reported as an older version in git" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in '`foreign tracked reason=<reason> path=<path>`' '`task_docs_changed_file` (`{path}`, `{reason}`)' \
+           'only the files of the `foreign path=` lines' 'is not offered when there is no such line'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"
+  grep -qxF '| `local path=<path> by=changed reason=<reason>` | `task_local_changed` (`{path}`, `{reason}`) |' <<<"$loc" || { echo "$loc"; return 1; }
+  for key in task_docs_changed_file task_local_changed; do
+    for l in en ru; do
+      text="$(grep -A1 -x "## $key" "$ROOT/skills/orchestrator/locales/$l.md" | tail -1)"
+      [[ "$text" == *'`{path}`'* && "$text" == *'{reason}'* ]] || { echo "$l $key: $text"; return 1; }
+    done
+  done
+}
+
 @test "every task-docs foreign key exists in both locales" {
   for key in task_docs_foreign_file task_docs_foreign_prompt task_docs_foreign_option_exclude \
              task_docs_foreign_option_remove task_docs_foreign_option_commit_all; do

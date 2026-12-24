@@ -523,7 +523,10 @@ Before it commits, the orchestrator runs `scripts/evidence.sh hide`: it writes t
 out into a marked block of each evidence folder's `.gitignore`, and keeps your own lines there. The block is
 written anew at every such commit, so a changed value takes effect at the task's next commit. A file that is
 already in git stays there: the value removes nothing from the repository, and a later change to such a file
-is still committed. Outside git, or when git ignores the task folder whole, nothing is hidden.
+is still committed, unless `scripts/evidence.sh check` finds that the new version must not be: it holds a secret,
+the log was not scrubbed, or the screenshot was not approved. Then git keeps the older version: `manual` asks
+first, `auto` leaves the new one out and the final report names it. Outside git, or when git ignores the task
+folder whole, nothing is hidden.
 
 A step of an epic (a `<name>.step/` folder inside the epic's folder) may set its own value in its own
 `Task.md`; otherwise it takes the epic's. A value you give for one run applies to the task and to all its steps.
@@ -549,7 +552,7 @@ is not a document, an excerpt, a kept screenshot or the `kept.txt` that lists th
 attachment with a secret too. No value hides such a file. What happens to it, and to any other file a task
 folder may not hold, such as a log beside `Task.md`, depends on `[WORKFLOW_MODE]`, which says whether you take
 part in the run. In `manual` the orchestrator asks you: leave it out of the commit (recommended), delete it, or
-commit it all the same. In `auto` nothing is asked: the file is left out of the commit, stays on disk, and the
+commit it all the same. A file that git already holds is never deleted. In `auto` nothing is asked: the file is left out of the commit, stays on disk, and the
 final report names it. Among such files, only one makes `auto` commit nothing at all: a file whose name holds a
 control character, such as a line break, or bytes that are not UTF-8. The report then asks you to rename it.
 
