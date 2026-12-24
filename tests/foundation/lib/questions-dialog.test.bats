@@ -512,14 +512,17 @@ after_plan() { para '**After Plan: its open questions.**' | grep -F -- "- **$1**
 }
 
 @test "after Plan: while Plan is due every window says so, and its continue runs Plan" {
-  has "$(after_plan 'Plan is due.')" 'open-questions.sh waits' '`replan`' '`C<row>`' '`Plan.md:<line>`'
+  has "$(after_plan 'Plan is due.')" 'open-questions.sh waits' '`replan`' \
+    'when that is the line under the conditions table, otherwise `Plan.md:<line>`'
   has "$(after_plan 'A window while Plan is due.')" 'the general stop included' '`info_plan_due`' \
     '`stage_done_option_continue`' 'never the code stage'
 }
 
 @test "after Plan: an item edited by hand is the owner's decision" {
-  has "$(after_plan 'Edited by hand.')" '`stage_done_option_edit`' '`[RESOLVED]`' 'needs Plan again' \
-    '`[DEFERRED]` the owner removed' 'does not close it in that stop'
+  has "$(after_plan 'Edited by hand.')" '`stage_done_option_edit`' 'was open and now carries `[RESOLVED]`' \
+    'with no log entry for its number' 'logged like any answer of the dialog' "from the item's own text" \
+    '**Any other answer.**' 'no answer text, the mark comes off and the item is asked' \
+    '`[RESOLVED]` or `[DEFERRED]` the owner removed' 'does not close it in that stop'
 }
 
 @test "after Plan: the conditions come first, and only an asked one left pending holds the questions back" {
