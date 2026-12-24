@@ -1,17 +1,21 @@
 """The open items of a research-style artifact's question sections, each one whole.
 
 Read by scripts/open-questions.sh, the open-questions gate (skills/orchestrator/SKILL.md →
-Open-questions inline), and by scripts/lint-artifact-readability.sh.
+Open-questions inline), and by scripts/lint-artifact-readability.sh. waits() says which answers a
+plan still waits for.
 """
 import re
 
 SECTIONS = {"designer questions", "backend questions", "known unknowns", "open questions"}
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 ITEM = re.compile(r"^(\s*)(?:[-*]|\d+[.)])\s+(.*)$")
-ID = re.compile(r"^(\[?[A-Za-z]{1,3}\d+\]?)(?=[\s:.,)]|$)")
+ID_FORM = r"\[?[A-Za-z]{1,3}\d+\]?"
+ID = re.compile(r"^(%s)(?=[\s:.,)]|$)" % ID_FORM)
 # A closed item: the mark leads, bare or in bold ("**[RESOLVED]** …", "**[RESOLVED] Q5. …**"), or
-# follows a bold id ("**U3** [RESOLVED]: …").
-CLOSED = re.compile(r"^(?:\*\*)?\[(RESOLVED|DEFERRED)\]|^\*\*[^*]+\*\*\s+\[(RESOLVED|DEFERRED)\]")
+# follows a bold id ("**U3** [RESOLVED]: …") or a plain one ("Q3. [RESOLVED] …").
+CLOSED = re.compile(r"^(?:\*\*)?\[(RESOLVED|DEFERRED)\]|^\*\*[^*]+\*\*\s+\[(RESOLVED|DEFERRED)\]"
+                    r"|^%s[.:,)]?\s+\[(RESOLVED|DEFERRED)\]" % ID_FORM)
+LEADING_MARK = re.compile(r"^\[(?:RESOLVED|DEFERRED)\]\s*")
 MARK = re.compile(r"\s*\(recommended\)", re.I)
 # The mark with its reason after a dash: "(recommended — why)". The reason stays, in brackets.
 MARK_WHY = re.compile(r"\(recommended\s*[\u2014\u2013-]\s*", re.I)
@@ -46,12 +50,37 @@ PROPOSAL_WORDS = ("Предложение", "Рекомендация", "Рек�
 PROPOSAL = re.compile(r"(?<![\w-])(?:%s)\*{0,2}\s*:" % "|".join(PROPOSAL_WORDS), re.I)
 # A code span: its "?" and its words are code, not the question's.
 CODE_SPAN = re.compile(r"`[^`\n]*`")
+# The lines of a plan that waits() reads, each at the line's start or right after a bullet, with or
+# without a checkbox; the key's colon stands inside the bold or right after it.
+KEY_LINE = r"^\s*(?:(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?\*\*%s(?::\*\*|\*\*:)(.*)$"
+WAIT = re.compile(KEY_LINE % "Waits for answer")
+PLAN_AGAIN = re.compile(KEY_LINE % "Plan again")
+# What stands between the words of a wait line: any punctuation and markup but a hyphen, which may
+# be part of a word, and the brackets of an id.
+WORD_BREAK = re.compile(r"(?:[^\w\[\]-]|_)+")
+# Two ids joined as a range: both are read, and what lies between them is not.
+RANGE = re.compile(r"(?<![^\W_])%s\s*(?:-|\u2013|\u2014|\.{2,}|\u2026)\s*%s(?![^\W_])" % (ID_FORM, ID_FORM))
+HOLDS_ID = re.compile(r"[A-Za-z]{1,3}\d+")
+# A decision of the log that puts the question off: its first word.
+PUT_OFF = re.compile(r"\W*deferred(?![\w-])", re.I)
 # The sections whose questions the owner answers by picking one of the options.
 DECIDES = {"open questions", "known unknowns"}
 
 
 def indent(line):
     return len(line) - len(line.lstrip(" "))
+
+
+def _token(head):
+    """The item's id as written, its brackets kept, bold and a leading closing mark left out."""
+    token = ID.match(LEADING_MARK.sub("", head.replace("**", "").strip()))
+    return token.group(1) if token else None
+
+
+def item_id(head):
+    """The item's id without brackets, bold or closing mark, lowercased; None when it has none."""
+    token = _token(head)
+    return token.strip("[]").lower() if token else None
 
 
 def done(cur):
@@ -244,3 +273,87 @@ def collect(path, lines):
         if problem:
             warns.append((r["line"], problem))
     return records, sorted(warns)
+
+
+def _outside_code(lines):
+    """(index, line) of every line that is neither inside a code block nor its fence."""
+    fence = None
+    for n, line in enumerate(lines):
+        if fence:
+            if line.strip().startswith(fence):
+                fence = None
+            continue
+        f = FENCE.match(line)
+        if f:
+            fence = f.group(1)
+        else:
+            yield n, line
+
+
+def _wait_words(rest):
+    """(ids, what cannot be read) of a wait line's text after its key, each word as written."""
+    ids, unread = [], [m.group(0) for m in RANGE.finditer(rest)]
+    words = WORD_BREAK.split(RANGE.sub(lambda m: " ".join(re.findall(ID_FORM, m.group(0))), rest))
+    for word in filter(None, (w.strip("-") for w in words)):
+        if re.fullmatch(ID_FORM, word):
+            ids.append(word.strip("[]"))
+        elif HOLDS_ID.search(word):
+            unread.append(word)
+    tail = rest.rstrip(" *_`")
+    if tail.endswith(","):   # the list goes on where it is not read: on the next line
+        unread.append(tail.split()[-1])
+    return ids, unread
+
+
+def waits(path, lines, log):
+    """What a plan still waits an answer for, as {id, line, phase, state, item} in line order.
+
+    state is open, deferred or unknown for each id of a wait line that has no answer, item being
+    the question's record for the first two when the plan holds it. What a wait line holds and
+    cannot be read (a range, a word with an id in it, a closing comma) is unknown too, its id the
+    text as written. Every "Plan again" line gives replan, under the id of the item above it in its
+    section, whatever waits for it. log is what question_log.read_log returns; a plan's own item
+    goes before it. id and phase are None when the line has none.
+    """
+    lines = [l.rstrip("\r\n").expandtabs(4) for l in lines]
+    out, questions, starts = [], {}, {}
+    for it in items(path, lines, []):
+        if PLAN_AGAIN.match(it["lines"][0]):
+            continue   # the mark written as a bullet of its own is no question
+        starts[it["line"]] = it
+        token = _token(it["head"])
+        if not token:
+            continue
+        closed = CLOSED.match(it["head"])
+        mark = next(filter(None, closed.groups())) if closed else None
+        state = {None: "open", "DEFERRED": "deferred", "RESOLVED": None}[mark]
+        questions.setdefault(item_id(token), []).append((state, token, it))
+    phase, above = None, None
+    for n, line in _outside_code(lines):
+        heading, wait = HEADING.match(line), WAIT.match(line)
+        if heading:
+            phase, above = heading.group(1), None
+        above = starts.get(n + 1, above)
+        if PLAN_AGAIN.match(line):
+            token = above and _token(above["head"])
+            out.append({"id": token and token.strip("[]"), "line": n + 1, "phase": phase,
+                        "state": "replan", "item": None})
+        if not wait:
+            continue
+        ids, unread = _wait_words(wait.group(1))
+        out += [{"id": word, "line": n + 1, "phase": phase, "state": "unknown", "item": None} for word in unread]
+        for written in ids or ([] if unread else [None]):
+            key, item = written and written.lower(), None
+            if key in questions:
+                # Two items under one id: an open one goes before a deferred, and that before a resolved.
+                state, token, it = min(questions[key], key=lambda q: ("open", "deferred", None).index(q[0]))
+                if state:
+                    item = record(it)
+                    del item["line"]
+                    item.update(id=token, logged=log.get(key))
+            else:
+                decision = log.get(key, {}).get("decision")
+                state = "unknown" if not decision else "deferred" if PUT_OFF.match(decision) else None
+            if state:
+                out.append({"id": written, "line": n + 1, "phase": phase, "state": state, "item": item})
+    return sorted(out, key=lambda e: e["line"])

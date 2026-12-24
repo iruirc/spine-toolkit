@@ -75,7 +75,7 @@ What now?
 
 {warnings}
 
-If you continue, they reach Plan unresolved. To have them asked here, put them right under a heading that begins `Open Questions`, one list item `- Q1. …` per question, with no subheadings.
+If you continue, they go on unresolved. To have them asked here, put them right under a heading that begins `Open Questions`, one list item `- Q1. …` per question, with no subheadings.
 
 What now?
 
@@ -795,6 +795,28 @@ or
 
 ## info_directive_declined
 {stage} did not do part of the owner's directive: {what}
+
+## info_plan_again
+The plan does not take these answers in yet: {ids}. Plan runs again with them.
+
+## info_plan_due
+The plan does not take these answers in yet: {ids}. If you continue, Plan runs again with them, not the next stage.
+
+## answer_wait_intro
+`{stage}` cannot start yet: the plan waits for your answers.
+
+{waits}
+
+## answer_wait_unknown
+`{stage}` does not start: the plan waits for an answer, but these lines give no number that can be read, or name a question that neither the plan nor `Questions.md` holds. Leave only question numbers on the line, as in `Q1, Q3`, or run Plan again.
+
+{lines}
+
+## answer_wait_needs_decision
+{phase} cannot start without this decision. Choose an answer, or cancel the run.
+
+## answer_wait_discuss_hint
+Answer in your own words: pick an option, propose another, or write "{cancel_word}" to stop the run.
 
 ## info_decision_conflict
 {stage} kept a decision you made in a question window, though your last typed message disputes it: {what}. If the message is the newer word, type it again as a directive for the next stage.

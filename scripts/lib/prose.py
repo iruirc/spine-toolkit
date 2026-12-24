@@ -27,7 +27,9 @@ INLINE = [
 ]
 HEADING = re.compile(r'^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$')
 FENCE = re.compile(r'^\s*(`{3,}|~{3,})(.*)$')
-DROPPED_LINE = re.compile(r'^\s*(\||>|\[[A-Z_]+\]\s*=|\*\*Run:\*\*|\*\*Device:\*\*)')
+# A plan's "**Waits for answer:** Q1, Q3" and "**Plan again:** C1" are machine lines too, list items or not.
+DROPPED_LINE = re.compile(r'^\s*(\||>|\[[A-Z_]+\]\s*=|\*\*Run:\*\*|\*\*Device:\*\*'
+                          r'|(?:(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?\*\*(?:Waits for answer|Plan again)(?::\*\*|\*\*:))')
 # DROPPED_LINE without the table and quote alternatives: the closing block's machine lines, the only
 # ones the calque search skips, since a calque in a table cell or a quote is still a calque.
 CLOSING_LINE = re.compile(r'^\s*(\[[A-Z_]+\]\s*=|\*\*Run:\*\*|\*\*Device:\*\*)')

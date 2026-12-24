@@ -7,6 +7,8 @@
 # orchestrator to the discussion and to explain at the stops that list items: the open questions,
 # the fix choice, the findings of a Review that is not approved, the estimation gate.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   S="$ROOT/skills/orchestrator/SKILL.md"
@@ -479,4 +481,140 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
       [ -n "$(key "$lang" "$k" | sed '/^$/d')" ] || { echo "$lang $k missing"; return 1; }
     done
   done
+}
+
+@test "after Plan: the open questions are asked, a logged one is not, an answer against the plan repeats it" {
+  p="$(para '**After Plan: its open questions.**')"
+  [ -n "$p" ] || { echo "no paragraph"; return 1; }
+  has "$p" '`manual`' 'FEATURE, BUG, REFACTOR, TEST and EPIC' 'open-questions.sh --log' '`logged`' \
+    'no new log entry' 'asked as usual' '`recommended`' 'corrected' '`**Plan again:** <decision>`' \
+    '`info_plan_again`' '`start_stage=Plan` with `stage_scope=single`' 'one dispatch' 'never the code stage' 'In `auto`'
+  # The check before a code stage refers to these rules by name.
+  has "$p" '- **Same question.**' '- **Matching answer.**' '- **Any other answer.**' '- **Edited by hand.**' \
+    '- **Plan is due.**' '- **The repeat.**' '- **A window while Plan is due.**'
+  has "$p" 'never a list item' 'whichever value of `questions_dialog`'
+  has "$(after_plan 'The repeat.')" 'It is not a `redo`' 'nothing is archived and no confirmation is asked' \
+    'a held `redo` or `restart` keeps its action for the dispatch that follows' \
+    'goes with `action=continue`, whatever the run'\''s own `action`' 'back to ⚪'
+  # In auto the same dispatch reaches Review and Validation, whose bases the run's own action picks.
+  has "$(egate | grep -F 'With no `pending_user` row left')" '`action=continue`' \
+    '`review_since` and `validation_ranges` still computed from the run'\''s own `action`'
+  has "$(cat "$ROOT/skills/orchestrator/references/restart.md")" 'every stage dispatch of such a run carries its `action`' \
+    'written anew, every phase ⚪' '**After Plan: its open questions.**'
+  s="$(para '**Scope:**')"
+  ! grep -qF 'NOT run after Plan' <<<"$s" || { echo "Scope still forbids Plan"; return 1; }
+  has "$s" 'does NOT run after Execute / Validation / Review / Done' '**After Plan: its open questions.**'
+  has "$(egate | grep -F 'With no `pending_user` row left')" '**After Plan: its open questions.**' \
+    'one dispatch of Plan alone' 'in `auto` the dispatch has `start_stage=Plan`, in the run'\''s mode and up to the run'\''s end stage'
+  has "$(para 'After the dialog finishes')" '**After Plan: its open questions.**'
+  for lang in en ru; do has "$(key "$lang" info_plan_again)" '{ids}'; has "$(key "$lang" info_plan_due)" '{ids}'; done
+  grep -qF 'asked after Plan' "$ROOT/conventions/task-scale.md"
+}
+
+# One item of the paragraph, by its bold name.
+after_plan() { para '**After Plan: its open questions.**' | grep -F -- "- **$1**"; }
+
+@test "after Plan: a logged answer the plan was not written for marks the item and dispatches nothing itself" {
+  has "$(after_plan 'Same question.')" 'is not the item'\''s `recommended`, or that is in doubt, or `recommended` is `null`' \
+    'the line of **Any other answer.**, with `logged.decision`' 'That alone dispatches nothing' 'its continue runs Plan'
+}
+
+@test "after Plan: while Plan is due every window says so, and its continue runs Plan" {
+  has "$(after_plan 'Plan is due.')" 'open-questions.sh waits' '`replan`' \
+    'when that is the line under the conditions table, otherwise `Plan.md:<line>`'
+  has "$(after_plan 'A window while Plan is due.')" 'the general stop included' '`info_plan_due`' \
+    '`stage_done_option_continue`' 'never the code stage'
+}
+
+@test "after Plan: an item edited by hand is the owner's decision" {
+  has "$(after_plan 'Edited by hand.')" '`stage_done_option_edit`' 'did not carry `[RESOLVED]` before the edit and carries it now' \
+    'a `[RESOLVED]` item with a number and no log entry for that number' 'logged like any answer of the dialog' "from the item's own text" \
+    '**Any other answer.**' 'no answer text, the mark comes off and the item is asked' \
+    '`[RESOLVED]` or `[DEFERRED]` the owner removed' 'does not close it in that stop'
+}
+
+@test "after Plan: the conditions come first, and only an asked one left pending holds the questions back" {
+  has "$(after_plan 'With `estimation_gate: blocked`.')" 'With every one of them answered' \
+    'When a condition that was asked is left pending' 'A blocked gate that asked no condition'
+}
+
+@test "answered conditions leave a Plan again line that the scripts read, and Run.json waits for the repeat" {
+  has "$(egate | grep -F -- '- After each answer:')" 'In `manual`' 'under the conditions table' \
+    '`**Plan again:** C1, C3`' 'at once' 'never a second line'
+  has "$(awk '/^- \*\*Deleted\*\*/{f=1;print;next} f&&/^- /{exit} f' "$S")" 'never while Plan is due' \
+    '**After Plan: its open questions.**'
+  f="$BATS_TEST_TMPDIR/Plan.md"
+  printf '%s\n' '## Open Questions' '' '- [RESOLVED] Q1. Which size?' '' '## Estimation' '' '### Estimation conditions' '' \
+    '| Condition | Owner | Status | Evidence / next action |' '|---|---|---|---|' \
+    '| Contract frozen | Backend | pending_user | Ask |' '| Design ready | Designer | pending_user | Ask |' '' \
+    '**Plan again:** C1' '' '## Notes' >"$f"
+  printf 'owner, 2026-12-24: yes' | "$ROOT/scripts/estimation-conditions.sh" set "$f" 2 accepted
+  run --separate-stderr "$ROOT/scripts/estimation-conditions.sh" list "$f"
+  [ "$status" -eq 0 ] && [ -z "$stderr" ] || { echo "$status $stderr"; return 1; }
+  [ "$(python3 -c 'import json,sys; print([r["status"] for r in json.loads(sys.argv[1])])' "$output")" = "['pending_user', 'accepted']" ] \
+    || { echo "$output"; return 1; }
+  grep -qxF '**Plan again:** C1' "$f"
+  run "$ROOT/scripts/open-questions.sh" waits "$f"
+  [ "$(python3 -c 'import json,sys; print([(r["id"], r["state"], r["line"]) for r in json.loads(sys.argv[1])])' "$output")" = "[(None, 'replan', 14)]" ] \
+    || { echo "$output"; return 1; }
+}
+
+@test "before a code stage: a phase that waits for an answer holds it" {
+  p="$(para '**Before a code stage: the answers it waits for.**')"
+  [ -n "$p" ] || { echo "no paragraph"; return 1; }
+  has "$p" '`manual`' 'open-questions.sh waits' '`continue`' '`start_phase`' '`fix-review`' '`catch-up`' \
+    '`open`' '`deferred`' '`unknown`' '`replan`' '`answer_wait_intro`' '`answer_wait_unknown`' '`answer_wait_needs_decision`' \
+    'no `stage_done_dialog_defer` and no `stage_done_dialog_skip`' '`[DEFERRED]` becomes `[RESOLVED]`' \
+    '**After Plan: its open questions.**' '`status_cancelled_user_no`' 'before `run-file.sh grant`'
+  for lang in en ru; do
+    has "$(key "$lang" answer_wait_intro)" '{stage}' '{waits}'
+    has "$(key "$lang" answer_wait_unknown)" '{stage}' '{lines}'
+    has "$(key "$lang" answer_wait_needs_decision)" '{phase}'
+  done
+  d="$(awk '/^### \[QUESTIONS_DIALOG\]/{f=1;next} f&&/^### /{exit} f' "$ROOT/docs/configuration.md")"
+  has "$d" 'open questions after Plan' 'before a code stage' 'At `lite`'
+}
+
+# One item of that paragraph, by its bold name.
+before_code() { para '**Before a code stage: the answers it waits for.**' | grep -F -- "- **$1"; }
+
+@test "before a code stage: the order of the states, and what each one leads to" {
+  has "$(before_code '`unknown`, and no `replan`.')" 'nothing is dispatched' 'Beside a `replan`'
+  has "$(before_code '`open` and `deferred`')" '**Same question.**' 'each question once' '`item: null`' '`**Rejected:**`'
+  has "$(before_code 'How they are asked.')" 'no `stage_done_dialog_hidden_hint`' '`answer_wait_discuss_hint`' 'ask the same question again'
+  has "$(before_code 'When everything is answered.')" '**The repeat.**' '`info_plan_again`' 'with no window' '`start_phase`'
+  has "$(before_code 'Cancel.')" 'neither the code stage nor Plan' 'stay recorded'
+  for lang in en ru; do has "$(key "$lang" answer_wait_discuss_hint)" '{cancel_word}'; done
+  # The two places a dispatch is read from send to the check.
+  has "$(para '**An owner gate before a dispatch.**')" '**Before a code stage: the answers it waits for.**'
+  has "$(para '**Method A — manual mode.**')" '**Before a code stage: the answers it waits for.**'
+}
+
+@test "before a code stage: an answer to a question the plan does not hold leaves a mark waits reads" {
+  has "$(before_code 'Recording.')" '`**Plan again:** <id>: <decision>`' 'under the first `**Waits for answer:**` line'
+  f="$BATS_TEST_TMPDIR/Plan.md"; q="$BATS_TEST_TMPDIR/Questions.md"
+  printf '%s\n' '## Phase 1' '' '**Waits for answer:** Q3' '' '**Plan again:** Q3: keep both' '' '- [ ] Do it' >"$f"
+  printf '%s\n' '## Open Questions Log' '' '- [Plan] Q3 — **Question:** Which one?' '  **Decision:** keep both' >"$q"
+  run "$ROOT/scripts/open-questions.sh" waits "$f" --log "$q"
+  [ "$(python3 -c 'import json,sys; print([(r["state"], r["line"]) for r in json.loads(sys.argv[1])])' "$output")" = "[('replan', 5)]" ] \
+    || { echo "$output"; return 1; }
+}
+
+@test "before a code stage: the first dispatch of a run reaches the check, before Base.md is recorded" {
+  r="$(awk '/^## Resolution Algorithm$/{f=1;next} f&&/^## /{exit} f' "$S")"
+  step="$(awk '/^6\.5\. /{f=1} f&&/^```$/{exit} f' <<<"$r")"
+  has "$step" 'mode == manual and (action is not fix-review and not catch-up) and (start_stage is Execute' \
+    'first one of a pending step):'
+  has "$step" 'at every dispatch' 'Execute / Fix / Refactor / Write' 'first one of a pending step' \
+    '**Before a code stage: the answers it waits for.**' 'Only when it lets the dispatch go: Base.md'
+  has "$(awk '/^5\.6\. /{f=1} /^5\.7\. /{exit} f' <<<"$r")" 'records only once 6.5 lets it go'
+  has "$(para '**Before a code stage: the answers it waits for.**')" 'before step 5.6 records `Base.md`' \
+    'Under Method B a `manual` run is one `Skill` call' 'though no new call is made'
+}
+
+@test "before a code stage: what is still open is asked, and what cannot be asked stops with a reason" {
+  has "$(before_code 'When everything is answered.')" 'An `open` or `deferred` record it still prints' 'asked by the items above' 'With none left, any `replan`'
+  u="$(before_code '`unknown`, and no `replan`.')"
+  has "$u" '`status: error` with the reason `answer_wait_unknown`' 'counts as `unknown` too when its question has no text' \
+    'neither stop the run nor are asked'
 }

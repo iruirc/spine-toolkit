@@ -1055,3 +1055,46 @@ prose_ways_review() {
   run "$LINT" "$TASK"
   ! grep -qF 'ways in prose' <<<"$output" || { echo "$output"; return 1; }
 }
+
+# plan-waits: a phase of Plan.md that waits for an answer names a question the task holds.
+waiting() { printf '# Plan\n\n### Phase 1\n\n**Waits for answer:** %s\n' "$1" | write "${2:-Plan.md}"; }
+
+@test "a wait line naming no question of the task is a plan-waits finding" {
+  waiting Q9
+  expect 1 'Plan.md: plan-waits: no such question (Q9)'
+}
+
+@test "a wait line with no question id is a plan-waits finding" {
+  waiting 'the owner'
+  expect 1 'Plan.md: plan-waits: no question id (Phase 1)'
+}
+
+@test "a question the log beside the plan holds is no plan-waits finding" {
+  waiting Q9
+  printf '%s\n' '## Open Questions Log' '' '- [Plan] Q9 — **Question:** which store keeps the cart?' \
+    '  **Decision:** the server copy' | write Questions.md
+  expect 0
+}
+
+@test "a wait line outside Plan.md is not read" {
+  waiting Q9 Research.md
+  expect 0
+}
+
+@test "what a wait line holds and cannot be read is named by plan-waits" {
+  waiting 'Q2-bis'
+  expect 1 'Plan.md: plan-waits: not a question id (Q2-bis)'
+  waiting 'the owner,'
+  expect 1 'Plan.md: plan-waits: the line ends in a comma (Phase 1)'
+}
+
+@test "a Plan again line is a machine line, a list item, a checkbox or a colon outside the bold too" {
+  printf '%s\n' '# Plan' '' '## Open Questions' '' '- [RESOLVED] Q2. Should the cart keep its items?' '  - No' \
+    '  **Plan again:** Q2: No' '' '**Plan again:** C1' '' '## Notes' '' '- [ ] **Plan again**: C1' | write Plan.md
+  expect 0
+}
+
+@test "a wait line after a checkbox or with the colon outside the bold is read, and is no prose" {
+  printf '# Plan\n\n### Phase 1\n\n- [ ] **Waits for answer**: Q9\n' | write Plan.md
+  expect 1 'Plan.md: plan-waits: no such question (Q9)'
+}

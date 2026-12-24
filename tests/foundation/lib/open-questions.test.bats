@@ -620,3 +620,234 @@ INLINE='options in the question line'
   run --separate-stderr "$OQ" "$A"
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
+
+@test "a closing mark after a plain id closes the item, whatever follows the id" {
+  printf '## Open Questions\n\n- Q1. [RESOLVED] a?\n- Q2: [DEFERRED] b?\n- Q3 [RESOLVED] c?\n- [Q4], [RESOLVED] d?\n- Q5) [DEFERRED] e?\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$status" -eq 0 ] && [ "$output" = '[]' ] && [ -z "$stderr" ] || { echo "$output$stderr"; return 1; }
+}
+
+@test "a closing mark later in the text closes nothing" {
+  printf '## Open Questions\n\n- Q1. Does [RESOLVED] stay in the list?\n  - Yes (recommended)\n  - No\n' >"$A"
+  run --separate-stderr "$OQ" "$A"
+  [ "$(field 'i["id"]' <<<"$output")" = Q1 ] || { echo "$output"; return 1; }
+}
+
+log() { # the log the next tests read
+  cat >"$BATS_TEST_TMPDIR/Questions.md" <<'MD'
+# Questions
+
+## Open Questions Log
+
+- [Research] q1 — **Question:** which store keeps the cart?
+  **Decision:** deferred
+  **Rejected:** none offered
+  **Decided by:** owner, 2026-12-01
+- [Plan] C2 — **Question:** the load test has run
+  **Decision:** accepted
+  **Rejected:** deferred; resolved
+  **Decided by:** owner, 2026-12-02
+- [Plan] [Q1] — **Question:** which store keeps the cart?
+  **Decision:** the server copy,
+  since the cart follows the account
+  **Rejected:** the local copy
+  **Decided by:** owner, 2026-12-03
+
+## Notes
+
+- [Plan] Q2 — **Question:** not an entry of the log
+MD
+}
+
+@test "--log gives each item its last log entry, the id read whatever its case and brackets" {
+  log
+  printf '## Open Questions\n\n- Q1. Which store?\n  - A (recommended)\n- Q2. Which key?\n  - A (recommended)\n- C2. Which load?\n  - A (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" --log "$BATS_TEST_TMPDIR/Questions.md" "$A"
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  [ "$(field '(i["logged"] or {}).get("decision")' <<<"$output")" = "$(printf 'the server copy, since the cart follows the account\nNone\nNone')" ] || { echo "$output"; return 1; }
+  [ "$(field 'i["logged"] and i["logged"]["question"] + "|" + i["logged"]["decided_by"]' <<<"$output" | head -1)" = 'which store keeps the cart?|owner, 2026-12-03' ] || { echo "$output"; return 1; }
+}
+
+@test "--log with no such file leaves every logged null, and without --log there is no such field" {
+  printf '## Open Questions\n\n- Q1. Which store?\n  - A (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" --log "$BATS_TEST_TMPDIR/none.md" "$A"
+  [ "$status" -eq 0 ] && [ "$(field 'i["logged"]' <<<"$output")" = None ] || { echo "$output$stderr"; return 1; }
+  run --separate-stderr "$OQ" "$A"
+  [ "$(field '"logged" in i' <<<"$output")" = False ] || { echo "$output"; return 1; }
+}
+
+@test "--log with no value or no artifact is exit 2" {
+  run "$OQ" --log; [ "$status" -eq 2 ] || return 1
+  run "$OQ" --log "$A"; [ "$status" -eq 2 ]
+}
+
+# What --log gives for Q1..Q4, "<question>|<decision>" or None, one line each.
+logged() {
+  printf '## Open Questions\n\n- Q1. a?\n  - A (recommended)\n- Q2. b?\n  - A (recommended)\n- Q3. c?\n  - A (recommended)\n- Q4. d?\n  - A (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" --log "$BATS_TEST_TMPDIR/Questions.md" "$A"
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  field 'i["logged"] and i["logged"]["question"] + "|" + i["logged"]["decision"]' <<<"$output"
+}
+
+@test "--log reads an entry of the old form: deferred, or what follows RESOLVED" {
+  printf '%s\n' '## Open Questions Log' \
+    '- [plan] q1 — DEFERRED until the release' \
+    '- [plan] q2 — RESOLVED: keep the server copy,' \
+    '  since the cart follows the account' \
+    '- [plan] q3 — **Question:** which key?' \
+    '  **Decision:** the account id' >"$BATS_TEST_TMPDIR/Questions.md"
+  out="$(logged)"
+  [ "$out" = "$(printf '%s\n' '|deferred' '|keep the server copy, since the cart follows the account' 'which key?|the account id' None)" ] \
+    || { echo "$out"; return 1; }
+}
+
+@test "--log reads no entry inside a code block and none of review-close" {
+  printf '%s\n' '## Open Questions Log' \
+    '```' '- [Plan] Q1 — **Question:** an example?' '  **Decision:** no' '```' \
+    '- [Review] review-close — **Question:** close with findings open?' \
+    '  **Decision:** yes' >"$BATS_TEST_TMPDIR/Questions.md"
+  out="$(logged)"
+  [ "$out" = "$(printf 'None\nNone\nNone\nNone')" ] || { echo "$out"; return 1; }
+}
+
+@test "--log reads a CRLF log the same" {
+  log
+  lf="$(logged)"
+  python3 - "$BATS_TEST_TMPDIR/Questions.md" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+open(sys.argv[1], 'wb').write(b.replace(b'\n', b'\r\n'))
+PY
+  out="$(logged)"
+  [ "$out" = "$lf" ] && grep -q 'server copy' <<<"$out" || { echo "$out"; return 1; }
+}
+
+plan() {
+  cat >"$BATS_TEST_TMPDIR/Plan.md" <<'MD'
+## For the owner
+
+### Open Questions
+
+- Q2. Which key? Decided by the owner before phase 2.
+  - A (recommended)
+  - B
+- Q3. [DEFERRED] Which label?
+  - A (recommended)
+- Q4. [RESOLVED] Which color?
+  - A (recommended)
+- [RESOLVED] Q5. Which size?
+  - A (recommended)
+  - B
+  - B, the owner's words
+  **Plan again:** B
+
+## For the implementer
+
+### Phase 1. Cart
+**Waits for answer:** Q1, Q4
+
+### Phase 2. Keys
+- **Waits for answer:** [q2], Q3 and Q9
+
+~~~
+**Waits for answer:** Q8
+~~~
+
+### Phase 3. Labels
+**Waits for answer:** the owner
+MD
+}
+W() { run --separate-stderr "$OQ" waits "$BATS_TEST_TMPDIR/Plan.md" --log "$BATS_TEST_TMPDIR/Questions.md"; }
+
+@test "waits lists what has no answer, by state, and what is not in the plan yet" {
+  log; plan; W
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  [ "$(field '"%s|%s|%s|%s" % (i["id"], i["state"], i["phase"], (i["item"] or {}).get("id"))' <<<"$output")" = "$(printf '%s\n' \
+    'Q5|replan|Open Questions|None' 'q2|open|Phase 2. Keys|Q2' 'Q3|deferred|Phase 2. Keys|Q3' \
+    'Q9|unknown|Phase 2. Keys|None' 'None|unknown|Phase 3. Labels|None')" ] || { echo "$output"; return 1; }
+  [ "$(field 'i["line"]' <<<"$output" | sed -n 2p)" = 24 ] || { echo "$output"; return 1; }
+  [ "$(field 'i["item"] and i["item"]["logged"]' <<<"$output" | sed -n 2p)" = None ] || { echo "$output"; return 1; }
+}
+
+@test "waits reads a CRLF plan the same" {
+  log; plan; W; lf="$output"
+  python3 - "$BATS_TEST_TMPDIR/Plan.md" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+open(sys.argv[1], 'wb').write(b.replace(b'\n', b'\r\n'))
+PY
+  W; [ "$output" = "$lf" ] && grep -q '"line": 24' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "waits reads no phase from a heading inside a code block" {
+  printf '### Phase 1\n```\n### Not a phase\n```\n**Waits for answer:** Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  W; [ "$(field 'i["phase"]' <<<"$output")" = 'Phase 1' ] || { echo "$output"; return 1; }
+}
+
+@test "a question only the log holds is answered by its last entry, or deferred by it" {
+  log
+  printf '### Phase 1\n**Waits for answer:** Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  W; [ "$output" = '[]' ] || { echo "$output"; return 1; }
+  printf '%s\n' '# Q' '## Open Questions Log' '- [Research] Q1 — **Question:** which store?' '  **Decision:** Deferred' >"$BATS_TEST_TMPDIR/Questions.md"
+  W; [ "$(field 'i["state"] + str(i["item"])' <<<"$output")" = deferredNone ] || { echo "$output"; return 1; }
+}
+
+@test "an entry with no decision answers nothing" {
+  printf '### Phase 1\n**Waits for answer:** Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  printf '%s\n' '## Open Questions Log' '- [Research] Q1 — **Question:** which store?' >"$BATS_TEST_TMPDIR/Questions.md"
+  W; [ "$(field 'i["state"]' <<<"$output")" = unknown ] || { echo "$output"; return 1; }
+}
+
+@test "an old plan with no wait line waits for nothing, and waits with no plan is exit 2" {
+  printf '### Phase 1\nWaits for: the owner on Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  W; [ "$status" -eq 0 ] && [ "$output" = '[]' ] || { echo "$output"; return 1; }
+  rm "$BATS_TEST_TMPDIR/Plan.md"; W; [ "$status" -eq 2 ] || return 1
+  run "$OQ" waits; [ "$status" -eq 2 ]
+}
+
+# "<id> <state> <line>" of every entry, ";" between them, for a plan made of the given lines.
+waited() {
+  printf '%s\n' "$@" >"$BATS_TEST_TMPDIR/Plan.md"
+  W
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  field '"%s %s %s" % (i["id"], i["state"], i["line"])' <<<"$output" | paste -s -d ';' -
+}
+
+@test "every Plan again line gives replan, under the id of the item above it in its section" {
+  local q='## Open Questions' out
+  out="$(waited "$q" '- [RESOLVED] Which size?' '  **Plan again:** B')"; [ "$out" = 'None replan 3' ] || { echo "1 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] Which size?' '**Plan again:** B')"; [ "$out" = 'Q5 replan 3' ] || { echo "2 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] Which size?' '- **Plan again:** B')"; [ "$out" = 'Q5 replan 3' ] || { echo "3 $out"; return 1; }
+  out="$(waited "$q" '- Q5. Which size?' '  **Plan again:** B')"; [ "$out" = 'Q5 replan 3' ] || { echo "4 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] a?' '## Notes' '**Plan again:** B')"; [ "$out" = 'None replan 4' ] || { echo "5 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] a?' '```' '**Plan again:** B' '```')"; [ -z "$out" ] || { echo "6 $out"; return 1; }
+  out="$(waited "$q" '- [x] Q5. [RESOLVED] a?' '- [ ] **Plan again**: B')"; [ "${out#* }" = 'replan 3' ] || { echo "7 $out"; return 1; }
+}
+
+# Q1 is answered and Q2 is open; $1 is what the wait line says.
+answered_q1() { waited '## Open Questions' '- Q1. [RESOLVED] a?' '- Q2. b?' '### Phase 1' "**Waits for answer:** $1" "${@:2}"; }
+
+@test "a wait line with punctuation around an id reads it" {
+  local rest out
+  for rest in 'Q1, Q2—key' 'Q1, _Q2_' 'Q1, «Q2»' 'Q1, Q2?' 'Q1, "Q2"!'; do
+    out="$(answered_q1 "$rest")"
+    [ "$out" = 'Q2 open 5' ] || { echo "$rest: $out"; return 1; }
+  done
+}
+
+@test "what a wait line holds and cannot be read is unknown, never dropped" {
+  local out
+  out="$(answered_q1 'Q1, Q2-Q3')"; [ "$out" = 'Q2-Q3 unknown 5;Q2 open 5;Q3 unknown 5' ] || { echo "1 $out"; return 1; }
+  out="$(answered_q1 'Q1..Q1')"; [ "$out" = 'Q1..Q1 unknown 5' ] || { echo "2 $out"; return 1; }
+  out="$(answered_q1 'Q1, Q2-key')"; [ "$out" = 'Q2-key unknown 5' ] || { echo "3 $out"; return 1; }
+  out="$(answered_q1 'Q1, Q2a')"; [ "$out" = 'Q2a unknown 5' ] || { echo "4 $out"; return 1; }
+  out="$(answered_q1 'Q1,' 'Q2')"; [ "$out" = 'Q1, unknown 5' ] || { echo "5 $out"; return 1; }
+}
+
+@test "a wait line is read after a checkbox and with the colon outside the bold" {
+  local line out
+  for line in '- [ ] **Waits for answer:** Q2' '* [x] **Waits for answer**: Q2' '**Waits for answer**: Q2'; do
+    out="$(waited '### Phase 1' "$line")"
+    [ "$out" = 'Q2 unknown 2' ] || { echo "$line: $out"; return 1; }
+  done
+}

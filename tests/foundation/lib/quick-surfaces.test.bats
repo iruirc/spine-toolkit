@@ -43,6 +43,13 @@ setup() {
   node -e 'const o = JSON.parse(process.argv[1]); if (o.result.completed_steps?.length !== 1 || o.calls.some((c) => c.label === "workflow:spine-toolkit:profile-quick")) { console.log(JSON.stringify(o.result)); process.exit(1) }' "$out"
 }
 
+@test "a repeated epic Plan's retype does not count a step the user typed QUICK" {
+  contract='{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "mode": "auto", "agents": '"$AGENTS"', "start_stage": "Plan", "stage_scope": "single"}'
+  replies='{"plan": {"ok": true, "branch": "decomposition", "steps": [{"step_id": "2.step", "task_id": "050.2", "task_type": "QUICK", "status": "PENDING"}]}, "plan:retype": {"ok": true, "branch": "decomposition", "steps": [{"step_id": "1.step", "task_id": "050.1", "task_type": "QUICK", "status": "PENDING"}, {"step_id": "2.step", "task_id": "050.2", "task_type": "BUG", "status": "PENDING"}]}}'
+  out="$(node "$ROOT/tests/foundation/helpers/run-profile.js" "$ROOT/workflows/profile-epic.js" "$contract" "$replies")"
+  node -e 'const o = JSON.parse(process.argv[1]); if (o.result.status === "error") { console.log(JSON.stringify(o.result)); process.exit(1) }' "$out"
+}
+
 @test "an open QUICK step runs in the epic walk, always lite" {
   if grep -qF 'error_quick_step' "$ROOT/workflows/profile-epic.js" "$ROOT/skills/workflow-epic/SKILL.md"; then echo "the epic still refuses a QUICK step"; return 1; fi
   contract='{"task_id": "050", "task_dir": "/p/Tasks/ACTIVE/050-e", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "mode": "auto", "scale": "full", "agents": '"$AGENTS"', "start_stage": "Execute", "stage_scope": "single"}'
