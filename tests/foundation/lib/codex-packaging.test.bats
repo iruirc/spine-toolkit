@@ -10,7 +10,8 @@ setup() {
   HIDDEN="artifact-reader docs-route manual-checks phase-verification security-lens task-documents task-report task-walkthrough
           test-authoring ops-risks feature-estimation feature-landscape feature-requirements run-forecast
           stack-detect workflow-bug workflow-epic workflow-feature workflow-quick workflow-refactor
-          workflow-research workflow-review workflow-test"
+          workflow-research workflow-review workflow-test
+          task-run task-continue task-redo task-restart"
   VISIBLE="orchestrator setup task-new task-move task-status lang agent-status direction-new direction-assign"
 }
 
@@ -28,7 +29,7 @@ PY
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
 
-@test "a skill only the orchestrator drives is hidden from implicit invocation" {
+@test "a skill only the orchestrator drives, or a thin entry into it, is hidden from implicit invocation" {
   for name in $HIDDEN; do
     f="$ROOT/skills/$name/agents/openai.yaml"
     [ -f "$f" ] || { echo "missing: $f"; false; }

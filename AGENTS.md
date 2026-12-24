@@ -28,8 +28,9 @@ en
 - `workflows/` — one `profile-*.js` orchestration script per profile
 - `workflow-src/` — `prelude.js`, the prelude every `profile-*.js` shares; edit it here, then
   `scripts/sync-workflow-prelude.sh`
-- `commands/` — `/task-run`, `/task-continue`, `/task-redo`, `/task-restart`, the four entries into
-  the orchestrator. Every other slash command is a skill of its own, `/spine-toolkit:<name>`.
+- there is no `commands/`: every slash command is a skill of its own, `/spine-toolkit:<name>`.
+  `task-run`, `task-continue`, `task-redo` and `task-restart` are thin entries into the orchestrator:
+  their descriptions carry no trigger phrases, so a request in plain words goes to the orchestrator
 - `conventions/` — `i18n.md`, `stage-dispatch.md`, `platform-contract.md`, `driver-contract.md`,
   `docs-components.md` and the rest
 - `docs/` — `building-a-platform.md`, `building-a-driver.md`, the how-tos for platform and driver
@@ -63,10 +64,10 @@ en
 - Adding a skill with user-facing strings: include both locale files; the body must carry a
   `## Language Resolution` section naming the config that skill reads (the standard steps in
   `conventions/i18n.md` for a skill that runs inside a project root).
-- Adding a command: bilingual `description:` line, body in English. Never give a command the name of
-  a skill: `commands/<name>.md` beside `skills/<name>/` takes the name, and the Skill tool then loads
-  the command's one line instead of the skill's instructions. A skill is already the slash command
-  `/spine-toolkit:<name>`. Its arguments are described in its body, not in an `argument-hint:`,
+- Adding a slash command: add a skill, never a `commands/<name>.md`. A skill is already the slash
+  command `/spine-toolkit:<name>`, and Codex sees it too; a command file beside a skill of the same
+  name takes the name, and the Skill tool then loads the command's one line instead of the skill's
+  instructions. Its arguments are described in its body, not in an `argument-hint:`,
   which Codex's skill validator rejects.
 - Changing the contract in `conventions/platform-contract.md`: update
   `tests/fixtures/fixture-platform/` in the same commit. The fixture is the contract's only
@@ -103,10 +104,10 @@ en
 - `skills/` is the only component the Codex manifest declares. `skills/`, `conventions/`,
   `templates/`, `scripts/` and `hooks/` are shared by Claude Code and Codex; Codex runs the hooks
   and asks to trust them again after every update (`runtimes/codex-cli.md`). `workflows/` and
-  `workflow-src/` are Claude Code only; of `commands/` Codex takes only a command whose body has no
-  `$ARGUMENTS`, as a skill of its own; none of the four does.
+  `workflow-src/` are Claude Code only.
 - In Codex the orchestrator runs through `runtimes/codex-cli.md`, the host's half of every step
   Claude Code does with its own tools.
-- A skill only the orchestrator drives carries `policy.allow_implicit_invocation: false` in its
+- A skill only the orchestrator drives, and a thin entry into the orchestrator (`task-run` and the
+  other three), carries `policy.allow_implicit_invocation: false` in its
   `skills/<name>/agents/openai.yaml` and no `default_prompt`. This prevents automatic selection but
   does not disable explicit `$skill` use.
