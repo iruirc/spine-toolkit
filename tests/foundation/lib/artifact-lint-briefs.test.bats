@@ -85,12 +85,22 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
   f="$(grep -F 'const PLAN_QUESTIONS = ' "$ROOT/workflow-src/prelude.js")"
   s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
   for t in '**Waits for answer:**' '**Plan again:**' 'the next free number' 'the recommended option' \
-           'A logged deferral is no answer'; do
+           'only a question that waits for an answer' 'before the number and without bold' '- [RESOLVED] Q1. …' \
+           'a line left with no number is removed' 'the last one counts' 'deferral is no answer'; do
     grep -qF -- "$t" <<<"$f" || { echo "PLAN_QUESTIONS does not carry: $t"; return 1; }
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done
   for p in feature bug refactor test epic; do
     grep -F -A14 -e '- **Plan** —' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF '`**Waits for answer:**`' || { echo "workflow-$p"; return 1; }
+  done
+}
+
+@test "a repeated epic Plan keeps the step folders, returns every step and skips the unneeded one" {
+  b="$(stage_brief epic Plan)"
+  s="$(grep -F 'this is a repeated Plan' "$ROOT/skills/workflow-epic/SKILL.md")"
+  for t in 'is not created again' 'existing ones included' 'except an existing step the user typed QUICK' 'is not deleted' 'SKIPPED'; do
+    grep -qF -- "$t" <<<"$b" || { echo "the epic Plan brief does not carry: $t"; return 1; }
+    grep -qF -- "$t" <<<"$s" || { echo "workflow-epic does not carry: $t"; return 1; }
   done
 }
 
