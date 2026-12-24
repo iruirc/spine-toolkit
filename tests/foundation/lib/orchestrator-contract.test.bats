@@ -911,6 +911,42 @@ section() {
   done
 }
 
+@test "the documents commit hides first, does not ask in auto, and reports what stayed on disk" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  hide="$(grep -bo 'evidence.sh hide <task dir>' <<<"$docs" | head -1 | cut -d: -f1)"
+  foreign="$(grep -bo 'stage-leftovers.sh foreign' <<<"$docs" | head -1 | cut -d: -f1)"
+  [ -n "$hide" ] && [ "$hide" -lt "$foreign" ] || { echo "hide does not come before foreign"; return 1; }
+  for t in 'In `auto` there is no question' '`task_docs_auto_blocked`' 'Exit 2 of `hide` stops the commit'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'evidence.sh local <task dir>' 'after `clean`' 'at `keep` too' '`evidence_local_setting`' '`evidence_local_rule`' \
+           '`task_local_path`' '`task_local_uncommitted`' 'stops nothing'; do
+    grep -qF -- "$t" <<<"$loc" || { echo "the disk-only paragraph does not say: $t"; return 1; }
+  done
+  for key in evidence_local_setting evidence_local_rule task_local_path task_local_uncommitted task_docs_auto_blocked \
+             local_reason_unmarked local_reason_secret local_reason_unlisted local_reason_changed local_reason_other; do
+    for l in en ru; do grep -qx "## $key" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md has no $key"; return 1; }; done
+  done
+}
+
+# The settings that stop clean do not stop the report, and one odd name stops the whole commit in auto.
+@test "a quoted path in auto stops the commit, and the disk-only report does not depend on the cleanup" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'at least one path is in double quotes, make no commit' 'exclude nothing and remove nothing'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+  drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'Stop when `hide` exited 2' 'made no commit over a path in double quotes'; do
+    grep -qF -- "$t" <<<"$drafts" || { echo "the drafts paragraph does not say: $t"; return 1; }
+  done
+  ! grep -qF 'the files git did not take' <<<"$drafts" || { echo "clean is still said to remove every file git did not take"; return 1; }
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'a REVIEW that is still open' 'outside git or ignored' '`local_reason_<reason>`' 'in one call'; do
+    grep -qF -- "$t" <<<"$loc" || { echo "the disk-only paragraph does not say: $t"; return 1; }
+  done
+}
+
 @test "the end-of-task driver check names both spellings of REVIEW's auto-move stage" {
   grep -qF '`AutoMove` or `Auto-move`' "$SKILL"
 }

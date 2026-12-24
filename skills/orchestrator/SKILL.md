@@ -253,19 +253,35 @@ a repository of its own, the project's `.gitignore` listing it does not reach th
 no reason to skip — the commit goes there. No stage decides the folder is ignored; `Done.md` does not
 say so, and this commit runs whatever it says.
 
-A folder that is committed is checked first. With `X` for `-- . ':(exclude,glob)**/Run.json'`, run
+A folder that is committed is prepared and checked before the commit. First run
+`<core root>/scripts/evidence.sh hide <task dir>`: it hides from git the evidence files that
+`[EVIDENCE_COMMIT]` keeps out of the commit, and reads that setting itself. Exit 2 of `hide` stops the commit
+and is announced as is: `foreign` is not run. On exit 0 go on: its `hidden files=<n>` line is not reported, and
+what it printed on stderr, such as a file it could not hide, is passed on to the owner as is.
+
+Then, with `X` for `-- . ':(exclude,glob)**/Run.json'`, run
 `<core root>/scripts/stage-leftovers.sh foreign <task dir>`: it prints `foreign path=<path>` for each
 file the commit would add that the task folder may not hold — a log, a long-run sidecar, anything
 outside the allowlist the script names.
 In an evidence folder and in `Attachments/` it asks `<core root>/scripts/evidence.sh check`, and a file that `check` names is foreign: a log that is no scrubbed excerpt, a
-screenshot not kept with `keep-image`, a text attachment with a secret in it. On exit 1 report each line with key `task_docs_foreign_file`
+screenshot not kept with `keep-image`, a text attachment with a secret in it. On exit 1 what follows depends on
+`mode`, the run's resolved `[WORKFLOW_MODE]`.
+
+In `manual`, report each line with key `task_docs_foreign_file`
 (`{path}`), except a line whose path has the component `Attachments`: that one is reported with key
-`task_docs_attachment_secret` (`{path}`), because the only reason `foreign` names an attachment is a secret in it. The question and its options stay as they are. Then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
+`task_docs_attachment_secret` (`{path}`), because the only reason `foreign` names an attachment is a secret in it. Then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
 and with the suffix `auq_stage_recovery_recommended_suffix`, appends `':(exclude,literal)<path>'` to
 `X` for each path and leaves the files on disk; `task_docs_foreign_option_remove` runs `rm -f` on
-them, then commits; `task_docs_foreign_option_commit_all` commits with `X` as it was. Exit 2 stops the
-commit and is announced as is. A path in double quotes is one whose name holds a control character,
-quoted as git quotes it: it is shown, never removed and never excluded, and `foreign` reports it again
+them, then commits; `task_docs_foreign_option_commit_all` commits with `X` as it was.
+
+In `auto` there is no question and none of the messages above. When no path is in double quotes, append
+`':(exclude,literal)<path>'` to `X` for each path, one that ends in `/` included, leave the files on disk and
+go on to the commit; **What stayed on disk only.** names them in the final report. When at least one path is
+in double quotes, make no commit: report each path in double quotes with key `task_docs_auto_blocked`
+(`{path}`), and exclude nothing and remove nothing, the paths without quotes included.
+
+In both modes, exit 2 of `foreign` stops the commit and is announced as is. A path in double quotes is one
+whose name holds a control character, quoted as git quotes it: it is shown, never removed and never excluded, and `foreign` reports it again
 until someone renames it. A path that ends in `/` is a folder holding a repository of its own: it is
 excluded like any path, but never removed — it may hold work pushed nowhere. When
 `<tasks_root>/_calibration` exists, `git -C <task dir> rev-parse --show-toplevel` prints what
@@ -286,12 +302,14 @@ after `->`. When `D`'s toplevel equals the task folder's, append to `X` the abso
 file. When it differs, and the list is not empty, announce `info_directions_uncommitted` (`{paths}`, those
 files) and commit nothing there. When `D` is in no git repository, announce it with `{paths}` = `D`. An
 empty list announces nothing. An epic's commit holds its step
-folders, and its `foreign` runs once, on the epic's folder, its steps included.
+folders, and its `hide` and its `foreign` run once each, on the epic's folder, its steps included.
 
 **The task's evidence drafts.** Once the task is finished and its documents are in git, the orchestrator
-removes from the task's evidence folders the files git did not take. The command deletes for good, so go
-through the steps in this order; a step that says stop ends it with no `clean`, and nothing is reported
-unless the step says so. `<task dir>` is the folder as the run leaves it.
+removes the drafts from the task's evidence folders: every file in `raw/` and, outside `raw/`, a log that is no
+scrubbed excerpt and a screenshot not kept with `keep-image`, each only when git ignores it. Every other file
+stays, whether git holds it or not: the documents may cite it. The command deletes for good, so go through the
+steps in this order; a step that says stop ends these steps with no `clean`, and nothing is reported unless
+the step says so. **What stayed on disk only.** below has a condition of its own. `<task dir>` is the folder as the run leaves it.
 
 1. **The setting.** `evidence_cleanup` is read from the `resolve-settings.sh json` run of Resolution, as
    `questions_dialog` is. At `done`, go on. At `keep`, stop.
@@ -307,8 +325,9 @@ unless the step says so. `<task dir>` is the folder as the run leaves it.
 3. **A folder no commit takes.** When the folder is outside git or ignored, the case
    `info_task_docs_uncommitted` names, stop.
 4. **The commit.** Right after the commit above, go on only when the task's documents are in git: the commit
-   was made, or had nothing to commit because the documents were already there. Stop when `foreign` stopped
-   the commit with exit 2, and when the commit failed. A `git add` that failed, and a `git commit` that exits
+   was made, or had nothing to commit because the documents were already there. Stop when `hide` exited 2,
+   when `foreign` stopped the commit with exit 2, when `auto` made no commit over a path in double quotes, and
+   when the commit failed. A `git add` that failed, and a `git commit` that exits
    with any code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the
    commit and when there is nothing to commit; tell them apart with
    `git -C <task dir> diff --cached --quiet X`, run after the commit. Exit 0 means nothing is staged, so there
@@ -327,6 +346,33 @@ unless the step says so. `<task dir>` is the folder as the run leaves it.
    - When it printed nothing, on stdout or stderr, say nothing.
 
    A failed `clean` stops nothing: the run goes on.
+
+**What stayed on disk only.** The documents may link to files no commit took, so the final report names them.
+Whether this runs depends on one thing: the documents are in git by the test of step 4 above. Make that test
+even when step 1 or step 2 stopped first, so this runs in every profile, for a REVIEW that is still open and
+at `keep` too. It does not run when the commit was stopped or failed, nor for a folder outside git or ignored.
+Run `<core root>/scripts/evidence.sh local <task dir>` after `clean`, or, when a step stopped before `clean`,
+where `clean` would have run. For an epic, run it in one call on the epic's folder: that covers its steps.
+
+It prints one line per entry. In the final report, after the lines about `clean`, give one line for each:
+
+| Printed line | Key |
+|---|---|
+| `local evidence files=<n> by=setting` | `evidence_local_setting` (`{files}`) |
+| `local evidence files=<n> by=<rule>` | `evidence_local_rule` (`{files}`, `{rule}`) |
+| `local path=<path> by=uncommitted reason=<reason>` | `task_local_uncommitted` (`{path}`, `{reason}`) |
+| `local path=<path> by=<rule>` | `task_local_path` (`{path}`, `{rule}`) |
+
+A path and a rule may hold spaces and `=`, so do not split a line at spaces. A line that ends in
+` by=uncommitted reason=<reason>`, where `<reason>` is one word, is the third kind: ` reason=` is its last
+field, and the path is everything between `local path=` and that ending. In every other line the first ` by=`
+separates the count or the path from the cause, and `{rule}` is everything after it. A path or a rule in
+double quotes is shown as printed, quotes included. `{reason}` is the text of key `local_reason_<reason>`:
+`local_reason_unmarked`, `local_reason_secret`, `local_reason_unlisted`, `local_reason_changed` or
+`local_reason_other`.
+
+When it printed nothing, say nothing. Exit 2 is reported with what it printed on stderr, as is, and stops
+nothing: the run goes on.
 
 ## Routing
 
