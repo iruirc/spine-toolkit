@@ -937,7 +937,7 @@ section() {
     grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
   done
   drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
-  for t in 'Stop when `hide` exited 2' 'made no commit over a path in double quotes'; do
+  for t in 'Stop when `hide` exited 2' 'or a path in double quotes'; do
     grep -qF -- "$t" <<<"$drafts" || { echo "the drafts paragraph does not say: $t"; return 1; }
   done
   ! grep -qF 'the files git did not take' <<<"$drafts" || { echo "clean is still said to remove every file git did not take"; return 1; }
@@ -963,12 +963,12 @@ section() {
 @test "the documents commit clears the index, gives hide the run's value and looks again after a deletion" {
   docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
   at() { grep -bo -F -- "$1" <<<"$docs" | head -1 | cut -d: -f1; }
-  ignored="$(at 'check-ignore -q .')"; staged="$(at 'git -C <task dir> diff --cached --quiet -- .')"
+  ignored="$(at 'check-ignore -q .')"
   reset="$(at 'git -C <task dir> reset -q -- .')"; hide="$(at 'evidence.sh hide <task dir>')"
-  [ -n "$ignored" ] && [ -n "$staged" ] && [ -n "$reset" ] && [ -n "$hide" ] \
-    && [ "$ignored" -lt "$staged" ] && [ "$staged" -lt "$reset" ] && [ "$reset" -lt "$hide" ] \
-    || { echo "checks, diff, reset, hide stand at: $ignored, $staged, $reset, $hide"; return 1; }
-  for t in 'Exit 0 means nothing is staged there: run no reset' 'On any other exit, or when the reset fails, make no commit' \
+  [ -n "$ignored" ] && [ -n "$reset" ] && [ -n "$hide" ] && [ "$ignored" -lt "$reset" ] && [ "$reset" -lt "$hide" ] \
+    || { echo "checks, reset, hide stand at: $ignored, $reset, $hide"; return 1; }
+  ! grep -qF 'diff --cached --quiet -- .' <<<"$docs" || { echo "the reset still waits for a check git add -N passes"; return 1; }
+  for t in 'every time, whatever is staged' 'When the reset fails, make no commit' \
            '`sources.evidence_commit` in the `resolve-settings.sh json` output of Resolution is `run`' '`--set evidence_commit=<value>`' \
            'an `[EVIDENCE_COMMIT]` line of a `Task.md` that gave no value' 'runs `rm -f` on them, then `hide` and `foreign` again' \
            'ask again'; do
@@ -976,7 +976,19 @@ section() {
   done
   ! grep -qF 'reads that setting itself' <<<"$docs" || { echo "hide is still said to read the setting itself"; return 1; }
   drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
-  grep -qF 'when the `diff` or the `reset` before it failed' <<<"$drafts" || { echo "a failed reset does not stop clean"; return 1; }
+  grep -qF 'when the `reset` before it failed' <<<"$drafts" || { echo "a failed reset does not stop clean"; return 1; }
+}
+
+@test "a file git holds in another spelling stops the documents commit" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in '`foreign blocked reason=<reason> path=<path>`' 'With a `foreign blocked` line or a path in double quotes in the list' \
+           'there is a `foreign blocked` line or at least one path is in double quotes, make no commit' \
+           'made no commit over a `foreign blocked` line or a path in double quotes'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the skill does not say: $t"; return 1; }
+  done
+  for l in en ru; do
+    grep -A1 -x '## task_docs_blocked_spelling' "$ROOT/skills/orchestrator/locales/$l.md" | grep -F '{path}' | grep -qF '{reason}' || { echo "$l"; return 1; }
+  done
 }
 
 @test "a rule that hides many files of a task is reported by count" {
@@ -998,7 +1010,7 @@ section() {
   docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
   for t in '`foreign tracked reason=<reason> path=<path>`' '`task_docs_changed_file` (`{path}`, `{reason}`)' \
            'only the files of the `foreign path=` lines' 'is not offered when no line names a file it may delete' \
-           'With a path in double quotes in the list, `task_docs_foreign_option_exclude` makes no commit'; do
+           'a path in double quotes in the list, `task_docs_foreign_option_exclude` makes no commit'; do
     grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
   done
   loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"

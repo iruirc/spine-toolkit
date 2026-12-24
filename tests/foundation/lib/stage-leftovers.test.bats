@@ -930,6 +930,40 @@ foreign tracked reason=secret path=validation-evidence/t/écran app.log" ] || { 
   [ "$status" -eq 1 ] && [ "$output" = "foreign tracked reason=secret path=Attachments/a b.txt" ] || { echo "$status $output"; return 1; }
 }
 
+# One file git knows by two spellings of its name: the index holds the one it was committed with, and after
+# core.precomposeunicode changed git reads the other from the disk. twice <before> <now> commits, then changes it.
+twice() {
+  cd "$T"; rm -rf "$T/repo"; tracked_task
+  NFC="$(printf 'caf\303\251.txt')"; NFD="$(printf 'cafe\314\201.txt')"
+  printf 'password=FAKE1\n' >"$EVT/Attachments/$NFD"
+  [ -e "$EVT/Attachments/$NFC" ] || skip "the disk tells the two spellings apart"
+  G config core.precomposeunicode "$1"; G add -A; G commit -qm two; G config core.precomposeunicode "$2"
+  G ls-files --others | grep -q . || skip "this git does not compose names"
+}
+
+@test "foreign blocks the commit over a changed file git holds in another spelling, both ways" {
+  twice false true; printf 'password=FAKE2\n' >"$EVT/Attachments/$NFD"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign blocked reason=secret path=Attachments/$NFD" ] || { echo "$status $output"; return 1; }
+  # A line of .gitignore that hides the second name does not make the first one excludable.
+  printf '%s\n' "$NFC" >"$T/repo/.git/info/exclude"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign blocked reason=secret path=Attachments/$NFD" ] || { echo "$status $output"; return 1; }
+  twice true false; printf 'password=FAKE2\n' >"$EVT/Attachments/$NFD"
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 1 ] && [ "$output" = "foreign blocked reason=secret path=Attachments/$NFC" ] || { echo "$status $output"; return 1; }
+}
+
+# The answer that deletes takes the `foreign path=` lines: this file is the committed one.
+@test "foreign never calls new an unchanged file git holds in another spelling" {
+  twice false true
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+  twice true false
+  run "$SL" foreign "$EVT"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
 @test "foreign works in a repository without a commit" {
   mkdir -p "$T/fresh/Attachments"; git init -q "$T/fresh"; : >"$T/fresh/Task.md"
   cp "$ROOT/tests/foundation/fixtures/evidence/SPINE.md" "$T/fresh/SPINE.md"; printf 'password=FAKE1\n' >"$T/fresh/Attachments/a.txt"
