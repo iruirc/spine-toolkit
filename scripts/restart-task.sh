@@ -19,7 +19,8 @@ set -euo pipefail
 #
 # Profiles are the upper-case names, stages those of the profile's workflow.
 #
-# Exit: 0 done, 2 wrong usage, an unknown profile, a stage the profile does not have, no such folder.
-# On 2 nothing changes.
+# Exit: 0 done, 2 wrong usage, an unknown profile, a stage the profile does not have, no such folder,
+# or an error of the system. On 2 nothing changes, with one exception: after an error of the system
+# during archive some files may have moved, and their paths are the lines already printed.
 
 exec python3 -I "$(dirname "$0")/lib/restart_task.py" "$@"

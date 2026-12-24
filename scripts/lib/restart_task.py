@@ -60,19 +60,29 @@ def _tables(lines):
         yield table
 
 
+def _leading_icon(cell):
+    """The phase icon a cell starts with, alone or followed by whitespace; None otherwise."""
+    m = ICON_RE.match(cell)
+    if m and (m.end() == len(cell) or cell[m.end()].isspace()):
+        return m.group(0)
+    return None
+
+
 def _row(index, line):
-    """The Row of a table line, or None when no cell of it is a phase icon."""
-    cells = [c.strip() for c in CELL_SPLIT_RE.split(line.strip().strip('|'))]
-    bare = [c.replace('**', '').replace('`', '').strip() for c in cells]
-    icon = next((c for c in bare if ICON_RE.fullmatch(c)), None)
-    if icon is None:
+    """The Row of a table line, or None when no cell of it gives a status. The status cell is a
+    cell that is a phase icon alone, else the first that starts with one and goes on with words."""
+    cells = [c.replace('**', '').replace('`', '').strip()
+             for c in CELL_SPLIT_RE.split(line.strip().strip('|'))]
+    found = [(i, icon) for i, icon in enumerate(map(_leading_icon, cells)) if icon]
+    if not found:
         return None
-    name = next((c for c in bare if not ICON_RE.fullmatch(c)), '')
+    status, icon = next((f for f in found if cells[f[0]] == f[1]), found[0])
+    name = next((c for i, c in enumerate(cells) if i != status and not ICON_RE.fullmatch(c)), '')
     return Row(index, re.sub(r'^Phase\s+', '', name), icon)
 
 
 def progress(lines):
-    """The phase rows of the first table outside code blocks that has a phase icon in a cell."""
+    """The phase rows of the first table outside code blocks that has a row with a status cell."""
     for table in _tables(lines):
         rows = [row for row in (_row(index, line) for index, line in table) if row]
         if rows:
@@ -89,7 +99,8 @@ def _free_path(folder, name, stamp):
 
 
 def archive(task_dir, profile, start):
-    """Archives the documents of the stages from `start` on and returns the new paths."""
+    """Archives the documents of the stages from `start` on; yields each new path once its file
+    is there, so that an error midway leaves the caller the list of what did move."""
     stages = STAGES[profile][STAGES[profile].index(start):]
     names = []
     for stage in reversed(stages):
@@ -111,7 +122,7 @@ def archive(task_dir, profile, start):
             shutil.copyfile(source, target)
         else:
             os.rename(source, target)
-    return [target for _, _, target in moves]
+        yield target
 
 
 def landed(task_dir):
@@ -141,13 +152,17 @@ def main(argv):
     task_dir = os.path.abspath(args.task_dir)
     if not os.path.isdir(task_dir):
         parser.error('no such task folder: %s' % args.task_dir)
-    if args.command == 'landed':
-        print('true' if landed(task_dir) else 'false')
-        return 0
-    if args.start not in STAGES[args.profile]:
+    if args.command == 'archive' and args.start not in STAGES[args.profile]:
         parser.error('%s has no stage %s' % (args.profile, args.start))
-    for path in archive(task_dir, args.profile, args.start):
-        print(path)
+    try:
+        if args.command == 'landed':
+            print('true' if landed(task_dir) else 'false')
+        else:
+            for path in archive(task_dir, args.profile, args.start):
+                print(path)
+    except OSError as err:
+        print('%s: %s' % (parser.prog, err), file=sys.stderr)
+        return 2
     return 0
 
 
