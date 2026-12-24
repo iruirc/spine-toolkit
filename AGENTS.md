@@ -28,7 +28,7 @@ en
 - `workflows/` — one `profile-*.js` orchestration script per profile
 - `workflow-src/` — `prelude.js`, the prelude every `profile-*.js` shares; edit it here, then
   `scripts/sync-workflow-prelude.sh`
-- there is no `commands/`: every slash command is a skill of its own, `/spine-toolkit:<name>`.
+- there is no commands folder: every slash command is a skill of its own, `/spine-toolkit:<name>`.
   `task-run`, `task-continue`, `task-redo` and `task-restart` are thin entries into the orchestrator:
   their descriptions carry no trigger phrases, so a request in plain words goes to the orchestrator
 - `conventions/` — `i18n.md`, `stage-dispatch.md`, `platform-contract.md`, `driver-contract.md`,
@@ -64,7 +64,7 @@ en
 - Adding a skill with user-facing strings: include both locale files; the body must carry a
   `## Language Resolution` section naming the config that skill reads (the standard steps in
   `conventions/i18n.md` for a skill that runs inside a project root).
-- Adding a slash command: add a skill, never a `commands/<name>.md`. A skill is already the slash
+- Adding a slash command: add a skill, never a command file. A skill is already the slash
   command `/spine-toolkit:<name>`, and Codex sees it too; a command file beside a skill of the same
   name takes the name, and the Skill tool then loads the command's one line instead of the skill's
   instructions. Its arguments are described in its body, not in an `argument-hint:`,
