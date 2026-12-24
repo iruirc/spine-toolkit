@@ -45,7 +45,7 @@ section() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$1"; }
   grep -qF '5.6. Record the base, pick the review base and compute the validation ranges' <<<"$r" || { echo "no step 5.6"; return 1; }
   for f in 'task-ranges.sh" record <task dir>' 'task-ranges.sh" since <task dir> --action <action>' 'review_since := ""' \
            'ranges <task dir> --since done' 'info_catch_up_nothing' 'never from the previous contract' \
-           'action=catch-up                → start at Validation' 'no phase of its progress table is marked'; do
+           'action=catch-up                → start at Validation' 'restart-task.sh" landed <task dir>'; do
     grep -qF -- "$f" <<<"$r" || { echo "step 5/5.6 lost: $f"; return 1; }
   done
   for f in 'reviewed if action=fix-review' 'rerun with --since base' '--since <since>'; do

@@ -11,7 +11,7 @@ setup() {
 
 @test "the orchestrator dispatches QUICK and detects its state" {
   grep -qxF '| QUICK | `workflows/profile-quick.js` | `spine-toolkit:workflow-quick` |' "$SKILL" || { echo "no Dispatch row"; return 1; }
-  grep -qF '| QUICK | first phase not `✅` |' "$SKILL" || { echo "no State Detection row"; return 1; }
+  grep -qF '| QUICK | first phase neither `✅` nor `⏭️` |' "$SKILL" || { echo "no State Detection row"; return 1; }
   grep -qF 'QUICK: `Edit`, which finishes an existing `Plan.md` rather than writing one' "$SKILL" || { echo "no unparseable-plan entry"; return 1; }
   for s in 'For FEATURE, BUG, REFACTOR, TEST and QUICK, first run' '(Fix / Execute / Refactor / Write / Edit), forward' \
            '(FEATURE, BUG, REFACTOR, TEST, QUICK only;' '(Execute / Fix / Refactor / Write / Edit),' 'FEATURE, BUG, REFACTOR, TEST and QUICK. In `auto` the findings'; do
@@ -134,5 +134,5 @@ setup() {
 }
 
 @test "a QUICK rerun resumes at Edit when its phase is still open, not only when it is unstarted" {
-  grep -qxF '| QUICK | first phase not `✅` | n/a | n/a | n/a | `Edit` |' "$ROOT/skills/orchestrator/SKILL.md" || { echo "State Detection skips a 🔵 Edit phase"; return 1; }
+  grep -qxF '| QUICK | first phase neither `✅` nor `⏭️` | n/a | n/a | n/a | `Edit` |' "$ROOT/skills/orchestrator/SKILL.md" || { echo "State Detection skips a 🔵 Edit phase"; return 1; }
 }

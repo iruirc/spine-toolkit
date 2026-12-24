@@ -10,9 +10,11 @@ Activate `spine-toolkit:orchestrator` with action=restart, and pass on what the 
 Arguments: `<id> <stage> | <id> --full`
 
 - First token — task_id (required)
-- `<id> <stage>` → start_stage = <stage>, stage_scope=forward (archives stage and all subsequent)
-- `<id> --full` → action=restart-full, stage_scope=all (full reset, archives ALL artifacts including Done.md)
+- `<id> <stage>` → start_stage = <stage>, stage_scope=forward (moves the documents of the stage and all subsequent ones into `_archive/`; from a stage that writes code, `Plan.md` is copied and its phases go back to waiting; the steps of an epic do not change)
+- `<id> --full` → action=restart-full, stage_scope=all (full reset, moves the document of every stage, Done.md included)
 
 If task_id is missing — print the orchestrator's `error_no_task_id` localized string and stop: do not look for a task to run.
 
-In manual mode — structured confirmation before archiving. For `--full` an additional confirmation if the task is in DONE/.
+The code and its commits stay.
+
+In manual mode — one structured confirmation before archiving, for a task in DONE/ too.

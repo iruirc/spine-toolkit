@@ -57,7 +57,8 @@ Bilingual triggers are listed in the frontmatter `description:`. The skill is in
       - The phase progress table (status icons: `conventions/status-icons.md`).
       - Count: completed ✅ / in progress 🔵 / pending ⚪ / other.
       - Resume point: the first 🔵 phase, otherwise the first ⚪.
-      - Inside the phase, find the first unticked checkbox `- [ ]` and extract its label (text after the checkbox) for the Resume field.
+      - Inside the phase, find the first unticked checkbox `- [ ]` and extract its label (text after the checkbox) for the Resume field,
+        passing over an item of a `Review fixes <n>` section with a line that starts with `→` or `⏭️` under it: it is already decided.
       - If the progress table is missing or unparseable → see Edge cases.
       Render the card using key `card_active_template` with placeholders {task_id}, {profile}, {mode}, {done}, {total}, {in_progress}, {pending}, {stage}, {phase}, {resume}, {artifacts}.
    e. If only Research.md exists (no Plan.md) → the Plan stage has not yet run;

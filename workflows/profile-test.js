@@ -337,16 +337,12 @@ const noBaseSet = 'count that repository as changed and say so under ## Scope'
 const QUESTION_FORMAT = 'Open questions follow rule 5 of the spine-toolkit:task-documents skill: a question is a list item opening with its ID, written under a heading that begins "Open Questions" in English at any [LANG]; its options are the nested items under it, and with two or more exactly one carries "(recommended)" or "(recommended — <why>)"; who decides and by which stage goes into the question line itself. A question of "Open Questions" or "Known unknowns" with no options is a defect: the readability lint and the open-questions gate report it as "options absent". Questions to the designer or the backend may go without options; a proposed answer to one is an option marked \"(recommended)\", never text in the question line, which the lint and the gate report as \"options in the question line\". For example:\n\n```markdown\n## Open Questions\n\n- Q1. Should checkout refuse an expired promo code instead of warning? Decided by the owner at Diagnose.\n  - Refuse (recommended — the warning lets an order through at the wrong price)\n  - Keep the warning\n```'
 // What the Plan stage is told about the plan's own questions.
 const PLAN_QUESTIONS = 'The plan\'s own questions. A newly raised question under "Open Questions" is only one that waits for an answer; an answered or deferred one stays there with its mark. A decision already taken goes to Questions.md, and a change to the plan is made in the plan. Write the plan for the recommended option of each open question. A new question takes the next free number across the task\'s documents and the log of Questions.md; a question carried over from another document keeps its number and its [RESOLVED] or [DEFERRED] mark, and one still open there that a phase waits for is carried over. A mark opens the item, before the number and without bold: "- [RESOLVED] Q1. …". A phase that cannot start without an answer has, in its detail section, a line of its own "**Waits for answer:** Q1, Q3" with the numbers only, in English at any [LANG]; no other phase has one. When Questions.md already holds the owner\'s answers, put each into the plan: its question stays, marked [RESOLVED], its number leaves every "**Waits for answer:**" line, a line left with no number is removed, and so is every "**Plan again:**" line of the plan, under a question or under the estimation conditions table. When the log holds several entries for one question, the last one counts. A last entry that is a deferral is no answer: its question stays [DEFERRED] and keeps its number in the "**Waits for answer:**" line.'
-// What the Plan stage does with a plan that is already there. A restart runs the code stage again, and that
-// stage skips a phase marked ✅, so its plan starts over; an epic's steps are tasks with a state of their own.
-// A Plan repeated after an answer comes with action continue, even inside a restart (orchestrator, Gating).
-const PLAN_EXISTING = !['restart', 'restart-full'].includes(A.action)
-  ? 'When Plan.md already exists, revise it in place. A phase marked ✅ or 🔵 keeps its row, id, mark and ticked items. What an answer changes in it becomes a new phase. A redo of Plan follows this same rule, since the code of a marked phase is still committed.'
-  : `This run is a restart: write Plan.md anew, even when one is there. ${
-      PROFILE === 'EPIC'
-        ? 'A step whose folder exists keeps its row, with the state its Task.md gives.'
-        : 'It starts with every phase ⚪ and every checkbox empty, whatever the earlier plan marked, since the code stage runs all of them again.'
-    } The earlier plan is in ${DIR}/_archive/.`
+// What the Plan stage does with a plan that is already there. The file decides, never the action: a restart
+// moves the old plan to _archive/ before the dispatch (scripts/restart-task.sh), so a plan still in the task
+// folder belongs to this pass. An epic's steps are tasks with a state of their own.
+const PLAN_EXISTING = `When Plan.md already exists, revise it in place. A phase marked ✅ or 🔵 keeps its row, id, mark and ticked items, since its code is still committed. What an answer changes in it becomes a new phase. When there is no Plan.md, write it new, every phase ⚪; an earlier plan, if any, is in ${DIR}/_archive/.${
+  PROFILE === 'EPIC' ? ' A step whose folder exists keeps its row in both cases, with the state its Task.md gives.' : ''
+}`
 // The format of a finding's recommendation in a Review brief.
 const FINDING_FORMAT = 'A finding\'s recommendation is written so that a choice is never left in prose: when it offers several different fixes, it lists them under the line **Ways:**, each one a plain list item, exactly one ending in "(recommended)"; when the choice is between making one change and leaving the finding as it is, it carries no **Ways:** but one line **Not now:**, saying what to change and when. When it names no change at all, it carries one line **Leave as is:** with the reason, only under Minor: a Critical or Major finding says what to change. A remark that harms no one is not a finding: write it as a line under ## Scope. A choice written in prose ("either ... or") is a defect: the readability lint reports it as "finding-ways: ways in prose". For example, a finding that leaves the change for later:\n\n```markdown\n- **Not now:** leave it until the discount config lands; then check that every key of `DISCOUNTS` is in `CAMPAIGNS`.\n```'
 // Review is not finished while fix-choice.sh list cannot read Review.md: a finding without an id, or a
@@ -447,13 +443,13 @@ const PLAN = {
     ...ARTIFACT.properties,
     phases: {
       type: 'array',
-      description: 'phases of Plan.md in order, excluding any already marked done',
+      description: 'phases of Plan.md in order, excluding any already marked done or skipped; when the brief asks for one phase by its id, that phase alone, whatever its mark',
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['id', 'title', 'kind'],
         properties: {
-          id: { type: 'string' },
+          id: { type: 'string', description: 'the id alone, as 2.3 or R1, without a word such as Phase' },
           title: { type: 'string' },
           kind: { type: 'string', enum: ['code', 'test'], description: 'test for a phase that only adds or changes tests' },
         },
@@ -471,6 +467,7 @@ const PHASE = {
     ok: { type: 'boolean' },
     phase_id: { type: 'string' },
     committed: { type: 'boolean' },
+    already_done: { type: 'boolean', description: 'true when the code already did what every item of the phase says, all of it is committed and its checks passed; never in fix-review' },
     commit_subject: { type: 'string' },
     summary: { type: 'string' },
     directive_declined: DECLINED,
@@ -682,21 +679,33 @@ const tuning = (role, kind) => {
 
 // Entering at an implementation stage means no Plan stage ran in this invocation, so the phase
 // list has to be read back off disk — the script itself cannot see Plan.md.
+// redo with a start_phase names the one phase to run; under any other action start_phase is where to start.
+const REDO_PHASE = A.action === 'redo' && !!A.start_phase
 const readPlan = (stage, role) =>
   agent(
     brief(
       stage,
-      `Read ${DIR}/Plan.md and return its phases in order. Skip every phase already marked ✅ in the top-level table${A.start_phase ? `, and start from phase ${A.start_phase}` : ''}. Mark a phase kind test only when it adds or changes tests and nothing else. Change nothing on disk.`,
+      `Read ${DIR}/Plan.md and return its phases in order. ${
+        REDO_PHASE
+          ? `Return phase ${A.start_phase} alone, whatever its mark in the top-level table; when the table has no such phase, return an empty list`
+          : `Skip every phase already marked ✅ or ⏭️ in the top-level table${A.start_phase ? `, and start from phase ${A.start_phase}` : ''}`
+      }. Mark a phase kind test only when it adds or changes tests and nothing else. Change nothing on disk.`,
     ),
     { label: `${stage.toLowerCase()}:read-plan`, phase: stage, agentType: A.agents[role], schema: PLAN, ...tuning(role, 'mechanical') },
   )
 
+// An id may come with the word Phase before it, from the reader or from the contract; the word is no part of it.
+const phaseId = (id) => String(id).trim().replace(/^phase\s+/i, '')
+const isStartPhase = (p) => phaseId(p.id) === phaseId(A.start_phase)
+
 // start_phase is an entry point, not a hint: the read-plan agent is free to return an earlier
 // phase anyway, so the cut has to happen here. An id the list does not carry is usually one
-// already marked done, hence run-them-all rather than stop — but never silently.
+// already marked done or skipped, hence run-them-all rather than stop — but never silently. A redo
+// runs the named phase alone, and unlistedPhase has stopped the stage when there is none.
 const fromStartPhase = (phases) => {
   if (!A.start_phase) return phases
-  const at = phases.findIndex((p) => String(p.id) === String(A.start_phase))
+  if (REDO_PHASE) return phases.filter((p) => isStartPhase(p))
+  const at = phases.findIndex((p) => isStartPhase(p))
   if (at < 0) {
     log(`start_phase=${A.start_phase} is not among the outstanding phases; running all of them`)
     return phases
@@ -704,6 +713,18 @@ const fromStartPhase = (phases) => {
   if (at > 0) log(`start_phase=${A.start_phase}: skipping ${at} earlier phase(s)`)
   return phases.slice(at)
 }
+// Why a redo of one phase cannot run; empty when it can. The code stage asks before anything else.
+const unlistedPhase = (phases) =>
+  REDO_PHASE && !phases.some((p) => isStartPhase(p)) ? `start_phase "${A.start_phase}" is not a phase of Plan.md` : ''
+
+// A phase run again over code that already matches the plan has nothing to commit. Code an interrupted
+// agent left uncommitted matches the plan too, so the files must be committed as well.
+const ALREADY_DONE = 'When the code already does what every item says and all of it is committed — git status in each repository the phase touches shows no uncommitted change in the files of this phase, the task\'s own documents not counted — change nothing and make no commit: run the checks the **Verification:** line names all the same, tick the items, set the row to ✅ and return ok true, committed false and already_done true. It gets no ran: line: there is no phase commit to name, and Validation runs the module. The Plan.md edits go in with the task\'s next commit. When git status shows such a change, finish the phase as usual: the checks, the ticks, ✅ and the commit.'
+
+// An item of a round the orchestrator has already settled carries its line under it: → R3, → Validation,
+// → Done, ⏭️ left by owner. A round's phase run by the ordinary brief - a redo of R<n>, or a continue after
+// it stopped - would otherwise take the item up, or wait for its tick.
+const DECIDED_ITEMS = 'In a phase R<n>, "Review fixes <n>", an unticked item with a line that starts with → or ⏭️ under it, bare or as a list item (→ R3, → Validation, → Done, ⏭️ left by owner), is already decided: do not work on it and do not tick it. It does not keep the phase from being done: wherever this brief speaks of every item or every checkbox, leave it out.'
 
 // One agent per plan phase, strictly sequential: each phase builds on the previous phase's
 // commit, so fanning these out would corrupt the history rather than speed anything up.
@@ -716,6 +737,7 @@ const runPhases = async (stage, roles, phases, guidance) => {
   }
   log(`${stage}: ${phases.length} phase(s), sequentially`)
   phaseStopReason = null
+  const alreadyDone = []
   for (const ph of phases) {
     const role = roles[ph.kind] || roles.code
     const done = await agent(
@@ -732,7 +754,7 @@ ${guidance}
 
 The commit message is Conventional Commits: "<type>(<scope>): <imperative subject>", plus an optional body explaining WHY. NEVER put the task id, phase number, or ticket number in it — provenance lives in Plan.md, the branch name, and the PR. Full spec in ${core('conventions/commit-messages.md')}; if git log shows this project uses a different convention, follow the project. The same rule governs code comments: no task, phase, epic, or bug reference in production or test code, including assertion and failure message strings.
 
-The phase is not done until every checkbox is ticked AND it is committed. If you cannot get it green, leave the row at 🔵, set committed to false, and say plainly what blocks it.`,
+${FIX_REVIEW ? '' : `${DECIDED_ITEMS}\n\n${ALREADY_DONE}\n\n`}The phase is not done until every checkbox is ticked AND it is committed${FIX_REVIEW ? '' : ', or was already done as above'}. If you cannot get it green, leave the row at 🔵, set committed to false, and say plainly what blocks it.`,
       ),
       { label: `${stage.toLowerCase()}:${ph.id}`, phase: stage, agentType: A.agents[role], schema: PHASE, ...tuning(role, 'stage') },
     )
@@ -756,13 +778,16 @@ The phase is not done until every checkbox is ticked AND it is committed. If you
       result.notes.push(`${stage} left findings unfixed in phase ${ph.id}: ${done.unfixed.join('; ')}`)
       return false
     }
-    if (!done || !done.ok || !done.committed) {
+    // A fix round without code has a rule of its own, so already_done does not count there.
+    const already = !FIX_REVIEW && !!done && !done.committed && done.already_done === true
+    if (!done || !done.ok || !(done.committed || already)) {
       phaseStopReason = (done && done.stop_reason) || null
       result.notes.push(`${stage} stopped at phase ${ph.id}: ${done ? done.summary : 'the agent returned nothing'}`)
       return false
     }
+    if (already) alreadyDone.push(ph.id)
   }
-  return `${phases.length} phase(s) committed`
+  return `${phases.length - alreadyDone.length} phase(s) committed${alreadyDone.length ? `, ${alreadyDone.length} already done: ${alreadyDone.join(', ')}` : ''}`
 }
 
 const WALKTHROUGH_ARTIFACT = {
@@ -1442,6 +1467,9 @@ if (runs('Write')) {
   if (!need('Write', 'tester')) return finish('ask_user')
   if (!plan) plan = FIX_REVIEW ? FIX_PLAN : await readPlan('Write', 'tester')
   if (!plan) return finish('stop', { status: 'error', reason: 'could not read the phase list from Plan.md' })
+  const unlisted = unlistedPhase(plan.phases || [])
+  // gate: phase-not-in-plan
+  if (unlisted) return finish('stop', { status: 'error', reason: unlisted })
 
   const phasesDone = await runPhases(
     'Write',

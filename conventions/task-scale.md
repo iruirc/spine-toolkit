@@ -120,7 +120,7 @@ The offer is made only when all of these hold:
   word, and a QUICK task is `lite` already;
 - the profile is FEATURE, BUG or REFACTOR, the three that have a `lite` run to offer;
 - nothing of the task has run: the action is `run` or `restart-full`, the start is the profile's first
-  stage, and the task folder holds no stage artifact. A task past its first stage is under the ratchet,
+  stage, and the task folder holds no stage artifact, nor one in `_archive/`. A task past its first stage is under the ratchet,
   which only raises;
 - `Task.md` reads as a small task. The signs are qualitative, and none is a count: the change has
   one point, the expected behaviour fits a short list or a table, and it adds no module, no public

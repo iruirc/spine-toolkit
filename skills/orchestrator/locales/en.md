@@ -58,7 +58,41 @@ Profile: `{profile}`, mode: `{mode}`, stack: `{stack}`, start: `{start_stage}`. 
 Stage `{stage}` requires `Research.md` first. Run Research, or use `--skip-research`.
 
 ## error_redo_no_artifact
-Cannot `redo` `{stage}` — its artifact does not exist. Use `run --from {stage}` instead.
+Cannot `redo` `{stage}` — its artifact does not exist. Use `run --from {from}` instead.
+
+## restart_confirm
+Restart {task_id} from {stage}? These documents move to _archive/: {documents}.
+
+## restart_confirm_none
+Restart {task_id} from {stage}? No document leaves the task folder.
+
+## error_restart_no_plan
+Cannot restart from `{stage}` — the task has no `Plan.md`. Start from Plan instead: `run --from Plan`.
+
+## info_restart_archived
+Archived before the restart:
+{paths}
+
+## restart_phases_note
+{phases} phase(s) of the plan go back to waiting and run again over the code that is there. The code and its commits stay.
+
+## restart_rounds_note
+{rounds} follow-up phase(s) `R<n>` leave the plan: Review fixes, or work added after a manual check. Their code stays, and a new Review may raise again a finding you chose to leave.
+
+## restart_skipped_note
+{skipped} skipped phase(s) of the plan stay skipped and do not run. To run one, ask for a redo of that phase by its number.
+
+## restart_epic_note
+Finished steps do not run again: restart each one by its own number.
+
+## redo_stage_confirm
+Redo {stage} of {task_id}? {phases} phase(s) of the plan run again over the code that is there. The code, its commits and the `R<n>` phases stay.
+
+## redo_phase_confirm
+Redo phase {phase} of {task_id}? Only this phase goes back to waiting. The code and its commits stay.
+
+## redo_epic_confirm
+Redo {stage} of epic {task_id}? Its plan, the code and its commits stay.
 
 ## stage_done_prompt
 `{stage}` complete. Continue to next?
@@ -798,6 +832,9 @@ or
 
 ## info_plan_again
 The plan does not take these answers in yet: {ids}. Plan runs again with them.
+
+## info_restart_ask_again
+If the run stops before {stage}, ask for the same restart or redo again: `continue` would pass over the phases already done.
 
 ## info_plan_due
 The plan does not take these answers in yet: {ids}. If you continue, Plan runs again with them, not the next stage.
