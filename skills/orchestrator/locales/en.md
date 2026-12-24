@@ -829,11 +829,44 @@ Delete these files, then commit
 ## task_docs_foreign_option_commit_all
 Commit everything as it is
 
+## task_docs_auto_blocked
+The task's documents were not committed: the name of `{path}` holds a control character, so it cannot be left out safely. Rename the file, then commit the task folder by hand.
+
 ## evidence_cleaned
 Drafts of evidence removed from the task folder: {files} files, {size}. Committed files are in place.
 
 ## evidence_clean_failed
 Drafts of evidence were not removed from the task folder: {reason}.
+
+## evidence_local_setting
+Evidence files left on this disk only, by `[EVIDENCE_COMMIT]`: {files}. Links to them do not open in another clone.
+
+## evidence_local_rule
+Evidence files left on this disk only, hidden by the rule `{rule}`: {files}. Links to them do not open in another clone.
+
+## task_local_rule
+On this disk only, hidden by the rule `{rule}`: {files} entries outside the evidence folders.
+
+## task_local_path
+On this disk only: `{path}`, hidden by the rule `{rule}`.
+
+## task_local_uncommitted
+Not committed, on this disk only: `{path}` ({reason}). Commit it by hand if the task needs it.
+
+## local_reason_unmarked
+the log was not scrubbed of secrets
+
+## local_reason_secret
+it holds what looks like a secret
+
+## local_reason_unlisted
+the screenshot was not reviewed and kept
+
+## local_reason_changed
+the screenshot changed after it was kept
+
+## local_reason_other
+not a task document
 
 ## warn_run_file_tracked
 `{path}` is tracked by git, so it is not your word for this run but a file anyone could have written: it is ignored. Say the settings and the directive again if you meant them.

@@ -911,6 +911,85 @@ section() {
   done
 }
 
+@test "the documents commit hides first, does not ask in auto, and reports what stayed on disk" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  hide="$(grep -bo 'evidence.sh hide <task dir>' <<<"$docs" | head -1 | cut -d: -f1)"
+  foreign="$(grep -bo 'stage-leftovers.sh foreign' <<<"$docs" | head -1 | cut -d: -f1)"
+  [ -n "$hide" ] && [ "$hide" -lt "$foreign" ] || { echo "hide does not come before foreign"; return 1; }
+  for t in 'In `auto` there is no question' '`task_docs_auto_blocked`' 'Exit 2 of `hide` stops the commit'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'evidence.sh local <task dir>' 'after `clean`' 'at `keep` too' '`evidence_local_setting`' '`evidence_local_rule`' \
+           '`task_local_path`' '`task_local_uncommitted`' 'stops nothing'; do
+    grep -qF -- "$t" <<<"$loc" || { echo "the disk-only paragraph does not say: $t"; return 1; }
+  done
+  for key in evidence_local_setting evidence_local_rule task_local_path task_local_uncommitted task_docs_auto_blocked \
+             local_reason_unmarked local_reason_secret local_reason_unlisted local_reason_changed local_reason_other; do
+    for l in en ru; do grep -qx "## $key" "$ROOT/skills/orchestrator/locales/$l.md" || { echo "$l.md has no $key"; return 1; }; done
+  done
+}
+
+# The settings that stop clean do not stop the report, and one odd name stops the whole commit in auto.
+@test "a quoted path in auto stops the commit, and the disk-only report does not depend on the cleanup" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'at least one path is in double quotes, make no commit' 'exclude nothing and remove nothing'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+  drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'Stop when `hide` exited 2' 'made no commit over a path in double quotes'; do
+    grep -qF -- "$t" <<<"$drafts" || { echo "the drafts paragraph does not say: $t"; return 1; }
+  done
+  ! grep -qF 'the files git did not take' <<<"$drafts" || { echo "clean is still said to remove every file git did not take"; return 1; }
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'a REVIEW that is still open' 'outside git or ignored' '`local_reason_<reason>`' 'in one call'; do
+    grep -qF -- "$t" <<<"$loc" || { echo "the disk-only paragraph does not say: $t"; return 1; }
+  done
+}
+
+@test "the disk-only report needs the documents commit, and the blocked commit is finished by hand" {
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  grep -qF 'when this run never came to the documents commit' <<<"$loc" || { echo "the disk-only paragraph runs without the commit"; return 1; }
+  drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  grep -qF 'an ignored `.gitignore`, which goes once nothing is left beside or below it' <<<"$drafts" || { echo "the .gitignore exception is not said"; return 1; }
+  # continue on a finished task does not make the commit again.
+  L="$ROOT/skills/orchestrator/locales"
+  grep -A1 -x '## task_docs_auto_blocked' "$L/en.md" | grep -qF 'Rename the file, then commit the task folder by hand.' || { echo "en"; return 1; }
+  # Both Russian lines end in the same words, "by hand".
+  tail_of() { grep -A1 -x "## $1" "$L/ru.md" | tail -1 | awk '{print $NF}'; }
+  [ -n "$(tail_of task_docs_auto_blocked)" ] && [ "$(tail_of task_docs_auto_blocked)" = "$(tail_of task_local_uncommitted)" ] || { echo "ru"; return 1; }
+}
+
+@test "the documents commit clears the index, gives hide the run's value and looks again after a deletion" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  at() { grep -bo -F -- "$1" <<<"$docs" | head -1 | cut -d: -f1; }
+  ignored="$(at 'check-ignore -q .')"; staged="$(at 'git -C <task dir> diff --cached --quiet -- .')"
+  reset="$(at 'git -C <task dir> reset -q -- .')"; hide="$(at 'evidence.sh hide <task dir>')"
+  [ -n "$ignored" ] && [ -n "$staged" ] && [ -n "$reset" ] && [ -n "$hide" ] \
+    && [ "$ignored" -lt "$staged" ] && [ "$staged" -lt "$reset" ] && [ "$reset" -lt "$hide" ] \
+    || { echo "checks, diff, reset, hide stand at: $ignored, $staged, $reset, $hide"; return 1; }
+  for t in 'Exit 0 means nothing is staged there: run no reset' 'On any other exit, or when the reset fails, make no commit' \
+           '`sources.evidence_commit` in the `resolve-settings.sh json` output of Resolution is `run`' '`--set evidence_commit=<value>`' \
+           'an `[EVIDENCE_COMMIT]` line of a `Task.md` that gave no value' 'runs `rm -f` on them, then `hide` and `foreign` again' \
+           'ask again'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+  ! grep -qF 'reads that setting itself' <<<"$docs" || { echo "hide is still said to read the setting itself"; return 1; }
+  drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  grep -qF 'when the `diff` or the `reset` before it failed' <<<"$drafts" || { echo "a failed reset does not stop clean"; return 1; }
+}
+
+@test "a rule that hides many files of a task is reported by count" {
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"
+  grep -qxF '| `local files=<n> by=<rule>` | `task_local_rule` (`{files}`, `{rule}`) |' <<<"$loc" || { echo "$loc"; return 1; }
+  for l in en ru; do
+    # {files} counts entries: an ignored folder is one.
+    ! grep -A1 -x '## task_local_rule' "$ROOT/skills/orchestrator/locales/$l.md" | grep -qF '{files} files' || { echo "$l says files"; return 1; }
+    text="$(grep -A1 -x '## task_local_rule' "$ROOT/skills/orchestrator/locales/$l.md" | tail -1)"
+    [[ "$text" == *'{files}'* && "$text" == *'`{rule}`'* ]] || { echo "$l: $text"; return 1; }
+  done
+}
+
 @test "the end-of-task driver check names both spellings of REVIEW's auto-move stage" {
   grep -qF '`AutoMove` or `Auto-move`' "$SKILL"
 }

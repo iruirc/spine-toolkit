@@ -215,7 +215,7 @@ map_value() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1
     ! grep -q "^\[$f\]" <<<"$out" || { echo "$f is the default written down, and printed: $out"; return 1; }
   done
   [ "$(grep -c '^\[' <<<"$out")" -eq 2 ] || { echo "$out"; return 1; }
-  grep -qxF '# 32 more at their default' <<<"$out" || { echo "$out"; return 1; }
+  grep -qxF '# 33 more at their default' <<<"$out" || { echo "$out"; return 1; }
 }
 
 @test "a project words-per-sentence equal to the default is not a diff, and --all still names it" {
@@ -2220,4 +2220,45 @@ PY
   for t in 'such as `*.log`' '`kept.txt`' 'does not reach the commit' 'an attachment in `Attachments/` included'; do
     grep -qF -- "$t" <<<"$sec" || { echo "[EVIDENCE_CLEANUP] does not say: $t"; return 1; }
   done
+}
+
+@test "evidence_commit defaults to all, the project sets it, a task wins" {
+  run "$RESOLVE" json "$TASK"
+  [ "$(field evidence_commit <<<"$output")" = all ] && [ "$(source_of evidence_commit <<<"$output")" = default ] || { echo "$output"; return 1; }
+  printf '[EVIDENCE_COMMIT] = [text]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field evidence_commit <<<"$output")" = text ] && [ "$(source_of evidence_commit <<<"$output")" = project ] || { echo "$output"; return 1; }
+  printf '[TASK_TYPE] = [BUG]\n[EVIDENCE_COMMIT] = [none]\n' >"$TASK/Task.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(field evidence_commit <<<"$output")" = none ] && [ "$(source_of evidence_commit <<<"$output")" = task ] || { echo "$output"; return 1; }
+}
+
+@test "a bad evidence_commit is refused and all applies" {
+  printf '[TASK_TYPE] = [BUG]\n[EVIDENCE_COMMIT] = [txt]\n' >"$TASK/Task.md"
+  out="$("$RESOLVE" json "$TASK" 2>"$ERR")"
+  grep -qF "Task.md [EVIDENCE_COMMIT]: 'txt' not recognized, skipped" "$ERR" || { cat "$ERR"; return 1; }
+  [ "$(field evidence_commit <<<"$out")" = all ] || { echo "$out"; return 1; }
+}
+
+@test "the guide says what evidence_commit covers and how to move to it" {
+  sec="$(awk '$0=="### [EVIDENCE_COMMIT]"{f=1; next} f&&/^###? /{exit} f' "$ROOT/docs/configuration.md" | tr '\n' ' ')"
+  for t in '`[EVIDENCE_COMMIT] = [all|text|none]`' '`Attachments/`' '`_archive/`' '`experiment/`' '`raw/`' \
+           'remove the line' 'already in git stays' 'another clone' '`auto`'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "[EVIDENCE_COMMIT] does not say: $t"; return 1; }
+  done
+  grep -qF 'says in words what the screenshot shows' "$ROOT/skills/task-documents/SKILL.md"
+}
+
+@test "the guide says a hidden file goes with the working copy, and what the report names" {
+  sec="$(awk '$0=="### [EVIDENCE_COMMIT]"{f=1; next} f&&/^###? /{exit} f' "$ROOT/docs/configuration.md" | tr '\n' ' ')"
+  for t in '`git worktree remove`' '`git clean -fdX`' 'only counts' 'not UTF-8' 'never deletes a file this setting hid'; do
+    grep -qF -- "$t" <<<"$sec" || { echo "[EVIDENCE_COMMIT] does not say: $t"; return 1; }
+  done
+  ! grep -qF 'The one case where `auto` commits nothing' <<<"$sec"
+}
+
+@test "evidence_commit in the template, the field table and task-new" {
+  grep -qF '[EVIDENCE_COMMIT] = [all]              # all | text | none' "$ROOT/templates/spine-md/en.md"
+  grep -qF '| `evidence_commit` | `[EVIDENCE_COMMIT]` | `[EVIDENCE_COMMIT]` | `all` `text` `none` | `all` |' "$ROOT/conventions/task-settings.md"
+  grep -qF '`[EVIDENCE_COMMIT] = [<all|text|none>]`' "$ROOT/skills/task-new/SKILL.md"
 }
