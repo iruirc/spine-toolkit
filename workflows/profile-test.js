@@ -443,13 +443,13 @@ const PLAN = {
     ...ARTIFACT.properties,
     phases: {
       type: 'array',
-      description: 'phases of Plan.md in order, excluding any already marked done',
+      description: 'phases of Plan.md in order, excluding any already marked done; when the brief asks for one phase by its id, that phase alone, whatever its mark',
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['id', 'title', 'kind'],
         properties: {
-          id: { type: 'string' },
+          id: { type: 'string', description: 'the id alone, as 2.3 or R1, without a word such as Phase' },
           title: { type: 'string' },
           kind: { type: 'string', enum: ['code', 'test'], description: 'test for a phase that only adds or changes tests' },
         },
@@ -467,7 +467,7 @@ const PHASE = {
     ok: { type: 'boolean' },
     phase_id: { type: 'string' },
     committed: { type: 'boolean' },
-    already_done: { type: 'boolean', description: 'true when the code already did what every item of the phase says, its checks passed and there was nothing to commit; never in fix-review' },
+    already_done: { type: 'boolean', description: 'true when the code already did what every item of the phase says, all of it is committed and its checks passed; never in fix-review' },
     commit_subject: { type: 'string' },
     summary: { type: 'string' },
     directive_declined: DECLINED,
@@ -694,14 +694,18 @@ const readPlan = (stage, role) =>
     { label: `${stage.toLowerCase()}:read-plan`, phase: stage, agentType: A.agents[role], schema: PLAN, ...tuning(role, 'mechanical') },
   )
 
+// An id may come with the word Phase before it, from the reader or from the contract; the word is no part of it.
+const phaseId = (id) => String(id).trim().replace(/^phase\s+/i, '')
+const isStartPhase = (p) => phaseId(p.id) === phaseId(A.start_phase)
+
 // start_phase is an entry point, not a hint: the read-plan agent is free to return an earlier
 // phase anyway, so the cut has to happen here. An id the list does not carry is usually one
 // already marked done, hence run-them-all rather than stop — but never silently. A redo runs the
 // named phase alone, and unlistedPhase has stopped the stage when there is none.
 const fromStartPhase = (phases) => {
   if (!A.start_phase) return phases
-  if (REDO_PHASE) return phases.filter((p) => String(p.id) === String(A.start_phase))
-  const at = phases.findIndex((p) => String(p.id) === String(A.start_phase))
+  if (REDO_PHASE) return phases.filter((p) => isStartPhase(p))
+  const at = phases.findIndex((p) => isStartPhase(p))
   if (at < 0) {
     log(`start_phase=${A.start_phase} is not among the outstanding phases; running all of them`)
     return phases
@@ -711,10 +715,11 @@ const fromStartPhase = (phases) => {
 }
 // Why a redo of one phase cannot run; empty when it can. The code stage asks before anything else.
 const unlistedPhase = (phases) =>
-  REDO_PHASE && !phases.some((p) => String(p.id) === String(A.start_phase)) ? `start_phase "${A.start_phase}" is not a phase of Plan.md` : ''
+  REDO_PHASE && !phases.some((p) => isStartPhase(p)) ? `start_phase "${A.start_phase}" is not a phase of Plan.md` : ''
 
-// A phase run again over code that already matches the plan has nothing to commit.
-const ALREADY_DONE = 'When the code already does what every item says, change nothing and make no commit: run the checks the **Verification:** line names all the same, tick the items, set the row to ✅ and return ok true, committed false and already_done true. The Plan.md edits go in with the task\'s next commit.'
+// A phase run again over code that already matches the plan has nothing to commit. Code an interrupted
+// agent left uncommitted matches the plan too, so the files must be committed as well.
+const ALREADY_DONE = 'When the code already does what every item says and all of it is committed — git status in each repository the phase touches shows no uncommitted change in the files of this phase, the task\'s own documents not counted — change nothing and make no commit: run the checks the **Verification:** line names all the same, tick the items, set the row to ✅ and return ok true, committed false and already_done true. It gets no ran: line: there is no phase commit to name, and Validation runs the module. The Plan.md edits go in with the task\'s next commit. When git status shows such a change, finish the phase as usual: the checks, the ticks, ✅ and the commit.'
 
 // One agent per plan phase, strictly sequential: each phase builds on the previous phase's
 // commit, so fanning these out would corrupt the history rather than speed anything up.

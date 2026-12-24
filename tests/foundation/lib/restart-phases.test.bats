@@ -30,6 +30,15 @@ is() {
   [ "$got" = "$3" ] || { echo "$1: $2 is '$got', expected '$3'"; return 1; }
 }
 
+# The rule for a phase already done, as every brief that offers it says it.
+offers_already_done() { # $1 what is checked; the brief on stdin
+  local b t; b="$(cat)"
+  for t in 'return ok true, committed false and already_done true' 'shows no uncommitted change in the files of this phase' \
+           'When git status shows such a change, finish the phase as usual' 'It gets no ran: line'; do
+    grep -qF -- "$t" <<<"$b" || { echo "$1: the brief does not say: $t"; return 1; }
+  done
+}
+
 LABELS='o.calls.map((c) => c.label).join(" ")'
 
 @test "redo of a phase runs that phase alone" {
@@ -42,6 +51,20 @@ LABELS='o.calls.map((c) => c.label).join(" ")'
     # The reader is asked for that phase, whatever its mark, and not for a range.
     pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'Return phase 2.3 alone' || { echo "$pair: the plan reader is asked for more"; return 1; }
   done
+}
+
+@test "redo finds the phase whether or not an id carries the word Phase" {
+  for pair in $PAIRS; do
+    s="${pair##*:}"; l="$(tr 'A-Z' 'a-z' <<<"$s")"
+    named="\"$l:read-plan\": {\"ok\": true, \"artifact_path\": \"p\", \"summary\": \"s\", \"phases\": [{\"id\": \"Phase 1\", \"title\": \"a\", \"kind\": \"code\"}, {\"id\": \"Phase 2.3\", \"title\": \"b\", \"kind\": \"code\"}]}, \"$l:Phase 2.3\": {\"phase_id\": \"2.3\", \"ok\": true, \"committed\": true, \"summary\": \"s\"}"
+    out="$(run_stage "${pair%%:*}" "$s" ', "action": "redo", "start_phase": "2.3"' ", $named")"
+    is "$pair" "$LABELS" "$l:read-plan $l:Phase 2.3" <<<"$out" || return 1
+    is "$pair" 'o.result.status' ok <<<"$out" || return 1
+    out="$(run_stage "${pair%%:*}" "$s" ', "action": "redo", "start_phase": "phase 2.3"' '')"
+    is "$pair, start_phase" "$LABELS" "$l:read-plan $l:2.3" <<<"$out" || return 1
+  done
+  is schema 'o.calls[0].schema.properties.phases.items.properties.id.description.includes("without a word such as Phase")' true <<<"$out" || return 1
+  is schema 'o.calls[0].schema.properties.phases.description.includes("whatever its mark")' true <<<"$out" || return 1
 }
 
 @test "redo of the code stage runs every phase and stops there" {
@@ -84,7 +107,8 @@ LABELS='o.calls.map((c) => c.label).join(" ")'
     is "$pair" 'o.result.status' ok <<<"$out" || return 1
     is "$pair" 'o.result.stages[0].summary' '2 phase(s) committed, 1 already done: 1' <<<"$out" || return 1
     is "$pair" 'o.calls[1].schema.properties.already_done.type' boolean <<<"$out" || return 1
-    pick 'o.calls[1].prompt' <<<"$out" | grep -qF 'return ok true, committed false and already_done true' || { echo "$pair: the phase brief does not name already_done"; return 1; }
+    pick 'o.calls[1].prompt' <<<"$out" | offers_already_done "$pair" || return 1
+    is "$pair" 'o.calls[1].schema.properties.already_done.description.includes("is committed")' true <<<"$out" || return 1
     out="$(run_stage "${pair%%:*}" "$s" '' '')"
     is "$pair, none" 'o.result.stages[0].summary' '3 phase(s) committed' <<<"$out" || return 1
   done
@@ -107,7 +131,10 @@ LABELS='o.calls.map((c) => c.label).join(" ")'
   out="$(run_stage quick Edit ', "stage_scope": "forward"' ", \"edit\": {\"phase_id\": \"1\", \"summary\": \"s\", $DONE}, \"validation\": {\"validation_status\": \"PASSED\", \"artifact_path\": \"v\", \"summary\": \"s\", \"driver_status\": \"ok\"}")"
   is quick 'o.result.stages[0].stage' Edit <<<"$out" || return 1
   is quick 'o.calls.some((c) => c.label === "validation")' true <<<"$out" || return 1
-  pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'return ok true, committed false and already_done true' || { echo "the Edit brief does not name already_done"; return 1; }
+  is quick 'o.result.stages[0].summary' 'already done: s' <<<"$out" || return 1
+  pick 'o.calls[0].prompt' <<<"$out" | offers_already_done quick || return 1
+  out="$(run_stage quick Edit '' ', "edit": {"phase_id": "1", "summary": "s", "ok": true, "committed": true}')"
+  is "quick, committed" 'o.result.stages[0].summary' s <<<"$out" || return 1
   out="$(run_stage quick Edit '' ', "edit": {"phase_id": "1", "summary": "s", "ok": false, "committed": false, "already_done": true}')"
   is "quick, red" 'o.result.status' interrupted <<<"$out" || return 1
 }
@@ -115,11 +142,15 @@ LABELS='o.calls.map((c) => c.label).join(" ")'
 @test "every code stage's skill says the same for Method B" {
   for pair in $PAIRS; do
     f="$ROOT/skills/workflow-${pair%%:*}/SKILL.md"
-    for t in 'Under `action=redo` that phase is the only one that runs' 'the plan does not list' '`already_done: true`' 'make no commit'; do
+    for t in 'Under `action=redo` that phase is the only one that runs' 'the plan does not list'; do
       grep -qF -- "$t" "$f" || { echo "workflow-${pair%%:*} does not carry: $t"; return 1; }
     done
   done
-  for t in '`already_done: true`' 'make no commit'; do
-    grep -qF -- "$t" "$ROOT/skills/workflow-quick/SKILL.md" || { echo "workflow-quick does not carry: $t"; return 1; }
+  for p in feature bug refactor test quick; do
+    for t in '`already_done: true`' 'make no commit' 'shows no uncommitted change in the files of this phase' \
+             'When `git status` shows such a change, the phase is finished as usual' 'It gets no `ran:` line' \
+             'Under `fix-review` the exception does not hold'; do
+      grep -qF -- "$t" "$ROOT/skills/workflow-$p/SKILL.md" || { echo "workflow-$p does not carry: $t"; return 1; }
+    done
   done
 }
