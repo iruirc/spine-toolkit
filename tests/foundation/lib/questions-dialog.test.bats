@@ -571,7 +571,7 @@ after_plan() { para '**After Plan: its open questions.**' | grep -F -- "- **$1**
 before_code() { para '**Before a code stage: the answers it waits for.**' | grep -F -- "- **$1"; }
 
 @test "before a code stage: the order of the states, and what each one leads to" {
-  has "$(before_code '`unknown`, and no `replan`.')" 'nothing is dispatched' 'Beside a `replan` this item does not apply'
+  has "$(before_code '`unknown`, and no `replan`.')" 'nothing is dispatched' 'Beside a `replan`'
   has "$(before_code '`open` and `deferred`')" '**Same question.**' 'each question once' '`item: null`' '`**Rejected:**`'
   has "$(before_code 'How they are asked.')" 'no `stage_done_dialog_hidden_hint`' '`answer_wait_discuss_hint`' 'ask the same question again'
   has "$(before_code 'When everything is answered.')" '**The repeat.**' '`info_plan_again`' 'with no window' '`start_phase`'
@@ -590,4 +590,21 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   run "$ROOT/scripts/open-questions.sh" waits "$f" --log "$q"
   [ "$(python3 -c 'import json,sys; print([(r["state"], r["line"]) for r in json.loads(sys.argv[1])])' "$output")" = "[('replan', 5)]" ] \
     || { echo "$output"; return 1; }
+}
+
+@test "before a code stage: the first dispatch of a run reaches the check, before Base.md is recorded" {
+  r="$(awk '/^## Resolution Algorithm$/{f=1;next} f&&/^## /{exit} f' "$S")"
+  step="$(awk '/^6\.5\. /{f=1} f&&/^```$/{exit} f' <<<"$r")"
+  has "$step" 'at every dispatch' 'Execute / Fix / Refactor / Write' 'first one of a pending step' \
+    '**Before a code stage: the answers it waits for.**' 'Only when it lets the dispatch go: Base.md'
+  has "$(awk '/^5\.6\. /{f=1} /^5\.7\. /{exit} f' <<<"$r")" 'records only once 6.5 lets it go'
+  has "$(para '**Before a code stage: the answers it waits for.**')" 'before step 5.6 records `Base.md`' \
+    'Under Method B a `manual` run is one `Skill` call' 'though no new call is made'
+}
+
+@test "before a code stage: what is still open is asked, and what cannot be asked stops with a reason" {
+  has "$(before_code 'When everything is answered.')" 'An `open` or `deferred` record it still prints' 'asked by the items above' 'With none left, any `replan`'
+  u="$(before_code '`unknown`, and no `replan`.')"
+  has "$u" '`status: error` with the reason `answer_wait_unknown`' 'counts as `unknown` too when its question has no text' \
+    'neither stop the run nor are asked'
 }
