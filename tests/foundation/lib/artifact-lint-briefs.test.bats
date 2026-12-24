@@ -94,13 +94,13 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
     plan="$(grep -F -A14 -e '- **Plan** —' "$ROOT/skills/workflow-$p/SKILL.md")"
     grep -qF '`**Waits for answer:**`' <<<"$plan" || { echo "workflow-$p"; return 1; }
     grep -qF 'a newly raised question under `Open Questions` is only one that waits' <<<"$plan" || { echo "workflow-$p: newly raised"; return 1; }
-    # Method B has no brief of the script's: the skill names the action.
-    for t in 'action` is `restart` or `restart-full`' 'written anew' 'revised in place' 'prompt says which'; do
+    # Method B has no brief of the script's: the skill says that the file decides, not the action.
+    for t in 'revised in place' 'no `Plan.md`' 'written new'; do
       grep -qF -- "$t" <<<"$plan" || { echo "workflow-$p does not carry: $t"; return 1; }
     done
   done
-  for t in 'revise it in place' 'keeps its row, id, mark and ticked items' 'becomes a new phase' '`restart` or `restart-full`' \
-           'written anew, every phase ⚪' 'a Plan repeated after an answer' '_archive/'; do
+  for t in 'revise it in place' 'keeps its row, id, mark and ticked items' 'becomes a new phase' \
+           'no `Plan.md`' 'written new, every phase ⚪' 'whatever the action' '_archive/'; do
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done
 }
@@ -220,18 +220,20 @@ run_one() { # $1 = profile, $2 = stage, $3 = extra contract members
 }
 prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const c = o.calls.find((c) => c.label === process.argv[1]); console.log(c ? c.prompt : "")' "$1"; }
 
-@test "a Plan revises an existing plan in place, and only a restart's Plan writes it anew" {
+@test "a Plan revises the plan that is there and writes a new one when there is none, whatever the action" {
   for p in feature bug refactor test epic; do
+    first=''
     for a in run continue redo restart restart-full; do
       b="$(run_one "$p" Plan ", \"action\": \"$a\"" | prompt_of plan)"
-      case "$a" in restart*) want='write Plan.md anew'; not='revise it in place' ;; *) want='revise it in place'; not='anew' ;; esac
-      grep -qF -- "$want" <<<"$b" || { echo "$p, $a: the brief does not say: $want"; return 1; }
-      ! grep -qF -- "$not" <<<"$b" || { echo "$p, $a: the brief says: $not"; return 1; }
+      for t in 'When Plan.md already exists, revise it in place' 'keeps its row, id, mark and ticked items' \
+               'When there is no Plan.md, write it new' '/p/t/_archive/'; do
+        grep -qF -- "$t" <<<"$b" || { echo "$p, $a: the brief does not say: $t"; return 1; }
+      done
+      [ -n "$first" ] || first="$b"
+      [ "$b" = "$first" ] || { echo "$p: the brief under $a differs from the one under run"; return 1; }
     done
-    # The last brief is restart-full's. A step is a task of its own, so an epic's keeps its state.
-    if [ "$p" = epic ]; then want='A step whose folder exists keeps its row'; else want='every phase ⚪'; fi
-    grep -qF -- "$want" <<<"$b" && grep -qF '/p/t/_archive/' <<<"$b" || { echo "$p: the restart brief does not say: $want"; return 1; }
-    [ "$p" != epic ] || ! grep -qF 'every phase ⚪' <<<"$b" || { echo "epic: a restart resets the steps"; return 1; }
+    # A step is a task of its own, so an epic's new plan keeps its state.
+    [ "$p" != epic ] || grep -qF 'A step whose folder exists keeps its row' <<<"$b" || { echo "epic: a new plan loses the steps' state"; return 1; }
   done
 }
 
