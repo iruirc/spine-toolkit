@@ -1536,7 +1536,7 @@ ${QUESTION_FORMAT}
 ${PLAN_QUESTIONS}
 ${PLAN_EXISTING}
 Here a phase is a step, and the wait line goes into the step's detail section of ${DIR}/Plan.md.
-When the step folders exist already, this is a repeated Plan: rewrite the Task.md of a step that is still PENDING in place, keeping its [TASK_TYPE] when the user typed it QUICK, and leave a started or closed step as it is. A PENDING step the answer makes unnecessary is not deleted: set [STATUS] = SKIPPED in its Task.md and in the table, and Execute passes over it.
+When the step folders exist already, this is a repeated Plan: rewrite the Task.md of a step that is still PENDING in place, keeping its [TASK_TYPE] when the user typed it QUICK, and leave a started or closed step as it is. A PENDING step the answer makes unnecessary is not deleted: set [STATUS] = SKIPPED in its Task.md and in the table, and Execute passes over it. Then read [DEPENDS] in the Task.md of every other PENDING step of this epic: a reference to a step skipped this way is never met, since only DONE meets one. Replace it with the step that now does its work, or, when there is none, remove it; when nothing is left in the field, delete the line.
 Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS} ${DIR}/Plan.md once. Fix each finding once; do not run it again; name what is left in your summary.
 
 If the verdict is PURE_RESEARCH:

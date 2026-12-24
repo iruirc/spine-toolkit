@@ -114,6 +114,15 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
   done
 }
 
+@test "a repeated epic Plan that skips a step takes it out of the other steps' [DEPENDS]" {
+  b="$(stage_brief epic Plan)"
+  s="$(grep -F 'this is a repeated Plan' "$ROOT/skills/workflow-epic/SKILL.md")"
+  for t in '[DEPENDS]' 'every other PENDING step' 'the step that now does its work' 'delete the line'; do
+    grep -qF -- "$t" <<<"$b" || { echo "the epic Plan brief does not carry: $t"; return 1; }
+    grep -qF -- "$t" <<<"$s" || { echo "workflow-epic does not carry: $t"; return 1; }
+  done
+}
+
 @test "QUICK writes its one-phase Plan.md by the skill, and runs no lint on it" {
   b="$(stage_brief quick Edit)"
   [ "$(count "$(sentence_1 Plan)" <<<"$b")" -eq 1 ] || { echo "profile-quick.js Edit: the Plan.md writing sentence is not there exactly once"; return 1; }
