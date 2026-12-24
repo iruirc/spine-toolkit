@@ -61,6 +61,18 @@ review_brief() {
   done
 }
 
+# A file git tracks cannot be hidden by [EVIDENCE_COMMIT], so evidence must not ride in a phase's commit.
+@test "a phase commit takes no evidence folder, in every phase brief" {
+  say="An evidence folder of the task is never added to a phase commit: the orchestrator commits it at the end."
+  for f in "$ROOT/workflow-src/prelude.js" "$ROOT"/workflows/profile-*.js; do
+    grep -F 'including the Plan.md updates, and commit.' "$f" | grep -qF "$say" || { echo "$(basename "$f") does not say it"; return 1; }
+  done
+  for p in bug feature refactor test; do
+    grep -F 'Per-phase flow' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF "$say" || { echo "workflow-$p does not say it"; return 1; }
+  done
+  grep -F 'flip the row ⚪→✅ and commit once' "$ROOT/skills/workflow-quick/SKILL.md" | grep -qF "$say" || { echo "workflow-quick does not say it"; return 1; }
+}
+
 @test "the old names for a phase's checks are gone from the profile scripts" {
   [ -d "$ROOT/workflows" ] || { echo "the scan would run over nothing"; return 1; }
   hits="$(grep -rnF \
