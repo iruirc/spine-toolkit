@@ -519,8 +519,8 @@ after_plan() { para '**After Plan: its open questions.**' | grep -F -- "- **$1**
 }
 
 @test "after Plan: an item edited by hand is the owner's decision" {
-  has "$(after_plan 'Edited by hand.')" '`stage_done_option_edit`' 'was open and now carries `[RESOLVED]`' \
-    'with no log entry for its number' 'logged like any answer of the dialog' "from the item's own text" \
+  has "$(after_plan 'Edited by hand.')" '`stage_done_option_edit`' 'did not carry `[RESOLVED]` before the edit and carries it now' \
+    'a `[RESOLVED]` item with a number and no log entry for that number' 'logged like any answer of the dialog' "from the item's own text" \
     '**Any other answer.**' 'no answer text, the mark comes off and the item is asked' \
     '`[RESOLVED]` or `[DEFERRED]` the owner removed' 'does not close it in that stop'
 }
