@@ -307,7 +307,8 @@ folders, and its `hide` and its `foreign` run once each, on the epic's folder, i
 **The task's evidence drafts.** Once the task is finished and its documents are in git, the orchestrator
 removes the drafts from the task's evidence folders: every file in `raw/` and, outside `raw/`, a log that is no
 scrubbed excerpt and a screenshot not kept with `keep-image`, each only when git ignores it. Every other file
-stays, whether git holds it or not: the documents may cite it. The command deletes for good, so go through the
+stays, whether git holds it or not, since the documents may cite it; the one exception is
+an ignored `.gitignore`, which goes once nothing is left beside or below it. The command deletes for good, so go through the
 steps in this order; a step that says stop ends these steps with no `clean`, and nothing is reported unless
 the step says so. **What stayed on disk only.** below has a condition of its own. `<task dir>` is the folder as the run leaves it.
 
@@ -350,7 +351,9 @@ the step says so. **What stayed on disk only.** below has a condition of its own
 **What stayed on disk only.** The documents may link to files no commit took, so the final report names them.
 Whether this runs depends on one thing: the documents are in git by the test of step 4 above. Make that test
 even when step 1 or step 2 stopped first, so this runs in every profile, for a REVIEW that is still open and
-at `keep` too. It does not run when the commit was stopped or failed, nor for a folder outside git or ignored.
+at `keep` too. It does not run when the commit was stopped or failed, for a folder outside git or ignored, and
+when this run never came to the documents commit: a `manual` run that ended at Plan, a REVIEW that stopped
+before its auto-move.
 Run `<core root>/scripts/evidence.sh local <task dir>` after `clean`, or, when a step stopped before `clean`,
 where `clean` would have run. For an epic, run it in one call on the epic's folder: that covers its steps.
 

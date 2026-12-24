@@ -1224,6 +1224,49 @@ $(git -C "$PROJ" -c core.quotePath=false ls-files --others --exclude-standard | 
   [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$before" = "$(sha1_of "$PROJ/.git/index")" ] || { echo "$output"; return 1; }
 }
 
+# In auto the commit leaves out what foreign names without asking, and the report of local is the only word of it.
+@test "local names every file foreign names, once a commit left them out" {
+  keep_fixture; image "$OUT" changed.png; printf 'more' >>"$OUT/changed.png"; printf 'x' >"$OUT/unlisted.png"
+  printf 'plain\n' >"$OUT/unmarked.log"; : >"$OUT/job.log.pid"
+  "$EV" keep "$FIX/secrets.log" "$OUT" --name leaked >/dev/null; printf 'password=FAKE1\n' >>"$OUT/leaked.log"
+  mkdir -p "$TASK/phase-evidence/phase-1/raw" "$TASK/tools" "$TASK/Attachments"
+  printf 'x\n' >"$TASK/phase-evidence/phase-1/raw/hand.log"; printf '*.tmp\n' >"$TASK/.gitignore"
+  : >"$TASK/tools/scan.py"; : >"$TASK/stray.txt"; printf 'password=FAKE1\n' >"$TASK/Attachments/a.txt"
+  git init -q "$TASK/clone"; : >"$TASK/clone/f"
+  run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
+  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  named="$(sed 's/^foreign path=//' <<<"$output" | LC_ALL=C sort)"
+  [ "$named" = ".gitignore
+Attachments/a.txt
+clone/
+phase-evidence/phase-1/raw/hand.log
+stray.txt
+tools/scan.py
+validation-evidence/t/changed.png
+validation-evidence/t/job.log.pid
+validation-evidence/t/leaked.log
+validation-evidence/t/unlisted.png
+validation-evidence/t/unmarked.log" ] || { echo "$named"; return 1; }
+  X=(-- . ':(exclude,glob)**/Run.json'); while IFS= read -r path; do X+=(":(exclude,literal)$path"); done <<<"$named"
+  git -C "$TASK" add -A "${X[@]}"; git -C "$TASK" -c user.email=t@t -c user.name=t commit -qm docs "${X[@]}"
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$(sed 's/^local path=\(.*\) by=uncommitted reason=[a-z]*$/\1/' <<<"$output" | LC_ALL=C sort)" = "$named" ] || { echo "$output"; return 1; }
+  for l in '.gitignore by=uncommitted reason=other' 'raw/hand.log by=uncommitted reason=other' 'changed.png by=uncommitted reason=changed' \
+           'unlisted.png by=uncommitted reason=unlisted' 'leaked.log by=uncommitted reason=secret' \
+           'unmarked.log by=uncommitted reason=unmarked' 'Attachments/a.txt by=uncommitted reason=secret'; do
+    grep -qF -- "$l" <<<"$output" || { echo "no line ends in: $l"; echo "$output"; return 1; }
+  done
+}
+
+@test "local leaves out raw/ and .gitignore that git ignores, and Run.json and .DS_Store always" {
+  keep_fixture; commit_task
+  printf '.gitignore\n' >"$TASK/.gitignore"; printf '{}' >"$TASK/Run.json"; : >"$TASK/.DS_Store"
+  [ -f "$OUT/raw/app.log" ]
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
+}
+
 @test "local stops on a folder that is no task" {
   mkdir "$BATS_TEST_TMPDIR/loose"
   run "$EV" local "$BATS_TEST_TMPDIR/loose"; [ "$status" -eq 2 ] && [[ "$output" == *"not a task folder"* ]] || { echo "$output"; return 1; }

@@ -947,6 +947,19 @@ section() {
   done
 }
 
+@test "the disk-only report needs the documents commit, and the blocked commit is finished by hand" {
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  grep -qF 'when this run never came to the documents commit' <<<"$loc" || { echo "the disk-only paragraph runs without the commit"; return 1; }
+  drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  grep -qF 'an ignored `.gitignore`, which goes once nothing is left beside or below it' <<<"$drafts" || { echo "the .gitignore exception is not said"; return 1; }
+  # continue on a finished task does not make the commit again.
+  L="$ROOT/skills/orchestrator/locales"
+  grep -A1 -x '## task_docs_auto_blocked' "$L/en.md" | grep -qF 'Rename the file, then commit the task folder by hand.' || { echo "en"; return 1; }
+  # Both Russian lines end in the same words, "by hand".
+  tail_of() { grep -A1 -x "## $1" "$L/ru.md" | tail -1 | awk '{print $NF}'; }
+  [ -n "$(tail_of task_docs_auto_blocked)" ] && [ "$(tail_of task_docs_auto_blocked)" = "$(tail_of task_local_uncommitted)" ] || { echo "ru"; return 1; }
+}
+
 @test "the end-of-task driver check names both spellings of REVIEW's auto-move stage" {
   grep -qF '`AutoMove` or `Auto-move`' "$SKILL"
 }

@@ -830,7 +830,7 @@ Delete these files, then commit
 Commit everything as it is
 
 ## task_docs_auto_blocked
-The task's documents were not committed: the name of `{path}` holds a control character, so it cannot be left out safely. Rename the file, then continue the task.
+The task's documents were not committed: the name of `{path}` holds a control character, so it cannot be left out safely. Rename the file, then commit the task folder by hand.
 
 ## evidence_cleaned
 Drafts of evidence removed from the task folder: {files} files, {size}. Committed files are in place.

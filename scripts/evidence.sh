@@ -75,8 +75,9 @@
 #          again; `local path=<path> by=uncommitted reason=<reason>`, a file git sees and no commit took, the
 #          reason as check gives it or other. Paths are relative to <task dir> and sorted; one with a control
 #          character or bytes that are not UTF-8 is quoted as git quotes it. A repository and a link are one entry
-#          and are not entered. Left out: raw/ of an evidence folder, Run.json, .DS_Store and .gitignore. Outside
-#          git, or with the task folder itself ignored, prints nothing.
+#          and are not entered. Left out: Run.json and .DS_Store always, raw/ of an evidence folder and .gitignore
+#          where git ignores them; one git sees is `by=uncommitted` like any other file. Outside git, or with the
+#          task folder itself ignored, prints nothing.
 # Exit: 0: done; for check, nothing found. 1: check found a file. 2: usage, no task folder above
 #       <evidence dir>, an image not in its raw/, no project config, a `## Redact` line that does not parse,
 #       a file that cannot be read, moved, written or (for clean) removed, a folder that clean or hide cannot
@@ -1091,11 +1092,12 @@ def in_evidence(rel):
     return len(parts) > 1 and parts[0] in CHECKED
 
 
-def passed_over(rel):
-    """True for what local never names: raw/ of an evidence folder, Run.json, .DS_Store, .gitignore."""
+def passed_over(rel, ignored):
+    """True for what local does not name: Run.json and .DS_Store, and where git ignores them raw/ of an evidence
+    folder and .gitignore. One git sees is named: the commit left it out because stage-leftovers.sh foreign named it."""
     parts = step_parts(rel)
-    return (parts[-1] in (".DS_Store", ".gitignore") or parts == ["Run.json"]
-            or (in_evidence(rel) and "raw" in parts[1:-1]))
+    return (parts[-1] == ".DS_Store" or parts == ["Run.json"]
+            or (ignored and (parts[-1] == ".gitignore" or (in_evidence(rel) and "raw" in parts[1:-1]))))
 
 
 def untracked(top, prefix, tracked, warned, options, specs):
@@ -1168,11 +1170,11 @@ def local_files(args):
     top, prefix = repo
     tracked, _links = tracked_in(top)
     whole, ignored, warned = [prefix or "."], ["--ignored"], set()
-    visible = [e for e in untracked(top, prefix, tracked, warned, [], whole) if not passed_over(e)]
+    visible = [e for e in untracked(top, prefix, tracked, warned, [], whole) if not passed_over(e, False)]
     # With --directory git also lists a folder that is not ignored itself when all it holds is: it has no rule and
     # goes, its files are listed beside it.
     outside = [e for e in untracked(top, prefix, tracked, warned, ignored + ["--directory"], whole)
-               if not in_evidence(e) and not passed_over(e)
+               if not in_evidence(e) and not passed_over(e, True)
                and (not e.endswith("/") or holds_file(os.path.join(task, e)))]
     rules = ignore_rules(top, prefix, outside)
     # A step folder that is one entry already, ignored whole or a repository, takes the evidence in it with it.
@@ -1181,7 +1183,7 @@ def local_files(args):
     evidence = []
     if roots:
         evidence = [e for e in untracked(top, prefix, tracked, warned, ignored,
-                                          [os.path.join(prefix, r) for r in roots]) if not passed_over(e)]
+                                          [os.path.join(prefix, r) for r in roots]) if not passed_over(e, True)]
     setting, counts = 0, {}
     for rule in ignore_rules(top, prefix, evidence).values():
         if by_setting(top, prefix, rule):
