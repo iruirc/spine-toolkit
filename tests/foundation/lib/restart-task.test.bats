@@ -676,3 +676,172 @@ MD
   [[ "$stderr" == *"Review fixes 4"* && "$stderr" != *R1* ]] || { echo "$stderr"; return 1; }
   grep -qxF -- '- [x] old' "$P"
 }
+
+@test "a heading that only mentions Review fixes is nobody's round" {
+  table '3 | ⏭️' 'R1 | ✅' <<'MD'
+### Phase 3: Clean up after Review fixes 1
+
+- [x] three
+
+## Review fixes 1
+
+- [x] m1
+
+## Decisions after Review fixes 4
+
+- [x] decided
+
+### Input from Review fixes 4
+
+- [x] input
+MD
+  sed -n '/^### Phase 3/,/^## Review fixes 1$/p' "$P" | sed '$d' >"$BATS_TEST_TMPDIR/three"
+  want='phases=0 rounds=1 skipped=1' reset
+  sed -n '/^### Phase 3/,/^## Decisions/p' "$P" | sed '$d' | diff "$BATS_TEST_TMPDIR/three" -
+  grep -qx '## Decisions after Review fixes 4' "$P"
+  grep -qx '### Input from Review fixes 4' "$P"
+  run grep -cE 'm1|^## Review fixes 1' "$P"
+  [ "$output" = 0 ] || { echo "$output"; return 1; }
+}
+
+@test "a round's own heading may carry its label" {
+  local head
+  for head in 'Review fixes 1' 'R1. Review fixes 1 (P0)' 'Phase R1 — **Review fixes 1**' 'Phase R1 - Review fixes 1:'; do
+    table 'R1 | ✅' <<<"## $head"
+    want='phases=0 rounds=1 skipped=0' reset
+    run grep -c 'Review fixes' "$P"
+    [ "$output" = 0 ] || { echo "$head"; return 1; }
+  done
+  table 'R1 | ✅' <<<'## R2 — Review fixes 1'
+  want='phases=0 rounds=1 skipped=0' reset
+  grep -qx '## R2 — Review fixes 1' "$P"
+}
+
+@test "a round with two sections is refused by name and leaves whole or not at all" {
+  rounds() {
+    table 'R1 | ✅' <<'MD'
+## Review fixes 1
+
+- [x] a
+
+## Other
+
+## Phase R1: Review fixes 1
+
+- [x] b
+MD
+  }
+  rounds
+  refused --phase R1
+  [[ "$stderr" == *"5"*"11"* ]] || { echo "$stderr"; return 1; }
+  want='phases=0 rounds=1 skipped=0' reset
+  run grep -cE 'Review fixes|\[x\]' "$P"
+  [ "$output" = 0 ] || { echo "$output"; return 1; }
+  grep -qx '## Other' "$P"
+  rounds
+  want='phases=0 rounds=0 skipped=0' reset --keep-rounds
+  cmp "$P" "$B"
+}
+
+@test "a removed round section keeps the lines of a phase inside it" {
+  table '2 | ✅' <<'MD'
+## Review fixes 4
+
+- [x] old
+
+### 2. Screen
+
+- [x] two
+MD
+  want='phases=1 rounds=0 skipped=0' reset
+  grep -qx '### 2. Screen' "$P"
+  grep -qxF -- '- [ ] two' "$P"
+  [[ "$stderr" == *"keeps the lines of phase 2"* ]] || { echo "$stderr"; return 1; }
+  run grep -cE 'old|Review fixes' "$P"
+  [ "$output" = 0 ] || { echo "$output"; return 1; }
+  table '3 | ⏭️' 'R1 | ✅' <<'MD'
+## Phase 3
+
+### Review fixes 1
+
+- [x] inside
+MD
+  want='phases=0 rounds=1 skipped=1' reset
+  grep -qx '### Review fixes 1' "$P"
+  grep -qxF -- '- [x] inside' "$P"
+  [[ "$stderr" == *"keeps the lines of phase 3"* ]] || { echo "$stderr"; return 1; }
+}
+
+@test "a subphase keeps its own section whatever its heading" {
+  subphase() {
+    table "2 | $1" '2.3 | ✅' <<'MD'
+### Phase 2
+
+- [x] two
+
+#### 2.3 Capture
+
+- [x] capture
+MD
+  }
+  subphase ✅
+  want='phases=1 rounds=0 skipped=0' reset --phase 2
+  grep -qxF -- '- [ ] two' "$P"
+  grep -qxF -- '- [x] capture' "$P"
+  subphase ⏭️
+  want='phases=1 rounds=0 skipped=1' reset
+  grep -qxF -- '- [x] two' "$P"
+  grep -qxF -- '- [ ] capture' "$P"
+}
+
+@test "a checkbox in a code block does not end a decided item" {
+  table 'R1 | ✅' <<'MD'
+## Review fixes 1
+
+- [x] m1
+  → R2
+
+```
+- [ ] sample
+```
+
+  - [x] nested after the block
+MD
+  want='phases=1 rounds=0 skipped=0' reset --phase R1
+  [ "$(changes)" = '< | R1 | ✅ |
+> | R1 | ⚪ |' ] || { changes; return 1; }
+}
+
+@test "a heading inside a phase's own section does not make it ambiguous" {
+  table '2 | ✅' <<'MD'
+### Phase 2
+
+- [x] two
+
+#### Phase 2 checks
+
+- [x] check
+MD
+  want='phases=1 rounds=0 skipped=0' reset --phase 2
+  grep -qxF -- '- [ ] two' "$P"
+  grep -qxF -- '- [ ] check' "$P"
+}
+
+@test "a weaker heading inside a skipped section is not reset" {
+  table '3 | ⏭️' '4 | ✅' '5 | ✅' <<'MD'
+## 3. Export
+
+- [x] three
+
+### 4. a numbered step
+
+- [x] four
+
+### Step 5
+
+- [x] five
+MD
+  want='phases=2 rounds=0 skipped=1' reset
+  run grep -c '^- \[x\]' "$P"
+  [ "$output" = 3 ] || { cat "$P"; return 1; }
+}

@@ -14,7 +14,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review_findings import _HEADING  # noqa: E402
-from round_notes import _SECTION, _plain  # noqa: E402
+from round_notes import _plain  # noqa: E402
 
 _TAIL = ('Validation', 'Review', 'Done')
 # Each list is ORDER of workflows/profile-<p>.js.
@@ -48,6 +48,11 @@ PHASE_WORD = r'(?:phase|\u0444\u0430\u0437\u0430)'
 TITLED_RE = re.compile(r'([A-Za-z]{0,3}\d+(?:\.\d+)*)(?:[:.)]\s+|\s+[-\u2013\u2014]\s+)\S.*')
 
 ROUND_RE = re.compile(r'R(\d+)')
+# A round's own heading: `Review fixes <n>`, at most after a label naming the same round and before
+# the closing forms of round_notes._SECTION.
+OWN_ROUND_RE = re.compile(
+    r'(?:(?:(?i:%s)\s+)?R(\d+)\s*[.:)\u00b7\u2013\u2014-]\s*)?Review fixes (\d+)'
+    r':?(?:\s*\([^()]*\))?:?' % PHASE_WORD)
 ITEM_RE = re.compile(r'^(\s*)(?:[-*+]|\d+[.)])\s+\[[ xX]\]')
 TICK_RE = re.compile(r'^(\s*(?:[-*+]|\d+[.)])\s+)\[[xX]\]')
 RAN_RE = re.compile(r'^\s*(?:[-*+]\s+)?`?ran:\s')
@@ -188,30 +193,33 @@ def _headings(lines):
 
 
 def _sections(lines, rows):
-    """The candidate detail sections of the rows, after the progress table, as (row, start, end,
-    tier), and the Review fixes sections no R<n> row stands for, in the same shape.
+    """The detail sections after the progress table as (row, start, end, tier): first those of the
+    phases, then those of the review-fix rounds, a section of a round with no R<n> row under a row
+    of its own without a line.
 
     A heading names a phase by `Phase <id>` (tier 1), by `<id>` (tier 2) or by another word and
     the id (tier 3); a row's candidates are those of its best tier, less the ones inside a tier 1
-    or 2 section of another phase while one outside remains. A round's section is its
-    `Review fixes <n>` heading, tier 1."""
+    or 2 section of another phase while one outside remains. A round's sections are its own
+    headings (OWN_ROUND_RE), tier 1. A candidate inside another one of the same row is ignored."""
     headings = list(_headings(lines))
     # The empty string after the last newline belongs to no section.
     last = len(lines) - 1 if lines[-1] == '' else len(lines)
     spans = [(start, next((i for i, depth, _ in headings[k + 1:] if depth <= level), last), text)
              for k, (start, level, text) in enumerate(headings) if start > rows[-1].line]
-    reviews = {}
+    own = {}
     for start, end, text in spans:
-        found = _SECTION.search(text)
-        if found:
-            reviews.setdefault(int(found.group(1)), []).append((start, end))
+        found = OWN_ROUND_RE.fullmatch(text)
+        if found and found.group(1) in (None, found.group(2)):
+            own.setdefault(int(found.group(2)), []).append((start, end, 1))
 
-    candidates = {}
+    def outermost(found):
+        return [c for c in found if not any(o[0] < c[0] < o[1] for o in found)]
+
+    candidates, rounds = {}, []
     for row in rows:
         number = ROUND_RE.fullmatch(row.id)
         if number:
-            candidates[row] = [(start, end, 1) for start, end
-                               in reviews.get(int(number.group(1)), [])[:1]]
+            rounds += [(row,) + c for c in outermost(own.get(int(number.group(1)), []))]
             continue
         tail = re.escape(row.id) + r'(?!\w|\.\d)'
         forms = [re.compile(r'(?i:%s)\s+%s' % (PHASE_WORD, tail)), re.compile(tail),
@@ -222,47 +230,56 @@ def _sections(lines, rows):
             if tier:
                 named.append((start, end, tier))
         best = min((tier for _, _, tier in named), default=0)
-        candidates[row] = [c for c in named if c[2] == best]
+        candidates[row] = outermost([c for c in named if c[2] == best])
+
+    claimed = {start for found in candidates.values() for start, _, _ in found}
+    numbers = {int(m.group(1)) for m in (ROUND_RE.fullmatch(row.id) for row in rows) if m}
+    rounds += [(Row(None, 'R%d' % n, '', None),) + c
+               for n, found in own.items() if n not in numbers
+               for c in outermost(found) if c[0] not in claimed]
 
     strong = [(row.id, start, end) for row, found in candidates.items()
               for start, end, tier in found if tier < 3]
-    sections = []
+    strong += [(row.id, start, end) for row, start, end, _ in rounds]
+    phases = []
     for row, found in candidates.items():
         outside = [c for c in found
                    if not any(other != row.id and start < c[0] < end for other, start, end in strong)]
-        sections += [(row,) + c for c in outside or found]
-
-    claimed = {start for _, start, _, _ in sections}
-    numbers = {int(m.group(1)) for m in (ROUND_RE.fullmatch(row.id) for row in rows) if m}
-    orphans = [(Row(None, 'R%d' % n, '', None), start, end, 1)
-               for n, found in reviews.items() if n not in numbers
-               for start, end in found if start not in claimed]
-    return sections, orphans
+        phases += [(row,) + c for c in outside or found]
+    return phases, rounds
 
 
-def _owners(sections, claimers):
+def _owners(sections, claimers, skipped=frozenset()):
     """Line index to the row whose section it is in. An inner section takes its lines over from
-    the one around it when its heading is of the same tier or a stronger one - a weaker one is a
-    step of that phase - and a row in `claimers` takes its own whatever is around."""
+    the one around it when its id extends that one's (`2.3` in `2`), or its heading is of the same
+    tier or a stronger one - a weaker one is a step of that phase. In the section of a `skipped`
+    row only a `Phase <id>` heading is strong enough. A row in `claimers` takes its own lines
+    whatever is around."""
     owner, tiers = {}, {}
     for row, start, end, tier in sorted(sections, key=lambda s: (s[1], s[0] in claimers)):
         for i in range(start, end):
-            if row in claimers or i not in owner or tier <= tiers[i]:
+            around = owner.get(i)
+            if (around is None or row in claimers or row.id.startswith(around.id + '.')
+                    or tier <= (1 if around in skipped else tiers[i])):
                 owner[i], tiers[i] = row, tier
     return owner
+
+
+def _lines_of(sections):
+    return {i for _, start, end, _ in sections for i in range(start, end)}
 
 
 def _decided(lines, start, end):
     """The lines, among lines[start:end], of the items that carry a decision mark, their nested
     items included. A mark belongs to the nearest item above it that it is indented under, else
     to the nearest item above."""
-    items, stops, kept = [], [], set()
+    items, kept = [], set()
+    fenced = {i for i, _, code in _prose(lines) if code}
     for i, line, code in _prose(lines):
         if not start <= i < end or code:
             continue
         item = ITEM_RE.match(line)
         if _HEADING.match(line):
-            stops.append(i)
             items = []
         elif item:
             items.append((i, len(item.group(1))))
@@ -271,10 +288,13 @@ def _decided(lines, start, end):
             above = items[::-1]
             first, level = next((x for x in above if x[1] < depth),
                                 next((x for x in above if x[1] <= depth), items[-1]))
-            stop = next((j for j in range(first + 1, end)
-                         if _HEADING.match(lines[j])
-                         or (ITEM_RE.match(lines[j]) and len(ITEM_RE.match(lines[j]).group(1)) <= level)),
-                        end)
+            stop = end
+            for j in range(first + 1, end):
+                after = ITEM_RE.match(lines[j])
+                if j not in fenced and (_HEADING.match(lines[j])
+                                        or (after and len(after.group(1)) <= level)):
+                    stop = j
+                    break
             kept.update(range(first, stop))
     return kept
 
@@ -316,28 +336,40 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
     rows = progress(lines)
     if not rows:
         raise Refused('no progress table')
-    sections, orphans = _sections(lines, rows)
+    phases, reviews = _sections(lines, rows)
 
-    rounds, skipped, removed, kept, notes = [], [], [], set(), []
+    skipped, removed, gone, kept, notes = [], [], set(), set(), []
     if phase is None:
         rounds = [row for row in rows if ROUND_RE.fullmatch(row.id)]
         skipped = [row for row in rows if row not in rounds and row.icon.startswith('\u23ed')]
         targets = [row for row in rows if row not in rounds and row not in skipped]
-        strays = [row for row, _, _, _ in orphans]
         removed = [] if keep_rounds else rounds
-        paired = {row for row, _, _, _ in sections}
+        paired = {row for row, _, _, _ in phases + reviews}
         notes = ['phase %s is skipped and has no section' % row.id
                  for row in skipped if row not in paired]
         notes += ['round %s leaves the plan, no section Review fixes %s found' % (row.id, row.id[1:])
                   for row in removed if row not in paired]
-        notes += ['section Review fixes %s at line %d has no row in the table, %s'
-                  % (row.id[1:], start + 1, 'kept' if keep_rounds else 'removed')
-                  for row, start, _, _ in orphans]
-        owner = _owners(sections + orphans, set(skipped + rounds + strays))
-        left_alone = set(skipped + rounds + strays)
-        editable = [i for i in range(len(lines)) if owner.get(i) not in left_alone]
+        owner = _owners(phases, set(skipped), set(skipped))
+        in_skipped = _lines_of(s for s in phases if s[0] in skipped)
+        # The lines of the rounds' sections, and among them those that are a phase's and stay.
+        in_rounds, stay = set(), set()
+        for row, start, end, _ in reviews:
+            span = set(range(start, end))
+            held = span & (in_skipped | _lines_of(s for s in phases if start <= s[1] < end))
+            in_rounds |= span
+            stay |= held
+            where = 'section Review fixes %s at line %d' % (row.id[1:], start + 1)
+            if row.line is None:
+                notes.append('%s has no row in the table, %s'
+                             % (where, 'kept' if keep_rounds else 'removed'))
+            if held and not keep_rounds:
+                names = sorted({owner[i].id for i in held if i in owner})
+                notes.append('%s keeps the lines of phase %s' % (where, ', '.join(names)))
+        in_rounds -= stay
+        editable = [i for i in range(len(lines))
+                    if i not in in_rounds and owner.get(i) not in skipped]
         if not keep_rounds:
-            removed = removed + strays
+            gone = in_rounds
     else:
         found = [row for row in rows if row.id == phase]
         if not found:
@@ -346,20 +378,22 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
             raise Refused('phase %s has rows at lines %s'
                           % (phase, ', '.join(str(row.line + 1) for row in found)))
         target = found[0]
-        spans = [(start, end) for row, start, end, _ in sections if row == target]
+        spans = [(start, end) for row, start, end, _ in phases + reviews if row == target]
         if not spans:
             raise Refused('no section for phase %s' % phase)
         if len(spans) > 1:
             raise Refused('phase %s has sections at lines %s'
                           % (phase, ', '.join(str(start + 1) for start, _ in spans)))
         targets = [target]
-        owner = _owners(sections, {target})
-        editable = [i for i in range(*spans[0]) if owner[i] == target]
+        start, end = spans[0]
+        owner = _owners(phases + reviews, {target})
+        editable = [i for i in range(start, end) if owner[i] == target]
         if ROUND_RE.fullmatch(target.id):
-            kept = _decided(lines, *spans[0])
+            phase_lines = _lines_of(s for s in phases if start <= s[1] < end)
+            editable = [i for i in editable if i not in phase_lines]
+            kept = _decided(lines, start, end)
 
-    dropped = {row.line for row in removed if row.line is not None}
-    dropped.update(i for i, row in owner.items() if row in removed)
+    dropped = {row.line for row in removed} | gone
     code = {i for i, _, fenced in _prose(lines) if fenced}
     result = list(lines)
     for i in editable:
@@ -373,7 +407,7 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
         result[row.line] = _to_do(lines[row.line], row)
     if not dry_run:
         _replace(plan, '\n'.join(line for i, line in enumerate(result) if i not in dropped))
-    return len(targets), sum(row.line is not None for row in removed), len(skipped), notes
+    return len(targets), len(removed), len(skipped), notes
 
 
 def main(argv):
