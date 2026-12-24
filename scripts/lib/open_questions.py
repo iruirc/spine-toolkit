@@ -1,7 +1,8 @@
 """The open items of a research-style artifact's question sections, each one whole.
 
 Read by scripts/open-questions.sh, the open-questions gate (skills/orchestrator/SKILL.md →
-Open-questions inline), and by scripts/lint-artifact-readability.sh.
+Open-questions inline), and by scripts/lint-artifact-readability.sh. waits() says which answers a
+plan still waits for.
 """
 import re
 
@@ -49,6 +50,13 @@ PROPOSAL_WORDS = ("Предложение", "Рекомендация", "Рек�
 PROPOSAL = re.compile(r"(?<![\w-])(?:%s)\*{0,2}\s*:" % "|".join(PROPOSAL_WORDS), re.I)
 # A code span: its "?" and its words are code, not the question's.
 CODE_SPAN = re.compile(r"`[^`\n]*`")
+# The lines of a plan that waits() reads, each at the line's start or right after a bullet.
+WAIT = re.compile(r"^\s*(?:(?:[-*]|\d+[.)])\s+)?\*\*Waits for answer:\*\*(.*)$")
+PLAN_AGAIN = re.compile(r"^\s*(?:(?:[-*]|\d+[.)])\s+)?\*\*Plan again:\*\*")
+# What stands between the ids of a wait line, punctuation and markup included.
+WORD_BREAK = re.compile(r"[\s,;.:/()*`]+")
+# A decision of the log that puts the question off: its first word.
+PUT_OFF = re.compile(r"\W*deferred(?![\w-])", re.I)
 # The sections whose questions the owner answers by picking one of the options.
 DECIDES = {"open questions", "known unknowns"}
 
@@ -57,10 +65,16 @@ def indent(line):
     return len(line) - len(line.lstrip(" "))
 
 
+def _token(head):
+    """The item's id as written, its brackets kept, bold and a leading closing mark left out."""
+    token = ID.match(LEADING_MARK.sub("", head.replace("**", "").strip()))
+    return token.group(1) if token else None
+
+
 def item_id(head):
     """The item's id without brackets, bold or closing mark, lowercased; None when it has none."""
-    token = ID.match(LEADING_MARK.sub("", head.replace("**", "").strip()))
-    return token.group(1).strip("[]").lower() if token else None
+    token = _token(head)
+    return token.strip("[]").lower() if token else None
 
 
 def done(cur):
@@ -253,3 +267,66 @@ def collect(path, lines):
         if problem:
             warns.append((r["line"], problem))
     return records, sorted(warns)
+
+
+def _outside_code(lines):
+    """(index, line) of every line that is neither inside a code block nor its fence."""
+    fence = None
+    for n, line in enumerate(lines):
+        if fence:
+            if line.strip().startswith(fence):
+                fence = None
+            continue
+        f = FENCE.match(line)
+        if f:
+            fence = f.group(1)
+        else:
+            yield n, line
+
+
+def waits(path, lines, log):
+    """What a plan still waits an answer for, as {id, line, phase, state, item} in line order.
+
+    state is open, deferred or unknown for each id of a wait line that has no answer, item being
+    the question's record for the first two when the plan holds it. A closed item that still has a
+    "Plan again" line gives replan, whatever waits for it. log is what question_log.read_log
+    returns; a plan's own item goes before it. id and phase are None when the line has none.
+    """
+    lines = [l.rstrip("\r\n").expandtabs(4) for l in lines]
+    out, questions = [], {}
+    for it in items(path, lines, []):
+        token = _token(it["head"])
+        if not token:
+            continue
+        closed = CLOSED.match(it["head"])
+        mark = next(filter(None, closed.groups())) if closed else None
+        state = {None: "open", "DEFERRED": "deferred", "RESOLVED": None}[mark]
+        questions.setdefault(item_id(token), []).append((state, token, it))
+        if mark:
+            for n, line in _outside_code(it["lines"]):
+                if PLAN_AGAIN.match(line):
+                    out.append({"id": token.strip("[]"), "line": it["line"] + n, "phase": it["section"],
+                                "state": "replan", "item": None})
+    phase = None
+    for n, line in _outside_code(lines):
+        heading, wait = HEADING.match(line), WAIT.match(line)
+        if heading:
+            phase = heading.group(1)
+        if not wait:
+            continue
+        ids = [w.strip("[]") for w in WORD_BREAK.split(wait.group(1)) if re.fullmatch(ID_FORM, w)]
+        for written in ids or [None]:
+            key, item = written and written.lower(), None
+            if key in questions:
+                # Two items under one id: an open one goes before a deferred, and that before a resolved.
+                state, token, it = min(questions[key], key=lambda q: ("open", "deferred", None).index(q[0]))
+                if state:
+                    item = record(it)
+                    del item["line"]
+                    item.update(id=token, logged=log.get(key))
+            else:
+                decision = log.get(key, {}).get("decision")
+                state = "unknown" if not decision else "deferred" if PUT_OFF.match(decision) else None
+            if state:
+                out.append({"id": written, "line": n + 1, "phase": phase, "state": state, "item": item})
+    return sorted(out, key=lambda e: e["line"])

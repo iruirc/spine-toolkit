@@ -680,3 +680,127 @@ MD
   run "$OQ" --log; [ "$status" -eq 2 ] || return 1
   run "$OQ" --log "$A"; [ "$status" -eq 2 ]
 }
+
+# What --log gives for Q1..Q4, "<question>|<decision>" or None, one line each.
+logged() {
+  printf '## Open Questions\n\n- Q1. a?\n  - A (recommended)\n- Q2. b?\n  - A (recommended)\n- Q3. c?\n  - A (recommended)\n- Q4. d?\n  - A (recommended)\n' >"$A"
+  run --separate-stderr "$OQ" --log "$BATS_TEST_TMPDIR/Questions.md" "$A"
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  field 'i["logged"] and i["logged"]["question"] + "|" + i["logged"]["decision"]' <<<"$output"
+}
+
+@test "--log reads an entry of the old form: deferred, or what follows RESOLVED" {
+  printf '%s\n' '## Open Questions Log' \
+    '- [plan] q1 — DEFERRED until the release' \
+    '- [plan] q2 — RESOLVED: keep the server copy,' \
+    '  since the cart follows the account' \
+    '- [plan] q3 — **Question:** which key?' \
+    '  **Decision:** the account id' >"$BATS_TEST_TMPDIR/Questions.md"
+  out="$(logged)"
+  [ "$out" = "$(printf '%s\n' '|deferred' '|keep the server copy, since the cart follows the account' 'which key?|the account id' None)" ] \
+    || { echo "$out"; return 1; }
+}
+
+@test "--log reads no entry inside a code block and none of review-close" {
+  printf '%s\n' '## Open Questions Log' \
+    '```' '- [Plan] Q1 — **Question:** an example?' '  **Decision:** no' '```' \
+    '- [Review] review-close — **Question:** close with findings open?' \
+    '  **Decision:** yes' >"$BATS_TEST_TMPDIR/Questions.md"
+  out="$(logged)"
+  [ "$out" = "$(printf 'None\nNone\nNone\nNone')" ] || { echo "$out"; return 1; }
+}
+
+@test "--log reads a CRLF log the same" {
+  log
+  lf="$(logged)"
+  python3 - "$BATS_TEST_TMPDIR/Questions.md" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+open(sys.argv[1], 'wb').write(b.replace(b'\n', b'\r\n'))
+PY
+  out="$(logged)"
+  [ "$out" = "$lf" ] && grep -q 'server copy' <<<"$out" || { echo "$out"; return 1; }
+}
+
+plan() {
+  cat >"$BATS_TEST_TMPDIR/Plan.md" <<'MD'
+## For the owner
+
+### Open Questions
+
+- Q2. Which key? Decided by the owner before phase 2.
+  - A (recommended)
+  - B
+- Q3. [DEFERRED] Which label?
+  - A (recommended)
+- Q4. [RESOLVED] Which color?
+  - A (recommended)
+- [RESOLVED] Q5. Which size?
+  - A (recommended)
+  - B
+  - B, the owner's words
+  **Plan again:** B
+
+## For the implementer
+
+### Phase 1. Cart
+**Waits for answer:** Q1, Q4
+
+### Phase 2. Keys
+- **Waits for answer:** [q2], Q3 and Q9
+
+~~~
+**Waits for answer:** Q8
+~~~
+
+### Phase 3. Labels
+**Waits for answer:** the owner
+MD
+}
+W() { run --separate-stderr "$OQ" waits "$BATS_TEST_TMPDIR/Plan.md" --log "$BATS_TEST_TMPDIR/Questions.md"; }
+
+@test "waits lists what has no answer, by state, and what is not in the plan yet" {
+  log; plan; W
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  [ "$(field '"%s|%s|%s|%s" % (i["id"], i["state"], i["phase"], (i["item"] or {}).get("id"))' <<<"$output")" = "$(printf '%s\n' \
+    'Q5|replan|Open Questions|None' 'q2|open|Phase 2. Keys|Q2' 'Q3|deferred|Phase 2. Keys|Q3' \
+    'Q9|unknown|Phase 2. Keys|None' 'None|unknown|Phase 3. Labels|None')" ] || { echo "$output"; return 1; }
+  [ "$(field 'i["line"]' <<<"$output" | sed -n 2p)" = 24 ] || { echo "$output"; return 1; }
+  [ "$(field 'i["item"] and i["item"]["logged"]' <<<"$output" | sed -n 2p)" = None ] || { echo "$output"; return 1; }
+}
+
+@test "waits reads a CRLF plan the same" {
+  log; plan; W; lf="$output"
+  python3 - "$BATS_TEST_TMPDIR/Plan.md" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read()
+open(sys.argv[1], 'wb').write(b.replace(b'\n', b'\r\n'))
+PY
+  W; [ "$output" = "$lf" ] && grep -q '"line": 24' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "waits reads no phase from a heading inside a code block" {
+  printf '### Phase 1\n```\n### Not a phase\n```\n**Waits for answer:** Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  W; [ "$(field 'i["phase"]' <<<"$output")" = 'Phase 1' ] || { echo "$output"; return 1; }
+}
+
+@test "a question only the log holds is answered by its last entry, or deferred by it" {
+  log
+  printf '### Phase 1\n**Waits for answer:** Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  W; [ "$output" = '[]' ] || { echo "$output"; return 1; }
+  printf '%s\n' '# Q' '## Open Questions Log' '- [Research] Q1 — **Question:** which store?' '  **Decision:** Deferred' >"$BATS_TEST_TMPDIR/Questions.md"
+  W; [ "$(field 'i["state"] + str(i["item"])' <<<"$output")" = deferredNone ] || { echo "$output"; return 1; }
+}
+
+@test "an entry with no decision answers nothing" {
+  printf '### Phase 1\n**Waits for answer:** Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  printf '%s\n' '## Open Questions Log' '- [Research] Q1 — **Question:** which store?' >"$BATS_TEST_TMPDIR/Questions.md"
+  W; [ "$(field 'i["state"]' <<<"$output")" = unknown ] || { echo "$output"; return 1; }
+}
+
+@test "an old plan with no wait line waits for nothing, and waits with no plan is exit 2" {
+  printf '### Phase 1\nWaits for: the owner on Q1\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  W; [ "$status" -eq 0 ] && [ "$output" = '[]' ] || { echo "$output"; return 1; }
+  rm "$BATS_TEST_TMPDIR/Plan.md"; W; [ "$status" -eq 2 ] || return 1
+  run "$OQ" waits; [ "$status" -eq 2 ]
+}

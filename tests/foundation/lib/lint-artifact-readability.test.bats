@@ -1055,3 +1055,28 @@ prose_ways_review() {
   run "$LINT" "$TASK"
   ! grep -qF 'ways in prose' <<<"$output" || { echo "$output"; return 1; }
 }
+
+# plan-waits: a phase of Plan.md that waits for an answer names a question the task holds.
+waiting() { printf '# Plan\n\n### Phase 1\n\n**Waits for answer:** %s\n' "$1" | write "${2:-Plan.md}"; }
+
+@test "a wait line naming no question of the task is a plan-waits finding" {
+  waiting Q9
+  expect 1 'Plan.md: plan-waits: no such question (Q9)'
+}
+
+@test "a wait line with no question id is a plan-waits finding" {
+  waiting 'the owner'
+  expect 1 'Plan.md: plan-waits: no question id (Phase 1)'
+}
+
+@test "a question the log beside the plan holds is no plan-waits finding" {
+  waiting Q9
+  printf '%s\n' '## Open Questions Log' '' '- [Plan] Q9 — **Question:** which store keeps the cart?' \
+    '  **Decision:** the server copy' | write Questions.md
+  expect 0
+}
+
+@test "a wait line outside Plan.md is not read" {
+  waiting Q9 Research.md
+  expect 0
+}

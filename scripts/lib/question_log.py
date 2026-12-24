@@ -11,6 +11,8 @@ from open_questions import FENCE, HEADING, LOG, item_id
 ENTRY = re.compile(r"^-\s+\[([^\]]*)\]\s+(.+?)\s+—\s+(.*)$")
 FIELD = re.compile(r"^\*\*(Question|Decision|Rejected|Decided by):\*\*(.*)$")
 KEYS = {"Question": "question", "Decision": "decision", "Decided by": "decided_by"}
+# An entry written before the template, "<id> — RESOLVED: <decision>" or "<id> — DEFERRED …".
+OLD_FORM = re.compile(r"^(?:(DEFERRED)\b|RESOLVED\b\s*[:\u2014\u2013-]?)\s*(.*)$")
 # The estimation gate numbers its own questions C<number> and logs them under Plan.
 GATE_ID = re.compile(r"^c\d+$")
 
@@ -52,6 +54,7 @@ def _entries(lines):
 def read_log(lines):
     """Normalized id → {question, decision, decided_by} of the last entry with that id.
 
+    An entry of the old form gives "deferred", or the text after RESOLVED, as its decision.
     The estimation gate's entries and those whose id is not a question's are left out.
     """
     out = {}
@@ -60,6 +63,14 @@ def read_log(lines):
         if key is None or (stage.strip().lower() == "plan" and GATE_ID.match(key)):
             continue
         fields, label = {}, None
+        old = OLD_FORM.match(body[0])
+        if old:
+            label = "Decision"
+            fields[label] = ["deferred" if old.group(1) else old.group(2)]
+            # What follows DEFERRED says why or until when: no part of the decision.
+            if old.group(1):
+                label = None
+            body = body[1:]
         for line in body:
             m = FIELD.match(line)
             if m:

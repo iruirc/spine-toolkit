@@ -40,12 +40,17 @@ set -euo pipefail
 #                with no options at all: options absent; a question of any section the gate
 #                reads with no options and a proposed answer after its "?" (Proposal:, Suggestion:
 #                and the like), code left out: options in the question line
+#   plan-waits   Plan.md only: a **Waits for answer:** line naming a question that neither the plan
+#                nor the Questions.md beside it holds: no such question; a line with no question id
+#                (scripts/lib/open_questions.py waits() reads them, as scripts/open-questions.sh
+#                waits does)
 #   calque       a phrase of a language file under skills/artifact-reader/languages that reads as a
 #                word-for-word translation or as code jargon (scripts/lib/prose.py calques(), one
 #                finding per phrase and heading; tables and quotes are searched too)
 # What counts as prose is scripts/lib/prose.py, the same text lint-artifact-lang.sh and
 # lint-walkthrough.sh measure: fences, tables, quotes, headings and the machine lines of the closing
-# block ([DONE_COMMIT], [REVIEW_FIXES], [REVIEWED_COMMIT], **Run:**, **Device:**) are not prose,
+# block ([DONE_COMMIT], [REVIEW_FIXES], [REVIEWED_COMMIT], **Run:**, **Device:**) and a plan's
+# **Waits for answer:** line are not prose,
 # wherever those lines stand, so a file in the old layout (markers on top) reads like a new one.
 # It runs at both scales and reads no setting but words-per-sentence. The thresholds named below are
 # starting values, to be calibrated against real artifacts.
@@ -109,7 +114,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from prose import chunks, sentences, words, units, words_per_sentence, calques, choice_patterns, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
 from review_findings import read as read_findings, LABEL
-from open_questions import collect as open_questions, option_problem
+from open_questions import collect as open_questions, option_problem, waits
+from question_log import read_log
 
 DIR, WPS, FILES = sys.argv[2], sys.argv[3], sys.argv[4:]
 
@@ -478,6 +484,17 @@ def question_options_pass(path, text):
     return ['question-options: %s (%s)' % (p, r['id']) for r in records for p in [option_problem(r['options'], r['section'], r['text'])] if p]
 
 
+def plan_waits_pass(path, text):
+    try:
+        with open(os.path.join(os.path.dirname(path), 'Questions.md'), encoding='utf-8', errors='replace') as fh:
+            log = read_log(fh.readlines())
+    except FileNotFoundError:
+        log = {}
+    return ['plan-waits: no question id (%s)' % (w['phase'] or '(preamble)') if w['id'] is None
+            else 'plan-waits: no such question (%s)' % w['id']
+            for w in waits(path, text.splitlines(), log) if w['state'] == 'unknown']
+
+
 limit = int(WPS) if WPS else words_per_sentence(os.path.abspath(DIR), 'lint-artifact-readability.sh')
 found = []
 for path in FILES:
@@ -489,6 +506,8 @@ for path in FILES:
         lines += question_pass(text)
     if name == 'Review.md':
         lines += finding_id_pass(text) + finding_ways_pass(text) + finding_prose_ways_pass(text) + finding_not_now_pass(text) + finding_as_is_pass(text)
+    if name == 'Plan.md':
+        lines += plan_waits_pass(path, text)
     lines += question_options_pass(path, text)
     lines += ['calque: %s (%s)' % (label, place(heading)) for label, heading in calques(text)]
     found += ['%s: %s' % (name, line) for line in lines]
