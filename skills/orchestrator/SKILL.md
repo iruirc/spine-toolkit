@@ -253,11 +253,12 @@ a repository of its own, the project's `.gitignore` listing it does not reach th
 no reason to skip — the commit goes there. No stage decides the folder is ignored; `Done.md` does not
 say so, and this commit runs whatever it says.
 
-A folder that is committed is prepared and checked before the commit. First run
-`git -C <task dir> reset -q -- .`: it takes back what is staged in the task folder and changes no file on disk.
-A commit that a hook refused leaves its files staged, and `hide` never hides a staged file, so without the
-reset a changed `[EVIDENCE_COMMIT]` would not reach them. When the reset fails, make no commit: announce what
-it printed on stderr as is, and run neither `hide` nor `foreign`.
+A folder that is committed is prepared and checked before the commit. A commit that a hook refused leaves its
+files staged, and `hide` below never hides a staged file, so a changed `[EVIDENCE_COMMIT]` would not reach them.
+First run `git -C <task dir> diff --cached --quiet -- .`. Exit 0 means nothing is staged there: run no reset.
+Exit 1 means something is: run `git -C <task dir> reset -q -- .`, which takes back what is staged in the task
+folder and changes no file on disk. On any other exit, or when the reset fails, make no commit: announce what
+the command printed on stderr as is, and run neither `hide` nor `foreign`.
 
 Then run `<core root>/scripts/evidence.sh hide <task dir>`: it hides from git the evidence files that
 `[EVIDENCE_COMMIT]` keeps out of the commit. It takes that setting from `Task.md`, each step's own included, and
@@ -315,7 +316,7 @@ after `->`. When `D`'s toplevel equals the task folder's, append to `X` the abso
 file. When it differs, and the list is not empty, announce `info_directions_uncommitted` (`{paths}`, those
 files) and commit nothing there. When `D` is in no git repository, announce it with `{paths}` = `D`. An
 empty list announces nothing. An epic's commit holds its step
-folders: its `reset`, its `hide` and its `foreign` run on the epic's folder, which covers the steps, and never
+folders: its `diff`, `reset`, `hide` and `foreign` run on the epic's folder, which covers the steps, and never
 once per step.
 
 **The task's evidence drafts.** Once the task is finished and its documents are in git, the orchestrator
@@ -340,10 +341,10 @@ the step says so. **What stayed on disk only.** below has a condition of its own
 3. **A folder no commit takes.** When the folder is outside git or ignored, the case
    `info_task_docs_uncommitted` names, stop.
 4. **The commit.** Right after the commit above, go on only when the task's documents are in git: the commit
-   was made, or had nothing to commit because the documents were already there. Stop when `hide` exited 2, when the `reset` before it failed,
-   when `foreign` stopped the commit with exit 2, when `auto` made no commit over a path in double quotes, and
-   when the commit failed. A `git add` that failed, and a `git commit` that exits
-   with any code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the
+   was made, or had nothing to commit because the documents were already there. Stop when `hide` exited 2,
+   when the `diff` or the `reset` before it failed, when `foreign` stopped the commit with exit 2, when `auto`
+   made no commit over a path in double quotes, and when the commit failed. A `git add` that failed, and a
+   `git commit` that exits with any code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the
    commit and when there is nothing to commit; tell them apart with
    `git -C <task dir> diff --cached --quiet X`, run after the commit. Exit 0 means nothing is staged, so there
    was nothing to commit: go on. Exit 1 means the documents are staged and the commit failed: stop.
@@ -371,7 +372,7 @@ before its auto-move.
 Run `<core root>/scripts/evidence.sh local <task dir>` after `clean`, or, when a step stopped before `clean`,
 where `clean` would have run. For an epic, run it in one call on the epic's folder: that covers its steps.
 
-Each line it prints is one entry, or the number of files one cause keeps on this disk. In the final report,
+Each line it prints is one entry, or a count of what one cause keeps on this disk. In the final report,
 after the lines about `clean`, give one line for each:
 
 | Printed line | Key |

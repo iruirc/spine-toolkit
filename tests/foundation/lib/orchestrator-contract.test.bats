@@ -963,23 +963,28 @@ section() {
 @test "the documents commit clears the index, gives hide the run's value and looks again after a deletion" {
   docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
   at() { grep -bo -F -- "$1" <<<"$docs" | head -1 | cut -d: -f1; }
-  ignored="$(at 'check-ignore -q .')"; reset="$(at 'git -C <task dir> reset -q -- .')"; hide="$(at 'evidence.sh hide <task dir>')"
-  [ -n "$ignored" ] && [ -n "$reset" ] && [ -n "$hide" ] && [ "$ignored" -lt "$reset" ] && [ "$reset" -lt "$hide" ] \
-    || { echo "checks, reset, hide stand at: $ignored, $reset, $hide"; return 1; }
-  for t in '`sources.evidence_commit` in the `resolve-settings.sh json` output of Resolution is `run`' '`--set evidence_commit=<value>`' \
+  ignored="$(at 'check-ignore -q .')"; staged="$(at 'git -C <task dir> diff --cached --quiet -- .')"
+  reset="$(at 'git -C <task dir> reset -q -- .')"; hide="$(at 'evidence.sh hide <task dir>')"
+  [ -n "$ignored" ] && [ -n "$staged" ] && [ -n "$reset" ] && [ -n "$hide" ] \
+    && [ "$ignored" -lt "$staged" ] && [ "$staged" -lt "$reset" ] && [ "$reset" -lt "$hide" ] \
+    || { echo "checks, diff, reset, hide stand at: $ignored, $staged, $reset, $hide"; return 1; }
+  for t in 'Exit 0 means nothing is staged there: run no reset' 'On any other exit, or when the reset fails, make no commit' \
+           '`sources.evidence_commit` in the `resolve-settings.sh json` output of Resolution is `run`' '`--set evidence_commit=<value>`' \
            'an `[EVIDENCE_COMMIT]` line of a `Task.md` that gave no value' 'runs `rm -f` on them, then `hide` and `foreign` again' \
            'ask again'; do
     grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
   done
   ! grep -qF 'reads that setting itself' <<<"$docs" || { echo "hide is still said to read the setting itself"; return 1; }
   drafts="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} /^\*\*What stayed on disk only\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
-  grep -qF 'when the `reset` before it failed' <<<"$drafts" || { echo "a failed reset does not stop clean"; return 1; }
+  grep -qF 'when the `diff` or the `reset` before it failed' <<<"$drafts" || { echo "a failed reset does not stop clean"; return 1; }
 }
 
 @test "a rule that hides many files of a task is reported by count" {
   loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"
   grep -qxF '| `local files=<n> by=<rule>` | `task_local_rule` (`{files}`, `{rule}`) |' <<<"$loc" || { echo "$loc"; return 1; }
   for l in en ru; do
+    # {files} counts entries: an ignored folder is one.
+    ! grep -A1 -x '## task_local_rule' "$ROOT/skills/orchestrator/locales/$l.md" | grep -qF '{files} files' || { echo "$l says files"; return 1; }
     text="$(grep -A1 -x '## task_local_rule' "$ROOT/skills/orchestrator/locales/$l.md" | tail -1)"
     [[ "$text" == *'{files}'* && "$text" == *'`{rule}`'* ]] || { echo "$l: $text"; return 1; }
   done

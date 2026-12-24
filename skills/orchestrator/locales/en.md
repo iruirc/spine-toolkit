@@ -845,7 +845,7 @@ Evidence files left on this disk only, by `[EVIDENCE_COMMIT]`: {files}. Links to
 Evidence files left on this disk only, hidden by the rule `{rule}`: {files}. Links to them do not open in another clone.
 
 ## task_local_rule
-On this disk only, hidden by the rule `{rule}`: {files} files outside the evidence folders.
+On this disk only, hidden by the rule `{rule}`: {files} entries outside the evidence folders.
 
 ## task_local_path
 On this disk only: `{path}`, hidden by the rule `{rule}`.

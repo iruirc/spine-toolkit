@@ -116,8 +116,9 @@ repository instead of `cd … &&`, and pass the message as `-m '<subject>' -m '<
 quotes — no `$(…)`, no heredoc. Without the rule, or when the command is refused, run the same command with
 escalation. A task root that is a repository of its own (`<tasks_root>` with its own `.git`) is writable: its
 documents commit there, inside the sandbox, even when the project's `.gitignore` lists it. The
-`git -C <task dir> reset -q -- .` the orchestrator runs before it commits a task's documents is outside the
-rule: when the documents go to the project's own repository, run it as written, with escalation.
+`git -C <task dir> reset -q -- .` the orchestrator runs when an earlier commit of a task's documents left files
+staged is outside the rule: when the documents go to the project's own repository, run it as written, with
+escalation. The `git diff --cached` before it only reads and needs none.
 
 ## Scripts
 

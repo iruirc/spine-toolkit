@@ -1336,12 +1336,15 @@ validation-evidence/t/unmarked.log" ] || { echo "$named"; return 1; }
   git -C "$PROJ" config core.hooksPath "$PROJ/.git/hooks"
   image "$OUT" shot.png
   docs() { git -C "$TASK" add -A -- .; git -C "$TASK" -c user.email=t@t -c user.name=t commit -qm docs -- .; }
+  staged() { git -C "$TASK" diff --cached --quiet -- .; }   # 1: something is staged in the task folder
   # Once in a repository with no commit yet, once with one.
   for n in 1 2; do
+    staged || { echo "$n: staged before the commit"; return 1; }
     setting all; "$EV" hide "$TASK"; ! docs || { echo "$n: the hook let the image in"; return 1; }
     setting text
     run "$EV" hide "$TASK"; [ -z "$output" ] || { echo "$n: hide took a staged file without the reset"; return 1; }
-    git -C "$TASK" reset -q -- . || { echo "$n: reset failed"; return 1; }
+    run staged; [ "$status" -eq 1 ] || { echo "$n: the staged files are not seen: $status"; return 1; }
+    git -C "$TASK" reset -q -- . && staged || { echo "$n: reset failed"; return 1; }
     run "$EV" hide "$TASK"; [ "$output" = "hidden files=$n" ] || { echo "$n: $output"; return 1; }
     docs || { echo "$n: the commit was refused"; return 1; }
     ! git -C "$PROJ" log --name-only --format= | grep -q '\.png$' && [ -f "$OUT/shot.png" ] && [ -z "$(git -C "$TASK" status --porcelain -- .)" ] || { echo "$n:"; git -C "$PROJ" log --name-only --format=; git -C "$PROJ" status --porcelain; return 1; }
