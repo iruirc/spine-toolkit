@@ -79,8 +79,8 @@ Written by the epic's planner from the epic's `Task.md`, `Research.md` and `Ques
 - For each phase: what it waits for, what is true after it, and what happens when it fails.
 - Say why the order is what it is.
 - A decision is stated in words, its label in brackets: "the cart keeps its items after sign-out (`u3`)", never "per `u3`".
-- Carry no history of superseded revisions: the decision goes to `Questions.md`, the plan states the current one.
-- A new item under `Open Questions` is only a question that waits for an answer; an answered or deferred one stays there with its mark. A decision already taken goes to `Questions.md`, and a change to the plan is made in the plan.
+- Carry no history of superseded revisions: the decision goes to `Questions.md`, the plan states the current one. When `Plan.md` already exists, revise it in place. A phase marked ✅ or 🔵 keeps its row, id, mark and ticked items. What an answer changes in it becomes a new phase. A `redo Plan` or a `restart` the owner asked for keeps a copy in `_archive/` first. A `Plan.md` still in place is revised by this same rule, since the code of a marked phase is still committed.
+- A newly raised question under `Open Questions` is only one that waits for an answer; an answered or deferred one stays there with its mark. A decision already taken goes to `Questions.md`, and a change to the plan is made in the plan.
 - The plan is written for the recommended option of each open question.
 - A new question takes the next free number across the task's documents and the log of `Questions.md`. A question carried over from another document keeps its number and its `[RESOLVED]` or `[DEFERRED]` mark, and one still open there that a phase waits for is carried over. A mark opens the item, before the number and without bold: `- [RESOLVED] Q1. …`.
 - A phase that cannot start without an answer has, in its detail section, a line of its own `**Waits for answer:** Q1, Q3`, with the numbers only, in English at any `[LANG]`. No other phase has one. In an epic a phase is a step.

@@ -493,6 +493,8 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
   has "$p" '- **Same question.**' '- **Matching answer.**' '- **Any other answer.**' '- **Edited by hand.**' \
     '- **Plan is due.**' '- **The repeat.**' '- **A window while Plan is due.**'
   has "$p" 'never a list item' 'whichever value of `questions_dialog`'
+  has "$(after_plan 'The repeat.')" 'It is not a `redo`' 'nothing is archived and no confirmation is asked' \
+    'a held `redo` or `restart` keeps its action for the dispatch that follows'
   s="$(para '**Scope:**')"
   ! grep -qF 'NOT run after Plan' <<<"$s" || { echo "Scope still forbids Plan"; return 1; }
   has "$s" 'does NOT run after Execute / Validation / Review / Done' '**After Plan: its open questions.**'
@@ -595,6 +597,8 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
 @test "before a code stage: the first dispatch of a run reaches the check, before Base.md is recorded" {
   r="$(awk '/^## Resolution Algorithm$/{f=1;next} f&&/^## /{exit} f' "$S")"
   step="$(awk '/^6\.5\. /{f=1} f&&/^```$/{exit} f' <<<"$r")"
+  has "$step" 'mode == manual and (action is not fix-review and not catch-up) and (start_stage is Execute' \
+    'first one of a pending step):'
   has "$step" 'at every dispatch' 'Execute / Fix / Refactor / Write' 'first one of a pending step' \
     '**Before a code stage: the answers it waits for.**' 'Only when it lets the dispatch go: Base.md'
   has "$(awk '/^5\.6\. /{f=1} /^5\.7\. /{exit} f' <<<"$r")" 'records only once 6.5 lets it go'

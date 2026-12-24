@@ -1088,6 +1088,12 @@ waiting() { printf '# Plan\n\n### Phase 1\n\n**Waits for answer:** %s\n' "$1" | 
   expect 1 'Plan.md: plan-waits: the line ends in a comma (Phase 1)'
 }
 
+@test "a Plan again line is a machine line, a list item, a checkbox or a colon outside the bold too" {
+  printf '%s\n' '# Plan' '' '## Open Questions' '' '- [RESOLVED] Q2. Should the cart keep its items?' '  - No' \
+    '  **Plan again:** Q2: No' '' '**Plan again:** C1' '' '## Notes' '' '- [ ] **Plan again**: C1' | write Plan.md
+  expect 0
+}
+
 @test "a wait line after a checkbox or with the colon outside the bold is read, and is no prose" {
   printf '# Plan\n\n### Phase 1\n\n- [ ] **Waits for answer**: Q9\n' | write Plan.md
   expect 1 'Plan.md: plan-waits: no such question (Q9)'
