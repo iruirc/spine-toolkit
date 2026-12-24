@@ -1332,15 +1332,28 @@ local path=validation-evidence/t/app.log by=changed reason=secret" ] || { echo "
   run "$EV" hide "$TASK" --all; [ "$status" -eq 2 ]
 }
 
-@test "hide says which Task.md line gave no value, and the resolver's value applies" {
+@test "hide says which Task.md line gave no value, once, and the resolver's value applies" {
   image "$OUT" shot.png; mkdir "$TASK/1.step"; image "$TASK/1.step/phase-evidence/p" s.png; setting text
   for line in '[EVIDENCE_COMMIT] = none' '  [EVIDENCE_COMMIT] = [none]'; do
     printf '# Task\n%s\n' "$line" >"$TASK/1.step/Task.md"
     run --separate-stderr "$EV" hide "$TASK"
     [ "$status" -eq 0 ] && [ "$output" = "hidden files=2" ] || { echo "$line: $status $output"; return 1; }
-    [ "$stderr" = "evidence: hide: [EVIDENCE_COMMIT] in $TASK/1.step/Task.md is no value the resolver takes, so text applies" ] || { echo "$line: $stderr"; return 1; }
+    [ "$(wc -l <<<"$stderr")" -eq 1 ] && [[ "$stderr" == "$TASK/1.step/Task.md:2 [EVIDENCE_COMMIT]: '"*"is not in the form the resolver reads, skipped; write [EVIDENCE_COMMIT] = [none] at the start of the line" ]] || { echo "$line: $stderr"; return 1; }
     run --separate-stderr "$EV" hide "$TASK" --set evidence_commit=none
     [ "$status" -eq 0 ] && [ -z "$stderr" ] || { echo "$line, --set: $status $stderr"; return 1; }
+  done
+}
+
+@test "hide says an epic's bad line once for the epic and its steps, and names the file of an unknown word" {
+  for s in 1 2; do mkdir "$TASK/$s.step"; printf '# Task\n' >"$TASK/$s.step/Task.md"; done
+  printf '# Task\n[EVIDENCE_COMMIT] = none\n' >"$TASK/Task.md"
+  run --separate-stderr "$EV" hide "$TASK"
+  [ "$status" -eq 0 ] && [ "$(wc -l <<<"$stderr")" -eq 1 ] || { echo "$status $stderr"; return 1; }
+  # The resolver calls every task file Task.md when it names an unknown word, so hide says which one it is.
+  setting text; for s in 1 2; do setting txt "$TASK/$s.step"; done
+  run --separate-stderr "$EV" hide "$TASK"
+  for s in 1 2; do
+    grep -qF "[EVIDENCE_COMMIT] in $TASK/$s.step/Task.md is no value the resolver takes, so text applies" <<<"$stderr" || { echo "$s: $stderr"; return 1; }
   done
 }
 

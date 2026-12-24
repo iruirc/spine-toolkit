@@ -51,7 +51,8 @@ set -euo pipefail
 #                                                  # link is not checked. Exit 2 as tasks-root
 # Exit:  0, or 2 on a usage error, or on a task folder (one holding Task.md) with no project config at or
 #        above it — a path that missed its project, never the defaults. One stderr line per entry it could not
-#        take at face value.
+#        take at face value, and one per line that names a known field in another form than [FIELD] = [value]
+#        from the first column (json, show and open).
 #
 # Key by key: --set, this run's own word -> Task.md [FIELD] -> for a .step/ folder, the epic's Task.md above it -> the project
 # config in the nearest directory holding SPINE.md or CLAUDE-spine-toolkit.md -> the defaults below. walkthrough has one more step: off when the
@@ -436,7 +437,7 @@ def config_fields(cfg):
         return out
     with open(cfg, encoding='utf-8') as fh:
         for line in fh:
-            m = re.match(r'^\[([A-Z_]+)\]\s*=\s*\[([^\]]*)\]', line)
+            m = FIELD_LINE.match(line)
             if m:
                 out.setdefault(m.group(1), []).append(m.group(2).strip())
     return out
@@ -503,6 +504,45 @@ def task_map_entries(path, name):
     except OSError:
         pass
     return out
+
+
+FIELD_LINE = re.compile(r'^\[([A-Z_]+)\]\s*=\s*\[([^\]]*)\]')
+
+
+def warn_form(path, known):
+    """One stderr line per line of path that names a field of known and an equals sign but is not in
+    the one form read here, [FIELD] = [value] from the first column. Its value applies nowhere, so it is said
+    whichever source decides the field. A comment (#, <!-- -->) and a fenced code block hold examples."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            lines = fh.read().split('\n')
+    except OSError:
+        return
+    fence, comment = None, False
+    for number, line in enumerate(lines, 1):
+        text = line.strip()
+        if comment:
+            comment = '-->' not in text
+            continue
+        if fence:
+            if re.fullmatch(r'%s{%d,}' % (re.escape(fence[0]), len(fence)), text):
+                fence = None
+            continue
+        opening = re.match(r'`{3,}(?=[^`]*$)|~{3,}', text)
+        if opening:
+            fence = opening.group(0)
+            continue
+        if text.startswith('<!--'):
+            comment = '-->' not in text[4:]
+            continue
+        m = re.match(r'\[([A-Z_]+)\]\s*=\s*(.*)$', text)
+        if not m or m.group(1) not in known or FIELD_LINE.match(line):
+            continue
+        field, written = m.group(1), m.group(2)
+        whole = re.match(r'\[[^\]]*\]', written)
+        written = whole.group(0) if whole else re.sub(r'(^|\s+)#.*$', '', written).strip()
+        print("%s:%d [%s]: '%s' is not in the form the resolver reads, skipped; write [%s] = [%s] at the start of the line"
+              % (path, number, field, written, field, re.sub(r'[\[\]]', '', written).strip() or '<value>'), file=sys.stderr)
 
 
 def task_files():
@@ -647,6 +687,12 @@ if CMD not in ('json', 'show', 'open'):
     sys.exit(2)
 
 CFG_FIELDS = config_fields(CFG)
+# A Task.md is held to the fields it can set: a project-only one does nothing there in any form.
+TASK_FIELDS = {s[1] for s in SCALARS if s[0] not in PROJECT_ONLY} | {m[1] for m in MAPS} | {'BUDGETS'} | set(FIELD_SYNONYMS.values())
+for _, task_md in task_files():
+    warn_form(os.path.abspath(task_md), TASK_FIELDS)
+if CFG:
+    warn_form(CFG, TASK_FIELDS | {s[1] for s in SCALARS} | {'MODEL_TIERS'})
 resolved, sources, defaults = {}, {}, {}
 
 # What a run may set is what a task may say about itself: every field with a Task.md line.

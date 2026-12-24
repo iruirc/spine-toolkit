@@ -167,6 +167,15 @@ the opening block prints anyway, is skipped in silence; and `[WALKTHROUGH] = [on
 spelling, is read as `deep` and reported in words of its own, because a migration is not a typo — as is
 `[ARTIFACT_CHECK]`, the pre-split spelling of `[PLAN_CHECK]` and `[DONE_CHECK]`.
 
+**A line in another form is reported and sets nothing.** The one form is `[FIELD] = [value]` from the
+first column. A line that starts, after any indentation, with a known field and an equals sign but is
+not in it — a value without brackets, an indented line — is named on stderr with its file and line
+number: `<file>:<line> [FIELD]: '<value>' is not in the form the resolver reads, skipped; write
+[FIELD] = [<value>] at the start of the line`. The value is not guessed at, so there is one spelling to
+read and to write. The line is said whichever source decides the field, `progress` included. In a
+`Task.md` only the fields a task can set are looked at. An unknown field, a commented-out line
+(`#`, `<!-- -->`) and a line in a fenced code block are not reported.
+
 ## Fields
 
 Both files spell a field the same way; a `—` in the `Task.md` column is a field the config alone

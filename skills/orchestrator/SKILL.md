@@ -1350,6 +1350,7 @@ in place of a value:
 | `has no fast@<runtime> in [MODEL_TIERS], read as session` | `[MODELS]` | `warn_model_tier_unset` (`{source}`, `{entry}`, `{runtime}`) — only when `{source}` is a `Task.md` or `--set`; from the project config the opening block's model line already reads `fast → session, no fast@<runtime>`, and `setup` explains it: say nothing at task launch |
 | `does not lower … [SCALE] = [full], kept` | `--set scale` | `warn_run_scale_kept` |
 | `not recognized, skipped`, or no quotes and `not a field a run can set, skipped` | `--set <field>` | `warn_run_setting_refused` (`{line}`) |
+| `is not in the form the resolver reads, skipped; write …` | any field | `warn_setting_form` (`{line}`, the whole line); its source is the file's path with the line number, and this row wins over a row of the same field |
 
 Any other field has no key of its own: say in one sentence which field, which value, and that the
 next source down applied. Each line is announced once per run, whichever call surfaced it — every
