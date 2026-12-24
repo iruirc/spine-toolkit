@@ -255,6 +255,20 @@ Apply? {how}
 ## auq_permissions_options
 Apply all | Choose one by one | Change nothing — keep confirming each step
 
+## auq_permissions_blocked
+In this session Codex rejects every request to leave its sandbox, without showing it to you. It starts that way in a folder it does not trust yet, and Spine cannot write its settings until you change the mode:
+
+{items}
+
+To let Spine write them:
+1. Type `/permissions` and choose `Ask for approval`. It applies to this session at once, no restart.
+2. Come back here and answer with one of the options below.
+
+{how}
+
+## auq_permissions_blocked_options
+Switched — apply all | Switched — choose one by one | Change nothing
+
 ## auq_permission_item
 {item}
 
@@ -287,14 +301,22 @@ Write | Skip
 ## report_permissions_written
 {host} settings written. {when}
 
+## report_permissions_refused
+Codex settings not written: Codex refused the write ({error}). To write them:
+1. Type `/permissions` and choose `Ask for approval`.
+2. Run `/setup` again. If it asks what to do with the existing config, choose Cancel: the config stays as it is and setup goes on to these settings.
+
+## report_permissions_declined_blocked
+Codex settings left as they were. While the session is in this mode, Codex refuses the commits, builds and test runs Spine has to make outside the sandbox. To change that, type `/permissions`, choose `Ask for approval`, and run `/setup` again; Cancel at its first question keeps the config.
+
 ## perm_how_codex
-Codex asks you once to approve writing these files. It all takes effect after a restart: exit Codex, run `codex app-server daemon restart`, and start Codex again. To undo a setting, delete the file or the line it names.
+Codex may ask you once to approve writing these files. It all takes effect after a restart: exit Codex, run `codex app-server daemon restart`, and start Codex again. To undo a setting, delete the file or the line it names.
 
 ## perm_how_claude_code
 Spine writes `.claude/settings.local.json`; to undo, remove the path from `additionalDirectories`.
 
 ## perm_when_codex
-They take effect after a restart: exit Codex, run `codex app-server daemon restart`, and start Codex again.
+They take effect after a restart: exit Codex, run `codex app-server daemon restart`, and start Codex again. If it then asks `Trust this folder?`, choose `Trust and continue`: Codex reads these rules only in a folder it trusts.
 
 ## perm_when_claude_code
 They take effect in the next Claude Code session; for this one, `/add-dir <path>` adds a folder now.

@@ -209,3 +209,44 @@ decision() { codex execpolicy check --resolve-host-executables --rules "$TPL" "$
   awk '/^## codex_item_rules_platform$/{on=1; next} on && /^## /{exit} on' "$ROOT/skills/setup/locales/ru.md" \
     | grep -qF "$(printf '\xd1\x8d\xd0\xbc\xd1\x83\xd0\xbb\xd1\x8f\xd1\x82\xd0\xbe\xd1\x80\xd0\xb0')" || { echo "ru does not name it"; false; }
 }
+
+# In a folder that is not trusted, and that holds neither .git nor .codex, Codex starts without a word
+# under a policy that rejects every escalation, and `Apply all` could only fail. The session's own
+# permission instructions say so before the question is asked.
+@test "setup reads from the session's instructions that Codex rejects escalation, before it asks" {
+  grep -qF '`sandbox_approval`' <<<"$SECTION" || { echo "the sign is not named"; false; }
+  grep -qF '`never`' <<<"$SECTION" || { echo "the never policy is not named"; false; }
+  blocked="$(grep -nF '`auq_permissions_blocked`' <<<"$SECTION" | head -1 | cut -d: -f1)"
+  written="$(grep -nF 'First option (apply all)' <<<"$SECTION" | head -1 | cut -d: -f1)"
+  [ -n "$blocked" ] && [ "$blocked" -lt "$written" ] || { echo "the blocked question does not come before the write"; false; }
+  grep -qF '`auq_permissions_blocked_options`' <<<"$SECTION"
+  grep -qF '`report_permissions_declined_blocked`' <<<"$SECTION"
+}
+
+@test "a write Codex refuses anyway is reported with the way out, and not tried again" {
+  para="$(awk '/report_permissions_refused/{print; n=4; next} n-->0' <<<"$SECTION")"
+  [ -n "$para" ] || { echo "a refused write has no report"; false; }
+  grep -qF 'do not try again' <<<"$SECTION" || { echo "a refused write may be repeated"; false; }
+  grep -qF 'never `report_permissions_written`' <<<"$SECTION" || { echo "a refused write may be reported as written"; false; }
+}
+
+@test "both locales name the exact steps: the mode to pick, the rerun, the trust question" {
+  for l in en ru; do
+    f="$ROOT/skills/setup/locales/$l.md"
+    body() { awk -v k="## $1" '$0==k{on=1; next} on && /^## /{exit} on' "$f"; }
+    for k in auq_permissions_blocked report_permissions_refused report_permissions_declined_blocked; do
+      for s in '/permissions' 'Ask for approval'; do
+        body $k | grep -qF -- "$s" || { echo "$l $k lacks: $s"; false; }
+      done
+    done
+    body auq_permissions_blocked | grep -qF '{items}' || { echo "$l blocked question lists no items"; false; }
+    for k in report_permissions_refused report_permissions_declined_blocked; do
+      body $k | grep -qF '/setup' || { echo "$l $k does not say what to run again"; false; }
+    done
+    [ "$(body auq_permissions_blocked_options | grep -o ' | ' | wc -l | tr -d ' ')" = 2 ] || { echo "$l blocked options are not three"; false; }
+    # Codex reads .codex/ only from a trusted folder, and asks about trust at the next start.
+    body perm_when_codex | grep -qF 'Trust and continue' || { echo "$l perm_when_codex lacks the trust question"; false; }
+  done
+  # In a trusted folder Codex's automatic review may approve the write with no question to the user.
+  ! grep -qF 'Codex asks you once to approve' "$ROOT/skills/setup/locales/en.md" || { echo "en promises a question"; false; }
+}
