@@ -227,6 +227,7 @@ decision() { codex execpolicy check --resolve-host-executables --rules "$TPL" "$
   para="$(awk '/report_permissions_refused/{print; n=4; next} n-->0' <<<"$SECTION")"
   [ -n "$para" ] || { echo "a refused write has no report"; false; }
   grep -qF 'do not try again' <<<"$SECTION" || { echo "a refused write may be repeated"; false; }
+  grep -qF 'still say so' <<<"$SECTION" || { echo "an answer without the switch still runs apply"; false; }
   grep -qF 'never `report_permissions_written`' <<<"$SECTION" || { echo "a refused write may be reported as written"; false; }
 }
 

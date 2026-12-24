@@ -565,11 +565,11 @@ with no platform, leave the flag out. `<config home>` is `${CODEX_HOME:-~/.codex
   {how} = `perm_how_codex`, {when} = `perm_when_codex`, {setting} = `perm_setting_codex`. `apply`
   runs with `sandbox_permissions: "require_escalated"`: `.codex/` is protected like `.git`, and
   `{config_path}` lies outside the project, so it takes one approval for every file — the user's, or
-  Codex's automatic review where the session has it on. Codex reads rules and its config when a session starts,
-  so what was written applies after a restart with `codex app-server daemon restart`, which
-  `perm_when_codex` names, and only from a folder it trusts: the first start after `.codex/` appears
-  asks about that, which `perm_when_codex` says too. This skill does not commit `.codex/`: whether it goes into the repository
-  is the user's call.
+  Codex's automatic review where the session has it on. Codex reads rules and its config when a
+  session starts, so what was written applies after a restart with `codex app-server daemon restart`,
+  and only from a folder it trusts: the first start after `.codex/` appears asks about that.
+  `perm_when_codex` names both. This skill does not commit `.codex/`: whether it goes into the
+  repository is the user's call.
 - In Claude Code, `check` and `apply` are ordinary Bash calls, nothing escalated: `apply` writes only
   `.claude/settings.local.json`, the project's local settings. When `apply` warns on stderr that git
   does not ignore that file, the write still happened: report `report_permissions_not_ignored` with
@@ -591,8 +591,9 @@ folder.
 - They say so → AUQ `auq_permissions_blocked` with options `auq_permissions_blocked_options`, in
   place of `auq_permissions`; {items} is the same list, and with one item the second option is left
   out the same way. It is asked as plain text, because the user types `/permissions` before answering.
-  - First and second option → as the first and second option of `auq_permissions` below. The user has switched the mode:
-    run `apply` without asking about it again.
+  - First and second option → as the first and second option of `auq_permissions` below. When your
+    newest instructions still say so, the mode was not switched: skip `apply` and report
+    `report_permissions_refused`, {error} being that the session still rejects the request.
   - Third option → write nothing; report `report_permissions_declined_blocked`.
 - They do not → `auq_permissions`, as below.
 - `apply` refused by Codex itself, after either question — `you cannot ask for escalated permissions`,
@@ -607,8 +608,8 @@ What `check` exits with:
 - Exit 2 → report `report_permissions_error` with {error} = what it printed, and carry on.
 - Exit 1 → it printed one item per line. In Codex CLI, first see whether this session can write them
   at all (**A session that cannot ask** above); when it cannot, that question replaces this one.
-  AUQ `auq_permissions` with options `auq_permissions_options`; {items} is one line per item, each in the key its kind maps to. The
-  runtime column says which runtime's `check` prints the item:
+  AUQ `auq_permissions` with options `auq_permissions_options`; {items} is one line per item, each in
+  the key its kind maps to. The runtime column says which runtime's `check` prints the item:
 
   | item | runtime | key | placeholders |
   |---|---|---|---|

@@ -256,7 +256,7 @@ Apply? {how}
 Apply all | Choose one by one | Change nothing — keep confirming each step
 
 ## auq_permissions_blocked
-In this session Codex rejects every request to leave its sandbox, without showing it to you. It starts that way in a folder it does not trust yet, and Spine cannot write its settings until you change the mode:
+In this session Codex rejects every request to leave its sandbox, without showing it to you. The usual reason is that it does not trust this folder yet. Spine cannot write its settings until you change the mode:
 
 {items}
 
