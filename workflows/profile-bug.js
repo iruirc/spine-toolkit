@@ -445,7 +445,7 @@ const PLAN = {
     ...ARTIFACT.properties,
     phases: {
       type: 'array',
-      description: 'phases of Plan.md in order, excluding any already marked done; when the brief asks for one phase by its id, that phase alone, whatever its mark',
+      description: 'phases of Plan.md in order, excluding any already marked done or skipped; when the brief asks for one phase by its id, that phase alone, whatever its mark',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -690,7 +690,7 @@ const readPlan = (stage, role) =>
       `Read ${DIR}/Plan.md and return its phases in order. ${
         REDO_PHASE
           ? `Return phase ${A.start_phase} alone, whatever its mark in the top-level table; when the table has no such phase, return an empty list`
-          : `Skip every phase already marked ✅ in the top-level table${A.start_phase ? `, and start from phase ${A.start_phase}` : ''}`
+          : `Skip every phase already marked ✅ or ⏭️ in the top-level table${A.start_phase ? `, and start from phase ${A.start_phase}` : ''}`
       }. Mark a phase kind test only when it adds or changes tests and nothing else. Change nothing on disk.`,
     ),
     { label: `${stage.toLowerCase()}:read-plan`, phase: stage, agentType: A.agents[role], schema: PLAN, ...tuning(role, 'mechanical') },
@@ -702,8 +702,8 @@ const isStartPhase = (p) => phaseId(p.id) === phaseId(A.start_phase)
 
 // start_phase is an entry point, not a hint: the read-plan agent is free to return an earlier
 // phase anyway, so the cut has to happen here. An id the list does not carry is usually one
-// already marked done, hence run-them-all rather than stop — but never silently. A redo runs the
-// named phase alone, and unlistedPhase has stopped the stage when there is none.
+// already marked done or skipped, hence run-them-all rather than stop — but never silently. A redo
+// runs the named phase alone, and unlistedPhase has stopped the stage when there is none.
 const fromStartPhase = (phases) => {
   if (!A.start_phase) return phases
   if (REDO_PHASE) return phases.filter((p) => isStartPhase(p))
@@ -722,6 +722,11 @@ const unlistedPhase = (phases) =>
 // A phase run again over code that already matches the plan has nothing to commit. Code an interrupted
 // agent left uncommitted matches the plan too, so the files must be committed as well.
 const ALREADY_DONE = 'When the code already does what every item says and all of it is committed — git status in each repository the phase touches shows no uncommitted change in the files of this phase, the task\'s own documents not counted — change nothing and make no commit: run the checks the **Verification:** line names all the same, tick the items, set the row to ✅ and return ok true, committed false and already_done true. It gets no ran: line: there is no phase commit to name, and Validation runs the module. The Plan.md edits go in with the task\'s next commit. When git status shows such a change, finish the phase as usual: the checks, the ticks, ✅ and the commit.'
+
+// An item of a round the orchestrator has already settled carries its line under it: → R3, → Validation,
+// → Done, ⏭️ left by owner. A round's phase run by the ordinary brief - a redo of R<n>, or a continue after
+// it stopped - would otherwise take the item up, or wait for its tick.
+const DECIDED_ITEMS = 'In a phase R<n>, "Review fixes <n>", an unticked item with a line that starts with → or ⏭️ under it, bare or as a list item (→ R3, → Validation, → Done, ⏭️ left by owner), is already decided: do not work on it and do not tick it. It does not keep the phase from being done: wherever this brief speaks of every item or every checkbox, leave it out.'
 
 // One agent per plan phase, strictly sequential: each phase builds on the previous phase's
 // commit, so fanning these out would corrupt the history rather than speed anything up.
@@ -751,7 +756,7 @@ ${guidance}
 
 The commit message is Conventional Commits: "<type>(<scope>): <imperative subject>", plus an optional body explaining WHY. NEVER put the task id, phase number, or ticket number in it — provenance lives in Plan.md, the branch name, and the PR. Full spec in ${core('conventions/commit-messages.md')}; if git log shows this project uses a different convention, follow the project. The same rule governs code comments: no task, phase, epic, or bug reference in production or test code, including assertion and failure message strings.
 
-${FIX_REVIEW ? '' : `${ALREADY_DONE}\n\n`}The phase is not done until every checkbox is ticked AND it is committed${FIX_REVIEW ? '' : ', or was already done as above'}. If you cannot get it green, leave the row at 🔵, set committed to false, and say plainly what blocks it.`,
+${FIX_REVIEW ? '' : `${DECIDED_ITEMS}\n\n${ALREADY_DONE}\n\n`}The phase is not done until every checkbox is ticked AND it is committed${FIX_REVIEW ? '' : ', or was already done as above'}. If you cannot get it green, leave the row at 🔵, set committed to false, and say plainly what blocks it.`,
       ),
       { label: `${stage.toLowerCase()}:${ph.id}`, phase: stage, agentType: A.agents[role], schema: PHASE, ...tuning(role, 'stage') },
     )
@@ -1529,6 +1534,7 @@ if (runs('Fix')) {
   if (!plan) plan = FIX_REVIEW ? FIX_PLAN : await readPlan('Fix', 'developer')
   if (!plan) return finish('stop', { status: 'error', reason: 'could not read the phase list from Plan.md' })
   const unlisted = unlistedPhase(plan.phases || [])
+  // gate: phase-not-in-plan
   if (unlisted) return finish('stop', { status: 'error', reason: unlisted })
 
   // A test phase under need_test=false is a plan defect: stop before any phase commits.

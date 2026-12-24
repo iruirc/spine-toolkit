@@ -35,16 +35,17 @@ restart starts from.
 2. At a code stage with no `Plan.md` in the task folder there is nothing to run again: error using key
    `error_restart_no_plan` with `{stage}`, and dispatch nothing. At a code stage of any profile but EPIC, count what the
    reset will change: `bash "<core root>/scripts/restart-task.sh" reset <task dir>/Plan.md --dry-run`. It writes nothing
-   and prints `phases=<n> rounds=<n> skipped=<n>`; `{phases}` and `{rounds}` below are the first two. Any other stage
-   has no reset: an old plan moves away with the rest.
+   and prints `phases=<n> rounds=<n> skipped=<n>`; `{phases}`, `{rounds}` and `{skipped}` below are these three.
+   Any other stage has no reset: an old plan moves away with the rest.
 3. In `manual` one AUQ. Its question is `restart_confirm`: `{documents}` the files of the table below that belong to
    `<stage>` and the later stages of the profile and are in the task folder, joined by `, `. With none of them there,
    the question at a code stage is `restart_confirm_none`, and at any other stage it is `confirm_dispatch`, as the
    closing section, **All redo / restart operations**, says. The notes that apply follow it, each on a line of its own:
-   when step 2 ran, `restart_phases_note`, and `restart_rounds_note` when `{rounds}` is above 0; from an epic's
-   Research, Plan or Execute `restart_epic_note` alone. Options: `confirm_dispatch_yes`, which goes on, and
-   `confirm_dispatch_cancel`, which returns `{status: cancelled, reason: status_cancelled_user_no}` with nothing moved.
-   In `auto` the same notes are printed, with no question.
+   when step 2 ran, `restart_phases_note`, `restart_skipped_note` when `{skipped}` is above 0, and `restart_rounds_note`
+   when `{rounds}` is above 0; from an epic's Research, Plan or Execute `restart_epic_note` alone. Options:
+   `confirm_dispatch_yes`, which goes on, and `confirm_dispatch_cancel`, which returns
+   `{status: cancelled, reason: status_cancelled_user_no}` with nothing moved. In `auto` the same notes are printed, with
+   no question.
 4. The window of `SKILL.md` → Gating, **An owner gate before a dispatch.**, when a gate concerns the dispatch and no
    stop has just asked it: a "no" that leaves nothing to dispatch leaves the folder as it was.
 5. A task whose own folder lies in `<tasks_root>/DONE/` moves back to `ACTIVE/` the way `/task-move` does, as **Catch-up
@@ -104,9 +105,9 @@ nothing moves, and no document is named. `info_restart_ask_again` of step 1 is p
   task stops before its end, tell the owner to ask for the same `redo` again instead of a `continue`: a phase whose code
   is already committed then makes no second commit.
 - **A code stage**, QUICK's Edit included. The count of step 2 is `reset <task dir>/Plan.md --keep-rounds --dry-run`,
-  the question of step 3 is `redo_stage_confirm` with no notes, and the reset of step 8 is `reset <task dir>/Plan.md
-  --keep-rounds`: the `R<n>` phases stay, since Review does not run again and the plan has to match the `Review.md` that
-  stands.
+  the question of step 3 is `redo_stage_confirm` with no note but `restart_skipped_note` when `{skipped}` is above 0, and
+  the reset of step 8 is `reset <task dir>/Plan.md --keep-rounds`: the `R<n>` phases stay, since Review does not run
+  again and the plan has to match the `Review.md` that stands.
 - **One phase**, `start_phase` its id. The count is `reset <task dir>/Plan.md --phase <id> --dry-run`, the question is
   `redo_phase_confirm` with `{phase}` that id, and the reset is `reset <task dir>/Plan.md --phase <id>`. For `R<n>`
   while State Detection item 8 holds for it, the action is `fix-review` (the trigger table), with that round's own
@@ -114,7 +115,8 @@ nothing moves, and no document is named. `info_restart_ask_again` of step 1 is p
 - **EPIC's Execute**, a step named or not. There is no count and no reset: an epic's steps do not change. The question
   is `redo_epic_confirm`, `{stage}` followed by the step's id when one is named, and `restart_epic_note` follows it.
 - In place of step 7 `Plan.md` is copied into `_archive/` by the backup rule, and that path is `archive_paths`.
-- In `auto` print `restart_phases_note` with the count's `{phases}`; for EPIC's Execute `restart_epic_note` alone.
+- In `auto` print `restart_phases_note` with the count's `{phases}`, and `restart_skipped_note` when `{skipped}` is
+  above 0; for EPIC's Execute `restart_epic_note` alone.
 
 A `redo` of any other stage has no count and no reset: its artifact is copied after the owner's yes, and the stage is
 dispatched.

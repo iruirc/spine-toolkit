@@ -79,6 +79,9 @@ Archived before the restart:
 ## restart_rounds_note
 {rounds} follow-up phase(s) `R<n>` leave the plan: Review fixes, or work added after a manual check. Their code stays, and a new Review may raise again a finding you chose to leave.
 
+## restart_skipped_note
+{skipped} skipped phase(s) of the plan stay skipped and do not run. To run one, ask for a redo of that phase by its number.
+
 ## restart_epic_note
 Finished steps do not run again: restart each one by its own number.
 

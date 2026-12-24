@@ -109,6 +109,36 @@ step() { awk -v a="$1" -v b="$2" 'index($0, a)==1{f=1} f&&index($0, b)==1{exit} 
   done
 }
 
+@test "the owner hears of the phases left skipped" {
+  p="$(part 'The Plan of a restart.')"
+  has "$p" '`{skipped}`' '`restart_skipped_note` when `{skipped}` is above 0'
+  p="$(part 'The Plan of a redo.')"
+  has "$p" '`redo_stage_confirm` with no note but `restart_skipped_note` when `{skipped}` is above 0' \
+    'In `auto` print `restart_phases_note` with the count'"'"'s `{phases}`, and `restart_skipped_note` when `{skipped}` is above 0'
+}
+
+state() { grep -F "$1" "$S"; }
+
+@test "a paused round with no Review.md does not open the fix choice" {
+  six="$(state '6. **A paused fix round.**')"
+  in_order "$six" 'when `Review.md` is in the task folder and the task has a last `R<n>` row at `⏸️`' '**The fix choice.**' \
+    'With no `Review.md` this item does not fire' 'an interrupted restart from Validation or Review' \
+    'a `⏸️` `R<n>` row is no phase to run, for QUICK too' 'starts at Validation' 'on to Review'
+}
+
+@test "a skipped phase does not hold a plan open" {
+  has "$(state '| QUICK | first phase')" '| QUICK | first phase neither `✅` nor `⏭️` |'
+  has "$(flat <"$ROOT/skills/task-status/SKILL.md")" 'passing over an item of a `Review fixes <n>` section with a line that starts with `→` or `⏭️` under it'
+}
+
+@test "no Done bullet counts a restart among the runs that find a Done.md" {
+  for p in bug epic feature quick refactor research test; do
+    f="$(cat "$ROOT/skills/workflow-$p/SKILL.md")"
+    has "$f" 'When `Done.md` already exists — a redo, a continue after a hand-back —' || { echo "$p"; return 1; }
+    hasnt "$f" 'a redo, a restart, a continue' || { echo "$p"; return 1; }
+  done
+}
+
 @test "a phase redo resets that phase" {
   p="$(part 'The Plan of a redo.')"
   has "$p" 'reset <task dir>/Plan.md --phase <id>' '`redo_phase_confirm`' '`fix-review`' '`R<n>`' 'State Detection item 8' 'resets nothing'
@@ -168,6 +198,7 @@ error_restart_no_plan {stage}
 info_restart_archived {paths}
 restart_phases_note {phases}
 restart_rounds_note {rounds}
+restart_skipped_note {skipped}
 restart_epic_note
 redo_stage_confirm {phases} {stage} {task_id}
 redo_phase_confirm {phase} {task_id}

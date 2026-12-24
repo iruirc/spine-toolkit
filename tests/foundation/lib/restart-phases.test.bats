@@ -99,6 +99,51 @@ LABELS='o.calls.map((c) => c.label).join(" ")'
   done
 }
 
+@test "a skipped phase does not run unless a redo names it" {
+  for pair in $PAIRS; do
+    s="${pair##*:}"
+    for action in run restart continue redo; do
+      out="$(run_stage "${pair%%:*}" "$s" ", \"action\": \"$action\"" '')"
+      pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'Skip every phase already marked ✅ or ⏭️ in the top-level table' \
+        || { echo "$pair, $action: the plan reader is not told to skip ⏭️"; return 1; }
+      is "$pair, $action" 'o.calls[0].schema.properties.phases.description.includes("excluding any already marked done or skipped")' true <<<"$out" || return 1
+    done
+    out="$(run_stage "${pair%%:*}" "$s" ', "action": "redo", "start_phase": "2.3"' '')"
+    ! pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'Skip every phase' || { echo "$pair: a redo by name may lose a skipped phase"; return 1; }
+    f="$ROOT/skills/workflow-${pair%%:*}/SKILL.md"
+    grep -qF 'A phase marked `✅` or `⏭️` in `Plan.md` is skipped' "$f" || { echo "$f does not skip ⏭️"; return 1; }
+  done
+}
+
+# What a round's phase run by the ordinary brief is told about a finding already decided.
+leaves_decided() { # $1 what is checked; the text on stdin
+  local b t; b="$(tr -d '`')"
+  for t in 'In a phase R<n>' 'a line that starts with → or ⏭️ under it' 'already decided' 'do not work on it' 'do not tick it' \
+           'does not keep the phase from being done'; do
+    grep -qiF -- "$t" <<<"$b" || { echo "$1 does not say: $t"; return 1; }
+  done
+}
+
+@test "a finding already decided is left alone when its round runs again" {
+  for pair in $PAIRS; do
+    s="${pair##*:}"; l="$(tr 'A-Z' 'a-z' <<<"$s")"
+    r2="\"$l:read-plan\": {\"ok\": true, \"artifact_path\": \"p\", \"summary\": \"s\", \"phases\": [{\"id\": \"R2\", \"title\": \"Review fixes 2\", \"kind\": \"code\"}]}, \"$l:R2\": {\"phase_id\": \"R2\", \"ok\": true, \"committed\": true, \"summary\": \"s\"}"
+    for action in redo continue; do
+      out="$(run_stage "${pair%%:*}" "$s" ", \"action\": \"$action\", \"start_phase\": \"R2\"" ", $r2")"
+      is "$pair, $action" "$LABELS" "$l:read-plan $l:R2" <<<"$out" || return 1
+      pick 'o.calls[1].prompt' <<<"$out" | leaves_decided "$pair, $action" || return 1
+    done
+    out="$(run_stage "${pair%%:*}" "$s" ', "action": "fix-review", "fix_round": 2, "fix_findings": ["M1. x"]' ", \"$l:R2\": {\"phase_id\": \"R2\", \"ok\": true, \"committed\": true, \"summary\": \"s\"}")"
+    ! pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'already decided' || { echo "$pair: the fix round has rules of its own"; return 1; }
+  done
+  out="$(run_stage quick Edit ', "action": "redo"' ', "edit": {"phase_id": "R2", "summary": "s", "ok": true, "committed": true}')"
+  pick 'o.calls[0].prompt' <<<"$out" | leaves_decided quick || return 1
+  pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'a phase marked ✅ or ⏭️ has none' || { echo "quick: Edit may take up a skipped phase"; return 1; }
+  for p in feature bug refactor test quick; do
+    leaves_decided "workflow-$p" <"$ROOT/skills/workflow-$p/SKILL.md" || return 1
+  done
+}
+
 @test "a phase already done counts" {
   for pair in $PAIRS; do
     s="${pair##*:}"; l="$(tr 'A-Z' 'a-z' <<<"$s")"
