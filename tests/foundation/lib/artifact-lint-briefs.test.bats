@@ -75,7 +75,7 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
 @test "every Plan brief carries the question format and the plan's question rules once" {
   for t in $PLAN_BRIEFS; do
     b="$(stage_brief "${t%%:*}" "${t##*:}")"
-    for v in '${QUESTION_FORMAT}' '${PLAN_QUESTIONS}'; do
+    for v in '${QUESTION_FORMAT}' '${PLAN_QUESTIONS}' '${PLAN_EXISTING}'; do
       [ "$(count "$v" <<<"$b")" -eq 1 ] || { echo "profile-${t%%:*}.js Plan: $v is not there exactly once"; return 1; }
     done
   done
@@ -85,8 +85,7 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
   f="$(grep -F 'const PLAN_QUESTIONS = ' "$ROOT/workflow-src/prelude.js")"
   s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
   for t in '**Waits for answer:**' '**Plan again:**' 'the next free number' 'the recommended option' \
-           'newly raised question' 'only one that waits for an answer' 'revise it in place' \
-           'keeps its row, id, mark and ticked items' 'becomes a new phase' '_archive/' 'before the number and without bold' '- [RESOLVED] Q1. …' \
+           'newly raised question' 'only one that waits for an answer' 'before the number and without bold' '- [RESOLVED] Q1. …' \
            'a line left with no number is removed' 'under the estimation conditions table' 'the last one counts' 'deferral is no answer'; do
     grep -qF -- "$t" <<<"$f" || { echo "PLAN_QUESTIONS does not carry: $t"; return 1; }
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
@@ -95,6 +94,14 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
     plan="$(grep -F -A14 -e '- **Plan** —' "$ROOT/skills/workflow-$p/SKILL.md")"
     grep -qF '`**Waits for answer:**`' <<<"$plan" || { echo "workflow-$p"; return 1; }
     grep -qF 'a newly raised question under `Open Questions` is only one that waits' <<<"$plan" || { echo "workflow-$p: newly raised"; return 1; }
+    # Method B has no brief of the script's: the skill names the action.
+    for t in 'action` is `restart` or `restart-full`' 'written anew' 'revised in place' 'prompt says which'; do
+      grep -qF -- "$t" <<<"$plan" || { echo "workflow-$p does not carry: $t"; return 1; }
+    done
+  done
+  for t in 'revise it in place' 'keeps its row, id, mark and ticked items' 'becomes a new phase' '`restart` or `restart-full`' \
+           'written anew, every phase ⚪' 'a Plan repeated after an answer' '_archive/'; do
+    grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done
 }
 
@@ -212,6 +219,21 @@ run_one() { # $1 = profile, $2 = stage, $3 = extra contract members
     "{\"task_id\": \"001\", \"task_dir\": \"/p/t\", \"tasks_root\": \"/p/Tasks\", \"plugin_root\": \"/core\", \"lang\": \"en\", \"agents\": $agents, \"start_stage\": \"$2\", \"end_stage\": \"$2\", \"stage_scope\": \"forward\", \"walkthrough\": \"off\", \"done_review_status\": \"APPROVED\"$3}" '{}'
 }
 prompt_of() { node -e 'const o = JSON.parse(require("fs").readFileSync(0, "utf8")); const c = o.calls.find((c) => c.label === process.argv[1]); console.log(c ? c.prompt : "")' "$1"; }
+
+@test "a Plan revises an existing plan in place, and only a restart's Plan writes it anew" {
+  for p in feature bug refactor test epic; do
+    for a in run continue redo restart restart-full; do
+      b="$(run_one "$p" Plan ", \"action\": \"$a\"" | prompt_of plan)"
+      case "$a" in restart*) want='write Plan.md anew'; not='revise it in place' ;; *) want='revise it in place'; not='anew' ;; esac
+      grep -qF -- "$want" <<<"$b" || { echo "$p, $a: the brief does not say: $want"; return 1; }
+      ! grep -qF -- "$not" <<<"$b" || { echo "$p, $a: the brief says: $not"; return 1; }
+    done
+    # The last brief is restart-full's. A step is a task of its own, so an epic's keeps its state.
+    if [ "$p" = epic ]; then want='A step whose folder exists keeps its row'; else want='every phase ⚪'; fi
+    grep -qF -- "$want" <<<"$b" && grep -qF '/p/t/_archive/' <<<"$b" || { echo "$p: the restart brief does not say: $want"; return 1; }
+    [ "$p" != epic ] || ! grep -qF 'every phase ⚪' <<<"$b" || { echo "epic: a restart resets the steps"; return 1; }
+  done
+}
 
 @test "the lint sentences carry the run's words-per-sentence, 30 without one" {
   d="$(run_one feature Done ', "words_per_sentence": 22' | prompt_of done)"
