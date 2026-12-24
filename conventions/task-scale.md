@@ -48,6 +48,9 @@ its own, the orchestrator passes over the stage `lite` folded and goes to the on
 (`skills/orchestrator/SKILL.md` → State Detection → Folded stages): a stop after a stage that did
 nothing teaches the owner to answer stops without reading them.
 
+The open questions of a folded stage are in `Plan.md`, and in `manual` they are asked after Plan
+(`skills/orchestrator/SKILL.md` → Gating, **After Plan: its open questions.**).
+
 ## The floor
 
 No value of `scale` removes any of these:

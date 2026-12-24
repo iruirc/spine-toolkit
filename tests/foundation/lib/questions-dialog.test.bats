@@ -480,3 +480,21 @@ egate() { awk '/^\*\*After Plan: the estimation gate\.\*\*/{f=1;print;next} f&&/
     done
   done
 }
+
+@test "after Plan: the open questions are asked, a logged one is not, an answer against the plan repeats it" {
+  p="$(para '**After Plan: its open questions.**')"
+  [ -n "$p" ] || { echo "no paragraph"; return 1; }
+  has "$p" '`manual`' 'FEATURE, BUG, REFACTOR, TEST and EPIC' 'open-questions.sh --log' '`logged`' \
+    'no new log entry' 'asked as usual' '`recommended`' 'corrected' '`**Plan again:** <decision>`' \
+    '`info_plan_again`' '`start_stage=Plan`' 'one dispatch' 'never the code stage' 'In `auto`'
+  # The check before a code stage refers to these rules by name.
+  has "$p" '- **Same question.**' '- **Matching answer.**' '- **Any other answer.**' '- **Plan is due.**'
+  has "$p" 'never a list item' 'whichever value of `questions_dialog`'
+  s="$(para '**Scope:**')"
+  ! grep -qF 'NOT run after Plan' <<<"$s" || { echo "Scope still forbids Plan"; return 1; }
+  has "$s" 'does NOT run after Execute / Validation / Review / Done' '**After Plan: its open questions.**'
+  has "$(egate | grep -F 'With no `pending_user` row left')" '**After Plan: its open questions.**'
+  has "$(para 'After the dialog finishes')" '**After Plan: its open questions.**'
+  for lang in en ru; do has "$(key "$lang" info_plan_again)" '{ids}'; done
+  grep -qF 'asked after Plan' "$ROOT/conventions/task-scale.md"
+}
