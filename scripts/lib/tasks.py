@@ -401,7 +401,7 @@ def _step_order(name):
     return (0, int(name), '') if name.isdigit() else (1, 0, name)
 
 
-def _read_steps(task_dir):
+def read_steps(task_dir):
     names = []
     for entry in os.listdir(task_dir):
         if entry.endswith('.step') and os.path.isdir(os.path.join(task_dir, entry)):
@@ -411,7 +411,7 @@ def _read_steps(task_dir):
         d = os.path.join(task_dir, name + '.step')
         steps.append(Step(name=name, status=task_field(d, 'STATUS'),
                           depends=list_field(task_field(d, 'DEPENDS')),
-                          steps=_read_steps(d)))
+                          steps=read_steps(d)))
     return steps
 
 
@@ -471,5 +471,5 @@ def load_tasks(root):
         tasks[slug] = Task(slug=slug, number=slug[:3], status=status, path=rel,
                            direction=task_field(d, 'DIRECTION'),
                            depends=list_field(task_field(d, 'DEPENDS')),
-                           opened=task_date(d), steps=_read_steps(d))
+                           opened=task_date(d), steps=read_steps(d))
     return tasks
