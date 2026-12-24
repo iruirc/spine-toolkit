@@ -11,9 +11,8 @@ cd "$(dirname "$0")/.."
 #   templates/agents-md-stub/ru.md   (Russian template)
 #   conventions/i18n.md              (canonical multilingual examples)
 #   any *.ru.md anywhere             (Russian-only mirrors)
-#   skills/<name>/SKILL.md           (only inside frontmatter description: bilingual triggers)
+#   skills/<name>/SKILL.md           (only inside frontmatter description: bilingual triggers or one line)
 #   agents/<name>.md                 (only inside frontmatter description: bilingual triggers)
-#   commands/<name>.md               (only inside frontmatter description: bilingual one-line)
 #
 # Anything else with cyrillic chars is a violation. Scanned file types: md, json,
 # yml, yaml, js, sh, bats, zsh — an extensionless file is out of scope, since the
@@ -32,10 +31,10 @@ while IFS= read -r -d '' f; do
     ./scripts/lint-i18n.sh) continue ;;
   esac
 
-  # For SKILL.md / agents/*.md / commands/*.md, allow cyrillic ONLY inside the
+  # For SKILL.md / agents/*.md, allow cyrillic ONLY inside the
   # frontmatter description block (between the first two --- lines).
   case "$f" in
-    ./skills/*/SKILL.md|./agents/*.md|./commands/*.md)
+    ./skills/*/SKILL.md|./agents/*.md)
       python3 - "$f" <<'PY' || violations=$((violations + 1))
 import re, sys
 path = sys.argv[1]
