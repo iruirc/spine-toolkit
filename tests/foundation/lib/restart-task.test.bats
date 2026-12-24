@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # changed: sweep workflows
 # scripts/restart-task.sh: `archive` takes the documents of the stages a restart runs again out of
-# the task folder into _archive/, and `landed` says whether any phase of the task was ever done.
+# the task folder into _archive/, `landed` says whether any phase of the task was ever done, and
+# `reset` puts a plan's phases, or one of them, back to do.
 # The script runs scripts/lib/restart_task.py.
 
 bats_require_minimum_version 1.5.0
@@ -248,4 +249,230 @@ if library != found:
     sys.exit('library %r\nworkflows %r' % (library, found))
 PY
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+# The plan the reset tests start from: $T/Plan.md, and a copy of it in $B.
+fixture() {
+  P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"
+  cat >"$P" <<'MD'
+# Plan
+
+## For the owner
+
+| Phase | What | Status |
+|---|---|---|
+| 1 | model | ✅ DONE |
+| 2 | screen | 🔵 |
+| 2.3 | list | **✅** |
+| 3 | export | ⏭️ SKIPPED (no need) |
+| R1 | fixes | ✅ |
+| R10 | more fixes | ⏸️ |
+
+## For the implementer
+
+### Phase 1 — model
+
+**Verification:** internal
+- [x] build
+  ran: . core HEAD abc1234 tests 3 result "3 passed" log phase-evidence/phase-1/core.log
+- [X] types
+
+```
+| 1 | ✅ |
+- [x] sample
+ran: sample
+```
+
+### **2.** screen
+
+- [x] layout
+- [ ] wiring
+
+### `2.3` list
+
+- [x] rows
+- ran: . app HEAD abc1234 tests 5 result "5 passed" log phase-evidence/phase-2.3/app.log
+
+### 3 export
+
+- [x] file
+ran: . export HEAD abc1234 tests 1 result "1 passed" log phase-evidence/phase-3/export.log
+
+### Phase R1 — Review fixes 1
+
+- [x] m1 — Title
+- [x] m2 — Carried
+  → R2
+- [x] m3 — Left
+  - ⏭️ left by owner, 2026-01-01
+
+### R10. Review fixes 10
+
+- [x] m4 — Other
+
+## Estimation
+
+One day.
+MD
+  cp "$P" "$B"
+}
+
+# reset <args>...: the call succeeds and prints $want
+reset() {
+  run --separate-stderr "$RT" reset "$P" "$@"
+  [ "$status" -eq 0 ] && [ "$output" = "$want" ] || { echo "$*: $status $output $stderr"; return 1; }
+}
+
+changes() { diff "$B" "$P" | grep '^[<>]' || true; }
+
+# the fixture after a full reset, rounds still in place
+all_reset() {
+  python3 -I - "$B" <<'PY'
+import sys
+with open(sys.argv[1], encoding='utf-8') as fh:
+    text = fh.read()
+for old, new in (('✅ DONE |', '⚪ |'), ('| 🔵 |', '| ⚪ |'), ('| **✅** |', '| ⚪ |'),
+                 ('- [x] build', '- [ ] build'), ('- [X] types', '- [ ] types'),
+                 ('- [x] layout', '- [ ] layout'), ('- [x] rows', '- [ ] rows')):
+    assert old in text, old
+    text = text.replace(old, new)
+print(''.join(l for l in text.splitlines(True)
+              if not l.startswith(('  ran: . core', '- ran: . app'))), end='')
+PY
+}
+
+@test "reset puts every phase back" {
+  fixture
+  want='phases=3 rounds=2 skipped=1' reset
+  all_reset | python3 -I -c '
+import sys
+text = sys.stdin.read()
+head, rest = text.split("### Phase R1", 1)
+head = "".join(l for l in head.splitlines(True) if not l.startswith("| R"))
+print(head + "## Estimation" + rest.split("## Estimation", 1)[1], end="")' >"$BATS_TEST_TMPDIR/want"
+  diff "$BATS_TEST_TMPDIR/want" "$P"
+  run grep -E '^\| R1|Review fixes' "$P"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "reset --phase touches that phase alone" {
+  fixture
+  want='phases=1 rounds=0 skipped=0' reset --phase 2
+  [ "$(changes)" = '< | 2 | screen | 🔵 |
+> | 2 | screen | ⚪ |
+< - [x] layout
+> - [ ] layout' ] || { changes; return 1; }
+  fixture
+  want='phases=1 rounds=0 skipped=0' reset --phase 2.3
+  [ "$(changes)" = '< | 2.3 | list | **✅** |
+> | 2.3 | list | ⚪ |
+< - [x] rows
+< - ran: . app HEAD abc1234 tests 5 result "5 passed" log phase-evidence/phase-2.3/app.log
+> - [ ] rows' ] || { changes; return 1; }
+  fixture
+  want='phases=1 rounds=0 skipped=0' reset --phase 3
+  [ "$(changes)" = '< | 3 | export | ⏭️ SKIPPED (no need) |
+> | 3 | export | ⚪ |
+< - [x] file
+< ran: . export HEAD abc1234 tests 1 result "1 passed" log phase-evidence/phase-3/export.log
+> - [ ] file' ] || { changes; return 1; }
+}
+
+@test "reset --phase R1 keeps a decided finding" {
+  fixture
+  want='phases=1 rounds=0 skipped=0' reset --phase R1
+  [ "$(changes)" = '< | R1 | fixes | ✅ |
+> | R1 | fixes | ⚪ |
+< - [x] m1 — Title
+> - [ ] m1 — Title' ] || { changes; return 1; }
+}
+
+@test "reset --keep-rounds leaves the rounds" {
+  fixture
+  want='phases=3 rounds=0 skipped=1' reset --keep-rounds
+  all_reset >"$BATS_TEST_TMPDIR/want"
+  diff "$BATS_TEST_TMPDIR/want" "$P"
+  fixture
+  run --separate-stderr "$RT" reset "$P" --keep-rounds --phase 1
+  [ "$status" -eq 2 ] || { echo "$status"; return 1; }
+  cmp "$P" "$B"
+}
+
+@test "reset keeps CRLF endings" {
+  fixture
+  sed -i.bak 's/$/\r/' "$P" && rm "$P.bak"
+  cp "$P" "$B"
+  local before after removed
+  before=$(grep -c $'\r$' "$B")
+  want='phases=3 rounds=2 skipped=1' reset
+  after=$(grep -c $'\r$' "$P")
+  removed=$(($(wc -l <"$B") - $(wc -l <"$P")))
+  [ "$removed" -gt 0 ] && [ "$((before - after))" -eq "$removed" ] || { echo "$before $after $removed"; return 1; }
+  [ "$after" -eq "$(wc -l <"$P")" ] || { echo "a line lost its CR"; return 1; }
+}
+
+@test "reset --dry-run writes nothing" {
+  fixture
+  want='phases=3 rounds=2 skipped=1' reset --dry-run
+  cmp "$P" "$B"
+  want='phases=1 rounds=0 skipped=0' reset --phase 2 --dry-run
+  cmp "$P" "$B"
+}
+
+@test "reset refuses a plan it cannot read" {
+  refused() {
+    cp "$P" "$B"
+    run --separate-stderr "$RT" reset "$P" "$@"
+    [ "$status" -eq 2 ] && [ -n "$stderr" ] && [ -z "$output" ] || { echo "$*: $status $output $stderr"; return 1; }
+    cmp "$P" "$B"
+  }
+  fixture
+  refused --phase 9
+  sed -i.bak 's/^### Phase 1 — model$/### model/' "$P"
+  refused --phase 1
+  printf '# Plan\n\nNo table.\n- [x] a\n' >"$P"
+  refused
+  rm "$P"
+  run --separate-stderr "$RT" reset "$P"
+  [ "$status" -eq 2 ] && [ "${#stderr_lines[@]}" -eq 1 ] || { echo "$status $stderr"; return 1; }
+}
+
+@test "reset leaves another phase's section inside the named one, and a skipped one inside a reset one" {
+  P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"
+  printf '%s\n' '| Phase | What | Status |' '|---|---|---|' '| 1 | a | ✅ |' '| 1.1 | b | ⏭ |' \
+    '| 2 | Review fixes 1 | ✅ |' '' '## 1 a' '- [x] a' '### 1.1 b' '- [x] b' '## 2 Review fixes 1' '- [x] c' >"$P"
+  cp "$P" "$B"
+  want='phases=1 rounds=0 skipped=0' reset --phase 1
+  [ "$(changes)" = '< | 1 | a | ✅ |
+> | 1 | a | ⚪ |
+< - [x] a
+> - [ ] a' ] || { changes; return 1; }
+  cp "$B" "$P"
+  want='phases=2 rounds=0 skipped=1' reset
+  grep -qxF -- '- [x] b' "$P"
+  grep -qxF -- '- [ ] c' "$P"
+  grep -qxF -- '## 2 Review fixes 1' "$P"
+}
+
+@test "a table of covered items before the progress table is passed over" {
+  P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"
+  printf '%s\n' '| Need | Covered |' '|---|---|' '| a | ✅ covered |' '| b | later |' '' \
+    '| Phase | What | Status |' '|---|---|---|' '| 1 | a | ✅ |' '| 2 | b | ⚪ |' >"$P"
+  cp "$P" "$B"
+  want='phases=2 rounds=0 skipped=0' reset
+  [ "$(changes)" = '< | 1 | a | ✅ |
+> | 1 | a | ⚪ |' ] || { changes; return 1; }
+}
+
+@test "a done or waiting icon may carry U+FE0F" {
+  P="$T/Plan.md"
+  python3 -I - "$P" <<'PY'
+import sys
+with open(sys.argv[1], 'w', encoding='utf-8') as fh:
+    fh.write('| Phase | What | Status |\n|---|---|---|\n| 1 | a | \u2705\ufe0f DONE |\n| 2 | b | \u26aa\ufe0f |\n')
+PY
+  run "$RT" landed "$T"
+  [ "$output" = true ] || { echo "$output"; return 1; }
+  want='phases=2 rounds=0 skipped=0' reset
+  [ "$(cat "$P")" = $'| Phase | What | Status |\n|---|---|---|\n| 1 | a | ⚪ |\n| 2 | b | ⚪ |' ] || { cat "$P"; return 1; }
 }
