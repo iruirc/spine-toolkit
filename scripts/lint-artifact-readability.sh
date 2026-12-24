@@ -41,7 +41,9 @@ set -euo pipefail
 #                reads with no options and a proposed answer after its "?" (Proposal:, Suggestion:
 #                and the like), code left out: options in the question line
 #   plan-waits   Plan.md only: a **Waits for answer:** line naming a question that neither the plan
-#                nor the Questions.md beside it holds: no such question; a line with no question id
+#                nor the Questions.md beside it holds: no such question; a line with no question id;
+#                a range or a word that holds an id and is not one: not a question id; a line that
+#                ends in a comma
 #                (scripts/lib/open_questions.py waits() reads them, as scripts/open-questions.sh
 #                waits does)
 #   calque       a phrase of a language file under skills/artifact-reader/languages that reads as a
@@ -114,7 +116,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from prose import chunks, sentences, words, units, words_per_sentence, calques, choice_patterns, LEAD, SUBJECT, INLINE, HEADING, FENCE, LIST_START
 from review_findings import read as read_findings, LABEL
-from open_questions import collect as open_questions, option_problem, waits
+from open_questions import collect as open_questions, option_problem, waits, ID_FORM
 from question_log import read_log
 
 DIR, WPS, FILES = sys.argv[2], sys.argv[3], sys.argv[4:]
@@ -490,9 +492,20 @@ def plan_waits_pass(path, text):
             log = read_log(fh.readlines())
     except FileNotFoundError:
         log = {}
-    return ['plan-waits: no question id (%s)' % (w['phase'] or '(preamble)') if w['id'] is None
-            else 'plan-waits: no such question (%s)' % w['id']
-            for w in waits(path, text.splitlines(), log) if w['state'] == 'unknown']
+    out = []
+    for w in waits(path, text.splitlines(), log):
+        if w['state'] != 'unknown':
+            continue
+        where = w['phase'] or '(preamble)'
+        if w['id'] is None:
+            out.append('plan-waits: no question id (%s)' % where)
+        elif w['id'].endswith(','):
+            out.append('plan-waits: the line ends in a comma (%s)' % where)
+        elif re.fullmatch(ID_FORM, w['id']):
+            out.append('plan-waits: no such question (%s)' % w['id'])
+        else:
+            out.append('plan-waits: not a question id (%s)' % w['id'])
+    return out
 
 
 limit = int(WPS) if WPS else words_per_sentence(os.path.abspath(DIR), 'lint-artifact-readability.sh')

@@ -804,3 +804,50 @@ PY
   rm "$BATS_TEST_TMPDIR/Plan.md"; W; [ "$status" -eq 2 ] || return 1
   run "$OQ" waits; [ "$status" -eq 2 ]
 }
+
+# "<id> <state> <line>" of every entry, ";" between them, for a plan made of the given lines.
+waited() {
+  printf '%s\n' "$@" >"$BATS_TEST_TMPDIR/Plan.md"
+  W
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  field '"%s %s %s" % (i["id"], i["state"], i["line"])' <<<"$output" | paste -s -d ';' -
+}
+
+@test "every Plan again line gives replan, under the id of the item above it in its section" {
+  local q='## Open Questions' out
+  out="$(waited "$q" '- [RESOLVED] Which size?' '  **Plan again:** B')"; [ "$out" = 'None replan 3' ] || { echo "1 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] Which size?' '**Plan again:** B')"; [ "$out" = 'Q5 replan 3' ] || { echo "2 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] Which size?' '- **Plan again:** B')"; [ "$out" = 'Q5 replan 3' ] || { echo "3 $out"; return 1; }
+  out="$(waited "$q" '- Q5. Which size?' '  **Plan again:** B')"; [ "$out" = 'Q5 replan 3' ] || { echo "4 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] a?' '## Notes' '**Plan again:** B')"; [ "$out" = 'None replan 4' ] || { echo "5 $out"; return 1; }
+  out="$(waited "$q" '- Q5. [RESOLVED] a?' '```' '**Plan again:** B' '```')"; [ -z "$out" ] || { echo "6 $out"; return 1; }
+  out="$(waited "$q" '- [x] Q5. [RESOLVED] a?' '- [ ] **Plan again**: B')"; [ "${out#* }" = 'replan 3' ] || { echo "7 $out"; return 1; }
+}
+
+# Q1 is answered and Q2 is open; $1 is what the wait line says.
+answered_q1() { waited '## Open Questions' '- Q1. [RESOLVED] a?' '- Q2. b?' '### Phase 1' "**Waits for answer:** $1" "${@:2}"; }
+
+@test "a wait line with punctuation around an id reads it" {
+  local rest out
+  for rest in 'Q1, Q2—key' 'Q1, _Q2_' 'Q1, «Q2»' 'Q1, Q2?' 'Q1, "Q2"!'; do
+    out="$(answered_q1 "$rest")"
+    [ "$out" = 'Q2 open 5' ] || { echo "$rest: $out"; return 1; }
+  done
+}
+
+@test "what a wait line holds and cannot be read is unknown, never dropped" {
+  local out
+  out="$(answered_q1 'Q1, Q2-Q3')"; [ "$out" = 'Q2-Q3 unknown 5;Q2 open 5;Q3 unknown 5' ] || { echo "1 $out"; return 1; }
+  out="$(answered_q1 'Q1..Q1')"; [ "$out" = 'Q1..Q1 unknown 5' ] || { echo "2 $out"; return 1; }
+  out="$(answered_q1 'Q1, Q2-key')"; [ "$out" = 'Q2-key unknown 5' ] || { echo "3 $out"; return 1; }
+  out="$(answered_q1 'Q1, Q2a')"; [ "$out" = 'Q2a unknown 5' ] || { echo "4 $out"; return 1; }
+  out="$(answered_q1 'Q1,' 'Q2')"; [ "$out" = 'Q1, unknown 5' ] || { echo "5 $out"; return 1; }
+}
+
+@test "a wait line is read after a checkbox and with the colon outside the bold" {
+  local line out
+  for line in '- [ ] **Waits for answer:** Q2' '* [x] **Waits for answer**: Q2' '**Waits for answer**: Q2'; do
+    out="$(waited '### Phase 1' "$line")"
+    [ "$out" = 'Q2 unknown 2' ] || { echo "$line: $out"; return 1; }
+  done
+}

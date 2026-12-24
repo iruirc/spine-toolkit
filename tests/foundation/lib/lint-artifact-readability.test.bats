@@ -1080,3 +1080,15 @@ waiting() { printf '# Plan\n\n### Phase 1\n\n**Waits for answer:** %s\n' "$1" | 
   waiting Q9 Research.md
   expect 0
 }
+
+@test "what a wait line holds and cannot be read is named by plan-waits" {
+  waiting 'Q2-bis'
+  expect 1 'Plan.md: plan-waits: not a question id (Q2-bis)'
+  waiting 'the owner,'
+  expect 1 'Plan.md: plan-waits: the line ends in a comma (Phase 1)'
+}
+
+@test "a wait line after a checkbox or with the colon outside the bold is read, and is no prose" {
+  printf '# Plan\n\n### Phase 1\n\n- [ ] **Waits for answer**: Q9\n' | write Plan.md
+  expect 1 'Plan.md: plan-waits: no such question (Q9)'
+}
