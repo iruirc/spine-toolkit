@@ -553,7 +553,7 @@ attachment with a secret too. No value hides such a file. What happens to it, an
 folder may not hold, such as a log beside `Task.md`, depends on `[WORKFLOW_MODE]`, which says whether you take
 part in the run. In `manual` the orchestrator asks you: leave it out of the commit (recommended), delete it, or
 commit it all the same. A file that git already holds is never deleted. In `auto` nothing is asked: the file is left out of the commit, stays on disk, and the
-final report names it. Among such files, only one makes `auto` commit nothing at all: a file whose name holds a
+final report names it. Among such files, only one makes `auto` commit nothing at all, and `manual` too when you chose to leave the files out: a file whose name holds a
 control character, such as a line break, or bytes that are not UTF-8. The report then asks you to rename it.
 
 **What you see afterwards.** A hidden file is on the machine of the run only, so a document's link to it leads

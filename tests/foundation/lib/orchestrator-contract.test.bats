@@ -997,7 +997,8 @@ section() {
 @test "a changed committed file is told apart, never deleted, and reported as an older version in git" {
   docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
   for t in '`foreign tracked reason=<reason> path=<path>`' '`task_docs_changed_file` (`{path}`, `{reason}`)' \
-           'only the files of the `foreign path=` lines' 'is not offered when there is no such line'; do
+           'only the files of the `foreign path=` lines' 'is not offered when no line names a file it may delete' \
+           'With a path in double quotes in the list, `task_docs_foreign_option_exclude` makes no commit'; do
     grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
   done
   loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL")"

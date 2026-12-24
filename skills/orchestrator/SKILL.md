@@ -286,12 +286,14 @@ In `manual`, report each `foreign tracked` line with key `task_docs_changed_file
 `task_docs_attachment_secret` (`{path}`), because the only reason `foreign` names an attachment is a secret in it. Then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
 and with the suffix `auq_stage_recovery_recommended_suffix`, appends `':(exclude,literal)<path>'` to
 `X` for each path and leaves the files on disk, so git keeps the older version of a changed one; `task_docs_foreign_option_remove` runs `rm -f` on
-them, then `hide` and `foreign` again: it deletes only the files of the `foreign path=` lines, and it
-is not offered when there is no such line, since deleting a committed file would take its older version out of the
+them, then `hide` and `foreign` again: it deletes only the files of the `foreign path=` lines, save a
+path in double quotes and one that ends in `/`, and it is not offered when no line names a file it may delete, since deleting a committed file would take its older version out of the
 commit too; `task_docs_foreign_option_commit_all` commits with `X` as it was.
 They run again because a deleted `.gitignore` may have held the names `hide` wrote, and `hide` takes the same
 arguments as the first time. Exit 2 of either stops the commit, as it does the first time. When this `foreign`
-exits 0, go on to the commit; when it exits 1, report its lines as above and ask again.
+exits 0, go on to the commit; when it exits 1, report its lines as above and ask again. With a path in double
+quotes in the list, `task_docs_foreign_option_exclude` makes no commit, since it cannot leave that file out:
+report each such path with key `task_docs_auto_blocked` (`{path}`), as `auto` does below, and exclude nothing.
 
 In `auto` there is no question and none of the messages above. When no path is in double quotes, append
 `':(exclude,literal)<path>'` to `X` for each path, one that ends in `/` included, leave the files on disk and
@@ -347,7 +349,7 @@ the step says so. **What stayed on disk only.** below has a condition of its own
    `info_task_docs_uncommitted` names, stop.
 4. **The commit.** Right after the commit above, go on only when the task's documents are in git: the commit
    was made, or had nothing to commit because the documents were already there. Stop when `hide` exited 2,
-   when the `diff` or the `reset` before it failed, when `foreign` stopped the commit with exit 2, when `auto`
+   when the `diff` or the `reset` before it failed, when `foreign` stopped the commit with exit 2, when a run
    made no commit over a path in double quotes, and when the commit failed. A `git add` that failed, and a
    `git commit` that exits with any code other than 0 and 1, are a failed commit. `git commit` exits 1 both when a hook refuses the
    commit and when there is nothing to commit; tell them apart with

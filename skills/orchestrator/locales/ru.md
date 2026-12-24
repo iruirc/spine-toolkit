@@ -827,7 +827,7 @@ Validation этого раунда прошла, но мигнули тесты 
 Закоммитить без этих файлов
 
 ## task_docs_foreign_option_remove
-Удалить те, которых ещё нет в git, и закоммитить
+Удалить те, которых ещё нет в git
 
 ## task_docs_foreign_option_commit_all
 Закоммитить всё как есть

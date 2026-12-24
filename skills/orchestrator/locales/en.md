@@ -827,7 +827,7 @@ How to commit the task's documents?
 Commit without these files
 
 ## task_docs_foreign_option_remove
-Delete those not in git yet, then commit
+Delete those not in git yet
 
 ## task_docs_foreign_option_commit_all
 Commit everything as it is
