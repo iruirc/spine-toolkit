@@ -50,14 +50,15 @@ TITLED_RE = re.compile(r'([A-Za-z]{0,3}\d+(?:\.\d+)*)(?:[:.)]\s+|\s+[-\u2013\u20
 ROUND_RE = re.compile(r'R(\d+)')
 # The headings of a round's own section. Strict: `Review fixes <n>`, at most after a label naming
 # the same round and before the closing forms of round_notes._SECTION. With the round's row in the
-# table also titled, a colon or a dash and any text after that, and else the label alone.
+# table also titled, a colon or a dash and any text after that, and else the label alone, with the
+# phase word: a bare `R1` may as well number a risk.
 _ROUND_LABEL = r'(?:(?i:%s)\s+)?R(\d+)' % PHASE_WORD
 _ROUND_SEP = r'\s*[.:)\u00b7\u2013\u2014-]'
 _ROUND_HEAD = r'(?:%s%s\s*)?Review fixes (\d+)' % (_ROUND_LABEL, _ROUND_SEP)
 _PARENTHETICAL = r'(?:\s*\([^()]*\))?'
 OWN_ROUND_RE = re.compile(_ROUND_HEAD + r':?' + _PARENTHETICAL + r':?')
 TITLED_ROUND_RE = re.compile(_ROUND_HEAD + _PARENTHETICAL + r'\s*[:\u2013\u2014-](?!\d).*')
-LABEL_ROUND_RE = re.compile(r'%s(?:%s(?!\d).*)?' % (_ROUND_LABEL, _ROUND_SEP))
+LABEL_ROUND_RE = re.compile(r'(?i:%s)\s+R(\d+)(?:%s(?!\d).*)?' % (PHASE_WORD, _ROUND_SEP))
 ITEM_RE = re.compile(r'^(\s*)(?:[-*+]|\d+[.)])\s+\[[ xX]\]')
 TICK_RE = re.compile(r'^(\s*(?:[-*+]|\d+[.)])\s+)\[[xX]\]')
 RAN_RE = re.compile(r'^\s*(?:[-*+]\s+)?`?ran:\s')

@@ -849,14 +849,15 @@ MD
 @test "a round with its row may head its section with a title or with its label alone" {
   local head
   for head in 'Phase R1 - Review fixes 1: tests of the adapter' 'Review fixes 1 - tests from the review' \
-              'Phase R1 - Review fixes 1 – three minors' 'R1. Review fixes 1 — minors' 'Phase R1' 'R1' 'R1: adapter tests'; do
+              'Phase R1 - Review fixes 1 – three minors' 'R1. Review fixes 1 — minors' 'Phase R1' 'Phase R1: adapter tests'; do
     table 'R1 | ✅' <<<$'## '"$head"$'\n\n- [x] old'
     want='phases=0 rounds=1 skipped=0' reset
     run grep -c 'old' "$P"
     [ "$output" = 0 ] || { echo "kept: $head"; return 1; }
   done
   for head in 'Phase 14 - Review fixes 1: tests' 'Phase 3: Clean up after Review fixes 1' 'Notes - Review fixes 1' \
-              'R2 - Review fixes 1: tests' 'R1 — Review fixes 2: tests' 'R1.2 split'; do
+              'R2 - Review fixes 1: tests' 'R1 — Review fixes 2: tests' 'Phase R1.2 split' \
+              'R1' 'R1: adapter tests'; do
     table 'R1 | ✅' <<<$'## '"$head"$'\n\n- [x] old'
     want='phases=0 rounds=1 skipped=0' reset
     grep -q 'old' "$P" || { echo "removed: $head"; return 1; }
@@ -865,9 +866,13 @@ MD
   want='phases=1 rounds=0 skipped=0' reset
   grep -qx '## Review fixes 1 - tests' "$P"
   grep -qx '## R1 - data loss' "$P"
-  table 'R1 | ✅' <<<$'## R1 - data loss\n\n- [x] risk\n\n## Review fixes 1\n\n- [x] old'
+  table 'R1 | ✅' <<<$'### R1 - data loss\n\n- [x] risk'
   want='phases=0 rounds=1 skipped=0' reset
-  grep -qx '## R1 - data loss' "$P"
+  [[ "$stderr" == *"no section Review fixes 1"* ]] || { echo "$stderr"; return 1; }
+  grep -qx '### R1 - data loss' "$P"
+  table 'R1 | ✅' <<<$'## Phase R1 - data loss\n\n- [x] risk\n\n## Review fixes 1\n\n- [x] old'
+  want='phases=0 rounds=1 skipped=0' reset
+  grep -qx '## Phase R1 - data loss' "$P"
   run grep -c 'old' "$P"
   [ "$output" = 0 ]
 }

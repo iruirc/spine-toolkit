@@ -36,12 +36,12 @@ set -euo pipefail
 #          A round's row is one whose id is `R<n>` or `Review fixes <n>`. Its section is a heading
 #          that is `Review fixes <n>`, at most after `R<n>` or `Phase R<n>` and a separator, and
 #          before nothing or a colon or a dash and a title; with no such heading, one that is
-#          `R<n>` or `Phase R<n>`, alone or before a separator and a title. A full reset also
-#          removes a `Review fixes <n>` section with no row, when its heading has no title; lines
-#          in a removed section that are a phase's stay. Under --keep-rounds nothing in a round's
-#          section is edited. Notes on stderr: a skipped row or a removed round with no section,
-#          a removed or kept section with no row, and the lines of a round's section left to a
-#          phase.
+#          `Phase R<n>` (never a bare `R<n>`), alone or before a separator and a title. A full
+#          reset also removes a `Review fixes <n>` section with no row, when its heading has no
+#          title; lines in a removed section that are a phase's stay. Under --keep-rounds nothing
+#          in a round's section is edited. Notes on stderr: a skipped row or a removed round with
+#          no section, a removed or kept section with no row, and the lines of a round's section
+#          left to a phase.
 #
 # Profiles are the upper-case names, stages those of the profile's workflow.
 #
