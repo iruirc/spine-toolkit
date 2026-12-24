@@ -464,6 +464,61 @@ print(head + "## Estimation" + rest.split("## Estimation", 1)[1], end="")' >"$BA
 > | 1 | a | ⚪ |' ] || { changes; return 1; }
 }
 
+# risky <id> <id> <row>...: a table of risks or criteria with these ids, then a phase table with these rows
+risky() {
+  local a="$1" b="$2"; shift 2
+  P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"
+  { printf '%s\n' '| Id | What | State |' '|---|---|---|' "| $a | loss | ✅ covered |" "| $b | crash | ✅ covered |" '' \
+      '| Phase | What | Status |' '|---|---|---|'; printf '| %s |\n' "$@"; } >"$P"
+  cp "$P" "$B"
+}
+
+@test "a table of risks marked covered is not the progress table" {
+  local ids
+  for ids in 'loss crash' 'R1 R2' 'AC1 AC2' 'RISK-1 RISK-2'; do
+    # shellcheck disable=SC2086
+    risky $ids '1 | a | ✅' '2.3 | b | ✅' 'R1 | Review fixes 1 | ✅'
+    want='phases=2 rounds=1 skipped=0' reset
+    [ "$(changes)" = '< | 1 | a | ✅ |
+< | 2.3 | b | ✅ |
+< | R1 | Review fixes 1 | ✅ |
+> | 1 | a | ⚪ |
+> | 2.3 | b | ⚪ |' ] || { echo "$ids"; changes; return 1; }
+  done
+  # Ids with a letter, and phases named by a word alone: only the R<n> of a risk may not win.
+  risky R1 R2 'A1 | a | ✅' 'A2 | b | ⚪'
+  want='phases=2 rounds=0 skipped=0' reset
+  grep -qxF '| A1 | a | ⚪ |' "$P"
+  risky R1 R2 'model | a | ✅' 'screen | b | ⚪'
+  want='phases=2 rounds=0 skipped=0' reset
+  grep -qxF '| R1 | loss | ✅ covered |' "$P"
+  # An id cell with a title and no separator is a phase's too.
+  risky loss crash '1 Setup | a | ✅' '2 Screen | b | ✅'
+  want='phases=2 rounds=0 skipped=0' reset
+  grep -qxF '| 1 Setup | a | ⚪ |' "$P"
+}
+
+@test "landed is not deceived by a table of risks, in the plan or in an archived one" {
+  local ids
+  for ids in 'loss crash' 'R1 R2'; do
+    # shellcheck disable=SC2086
+    risky $ids '1 | a | ⚪'
+    run "$RT" landed "$T"
+    [ "$output" = false ] || { echo "$ids: $output"; return 1; }
+    mkdir -p "$T/_archive"
+    mv "$P" "$T/_archive/Plan-x.md"
+    run "$RT" landed "$T"
+    [ "$output" = false ] || { echo "$ids, archived: $output"; return 1; }
+    rm -r "$T/_archive"
+    # shellcheck disable=SC2086
+    risky $ids '1 | a | ✅'
+    sed -i.bak 's/✅ covered/⚪ open/' "$P" && rm "$P.bak"
+    run "$RT" landed "$T"
+    [ "$output" = true ] || { echo "$ids: $output"; return 1; }
+    rm "$P"
+  done
+}
+
 @test "a done or waiting icon may carry U+FE0F" {
   P="$T/Plan.md"
   python3 -I - "$P" <<'PY'

@@ -17,11 +17,11 @@ set -euo pipefail
 #          folder stays as it is.
 # landed   prints `true` when a progress table of Plan.md or of any _archive/Plan-*.md has a ✅
 #          phase, else `false`.
-# reset    puts the phases of the progress table back to waiting: a row's status cell becomes the bare
-#          waiting icon (`- [ ] ` before it when the cell opened with a checkbox), the ticked items
-#          of its section are unticked and their `ran:` lines dropped. A skipped phase stays as it
-#          is, and each R<n> row leaves the plan with its sections. Ticks and `ran:` lines outside
-#          every phase section are reset too; code blocks are never touched.
+# reset    puts the phases of the progress table back to waiting: a row's status cell becomes the
+#          bare waiting icon (`- [ ] ` before it when the cell opened with a checkbox), the ticked
+#          items of its section are unticked and their `ran:` lines dropped. A skipped phase stays
+#          as it is, and each R<n> row leaves the plan with its sections. Ticks and `ran:` lines
+#          outside every phase section are reset too; code blocks are never touched.
 #          --phase <id>   that phase alone, a skipped one included; in an R<n> phase an item with a
 #                         decision mark indented under it stays as it is, nested items too
 #          --keep-rounds  the R<n> rows and sections stay as they are

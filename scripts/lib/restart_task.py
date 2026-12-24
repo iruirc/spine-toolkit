@@ -48,6 +48,9 @@ PHASE_WORD = r'(?:phase|\u0444\u0430\u0437\u0430)'
 TITLED_RE = re.compile(r'([A-Za-z]{0,3}\d+(?:\.\d+)*)(?:[:.)]\s+|\s+[-\u2013\u2014]\s+)\S.*')
 
 ROUND_RE = re.compile(r'R(\d+)')
+# The opening of an ordinary phase's id cell: `2`, `2.3`, `2a`, `A1`, `2 Screen`. A longer prefix
+# numbers criteria and risks: `AC1`.
+PHASE_ID_RE = re.compile(r'(?!R\d)[A-Z]?\d+(?:\.\d+)*[a-z]?(?!\w)')
 # The headings of a round's own section. Strict: `Review fixes <n>`, at most after a label naming
 # the same round and before the closing forms of round_notes._SECTION. With the round's row in the
 # table also titled, a colon or a dash and any text after that, and else the label alone, with the
@@ -128,18 +131,24 @@ def _row(index, line):
 
 
 def progress(lines):
-    """The phase rows of the progress table: the first table outside code blocks whose every body
-    row has a status cell, else the first that has a row with one."""
-    fallback = []
+    """The phase rows of the progress table, looked for among the tables outside code blocks that
+    have a row with a status cell. A table with the id of an ordinary phase goes first, then one
+    with any id that is not a round's: a plan's risks are numbered R1 too, and may be marked
+    `✅ covered`, but a table of nothing but R<n> rows is taken only when there is no other. Among
+    equals it is the first whose every body row has a status cell, else the first."""
+    best, best_rank = [], (-1, False)
     for table in _tables(lines):
         rows = [row for row in (_row(index, line) for index, line in table) if row]
         if not rows:
             continue
         body = [(index, line) for index, line in table[1:] if not DELIMITER_RE.match(line)]
-        if body and all(_row(index, line) for index, line in body):
-            return rows
-        fallback = fallback or rows
-    return fallback
+        ids = [row.id for row in rows]
+        kind = (2 if any(map(PHASE_ID_RE.match, ids))
+                else 0 if all(map(ROUND_RE.fullmatch, ids)) else 1)
+        rank = (kind, bool(body) and all(_row(index, line) for index, line in body))
+        if rank > best_rank:
+            best, best_rank = rows, rank
+    return best
 
 
 def _free_path(folder, name, stamp):
