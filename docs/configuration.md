@@ -416,7 +416,10 @@ where it comes from, the options with their pros and cons, the recommendation an
 answers in their own words, the discussion takes as many turns as it needs, and the next item comes
 only once this one is decided. `explain` — the message `discuss` gives each item, followed in the
 same turn by the window `buttons` gives it; a question or an objection in "Other" is answered, and
-the window is shown again. The window that opens a stop stays under all three values.
+the window is shown again. Under both, a message is short, puts the meaning before names from the
+code, and states only what was checked against the code; when the check disproves the recommendation
+of the artifact, the message says so, and the window marks the corrected one. The window that opens
+a stop stays under all three values.
 
 ### [MANUAL_CHECKS]
 

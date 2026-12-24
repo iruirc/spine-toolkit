@@ -31,6 +31,38 @@ has() { local text="$1"; shift; for t in "$@"; do grep -qF -- "$t" <<<"$text" ||
   grep -qF '**The discussion (`questions_dialog = discuss`).**' <<<"$gating" || { echo "not in Gating"; return 1; }
 }
 
+@test "how an item is worded: short, meaning first, checked facts, a named correction" {
+  p="$(para '**How an item is worded.**')"
+  [ -n "$p" ] || { echo "no wording paragraph"; return 1; }
+  has "$p" 'one or two sentences' 'one concrete example' 'two to four short points' 'one sentence of reason' \
+    'No part is dropped' 'Meaning first' 'in brackets' 'checked against the code or the tests before the message is sent' \
+    'could not be checked' 'the check itself is not retold' 'says so plainly' 'what changed' 'stays verbatim' \
+    'every answer the orchestrator gives'
+  gating="$(awk '/^## Gating$/{f=1;next} f&&/^## /{exit} f' "$S")"
+  grep -qF '**How an item is worded.**' <<<"$gating" || { echo "not in Gating"; return 1; }
+}
+
+@test "discuss and explain point at the wording rules and do not copy them" {
+  for t in '**The discussion (`questions_dialog = discuss`).**' '**Explain (`questions_dialog = explain`).**'; do
+    p="$(para "$t")"
+    has "$p" '**How an item is worded.**'
+    ! grep -qF 'one concrete example' <<<"$p" || { echo "copied into $t"; return 1; }
+  done
+}
+
+@test "a corrected recommendation replaces the artifact's in the window, in accepting and in the record" {
+  p="$(para '**A corrected recommendation.**')"
+  [ -n "$p" ] || { echo "no corrected-recommendation paragraph"; return 1; }
+  has "$p" '`auq_stage_recovery_recommended_suffix`' '`stage_done_dialog_accept`' '`explain_fix_recommended`' \
+    '`discuss_rest_word`' 'is answer 1' 'is answer 3' 'never a bare id' '`explain_leave`' 'over what the paragraph of the stop says'
+  # Each place that takes the artifact's recommendation names the exception.
+  for t in 'Under `questions_dialog = discuss`, `stage_done_option_resolve`' \
+           'Under `questions_dialog = explain`, `stage_done_option_resolve`' \
+           '**The fix choice under `discuss`.**' '**The fix choice under `explain`.**'; do
+    has "$(para "$t")" '**A corrected recommendation.**' || { echo "in: $t"; return 1; }
+  done
+}
+
 @test "one stop, one way to answer: under discuss an item is answered by a typed reply" {
   line="$(grep -F '**One stop, one decision, one way to answer.**' "$S")"
   has "$line" '`questions_dialog = discuss`' 'typed reply'
