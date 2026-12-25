@@ -334,7 +334,7 @@ const PLAN_QUESTIONS = 'The plan\'s own questions. A newly raised question under
 // What the Plan stage does with a plan that is already there. The file decides, never the action: a restart
 // moves the old plan to _archive/ before the dispatch (scripts/restart-task.sh), so a plan still in the task
 // folder belongs to this pass. An epic's steps are tasks with a state of their own.
-const PLAN_EXISTING = `When Plan.md already exists, revise it in place. A phase marked ✅ or 🔵 keeps its row, id, mark and ticked items, since its code is still committed. What an answer changes in it becomes a new phase. When there is no Plan.md, write it new, every phase ⚪; an earlier plan, if any, is in ${DIR}/_archive/.${
+const PLAN_EXISTING = `When Plan.md already exists, revise it in place. A phase marked ✅ or 🔵 keeps its row, id, mark and ticked items, since its code is still committed. A phase marked ⏭️ keeps its row, id and mark: the owner has skipped it. So does a phase R<n> marked ⏸️ with its section: its findings wait for the owner's decision. What an answer changes in it becomes a new phase. When there is no Plan.md, write it new, every phase ⚪; an earlier plan, if any, is in ${DIR}/_archive/.${
   PROFILE === 'EPIC' ? ' A step whose folder exists keeps its row in both cases, with the state its Task.md gives.' : ''
 }`
 // The format of a finding's recommendation in a Review brief.
@@ -437,7 +437,7 @@ const PLAN = {
     ...ARTIFACT.properties,
     phases: {
       type: 'array',
-      description: 'phases of Plan.md in order, excluding any already marked done or skipped; when the brief asks for one phase by its id, that phase alone, whatever its mark',
+      description: 'phases of Plan.md in order, excluding any already marked done or skipped, and any paused fix round R<n> the brief does not name; when the brief asks for one phase by its id, that phase alone, whatever its mark',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -675,6 +675,8 @@ const tuning = (role, kind) => {
 // list has to be read back off disk — the script itself cannot see Plan.md.
 // redo with a start_phase names the one phase to run; under any other action start_phase is where to start.
 const REDO_PHASE = A.action === 'redo' && !!A.start_phase
+// A fix round the owner named: it runs though it is paused.
+const START_ROUND = /^(phase\s+)?R\d+$/i.test(String(A.start_phase || '').trim())
 const readPlan = (stage, role) =>
   agent(
     brief(
@@ -682,7 +684,7 @@ const readPlan = (stage, role) =>
       `Read ${DIR}/Plan.md and return its phases in order. ${
         REDO_PHASE
           ? `Return phase ${A.start_phase} alone, whatever its mark in the top-level table; when the table has no such phase, return an empty list`
-          : `Skip every phase already marked ✅ or ⏭️ in the top-level table${A.start_phase ? `, and start from phase ${A.start_phase}` : ''}`
+          : `Skip every phase already marked ✅ or ⏭️ in the top-level table, and every phase R<n> marked ⏸️${START_ROUND ? ` but ${A.start_phase}` : ''}: its findings wait for the owner's decision${A.start_phase ? `, and start from phase ${A.start_phase}` : ''}`
       }. Mark a phase kind test only when it adds or changes tests and nothing else. Change nothing on disk.`,
     ),
     { label: `${stage.toLowerCase()}:read-plan`, phase: stage, agentType: A.agents[role], schema: PLAN, ...tuning(role, 'mechanical') },

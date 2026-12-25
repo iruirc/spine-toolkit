@@ -191,4 +191,8 @@ labels() { pick 'o.calls.map((c) => c.label).join(" ")'; }
   b="$(pick 'o.calls.find((c) => c.phase === "Plan").prompt' <<<"$out")"
   grep -qF 'A phase marked ✅ or 🔵 keeps its row, id, mark and ticked items' <<<"$b" || { echo "$b"; return 1; }
   grep -qF 'every phase ⚪' <<<"$b" || { echo "$b"; return 1; }
+  for t in 'A phase marked ⏭️ keeps its row, id and mark' 'a phase R<n> marked ⏸️ with its section'; do
+    grep -qF "$t" <<<"$b" || { echo "$b"; return 1; }
+  done
+  tr -d '`' <"$ROOT/skills/task-documents/SKILL.md" | grep -F 'A phase marked ⏭️ keeps its row, id and mark' | grep -qF 'a phase R<n> marked ⏸️ with its section'
 }

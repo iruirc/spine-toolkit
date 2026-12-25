@@ -124,6 +124,27 @@ leaves_decided() { # $1 what is checked; the text on stdin
   done
 }
 
+@test "a paused fix round runs only when it is named" {
+  local rule='and every phase R<n> marked ⏸️'
+  for pair in $PAIRS; do
+    s="${pair##*:}"
+    for action in run continue redo; do
+      out="$(run_stage "${pair%%:*}" "$s" ", \"action\": \"$action\"" '')"
+      pick 'o.calls[0].prompt' <<<"$out" | grep -qF "$rule: its findings wait" || { echo "$pair, $action: a paused round runs"; return 1; }
+    done
+    out="$(run_stage "${pair%%:*}" "$s" ', "action": "continue", "start_phase": "2.3"' '')"
+    pick 'o.calls[0].prompt' <<<"$out" | grep -qF "$rule: its findings wait for the owner's decision, and start from phase 2.3" || { echo "$pair: start_phase 2.3"; return 1; }
+    out="$(run_stage "${pair%%:*}" "$s" ', "action": "continue", "start_phase": "R2"' '')"
+    pick 'o.calls[0].prompt' <<<"$out" | grep -qF "$rule but R2:" || { echo "$pair: the named round is skipped"; return 1; }
+    grep -qF 'So is a phase `R<n>` marked `⏸️`' "$ROOT/skills/workflow-${pair%%:*}/SKILL.md" || { echo "workflow-${pair%%:*}"; return 1; }
+  done
+  out="$(run_stage quick Edit ', "action": "redo"' ', "edit": {"phase_id": "1", "summary": "s", "ok": true, "committed": true}')"
+  pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'a phase R<n> marked ⏸️ is left as it is' || { echo quick; return 1; }
+  out="$(run_stage quick Edit ', "action": "redo", "start_phase": "R2"' ', "edit": {"phase_id": "R2", "summary": "s", "ok": true, "committed": true}')"
+  ! pick 'o.calls[0].prompt' <<<"$out" | grep -qF 'marked ⏸️ is left as it is' || { echo "quick, named"; return 1; }
+  grep -qF 'a phase `R<n>` marked `⏸️`' "$ROOT/skills/workflow-quick/SKILL.md"
+}
+
 @test "a finding already decided is left alone when its round runs again" {
   for pair in $PAIRS; do
     s="${pair##*:}"; l="$(tr 'A-Z' 'a-z' <<<"$s")"

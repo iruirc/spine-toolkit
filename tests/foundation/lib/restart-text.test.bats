@@ -126,6 +126,26 @@ state() { grep -F "$1" "$S"; }
     'a `⏸️` `R<n>` row is no phase to run, for QUICK too' 'starts at Validation' 'on to Review'
 }
 
+@test "a paused round is settled before Review.md is replaced" {
+  p="$(awk 'index($0, "**A paused round before a new Review.**")==1{f=1} index($0, "**The Plan of a redo.**")==1{exit} f' "$R" | flat)"
+  has "$p" 'a `restart` from Validation or Review' 'a `redo` of Review' 'a `catch-up`' '"start from Validation"' '"only Review"' \
+    'a `continue` that finds no `Review.md`' 'A `fix-review` is not one' 'A `restart` from Done' 'for every item when there is no `Review.md`'
+  in_order "$p" 'Before the confirmation' '--plan <task dir>/Plan.md --round <n>' '`restart_findings_left_note`' \
+    'ask `confirm_dispatch` again' 'goes to ✅' '`⏭️ left by owner, <date>`' 'its own first stage'
+  # A named round runs; a run that ends before its dispatch settles nothing; a check left to Validation is not lost.
+  has "$p" '`start_phase` names that `R<n>`: it runs the round' 'after everything that can still end the run' 'commits to take' \
+    '**An owner gate before a dispatch.**' 'right before `Review.md` is moved or copied' 'A run that ends earlier changes nothing' \
+    '`validation_pending` of step 5.6 is read after them' "\`left=validation\` too when the run's range holds no Validation" \
+    'at exit 2 too' "the item's own \`**Left:**\` line"
+  has "$(flat <"$R")" 'for Review, after the edits of **A paused round before a new Review.**'
+  in_order "$(part 'The Plan of a restart.')" '`restart_rounds_note`' 'the note of **A paused round before a new Review.**' '`confirm_dispatch_yes`' \
+    'The edits of **A paused round before a new Review.**' 'restart-task.sh" archive'
+  has "$(state '6. **A paused fix round.**')" '`references/restart.md`, **A paused round before a new Review.**'
+  has "$(step '6. Confirmation in manual mode:' '6.5. ')" '**A paused round before a new Review.** holds, its note is appended'
+  has "$(step '6.5. ' '```')" 'a `redo` of Review and a catch-up included, a fix-review not' '`start_phase` does not name it' 'Its edits come after step 5.6 and the window of an owner gate'
+  has "$(state '→ read `references/restart.md`')" 'a `run` or `continue` whose range holds Review'
+}
+
 @test "a skipped phase does not hold a plan open" {
   has "$(state '| QUICK | first phase')" '| QUICK | first phase neither `✅` nor `⏭️` |'
   has "$(flat <"$ROOT/skills/task-status/SKILL.md")" 'passing over an item of a `Review fixes <n>` section with a line that starts with `→` or `⏭️` under it'
@@ -199,6 +219,7 @@ info_restart_archived {paths}
 restart_phases_note {phases}
 restart_rounds_note {rounds}
 restart_skipped_note {skipped}
+restart_findings_left_note {findings} {n}
 restart_epic_note
 redo_stage_confirm {phases} {stage} {task_id}
 redo_phase_confirm {phase} {task_id}
