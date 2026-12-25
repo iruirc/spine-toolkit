@@ -28,9 +28,9 @@ and Edit writes a new one.
 puts the phases of `Plan.md` back to waiting. Take these steps in this order, once, before the first dispatch of the
 restart and never before a later stage of the same restart. `<P>` is the profile in capitals, `<stage>` the stage the
 restart starts from.
-1. In `manual`, before Execute, Fix, Refactor or Write: `SKILL.md` → Gating, **Before a code stage: the answers it waits
-   for.** QUICK's Edit has no such check. A Plan that check repeats is not the first dispatch of the restart: these
-   steps wait for the code stage that is held. Right after `info_plan_again` print `info_restart_ask_again` with
+1. In `manual` and in `auto`, before Execute, Fix, Refactor or Write: `SKILL.md` → Gating, **Before a code stage: the
+   answers it waits for.** QUICK's Edit has no such check. A Plan that check repeats is not the first dispatch of the restart: these
+   steps wait for the code stage that is held. Right after `info_plan_again`, or `info_auto_plan_first` in `auto`, print `info_restart_ask_again` with
    `{stage}` that code stage: the plan is not reset yet, so a `continue` after a stop before it would pass over the ✅
    phases.
 2. At a code stage with no `Plan.md` in the task folder there is nothing to run again: error using key

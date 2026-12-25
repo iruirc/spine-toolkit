@@ -99,10 +99,12 @@ plan_to_code() {
   rp epic "$(contract Execute ', "mode": "auto"')" \
     "{\"plan\": {\"ok\": true, \"artifact_path\": \"p\", \"summary\": \"s\", \"branch\": \"decomposition\", \"steps\": [{\"step_id\": \"1.step\", \"task_id\": \"001/1\", \"task_type\": \"QUICK\", \"status\": \"PENDING\"}], \"waiting_questions\": $Q2},
       \"plan:retype\": {\"ok\": true, \"branch\": \"decomposition\", \"steps\": [{\"step_id\": \"1.step\", \"task_id\": \"001/1\", \"task_type\": \"BUG\", \"status\": \"PENDING\"}]}}" \
-    'o.calls.map((c) => c.label).join(" ")' '(o.result.waiting_questions || [{}])[0].id' 'o.result.branch'
+    'o.calls.map((c) => c.label).join(" ")' '(o.result.waiting_questions || [{}])[0].id' 'o.result.branch' \
+    'JSON.stringify(["completed_steps", "skipped_steps", "failed_steps", "pending_steps"].map((k) => o.result[k] ?? null))'
   [ "${V[0]}" = 'plan plan:retype' ] || { echo "the calls are ${V[0]}"; return 1; }
   [ "${V[1]}" = Q2 ] || { echo "waiting: ${V[1]}"; return 1; }
   [ "${V[2]}" = decomposition ] || { echo "branch is ${V[2]}"; return 1; }
+  [ "${V[3]}" = '[[],[],[],[]]' ] || { echo "the step lists are ${V[3]}"; return 1; }
   rp epic "$(contract Execute ', "mode": "auto"')" \
     "{\"plan\": {\"ok\": true, \"artifact_path\": \"p\", \"summary\": \"s\", \"branch\": \"pure_research\", \"steps\": [], \"waiting_questions\": $Q2}}" \
     'JSON.stringify(o.result.waiting_questions || null)' 'o.result.next_recommended_action'

@@ -602,8 +602,9 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
 @test "before a code stage: the first dispatch of a run reaches the check, before Base.md is recorded" {
   r="$(awk '/^## Resolution Algorithm$/{f=1;next} f&&/^## /{exit} f' "$S")"
   step="$(awk '/^6\.5\. /{f=1} f&&/^```$/{exit} f' <<<"$r")"
-  has "$step" 'mode == manual and (action is not fix-review and not catch-up) and (start_stage is Execute' \
-    'first one of a pending step):'
+  has "$step" 'if (action is not fix-review and not catch-up) and (start_stage is Execute' \
+    'first one of a pending step):' '`waiting_questions`'
+  if grep -qE 'mode == manual|in manual mode' <<<"$step"; then echo "step 6.5 is still for manual alone"; return 1; fi
   has "$step" 'at every dispatch' 'Execute / Fix / Refactor / Write' 'first one of a pending step' \
     '**Before a code stage: the answers it waits for.**' 'Only when it lets the dispatch go: Base.md'
   has "$(awk '/^5\.6\. /{f=1} /^5\.7\. /{exit} f' <<<"$r")" 'records only once 6.5 lets it go'
@@ -616,4 +617,68 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   u="$(before_code '`unknown`, and no `replan`.')"
   has "$u" '`status: error` with the reason `answer_wait_unknown`' 'counts as `unknown` too when its question has no text' \
     'neither stop the run nor are asked'
+}
+
+@test "before a code stage: the check runs in auto too, the inspection after Plan does not" {
+  p="$(para '**Before a code stage: the answers it waits for.**')"
+  has "$p" 'in `manual` and in `auto`' 'fresh `waits` call' '`waiting_questions`'
+  if grep -qF 'in `auto` it does not run' <<<"$p"; then echo "the check still skips auto"; return 1; fi
+  has "$(para '**After Plan: its open questions.**')" 'In `auto` it does not run.'
+  has "$(para '**Scope:**')" 'in both modes' '`waiting_questions`'
+  has "$(para '**Auto**')" '`waiting_questions`' '**Before a code stage: the answers it waits for.**'
+  has "$(before_code '`unknown`, and no `replan`.')" 'In `manual` this item is read first' 'in `auto` it is read last'
+}
+
+@test "before a code stage in auto: what is asked, then one dispatch from Plan" {
+  a="$(before_code 'In `auto`.')"
+  has "$a" '`open` record whose `item.recommended` is `null`' 'every `deferred`' '`info_auto_plan_first`' '`start_stage=Plan`' \
+    "up to the run's end stage" 'anything was asked' 'a `replan`' '`answer_wait_unknown`' '`[]`'
+  # The order it is read in.
+  rest="$a"
+  for t in 'item.recommended` is `null`' 'anything was asked' '`answer_wait_unknown`' '`[]`'; do
+    [[ "$rest" == *"$t"* ]] || { echo "missing or out of order: $t"; return 1; }
+    rest="${rest#*"$t"}"
+  done
+  has "$(before_code 'How they are asked.')" 'no `stage_done_dialog_defer` and no `stage_done_dialog_skip`'
+  has "$(before_code 'Cancel.')" '`status_cancelled_user_no`' 'stay recorded' '`**Plan again:**` lines too'
+  for lang in en ru; do has "$(key "$lang" info_auto_plan_first)" '{stage}' '{ids}'; done
+}
+
+@test "a run in auto that comes back with waiting questions neither loops nor asks twice" {
+  r="$(before_code 'A return with `waiting_questions`.')"
+  has "$r" 'not from the field' 'one the owner has already answered is not asked again' '**Same question.**' \
+    'whatever its `recommended`' 'already allowed for the range'
+  has "$(before_code 'In `auto`.')" 'has not been reset' '`end_stage=Plan`' 'references/restart.md'
+  has "$(egate | grep -F 'With no `pending_user` row left')" '`waiting_questions`' 'one dispatch from Plan carries both'
+  has "$(egate | grep -F -- '- After each answer:')" 'in `auto` when the return carries `waiting_questions`'
+  has "$(awk '/^- \*\*Deleted\*\*/{f=1;print;next} f&&/^- /{exit} f' "$S" | tr -s '\n ' ' ')" 'in `auto` when the return carries `waiting_questions`'
+  has "$(tr -s '\n ' ' ' <"$ROOT/skills/orchestrator/references/restart.md")" '1. In `manual` and in `auto`, before Execute, Fix, Refactor or Write'
+}
+
+@test "after Plan: a question an agent decided is marked as assumed and is not asked" {
+  has "$(after_plan 'Same question.')" '`logged.decided_by`' '`[ASSUMED]`' 'even when the decision is not the `recommended`' 'no `**Plan again:**` line'
+}
+
+@test "the owner changes an agent's decision, or confirms it" {
+  p="$(para "**An agent's decision changed.**")"
+  [ -n "$p" ] || { echo "no paragraph"; return 1; }
+  has "$p" '`[ASSUMED]`' 'in their own words' 'at any stop' 'a new run' 'open-questions.sh assumed' '`**Decided by:** owner, <ISO date>`' \
+    '`[RESOLVED]`' '`**Plan again:** <decision>`' 'whatever stage would have come next' 'code already written included' \
+    'the entry and the mark only' 'no Plan'
+  has "$(para '- **Text in "Other".**')" "**An agent's decision changed.**"
+}
+
+@test "a decision changed outside the plan's items leaves a mark waits reads" {
+  has "$(para "**An agent's decision changed.**")" '`**Plan again:** <id>: <decision>`' "before the plan's first \`##\` heading"
+  f="$BATS_TEST_TMPDIR/Plan.md"
+  printf '%s\n' '# Plan' '' '**Plan again:** Q3: keep both' '' '## Open Questions' '' '- [ASSUMED] Q1. Which size?' >"$f"
+  run "$ROOT/scripts/open-questions.sh" waits "$f"
+  [ "$(python3 -c 'import json,sys; print([(r["id"], r["state"], r["line"]) for r in json.loads(sys.argv[1])])' "$output")" = "[(None, 'replan', 3)]" ] \
+    || { echo "$output"; return 1; }
+}
+
+@test "an epic in auto: the check stands between its two calls, and a held step keeps its note" {
+  E="$(tr -s '\n ' ' ' <"$ROOT/skills/orchestrator/references/epic.md")"
+  has "$E" 'step 6.5' 'between the two calls' 'stays in `failed_steps` with its note' 'asked when the step is continued'
+  grep -F "an EPIC's push dispatch" "$ROOT/runtimes/codex-cli.md" | grep -qF 'in both modes'
 }

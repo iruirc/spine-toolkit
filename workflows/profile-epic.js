@@ -1616,7 +1616,7 @@ If you wrote Plan.md: Run "${core('scripts/lint-artifact-readability.sh')}" --wo
   if (branch === 'decomposition') {
     waitingNote(plan, 'Execute')
     // gate: questions-waiting
-    if (waitingOut(plan).waiting_questions) return finish('ask_user', { branch, ...waitingOut(plan) })
+    if (waitingOut(plan).waiting_questions) return finish('ask_user', { branch, completed_steps: [], skipped_steps: [], failed_steps: [], pending_steps: [], ...waitingOut(plan) })
   }
 }
 

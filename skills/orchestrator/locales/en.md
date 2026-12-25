@@ -843,6 +843,9 @@ If the run stops before {stage}, ask for the same restart or redo again: `contin
 ## info_plan_due
 The plan does not take these answers in yet: {ids}. If you continue, Plan runs again with them, not the next stage.
 
+## info_auto_plan_first
+`{stage}` does not start yet: Plan runs first, it has to take in {ids}.
+
 ## epic_steps_open
 Epic `{epic_id}` is not closed: these steps were run but are not finished.
 
