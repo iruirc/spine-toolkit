@@ -1112,3 +1112,45 @@ waiting() { printf '# Plan\n\n### Phase 1\n\n**Waits for answer:** %s\n' "$1" | 
   printf '# Plan\n\n### Phase 1\n\n- [ ] **Waits for answer**: Q9\n' | write Plan.md
   expect 1 'Plan.md: plan-waits: no such question (Q9)'
 }
+
+@test "label: a numbered question is its own title, however short" {
+  write Done.md <<'MD'
+# Done
+
+## Summary
+
+The cart keeps its goods between visits.
+
+## Decided without the owner
+
+- Q1. Which store? → the server copy
+- Q2. Keep it? → yes, until the next release
+- **Q3.** Why? → the shoppers asked for it
+- [ASSUMED] Q4. `CartStore`? → the server copy
+- **Q5. Why?** → the shoppers asked for it
+MD
+  expect 0
+}
+
+@test "label: only a period and a question let a short title pass" {
+  write Done.md <<'MD'
+# Done
+
+## Summary
+
+The cart keeps its goods between visits.
+
+- Q1 server copy
+- Q2: server copy
+- Q3: Which store?
+- Q4. Server copy.
+- Q5. ?
+- The choice Q6? stands.
+MD
+  expect 1 'Done.md: label: label without a gloss: Q1 in "Q1 server copy" (Summary)' \
+    'Done.md: label: label without a gloss: Q2 in "Q2: server copy" (Summary)' \
+    'Done.md: label: label without a gloss: Q3 in "Q3: Which store?" (Summary)' \
+    'Done.md: label: label without a gloss: Q4 in "Q4. Server copy." (Summary)' \
+    'Done.md: label: label without a gloss: Q5 in "Q5. ?" (Summary)' \
+    'Done.md: label: label without a gloss: Q6 in "The choice Q6?" (Summary)'
+}

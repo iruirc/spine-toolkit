@@ -61,7 +61,8 @@ set -euo pipefail
 # followed by a letter, a digit, a backtick, a hyphen, a slash or a decimal point (v2.0, S3-compatible,
 # H264 and H1-style are no labels). A key before a title at the start of a list item or a paragraph
 # (M1. Title, **M1. Title**, M1: title, M1 — title) names that title and is not checked, when a
-# title follows it: three words, or two when the title is the bold span the key opens. A key with
+# title follows it: three words, two when the title is the bold span the key opens, or one when the
+# key ends in a period and the title is a question (Q1. Which store? → the server copy). A key with
 # less than that after it stays a label ("- M1: fixed." reads as "M1: fixed." in a paragraph does).
 # A sentence never ends after a lone label: "M1." joins the sentence after it. Known limit: a short
 # code of the same shape (EC2, MP3, Q3, V8) reads as a label; in a sentence of four words or more
@@ -147,6 +148,7 @@ LABEL_ALONE = re.compile(r'^[\s*_>"\'\u201c\u00ab-]*(`?)%s\1[.:]?(?:\*\*)?$' % L
 KEY = re.compile(r'^(?:\[(?:[ xX]|RESOLVED|DEFERRED|ASSUMED)\]\s+)?(\*\*)?(`?)%s\2(?:[.:]|\s+\u2014)(\*\*)?\s+' % LABEL)
 KEY_TITLE_WORDS = 3          # a key is dropped only when a title of this many words follows it
 KEY_BOLD_TITLE_WORDS = 2     # ... or of this many, when the title is the bold span the key opens
+KEY_QUESTION_WORDS = 1       # ... or of this many, when the title is a question after "Q1."
 QUOTE_MARKS = '"\u201c\u201d\''
 BRACKETED = re.compile(r'\([^()]*\)|\[[^\[\]]*\]')
 LABEL_BOLD = re.compile(r'\*\*[^*\n]{1,40}:\*\*')
@@ -225,6 +227,8 @@ def drop_key(joined):
         title, need = rest.split('**', 1)[0], KEY_BOLD_TITLE_WORDS
     else:
         title, need = (sentences(mask(rest, []))[:1] or [''])[0], KEY_TITLE_WORDS
+    if m.group().rstrip(' \t*').endswith('.') and title.rstrip(' \t*').endswith('?'):
+        need = KEY_QUESTION_WORDS
     return (rest, True) if words(title) >= need else (joined, False)
 
 
