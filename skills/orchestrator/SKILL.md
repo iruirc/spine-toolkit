@@ -915,9 +915,10 @@ Algorithm:
    the first dispatch of a `redo`, `restart` or `restart-full`, at any stage and in either mode:
        → references/restart.md, **The Plan of a restart.**, gives the order from here: its question comes before
          Base.md and the archiving
-   the first dispatch of any other run but a fix-review, in either mode, when the last `R<n>` row of Plan.md is at `⏸️`
-   and the run's range, to its last stage, holds Review:
-       → references/restart.md, **A paused round before a new Review.**, before step 5.6 and any backup
+   the first dispatch of a run that goes on to Review, a `redo` of Review and a catch-up included, a fix-review not, in
+   either mode, when the last `R<n>` row of Plan.md is at `⏸️` and `start_phase` does not name it:
+       → references/restart.md, **A paused round before a new Review.** Its edits come after step 5.6 and the window of
+         an owner gate, right before the backup of Review.md
 ```
 
 **Stack resolution (step 4) delegates to `spine-toolkit:stack-detect`.** The

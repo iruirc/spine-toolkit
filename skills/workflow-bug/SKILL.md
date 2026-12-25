@@ -105,7 +105,7 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
 
   **Comment hygiene (hard rule, enforced by the `developer` agent):** NEVER embed task/phase/EPIC/bug references in production code comments (`// Bug123 fix`, `// EPIC X §Y Phase Z — …`, `// Fixes #042`). Bug provenance lives in the per-phase git commit message + `Reproduce.md` + the regression test name itself — duplicating it inline rots and crowds out the evergreen invariant the fix encodes. See the `developer` agent's `## Comment Policy`.
 
-  A phase marked `✅` or `⏭️` in `Plan.md` is skipped, not redone, with `start_phase` and without it. So is a phase `R<n>` marked `⏸️`, whose findings wait for the owner's decision, unless `start_phase` names it.
+  A phase marked `✅` or `⏭️` in `Plan.md` is skipped, not redone, with `start_phase` and without it. So is a phase `R<n>` marked `⏸️`, whose findings wait for the owner's decision, unless `start_phase` names it or the run is a `fix-review` of that round.
 
   If `start_phase=<phase_id>` was passed in args — `[developer]` receives that phase as the start point in the Task-tool prompt. Under `action=redo` that phase is the only one that runs, whatever its mark. When the plan does not list it, the stage stops with `{status: error, reason: <the phase is not in Plan.md>}` before any other check and before any phase runs. The progress table is updated only for new / changed phases.
 
