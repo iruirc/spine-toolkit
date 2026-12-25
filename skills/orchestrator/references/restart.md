@@ -54,7 +54,8 @@ restart starts from.
    from `DONE/`** says: State Detection takes a task in `DONE/` for a finished one, so a `continue` after an interrupted
    restart would not go on. `<task dir>` in every path below is the new one, in the contract too, and `archive_paths`
    name files under `ACTIVE/`. A cancel leaves the task in `DONE/`. A move that fails is a stop: nothing is archived and
-   nothing is dispatched. A step inside a finished epic does not move: `/task-move` never moves a step's folder.
+   nothing is dispatched. A step inside a finished epic does not move: `/task-move` never moves a step's folder,
+   and State Detection judges it by its own `Done.md`, which the restart archives.
 6. The first bullet of Resolution step 5.6, the one that ends in `task-ranges.sh record`: it reads the plan as it was.
 7. The edits of **A paused round before a new Review.**, when it holds, while `Review.md` is still in the folder; then
    `bash "<core root>/scripts/restart-task.sh" archive <task dir> --profile <P> --from <stage>`. Each line it prints is
@@ -157,7 +158,7 @@ nothing moves, and no document is named. `info_restart_ask_again` of step 1 is p
 A `redo` of any other stage has no count and no reset: its artifact is copied after the owner's yes — for Review, after the
 edits of **A paused round before a new Review.** —, and the stage is dispatched.
 
-**Catch-up from `DONE/`.** A `catch-up` of a task in `<tasks_root>/DONE/` first moves it back to `ACTIVE/` the way `/task-move` does — before any backup is taken, so `archive_paths` name files under `ACTIVE/` — and moves it back into `DONE/` once the run returns with `Done` completed. A catch-up stopped at `CHANGES_REQUESTED` goes on with `fix-review`: `after_done` gives its Done the catch-up phase, and the task moves back into `DONE/` the same way.
+**Catch-up from `DONE/`.** A `catch-up` of a task whose own folder lies in `<tasks_root>/DONE/` first moves it back to `ACTIVE/` the way `/task-move` does — before any backup is taken, so `archive_paths` name files under `ACTIVE/` — and moves it back into `DONE/` once the run returns with `Done` completed. A catch-up stopped at `CHANGES_REQUESTED` goes on with `fix-review`: `after_done` gives its Done the catch-up phase, and the task moves back into `DONE/` the same way. An epic's step does not move, wherever the epic lies: `/task-move` never moves a step's folder, and State Detection judges the step by its own `Done.md`.
 
 **All redo / restart operations in manual mode require a structured confirmation BEFORE archiving.** There is one
 question, never two:

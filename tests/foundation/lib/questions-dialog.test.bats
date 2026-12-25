@@ -773,6 +773,18 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   has "$(cat "$ROOT/conventions/task-ranges.md")" '`[REOPENED]`'
 }
 
+@test "a step inside a finished epic is judged by its own Done.md, and its folder never leaves the epic" {
+  i="$(grep '^1\. Task folder is in' "$S")"
+  has "$i" "**An epic's step** is judged by its own \`Done.md\`" 'does not count as `DONE/`' 'an interrupted restart' 'A REVIEW step'
+  has "$(grep -F 'every repository at 0 commits → finished' "$S")" "an epic's step stays in the epic" 'restart-task.sh" reopen <task dir>'
+  has "$(before_code 'A `replan` holds every later stage.')" "An epic's step does not move"
+  has "$(grep '^A `fix-review` carries' "$S")" "An epic's step does not move"
+  has "$(awk '/^\*\*The task.s documents\.\*\*/{f=1} f&&/^$/{exit} f' "$S" | tr -s '\n ' ' ')" "an epic's step stays in the epic's folder"
+  c="$(grep '^\*\*Catch-up from `DONE/`\.\*\*' "$ROOT/skills/orchestrator/references/restart.md")"
+  has "$c" 'whose own folder lies in `<tasks_root>/DONE/`' "An epic's step does not move"
+  has "$(cat "$ROOT/skills/task-status/SKILL.md")" "An epic's step is judged by its own"
+}
+
 @test "an answer is compared with the option the plan is written for, not always with the recommended one" {
   m="$(after_plan 'Matching answer.')"
   has "$m" '`logged.decision`' 'not a deferral' 'whoever took it' 'With no such entry it is the `recommended`' \
