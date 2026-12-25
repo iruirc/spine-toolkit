@@ -174,21 +174,22 @@ says() { # $1 = text, the rest = strings it must hold
 
 @test "an entry applies inside the task only by its message, and its proof is one run on the same commit" {
   says "$(inside_rule)" '`Message:`' 'An entry with no quoted message does not apply inside the task' \
-    'every one of them when the test failed with several' 'the same commit' 'the failed classes only' '`Passes where`' \
-    'the place is not named' 'no command for it was found' 'the run did not happen' 'any test in it is red' \
+    'every one of them when the test failed with several' 'whitespace in either compares as one space' 'the same commit' 'the failed classes only' '`Passes where`' \
+    'the place is not named' 'no command for it was found' 'the run did not happen or skipped a failed test' 'any test in it is red' \
     'the run that failed was already in that place' 'The reason is written'
 }
 
 @test "a consent covers only its own message, and a way to run covers the whole module" {
   says "$(inside_rule)" '`validation_accepted`' 'only when repository, module, test and message all match' \
     'with another message is an ordinary failure' 'runs only that way, whole' '`## Scope`' \
-    '`rerun_with`' 'the whole module' 'a way that skips tests is never offered'
+    '`rerun_with`' 'the whole module' 'a way that skips tests is never offered' \
+    'nor is the way that has just failed' 'a way that could not be run leaves `FAILED`'
 }
 
 @test "repeatable needs a consent for every cause of FAILED" {
   line="$(inside_rule | grep -F '`repeatable`')"
   says "$line" 'covers every cause of `FAILED`' 'failed build' 'a replay that did not pass' \
-    'a `red` failure outside the task' 'an ordinary failure inside' 'each make it `false`'
+    'a `red` failure outside the task' 'an ordinary failure inside in any other module' 'each make it `false`'
 }
 
 @test "an entry no longer fails only by an ordinary run" {
@@ -204,7 +205,7 @@ says() { # $1 = text, the rest = strings it must hold
 }
 
 @test "the convention asks for the message and says what the proof reads" {
-  says "$(tr '\n' ' ' <"$CONV")" 'always writes' '`Message:`' 'no address, path or time' \
+  says "$(tr '\n' ' ' <"$CONV")" 'always writes' '`Message:`' 'no address, path or time' 'no `|` or backtick' \
     '`### Known failures inside the task`' 'does not apply inside the task'
 }
 

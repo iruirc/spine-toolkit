@@ -1,9 +1,10 @@
 # Known failures
 
-The project's registry of tests that fail whatever the task: a failure the owner has accepted once is
-not asked about again outside the next task, and inside it the entry has to be confirmed. Validation
-reads it to classify a failure (`skills/phase-verification/SKILL.md` → `### Failures outside the task`
-and `### Known failures inside the task`); the orchestrator writes it. No script parses it.
+The project's registry of tests that fail whatever the task. Once the owner has accepted a failure,
+the next task does not ask about it again when it fails outside that task; when it fails inside, the
+entry has to be confirmed. Validation reads it to classify a failure
+(`skills/phase-verification/SKILL.md` → `### Failures outside the task` and `### Known failures
+inside the task`); the orchestrator writes it. No script parses it.
 
 ## The file
 
@@ -35,8 +36,9 @@ One table, one entry per row:
   prose: why it fails, and the run in which it passes.
 - `Cause` ends with the failure's message, quoted in backticks after `Message:` or its translation. The
   orchestrator always writes it: one unbroken piece of the message that names what went wrong, with
-  no address, path or time in it, since those change from run to run. An entry without it, one written
-  before this rule say, still works outside the task and does not apply inside the task.
+  no address, path or time in it, since those change from run to run, and no `|` or backtick, which
+  would break the row. An entry without it, one written before this rule say, still works outside the
+  task and does not apply inside the task.
 - `Passes where` names a place the validator can run the test in. Inside the task a `permanent` entry
   counts only when the failed classes pass there.
 - `Accepted` — `owner, <date>, <task id>/Questions.md`, where the decision is logged.

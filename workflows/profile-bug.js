@@ -617,14 +617,14 @@ const flakeNote = (v) => {
 }
 // What the workflow returns of a Validation: the orchestrator prints outside_failures and offers
 // the registry additions and removals from them, and a repeat the owner agrees to from the last three,
-// so every finish after Validation carries them all.
+// so every finish after Validation carries them all. A repeat is offered of a FAILED only.
 const validationOut = (v) => ({
   validation_status: v ? v.validation_status : null,
   outside_failures: (v && v.outside_failures) || [],
   known_failures_cleared: (v && v.known_failures_cleared) || [],
   known_inside: (v && v.known_inside) || [],
-  rerun_with: (v && v.rerun_with) || null,
-  repeatable: !!v && v.repeatable === true,
+  rerun_with: (v && v.validation_status === 'FAILED' && v.rerun_with) || null,
+  repeatable: !!v && v.validation_status === 'FAILED' && v.repeatable === true,
 })
 
 // The size axis (conventions/task-scale.md). One way only, lite → full, and the flip applies from

@@ -944,6 +944,45 @@ accepted() { "$RF" contract "$TASK" | python3 -c 'import json,sys; a=json.load(s
   [ "$(accepted)" = '0 1' ]
 }
 
+@test "a consent given over uncommitted work holds until another repository gets some" {
+  accept_setup
+  mkdir -p "$PROJ/Packages/Core"
+  repo "$PROJ/Packages/Core" core.txt
+  echo x >>"$PROJ/.gitignore"
+  "$RF" accept-validation "$TASK" --failures "$F"
+  [ "$(accepted)" = '1 0' ] || { echo "the work under way at the consent dropped it"; return 1; }
+  echo x >>"$PROJ/Packages/Core/core.txt"
+  [ "$(accepted)" = none ]
+}
+
+# The scripts with task-ranges.sh behind a wrapper that writes each call's command to $CALLS, and
+# answers batch with exit 2 while $BATCH_FAILS is there.
+wrap_ranges() {
+  CALLS="$BATS_TEST_TMPDIR/calls" BATCH_FAILS="$BATS_TEST_TMPDIR/batch-fails"
+  cp -R "$ROOT/scripts" "$BATS_TEST_TMPDIR/scripts"
+  mv "$BATS_TEST_TMPDIR/scripts/task-ranges.sh" "$BATS_TEST_TMPDIR/scripts/real-ranges.sh"
+  printf '#!/usr/bin/env bash\necho "$1" >>"%s"\n[ "$1" != batch ] || [ ! -e "%s" ] || exit 2\nexec "%s" "$@"\n' \
+    "$CALLS" "$BATCH_FAILS" "$BATS_TEST_TMPDIR/scripts/real-ranges.sh" >"$BATS_TEST_TMPDIR/scripts/task-ranges.sh"
+  chmod +x "$BATS_TEST_TMPDIR/scripts/task-ranges.sh"
+  RF="$BATS_TEST_TMPDIR/scripts/run-file.sh"
+}
+
+@test "the consents are checked by one task-ranges.sh call, whose failure drops them and not the contract" {
+  accept_setup
+  mkdir -p "$PROJ/Packages/Core"
+  repo "$PROJ/Packages/Core" core.txt
+  wrap_ranges
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  "$RF" accept-validation "$TASK" --failures "${F/testClock/testDate}"
+  : >"$CALLS"
+  [ "$(accepted)" = '2 1' ]
+  [ "$(cat "$CALLS")" = batch ] || { echo "calls: $(tr '\n' ' ' <"$CALLS")"; return 1; }
+  : >"$BATCH_FAILS"
+  run "$RF" contract "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(accepted)" = '0 1' ]
+}
+
 @test "contract and show print the consent after the gates, without where it was given" {
   accept_setup
   "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
@@ -994,6 +1033,15 @@ accepted() { "$RF" contract "$TASK" | python3 -c 'import json,sys; a=json.load(s
   before="$(cat "$RUN")"
   run "$RF" accept-validation "$TASK" --failures "$F"
   [ "$status" -eq 2 ] && [ "$(cat "$RUN")" = "$before" ]
+}
+
+@test "accept-validation is exit 2 and writes nothing when no repository has a commit" {
+  accept_setup
+  rm -rf "$PROJ/.git"
+  before="$(cat "$RUN")"
+  run "$RF" accept-validation "$TASK" --failures "$F"
+  [ "$status" -eq 2 ] && [ "$(cat "$RUN")" = "$before" ] || { echo "$status: $output"; return 1; }
+  [[ "$output" != *Traceback* ]] || { echo "$output"; return 1; }
 }
 
 @test "an accepted of another shape is unreadable" {

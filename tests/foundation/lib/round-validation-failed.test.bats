@@ -161,7 +161,7 @@ KEYS
   holds "$p" 'the paragraph' '`manual`' '`validation_status` is `FAILED`' '`repeatable`' '`known_inside`' '`rerun_with`' \
     '`validation_repeat_info`' '`validation_repeat_accept`' '`validation_repeat_rerun`' '`validation_repeat_both`' \
     '`auq_stage_recovery_recommended_suffix`' '`[FAILED_COMMIT]`' '**Rerun with:**' '## Known inside the task' \
-    'Method B' '`auto`: unchanged' 'never beside `known_failures_add_permanent`' || return 1
+    'Method B' '`auto`: unchanged' 'never beside `known_failures_add_permanent`' 'announce `warn_run_file_tracked`' || return 1
   holds "$(section "$S" 'Gating' | grep -F -- '- **What the orchestrator noticed.**')" 'What the orchestrator noticed' "$REPEAT"
 }
 
@@ -225,5 +225,10 @@ KEYS
   holds "$(para "$REPEAT")" 'the paragraph' "what follows is the round's again" 'never `redo`' \
     'the continue to Done carries `action = fix-review`, `start_stage = Done`' \
     '`after_done` by whether `Done.md` exists' '`fix_round` is the `n` of the last `R<n>` row' \
-    'read verbatim from `Review.md` before the repeat is dispatched'
+    'read verbatim from `Review.md` before the repeat is dispatched' 'runs no `run-file.sh round`' \
+    "as \`archive_paths\` the paths of the round's first dispatch"
+}
+
+@test "an earlier consent is not promised to outlive a range of Validation alone" {
+  holds "$(para "$REPEAT")" 'the paragraph' 'unless that file went with its range' 'a `FAILED` that has no `repeatable`'
 }

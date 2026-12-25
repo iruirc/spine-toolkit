@@ -61,7 +61,7 @@
 #          tips), and "dirty", those with uncommitted work (task-ranges.sh dirty). A new failure
 #          replaces the one of the same repository, module and test; a new way, the one of the same
 #          repository and module. Exit 0; 2 usage, neither argument, another shape, no Run.json, an
-#          unreadable file, task-ranges.sh failing.
+#          unreadable file, task-ranges.sh failing or naming no repository with a commit.
 #        scripts/run-file.sh contract <task dir> [--directives-from <epic dir>]
 #          Prints {"directives": [{"stage", "text"}…], "decisions": [{"ids", "text"}…], "gates":
 #          [{"text", "allowed"}…]}: every directive; of the decisions those with an id in the
@@ -71,10 +71,10 @@
 #          "entry", "message"}…], "rerun": [{"repository", "module", "how", "why"}…]} from the task's
 #          own file. A failure is printed while task-ranges.sh count gives 0 for every repository of
 #          its "at" and dirty names none outside its "dirty": a commit outside the tasks folder, an
-#          edit in another repository, a rewritten history or a repository gone drops it. With --directives-from, for a
-#          step an epic handed back, the directives and gate texts are those of the epic's file, the
-#          decisions and the grant those of the step's own; either file missing leaves its list empty.
-#          Exit 0; 2 usage, an unreadable file.
+#          edit in another repository, a rewritten history or a repository gone drops it. With
+#          --directives-from, for a step an epic handed back, the directives and gate texts are those
+#          of the epic's file, the decisions and the grant those of the step's own; either file
+#          missing leaves its list empty. Exit 0; 2 usage, an unreadable file.
 #        scripts/run-file.sh show <task dir> [--directives-from <epic dir>]
 #          The same, plus "run_settings" and "started" after "gates", of the task's own file, for the opening
 #          block and the question about resuming. Exit 0; 2 usage, an unreadable file.
@@ -308,10 +308,10 @@ def save(doc, directives, decisions):
         raise
 
 
-def task_ranges(*args):
+def task_ranges(*args, stdin=''):
     """(exit code, stdout, stderr) of task-ranges.sh <args[0]> <task dir> <args[1:]>."""
     call = [os.path.join(HERE, 'task-ranges.sh'), args[0], task] + list(args[1:])
-    done = subprocess.run(call, capture_output=True, text=True, errors='replace')
+    done = subprocess.run(call, input=stdin, capture_output=True, text=True, errors='replace')
     return done.returncode, done.stdout, done.stderr
 
 
@@ -320,12 +320,15 @@ def still_holds(failures):
     cannot answer - a repository gone among it - drops the failure."""
     if not failures:
         return []
-    code, out, _ = task_ranges('dirty')
-    if code != 0:
+    counts = list(dict.fromkeys(pair for f in failures for pair in f['at'].items()))
+    asked = [['dirty']] + [['count', repo, sha] for repo, sha in counts]
+    code, out, _ = task_ranges('batch', stdin=''.join(json.dumps(r) + '\n' for r in asked))
+    answers = [json.loads(line) for line in out.splitlines()] if code == 0 else []
+    if len(answers) != len(asked) or answers[0]['code'] != 0:
         return []
-    dirty = set(out.splitlines())
-    return [f for f in failures if dirty <= set(f['dirty']) and all(
-        task_ranges('count', repo, sha)[:2] == (0, '0\n') for repo, sha in f['at'].items())]
+    dirty = set(answers[0]['out'].splitlines())
+    same = {pair for pair, a in zip(counts, answers[1:]) if (a['code'], a['out']) == (0, '0\n')}
+    return [f for f in failures if dirty <= set(f['dirty']) and same.issuperset(f['at'].items())]
 
 
 def accepted_of(doc):
@@ -425,6 +428,8 @@ if cmd == 'accept-validation':
                 die(2, 'task-ranges.sh %s failed: %s' % (call[0], err.strip()))
             answers.append(out.splitlines())
         tips, dirty = answers
+        if not any(tips):
+            die(2, 'task-ranges.sh tips names no repository with a commit')
         at = dict(line.split(' = ', 1)[1].rsplit(': ', 1) for line in tips)
         new['failures'] = [dict(f, at=at, dirty=dirty) for f in new['failures']]
     held = doc.get('accepted', {})

@@ -124,6 +124,17 @@ gate() {
   done
 }
 
+@test "rerun_with and repeatable come out of a FAILED only" {
+  EXTRA='"rerun_with": {"repository": ".", "module": "Core", "how": "one at a time", "why": "the load"}, "repeatable": true'
+  for p in $RANGED; do
+    for s in PASSED PASSED_WITH_FLAKES FLAKY; do
+      rp "$p" "$(contract Validation)" "{\"validation\": $(validation_reply "$s" ", $EXTRA"), \"review\": $APPROVED}" \
+        'JSON.stringify([o.result.rerun_with, o.result.repeatable])'
+      [ "${V[0]}" = '[null,false]' ] || { echo "profile-$p $s: ${V[0]}"; return 1; }
+    done
+  done
+}
+
 @test "the Validation schema types what the owner can agree to" {
   for p in $RANGED; do
     rp "$p" "$(contract Validation)" '{}' 'const s = o.calls[0].schema; const k = s.properties.known_inside.items, r = s.properties.rerun_with; JSON.stringify([k.properties.outcome.enum, k.required, r.required, s.properties.repeatable.type, s.required.some((f) => ["known_inside", "rerun_with", "repeatable"].includes(f))])'

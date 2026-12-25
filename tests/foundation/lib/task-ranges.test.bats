@@ -673,10 +673,12 @@ field() { # $1 repo key, $2 field; stdin: ranges JSON → the value, or "absent"
   [ "$(field . fallback <<<"$output")" = unknown ] || { echo "$output"; return 1; }
 }
 
-@test "fallback refuses base and validated" {
+@test "fallback refuses base, validated and failed" {
   run "$TR" ranges "$TASK" --since base --fallback base
   [ "$status" -eq 2 ] || { echo "$output"; return 1; }
   run "$TR" ranges "$TASK" --since validated --fallback base
+  [ "$status" -eq 2 ] || { echo "$output"; return 1; }
+  run "$TR" ranges "$TASK" --since failed --fallback base
   [ "$status" -eq 2 ] || { echo "$output"; return 1; }
 }
 

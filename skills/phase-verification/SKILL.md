@@ -138,7 +138,7 @@ Every failure outside the task is a row of `## Outside the task` in `Validation.
 
 A failure inside the task is `FAILED` unless an entry of the registry explains it and a proof or the owner's consent confirms that. The tests a TEST task adds are not judged here.
 
-An entry explains the failure when it matches by repository, module and test, and by message: the text the entry's `Cause` quotes in backticks after `Message:`, or its translation, is a part of the failure's message, and of every one of them when the test failed with several. An entry with no quoted message does not apply inside the task.
+An entry explains the failure when it matches by repository, module and test, and by message: the text the entry's `Cause` quotes in backticks after `Message:`, or its translation, is a part of the failure's message, and of every one of them when the test failed with several; a run of whitespace in either compares as one space. An entry with no quoted message does not apply inside the task.
 
 | Entry that explains the failure | Status | `outcome` |
 |---|---|---|
