@@ -220,3 +220,10 @@ KEYS
   holds "$(grep -F '**Invariant:** workflow-* never receives empty fields' <<<"$o")" 'the invariant' '`validation_accepted`' || return 1
   holds "$(section "$S" "The run's own words" | awk '/^\*\*Every dispatch\.\*\*/{f=1} f&&/^$/{exit} f')" 'Every dispatch' '`validation_accepted`'
 }
+
+@test "what follows the repeat's Review is the round's own, so Done closes an interrupted catch-up" {
+  holds "$(para "$REPEAT")" 'the paragraph' "what follows is the round's again" 'never `redo`' \
+    'the continue to Done carries `action = fix-review`, `start_stage = Done`' \
+    '`after_done` by whether `Done.md` exists' '`fix_round` is the `n` of the last `R<n>` row' \
+    'read verbatim from `Review.md` before the repeat is dispatched'
+}
