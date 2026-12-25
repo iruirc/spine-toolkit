@@ -133,7 +133,7 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
   - When the stage's own status is `FAILED` or `FLAKY`, return `next_recommended_action=ask_user` with `last_completed_stage=Acceptance` and do not run Done.
   - Change no production code, no tests and no file of a step. When a case is left for a person, return `next_recommended_action=ask_user` with `last_completed_stage=Acceptance`, and tell the user to walk `<epic>/ManualChecks.md`, fill its `**Result:**` line, then continue the task. With none left, go on to Done.
 
-- **Done** — final report `Done.md` for the epic, only after a walk with no failed, cancelled or pending steps; otherwise the return's notes say how many steps are complete and which are not, and `Done.md` is not written. It is written by applying the `task-documents` skill, its `Done.md` section, in the style of the `artifact-reader` skill:
+- **Done** — final report `Done.md` for the epic, only after a walk with no failed, cancelled or pending steps; otherwise the return's notes say how many steps are complete and which are not, and `Done.md` is not written. It is written by applying the `task-documents` skill, its `Done.md` section, in the style of the `artifact-reader` skill. The decisions an agent took in `auto`, the steps' included, go under `## Decided without the owner`, and the questions left without an answer under `## What is left and risks`, as that section of `task-documents` says. The report holds:
   - Which steps finished (with links to their `Done.md`).
   - Which were skipped and why (DEFERRED/BLOCKED/SKIPPED/DONE_already).
   - Which BLOCKED steps require user action (an explicit list with the blocker description).

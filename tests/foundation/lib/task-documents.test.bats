@@ -63,7 +63,7 @@ doc_section() { # $1 = heading text
 
 @test "Done.md names its sections in order, then the closing block" {
   s="$(doc_section Done.md)"
-  want='`## Summary`|`## Why`|`## What is left and risks`|`## Objections`|`## Estimate retrospective`|`## Review findings closed`'
+  want='`## Summary`|`## Why`|`## What is left and risks`|`## Decided without the owner`|`## Objections`|`## Estimate retrospective`|`## Review findings closed`'
   got="$(grep -oE "$(sed 's/`//g; s/## //g; s/^/`## (/; s/$/)`/' <<<"$want")" <<<"$s" | awk '!seen[$0]++' | paste -sd'|' -)"
   [ "$got" = "$want" ] || { echo "Done.md sections: '$got'"; return 1; }
   grep -qF 'closing block' <<<"$s" || { echo "Done.md never names the closing block"; return 1; }

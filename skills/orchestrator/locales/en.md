@@ -879,6 +879,16 @@ Put the answers into `Plan.md` yourself and remove its `**Plan again:**` lines, 
 ## answer_wait_discuss_hint
 Answer in your own words: pick an option, propose another, or write "{cancel_word}" to stop the run.
 
+## assumed_decisions
+Decided without you, by the recommendation or with a reason in `Questions.md`. To change one, say so in your own words.
+
+{lines}
+
+## questions_left_open
+Left without an answer:
+
+{lines}
+
 ## info_decision_conflict
 {stage} kept a decision you made in a question window, though your last typed message disputes it: {what}. If the message is the newer word, type it again as a directive for the next stage.
 

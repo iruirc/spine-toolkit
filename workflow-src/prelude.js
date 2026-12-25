@@ -388,6 +388,14 @@ const closeUnresolvedBrief = () => CLOSE_UNRESOLVED
 
 The Review verdict is ${A.done_review_status}; the owner closes with these findings open: ${CLOSE_IDS.length ? CLOSE_IDS.join(', ') : 'none listed'}. Apply the spine-toolkit:task-documents skill's Done.md rule for a closed-unresolved Done: one sentence in ## Summary, ## Open review findings before ## What is left and risks, and these ids not under ## Review findings closed. Then run "${core('scripts/done-open-findings.sh')}" ${DIR}/Done.md ${CLOSE_IDS.join(' ')} once. Fix each gap once, do not run it again, and name what is left in your summary.`
   : ''
+// The decisions an agent took in an auto run, for Done.md: the task may have run in auto before, so either
+// mode asks. The profiles where an agent decides nothing keep their brief as it was.
+const DECIDES_IN_AUTO = ['FEATURE', 'BUG', 'REFACTOR', 'TEST', 'EPIC'].includes(PROFILE)
+const assumedBrief = () => DECIDES_IN_AUTO
+  ? `
+
+Decisions taken without the owner: run "${core('scripts/open-questions.sh')}" assumed ${DIR}${PROFILE === 'EPIC' ? ` and once more for each step folder, ${DIR}/<name>.step; a line about a step's question opens with the step's id` : ''}. Follow the Done.md section of the task-documents skill: what it prints in assumed goes under ## Decided without the owner, right after ## What is left and risks, one line per decision, and the section is written only when assumed is not empty; what it prints in open goes into ## What is left and risks. In a Done.md that is already there, bring both to what the script prints now.`
+  : ''
 const doneBrief = (body, handed) => brief(
   'Done',
   `${body}
@@ -395,7 +403,7 @@ const doneBrief = (body, handed) => brief(
 Write it by applying the spine-toolkit:task-documents skill, its Done.md section; its Style and spine-toolkit:artifact-reader's override any brevity instruction in your agent body.
 ${closeUnresolvedBrief()}
 
-${DIR}/Done.md may already hold the report of an earlier Done of this task${PRIOR_DONE ? ` — its copy from before this run is ${PRIOR_DONE}` : ''}. If it does, every claim in it is unverified: check each one against the task's current artifacts and the git log of every repository the task touched, and rewrite whatever does not hold; in your summary, say how many claims you corrected and name the weightiest, or say that every claim held. Never confirm a claim you did not check.${RANGED ? doneRecord(handed) : ''}${REPORT === 'off' ? '' : `
+${DIR}/Done.md may already hold the report of an earlier Done of this task${PRIOR_DONE ? ` — its copy from before this run is ${PRIOR_DONE}` : ''}. If it does, every claim in it is unverified: check each one against the task's current artifacts and the git log of every repository the task touched, and rewrite whatever does not hold; in your summary, say how many claims you corrected and name the weightiest, or say that every claim held. Never confirm a claim you did not check.${RANGED ? doneRecord(handed) : ''}${assumedBrief()}${REPORT === 'off' ? '' : `
 
 Report: apply the spine-toolkit:task-report skill, its ## Links section, ${REPORT_AGENT ? 'steps 3 to 6; steps 1 and 2 ran before you' : `steps 1 and 2 yourself, then steps 3 to 6; when the report is new or changed, commit it as docs(<scope>): … in the repository that holds it and mark the component's row in ${DIR}/Docs.md Applicable with the file name in Note`}. Unless step 6 applies, run "${core('scripts/lint-report-links.sh')}" ${DIR}. Fix each finding once, run it again, and name what is left in your summary.`}
 

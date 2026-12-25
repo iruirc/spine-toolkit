@@ -724,3 +724,31 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   r="$(before_code 'A return with `waiting_questions`.')"
   has "$r" '**Plan never repeats on its own.**' 'the stages that window covered' 'a gate refused' 'asked about as usual' 'keeps' '`grant` of the held dispatch' 'a new session asks again'
 }
+
+@test "the owner sees the decisions taken without them: one source, two keys" {
+  p="$(para '**The decisions taken without the owner.**')"
+  [ -n "$p" ] || { echo "no paragraph"; return 1; }
+  has "$p" 'FEATURE, BUG, REFACTOR, TEST and EPIC' 'open-questions.sh assumed <task dir>' 'the only source' '`<name>.step`' "the step's id" \
+    '`<id> <question> → <decision>`' '`Questions.md`' '`<id> <question>`' 'An empty list prints nothing' \
+    'at every `progress` value, `quiet` included' 'stopped midway' 'before the first question' '`assumed_decisions` alone'
+  for lang in en ru; do
+    for k in assumed_decisions questions_left_open; do has "$(key "$lang" "$k")" '{lines}'; done
+    has "$(key "$lang" assumed_decisions)" '`Questions.md`'
+  done
+  has "$(key en assumed_decisions)" 'Decided without you, by the recommendation or with a reason in `Questions.md`. To change one, say so in your own words.'
+  has "$(key ru questions_left_open)" "$(unescape '\u041e\u0441\u0442\u0430\u043b\u0438\u0441\u044c \u0431\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430:')"
+}
+
+@test "a manual stop and an auto stop print the decisions before their question" {
+  has "$(para '- **The question comes last.**' | head -n 1)" '`assumed_decisions`' '**The decisions taken without the owner.**'
+  has "$(para '**Auto** — no pauses')" '**The decisions taken without the owner.**'
+}
+
+@test "the configuration page says what auto does with a question" {
+  C="$ROOT/docs/configuration.md"
+  field() { awk -v h="### [$1]" '$0==h{f=1;next} f&&/^##+ /{exit} f' "$C" | tr -s '\n ' ' '; }
+  has "$(field WORKFLOW_MODE)" '`(recommended)`' '`[ASSUMED]`' '`Questions.md`' 'stops before the code stage' '`Done.md`' 'in your own words'
+  q="$(field QUESTIONS_DIALOG)"
+  has "$q" 'open questions after Plan, in `manual`' 'the questions a phase waits for, before a code stage;'
+  if grep -qF 'before a code stage, in `manual`' <<<"$q"; then echo "still manual only"; return 1; fi
+}

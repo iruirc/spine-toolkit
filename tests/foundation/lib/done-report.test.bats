@@ -1,7 +1,9 @@
 #!/usr/bin/env bats
-# changed: sweep workflows
+# changed: sweep skills workflows
 # A Done that runs again meets the report an earlier Done left. That report is claims to check
 # against the task, never a draft to confirm, and the calibration row it wrote is corrected in place.
+
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/run-profile-read"
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
@@ -74,4 +76,45 @@ setup() {
       grep -qF -- "$token" "$f" || { echo "$(basename "$f"): the Done brief lacks: $token"; return 1; }
     done
   done
+}
+
+# done_brief <profile> <mode>: V[0] is the prompt of the Done stage, a run that starts and ends there.
+done_brief() {
+  rp "$1" "$(printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", "agents": {"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"—","diagnostics":"g","init":"—"}, "scale": "full", "estimation": "off", "done_check": "off", "walkthrough": "off", "report": "off", "start_stage": "Done", "end_stage": "Done", "done_review_status": "APPROVED", "mode": "%s"}' "$2")" \
+    '{}' '(o.calls.find((c) => c.label === "done") || {prompt: ""}).prompt' 'JSON.stringify(o.result)'
+  [ -n "${V[0]}" ] || { echo "$1 $2: Done did not run: ${V[1]}"; return 1; }
+}
+
+@test "Done names the decisions taken without the owner, in either mode, and QUICK does not" {
+  for mode in auto manual; do
+    for p in feature bug refactor test epic; do
+      done_brief "$p" "$mode"
+      for t in '"/core/scripts/open-questions.sh" assumed /p/Tasks/ACTIVE/001-x' '## Decided without the owner' 'right after ## What is left and risks' \
+        'only when assumed is not empty' 'open goes into ## What is left and risks'; do
+        grep -qF -- "$t" <<<"${V[0]}" || { echo "$p $mode: the Done brief lacks: $t"; return 1; }
+      done
+      # The lint reads the file with the section in it.
+      [ "$(grep -n 'Decided without the owner' <<<"${V[0]}" | head -1 | cut -d: -f1)" -lt "$(grep -n 'lint-artifact-readability.sh' <<<"${V[0]}" | head -1 | cut -d: -f1)" ] \
+        || { echo "$p $mode: the lint comes before the section"; return 1; }
+      if [ "$p" = epic ]; then
+        grep -qF '/p/Tasks/ACTIVE/001-x/<name>.step' <<<"${V[0]}" || { echo "epic $mode: no step folders"; return 1; }
+      elif grep -qF '<name>.step' <<<"${V[0]}"; then echo "$p $mode: names step folders"; return 1; fi
+    done
+    done_brief quick "$mode"
+    if grep -qF -e 'open-questions.sh' -e 'Decided without the owner' <<<"${V[0]}"; then echo "quick $mode: names the decisions"; return 1; fi
+  done
+}
+
+@test "task-documents: where the decisions taken without the owner stand in Done.md" {
+  s="$(awk '/^## Done\.md/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-documents/SKILL.md")"
+  got="$(grep -E '^[0-9]+\. `## ' <<<"$s" | grep -A1 '`## What is left and risks`' | tail -n 1)"
+  [[ "$got" == *'`## Decided without the owner`'* ]] || { echo "after the risks comes: $got"; return 1; }
+  for t in 'scripts/open-questions.sh assumed <task dir>' 'Only when `assumed` is not empty' 'one line per decision' '`<name>.step`' 'FEATURE, BUG, REFACTOR, TEST and EPIC'; do
+    grep -qF -- "$t" <<<"$got" || { echo "the section lacks: $t"; return 1; }
+  done
+  grep -E '^3\. ' <<<"$s" | grep -qF 'questions left without an answer' || { echo "the open ones are not among what is left"; return 1; }
+  for p in feature bug refactor test epic; do
+    grep -F '**Done** — final report `Done.md`' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF '`## Decided without the owner`' || { echo "workflow-$p: Done does not name the section"; return 1; }
+  done
+  if grep -qF 'Decided without the owner' "$ROOT/skills/workflow-quick/SKILL.md"; then echo "workflow-quick names it"; return 1; fi
 }

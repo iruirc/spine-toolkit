@@ -364,6 +364,25 @@ user's confirmation before the next; `auto` passes the whole stage range in a si
 each suggestion without asking. Per-phase commits inside an implementing stage are autonomous at
 either value — the mode governs the stage boundary, not the commit.
 
+**Open questions in `auto`.** While it works, a FEATURE, BUG, REFACTOR, TEST or EPIC task may raise questions
+about what you want. In `manual` you answer them between the stages. In `auto` they are settled like this:
+
+- **A question with a recommendation** — one of its options is marked `(recommended)`. The agent that writes the
+  plan takes that option, or another one when it has a reason, and the run goes on. The question gets the mark
+  `[ASSUMED]` in the task's documents. The decision, with its reason, goes to the task's `Questions.md`, signed as
+  the agent's and not as yours.
+- **A question without a recommendation**, or one you put off earlier. No agent decides it. When a phase of the
+  plan cannot start without the answer, the run stops before the code stage and asks you, then goes on. When no
+  phase needs the answer, the run does not stop and the question stays open.
+
+The final report lists the decisions taken without you and the questions left without an answer. `Done.md` keeps
+the decisions under `## Decided without the owner` and the open questions under `## What is left and risks`. If
+you go on in `manual`, every stop shows the decisions again before it asks you anything.
+
+To change a decision, say so in your own words, at any stop or when you start the task again: "Q3: keep both
+formats". Your answer is recorded over the agent's, and the plan is revised for it. Code that is already written
+stays, and the change becomes a new phase.
+
 ### [SCALE]
 
 **Values:** `lite` `full` · **Default:** `full` · **Task override:** `[SCALE] = [lite|full]` ·
@@ -416,7 +435,7 @@ How the orchestrator asks the owner to decide item by item, at the stops that li
 
 - open questions after a research-style stage;
 - open questions after Plan, in `manual`;
-- the questions a phase waits for, before a code stage, in `manual`;
+- the questions a phase waits for, before a code stage;
 - the conditions of a blocked estimation gate, after Plan;
 - the fix choice after Review;
 - the findings of a Review that is not approved, when the owner resolves them one by one.
