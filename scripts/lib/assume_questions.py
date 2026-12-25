@@ -9,7 +9,7 @@ import os
 import re
 
 from open_questions import (FENCE, HEADING, ID_FORM, ITEM, LEADING_MARK, PLAN_AGAIN, PUT_OFF, WAIT, closing_mark,
-                            indent, item_id, items, outside_code, owner_mark, record, written_id)
+                            indent, item_id, items, options as read_options, outside_code, owner_mark, record, written_id)
 from question_log import GATE_ID, by_agent, log_sections, read_log, unread_ids
 
 LEAD_ID = re.compile(r"^(%s)(?=[\s:.,)*]|$)" % ID_FORM)
@@ -124,12 +124,12 @@ class _Doc(_File):
             wait = WAIT.match(body)
             if wait and _stands_alone(self.lines, n):
                 rest = _wait_without(wait.group(1), decided)
-                out[n] = body[:wait.start(1)] + rest + self.raw[n][len(body):] if rest else ""
+                out[n] = "" if rest is None else body[:wait.start(1)] + rest + self.raw[n][len(body):]
         return out
 
 
 def _wait_without(rest, decided):
-    """A wait line's text without the decided ids, each going with its note; "" when no id is left.
+    """A wait line's text without the decided ids, each going with its note; None when no id is left.
     A text that holds anything but ids, their notes, separators and markup is returned as it is."""
     body = rest.strip()
     pieces, at = [], 0
@@ -145,8 +145,10 @@ def _wait_without(rest, decided):
             return rest
         at = sep.end()
     kept = [(text, sep) for gone, text, sep in pieces if not gone]
-    if len(kept) == len(pieces) or not kept:
-        return "" if not kept else rest
+    if not kept:
+        return None
+    if len(kept) == len(pieces):
+        return rest
     start = len(rest) - len(rest.lstrip())
     return rest[:start] + "".join(t + s for t, s in kept[:-1]) + kept[-1][0] + rest[start + len(body):]
 
@@ -238,7 +240,9 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         # A copy without options, carried over from another document, leaves them to the others.
         choices = list(filter(None, (record(c)["options"] for c in copies)))
         options = choices[-1] if choices else []
-        differ = len({tuple((o["text"], o["recommended"]) for o in c) for c in choices}) > 1
+        # The reason of a recommendation is no part of the option: copies may word it differently.
+        bare = [read_options(c["lines"][1:], indent(c["lines"][0]), reasons=False) for c in copies]
+        differ = len({tuple((o["text"], o["recommended"]) for o in b) for b in bare if b}) > 1
 
         entry = logged.get(key)
         question = _question(copies[0], key)
@@ -275,7 +279,7 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         else:
             out.append("left " + name)
             continue
-        if taken is not None and _decision(options, taken) != _flat(last):
+        if taken is not None and _flat(last) not in [_decision(c, taken) for c in choices]:
             others = [n for n in range(len(options)) if n != taken]
             rejected = [options[n]["text"] for n in others] or ["none offered"]
             if pick:

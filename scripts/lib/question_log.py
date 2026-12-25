@@ -5,7 +5,7 @@ scripts/open-questions.sh --log, assumed and assume.
 """
 import re
 
-from open_questions import FENCE, HEADING, ID_FORM, LOG, item_id, outside_code, written_id
+from open_questions import FENCE, HEADING, ID_FORM, LOG, indent, item_id, outside_code, written_id
 
 # "- [<stage>] <id> — <first field>"
 ENTRY = re.compile(r"^-\s+\[([^\]]*)\]\s+(.+?)\s+—\s+(.*)$")
@@ -18,6 +18,7 @@ OLD_FORM = re.compile(r"^(?:(DEFERRED)\b|RESOLVED\b\s*[:\u2014\u2013-]?)\s*(.*)$
 # heading, it needs a separator after the id and no indent, or it is prose.
 OPENER = re.compile(r"^\s*(?:(?P<item>(?:[-+]|\d+[.)])\s+|#{1,6}\s+)|[|>]\s*)?(?:\[[^\]]*\][\s:.\u2014\u2013-]*)*?(?P<id>%s)(?![^\W_])"
                     r"(?P<sep>\s*[:.)|\u2014\u2013-])?" % ID_FORM)
+BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 # The estimation gate numbers its own questions C<number> and logs them under Plan.
 GATE_ID = re.compile(r"^c\d+$")
 # "Decided by" of a decision an agent took: its first word.
@@ -30,9 +31,9 @@ def by_agent(entry):
 
 
 def _entries(lines):
-    """(stage, id token, lines) of every entry under an "Open Questions Log" heading, code left out."""
+    """(line index, stage, id token, lines) of every entry under an "Open Questions Log" heading, code left out."""
     level, cur, fence = None, None, None
-    for line in lines:
+    for n, line in enumerate(lines):
         line = line.rstrip("\r\n").expandtabs(4)
         if fence:
             if line.strip().startswith(fence):
@@ -56,11 +57,36 @@ def _entries(lines):
             elif level is not None and depth <= level:
                 level = None
         elif level is not None and e:
-            cur = (e.group(1), e.group(2), [e.group(3)])
+            cur = (n, e.group(1), e.group(2), [e.group(3)])
         elif cur and text:
-            cur[2].append(text)
+            cur[3].append(text)
     if cur:
         yield cur
+
+
+def _question_entries(lines):
+    """(line index, id token, {question, decision, decided_by}) of every entry of a question."""
+    for n, stage, token, body in _entries(lines):
+        key = item_id(token)
+        if key is None or (stage.strip().lower() == "plan" and GATE_ID.match(key)):
+            continue
+        fields, label = {}, None
+        old = OLD_FORM.match(body[0])
+        if old:
+            label = "Decision"
+            fields[label] = ["deferred" if old.group(1) else old.group(2)]
+            # What follows DEFERRED says why or until when: no part of the decision.
+            if old.group(1):
+                label = None
+            body = body[1:]
+        for line in body:
+            m = FIELD.match(line)
+            if m:
+                label, line = m.group(1), m.group(2)
+                fields[label] = []
+            if label:
+                fields[label].append(line.strip())
+        yield n, token, {name: " ".join(filter(None, fields.get(label, []))) for label, name in KEYS.items()}
 
 
 def log_sections(lines):
@@ -83,22 +109,24 @@ def log_sections(lines):
 
 def unread_ids(lines):
     """The normalized ids whose last entry, by the line that opens it, read_log cannot read: another
-    form of the line, or an entry that names neither a question nor a decision."""
+    form of the line, or an entry that names neither a question nor a decision. A list item deeper
+    than the first level of its section belongs to the item above it and opens nothing."""
     out = set()
-    sections = list(log_sections(lines))
-    for n, line in outside_code(lines):
-        if not any(start <= n < end for start, end in sections):
-            continue
-        line = line.rstrip("\r\n").expandtabs(4)
-        e = ENTRY.match(line)
-        key = item_id(e.group(2)) if e else None
-        if key:
-            read = FIELD.match(e.group(3)) or OLD_FORM.match(e.group(3))
-            (out.discard if read else out.add)(key)
-            continue
-        o = OPENER.match(re.sub(r"[*_`]", "", re.sub(r"^(\s*)\*(?=\s)", r"\1-", line)))
-        if o and (o.group("item") or (o.group("sep") and line[0] != " ")):
-            out.add(o.group("id").strip("[]").lower())
+    entries = {n: (item_id(token), entry) for n, token, entry in _question_entries(lines)}
+    for start, end in log_sections(lines):
+        section = [(n, line.rstrip("\r\n").expandtabs(4)) for n, line in outside_code(lines) if start <= n < end]
+        margin = min((indent(line) for _, line in section if BULLET.match(line)), default=0)
+        for n, line in section:
+            if n in entries:
+                key, entry = entries[n]
+                (out.discard if entry["question"] or entry["decision"] else out.add)(key)
+                continue
+            e = ENTRY.match(line)
+            if e and item_id(e.group(2)):
+                continue   # the estimation gate's
+            o = OPENER.match(re.sub(r"[*_`]", "", re.sub(r"^(\s*)\*(?=\s)", r"\1-", line)))
+            if o and indent(line) <= (margin if BULLET.match(line) else 0) and (o.group("item") or o.group("sep")):
+                out.add(o.group("id").strip("[]").lower())
     return out
 
 
@@ -115,27 +143,7 @@ def last_entries(lines):
     The estimation gate's entries and those whose id is not a question's are left out.
     """
     out = {}
-    for stage, token, body in _entries(lines):
-        key = item_id(token)
-        if key is None or (stage.strip().lower() == "plan" and GATE_ID.match(key)):
-            continue
-        fields, label = {}, None
-        old = OLD_FORM.match(body[0])
-        if old:
-            label = "Decision"
-            fields[label] = ["deferred" if old.group(1) else old.group(2)]
-            # What follows DEFERRED says why or until when: no part of the decision.
-            if old.group(1):
-                label = None
-            body = body[1:]
-        for line in body:
-            m = FIELD.match(line)
-            if m:
-                label, line = m.group(1), m.group(2)
-                fields[label] = []
-            if label:
-                fields[label].append(line.strip())
-        out.pop(key, None)
-        out[key] = (written_id(token),
-                    {name: " ".join(filter(None, fields.get(label, []))) for label, name in KEYS.items()})
+    for _, token, entry in _question_entries(lines):
+        out.pop(item_id(token), None)
+        out[item_id(token)] = (written_id(token), entry)
     return out

@@ -1164,7 +1164,14 @@ EOF
 **Waits for answer:** Q1,\nQ2
 - **Waits for answer:** Q1\n  - only the store
 - **Waits for answer:** Q1\n\n  The store part.
+**Waits for answer:**\n\nend
+**Waits for answer:** \n- [ ] step
+**Waits for answer:** the owner
 EOF
+  # Nothing decided: the file is not written at all.
+  printf '## Open Questions\n- Q2. b?\n\n### Phase 1\n**Waits for answer:**\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  cp "$BATS_TEST_TMPDIR/Plan.md" "$BATS_TEST_TMPDIR/p0"; AS "$BATS_TEST_TMPDIR/Plan.md"
+  [ "$output" = 'left Q2' ] && cmp "$BATS_TEST_TMPDIR/Plan.md" "$BATS_TEST_TMPDIR/p0"
 }
 
 @test "the entry goes to the end of the last log section, whatever stands after it" {
@@ -1231,6 +1238,8 @@ PY
 * [Plan] Q1 — **Question:** Which store?
 - [Plan] Q1: the local copy
 - [Plan] Q1 — the owner chose the local copy
+- [Plan] Q1 — **Rejected:** the server copy
+- [Plan] Q1 — **Decided by:** owner, 2026-12-01
   - [Plan] Q1 — RESOLVED: the local copy
 - [RESOLVED] [q1] the local copy
 1. Q1 the local copy
@@ -1253,7 +1262,8 @@ EOF
 @test "copies of a question with different options are a conflict, a copy with none is not" {
   local d="$BATS_TEST_TMPDIR" opts
   for opts in '  - the local copy (recommended)\n  - the server copy' '  - the server copy (recommended — it follows the account)' \
-    '  - the server copy (it follows the account)\n  - the local copy (recommended)'; do
+    '  - the server copy (it follows the account)\n  - the local copy (recommended)' \
+    '  - the server copy (no cache) (recommended)\n  - the local copy'; do
     auto_plan; printf "## Open Questions\n- Q1. Which store? Decided by the owner at Plan.\n$opts\n" >"$A"
     cp "$A" "$d/r0"; cp "$d/Plan.md" "$d/p0"
     AS --only Q1 "$A" "$d/Plan.md"; [ "$output" = 'conflict Q1' ] || { echo "$opts: $output$stderr"; return 1; }
@@ -1278,4 +1288,29 @@ EOF
   mkdir "$d/ro"; mv "$d/Plan.md" "$d/ro/"; chmod 555 "$d/ro"
   AS "$d/ro/Plan.md"; chmod 755 "$d/ro"
   one "already saved: $d/Questions.md" && grep -q 'Q1' "$d/Questions.md" && cmp "$d/ro/Plan.md" "$d/p0"
+}
+
+@test "copies that differ only in the reason of the recommendation are one list of options" {
+  local d="$BATS_TEST_TMPDIR" opt
+  for opt in '(recommended)' '(recommended — one copy (the newer) is enough)' '(recommended - it follows\n    the account)'; do
+    auto_plan; rm -f "$d/Questions.md"
+    printf "## Open Questions\n- Q1. Which store? Decided by the owner at Plan.\n  - the server copy $opt\n  - the local copy\n" >"$A"
+    AS --only Q1 "$A" "$d/Plan.md"; [ "$output" = 'assumed Q1' ] || { echo "$opt: $output$stderr"; return 1; }
+    grep -qxF -- '  **Decision:** the server copy (it follows the account)' "$d/Questions.md" || { cat "$d/Questions.md"; return 1; }
+    cp "$d/Questions.md" "$d/q1"
+    AS --pick Q1:1 "$d/Plan.md" "$A" <<<'why'
+    [ "$output" = 'assumed Q1' ] && cmp "$d/Questions.md" "$d/q1" || { echo "$opt: $output$stderr"; return 1; }
+  done
+}
+
+@test "a bullet inside another question's entry opens none, and a decision after other text is read" {
+  local d="$BATS_TEST_TMPDIR"
+  auto_plan
+  printf '%s\n' '## Open Questions Log' '' '- [Plan] Q7 — **Question:** a?' '  **Decision:** b' \
+    '  - Q1 stays as it is' '  * [Plan] Q1 — as before' >"$d/Questions.md"
+  AS --only Q1 "$d/Plan.md"; [ "$output" = 'assumed Q1' ] || { echo "$output$stderr"; return 1; }
+  auto_plan
+  printf '%s\n' '## Open Questions Log' '' '- [Plan] Q1 — **Rejected:** a' '  **Decision:** b' \
+    '  **Decided by:** owner, 2026-12-01' >"$d/Questions.md"
+  AS --only Q1 "$d/Plan.md"; [ "$output" = 'owner Q1' ] || { echo "$output$stderr"; return 1; }
 }

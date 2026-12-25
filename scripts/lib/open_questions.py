@@ -29,6 +29,24 @@ def marked(line):
 
 def unmark(text):
     return MARK_WHY.sub("(", MARK.sub("", text))
+
+
+def drop_reasons(text):
+    """The text with every "(recommended — why)" as a bare "(recommended)"; one never closed stays."""
+    at = 0
+    while True:
+        m = MARK_WHY.search(text, at)
+        if not m:
+            return text
+        depth, end = 1, m.end()
+        while depth and end < len(text):
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+        at = m.end()
+        if not depth:
+            text, at = text[:m.start()] + "(recommended)" + text[end:], m.start()
+
+
 BOLD_ID = re.compile(r"^\*\*\[?[A-Za-z]{1,3}\d+\]?\.")
 LOG = "open questions log"
 OUTSIDE = 'an open question outside a section the gate reads — expected a heading beginning "Open Questions"'
@@ -178,8 +196,9 @@ def items(path, lines, warns):
         yield done(cur)
 
 
-def options(lines, base):
-    """The direct sub-items of a question, each with its deeper and continuation lines."""
+def options(lines, base, reasons=True):
+    """The direct sub-items of a question, each with its deeper and continuation lines. The reason
+    of a "(recommended — why)" stays in the text, or with reasons=False goes with the mark."""
     matches, fence = [], None
     for line in lines:   # a list line inside a code block is no option
         f = FENCE.match(line)
@@ -216,9 +235,10 @@ def options(lines, base):
             parts.append(m.group(2) if m else line.strip())
             if not nested:
                 own.append(line)
+        text = " ".join(parts)
         out.append({
             "label": label,
-            "text": " ".join(unmark(" ".join(parts)).split()),
+            "text": " ".join(unmark(text if reasons else drop_reasons(text)).split()),
             "recommended": any(marked(l) for l in own),
         })
     return out
