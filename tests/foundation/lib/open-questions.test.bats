@@ -1350,3 +1350,25 @@ EOF
     '  **Decided by:** owner, 2026-12-01' >"$d/Questions.md"
   AS --only Q1 "$d/Plan.md"; [ "$output" = 'owner Q1' ] || { echo "$output$stderr"; return 1; }
 }
+
+@test "--pick leaves a question that has not exactly one recommended option, as the plain call does" {
+  local d="$BATS_TEST_TMPDIR" opts n
+  for opts in '  - the server copy\n  - the local copy\n' '  - the server copy (recommended)\n  - the local copy (recommended)\n' '  - the server copy\n' ''; do
+    printf "## Open Questions\n- Q1. Which store?\n$opts\n**Waits for answer:** Q1\n" >"$A"; cp "$A" "$d/r0"
+    AS "$A"; [ "$status" -eq 0 ] && [ "$output" = 'left Q1' ] || { echo "$opts: $output$stderr"; return 1; }
+    for n in 1 2 9; do
+      AS --pick "Q1:$n" "$A" <<<'why'
+      [ "$status" -eq 0 ] && [ "$output" = 'left Q1' ] || { echo "$opts pick $n: $status $output$stderr"; return 1; }
+    done
+    cmp "$A" "$d/r0" && [ ! -e "$d/Questions.md" ] || return 1
+  done
+  # The agent's own decision from before is not replaced either.
+  printf '## Open Questions\n- [ASSUMED] Q1. Which store?\n  - the server copy\n  - the local copy\n' >"$A"; cp "$A" "$d/r0"
+  logged_as 'Which store?' 'the server copy' 'agent (Plan, auto)'; cp "$d/Questions.md" "$d/q0"
+  AS --pick Q1:2 "$A" <<<'why'
+  [ "$status" -eq 0 ] && [ "$output" = 'left Q1' ] && cmp "$A" "$d/r0" && cmp "$d/Questions.md" "$d/q0" || { echo "$output$stderr"; return 1; }
+}
+
+@test "the header says that --pick leaves a question without a recommendation" {
+  sed -n '2,/^set /p' "$OQ" | tr -s '\n# ' ' ' | grep -qF 'not exactly one recommended option, with --pick too'
+}

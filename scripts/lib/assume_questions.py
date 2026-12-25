@@ -189,6 +189,7 @@ def _with_entries(log, entries):
 
 def assume(paths, log_path, stage, only, pick, reason, today):
     """Decide the open questions of paths by their recommended option, or one of them by pick.
+    A question that has not exactly one is left, with pick too.
 
     only is a list of ids or None; pick is (id, option number from 1) or None, reason its why.
     Returns the lines to print, one per question in source order. Raises AssumeError, with nothing
@@ -268,13 +269,17 @@ def assume(paths, log_path, stage, only, pick, reason, today):
             continue
 
         advised = [n for n, o in enumerate(options) if o["recommended"]]
+        sound = len(advised) == 1 and options[advised[0]]["text"]
+        if pick and not sound:   # with no recommendation the question is the owner's
+            out.append("left " + name)
+            continue
         if pick:
             if not (1 <= pick[1] <= len(options) and options[pick[1] - 1]["text"]):
                 raise AssumeError("no option %d in %s" % (pick[1], name))
             taken = pick[1] - 1
         elif last:
             taken = None   # the agent's earlier decision stands
-        elif len(advised) == 1 and options[advised[0]]["text"]:
+        elif sound:
             taken = advised[0]
         else:
             out.append("left " + name)

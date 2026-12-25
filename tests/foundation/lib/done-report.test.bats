@@ -112,7 +112,7 @@ done_brief() {
   for t in 'scripts/open-questions.sh assumed <task dir>' 'Only when `assumed` is not empty' 'one line per decision' '`<name>.step`' 'FEATURE, BUG, REFACTOR, TEST and EPIC'; do
     grep -qF -- "$t" <<<"$got" || { echo "the section lacks: $t"; return 1; }
   done
-  grep -E '^3\. ' <<<"$s" | grep -qF 'questions left without an answer' || { echo "the open ones are not among what is left"; return 1; }
+  grep -E '^3\. ' <<<"$s" | grep -F 'FEATURE, BUG, REFACTOR, TEST and EPIC' | grep -F '`scripts/open-questions.sh assumed <task dir>`' | grep -F 'step folders' | grep -qF 'questions left without an answer' || { echo "the open ones are not among what is left"; return 1; }
   for p in feature bug refactor test epic; do
     grep -F '**Done** — final report `Done.md`' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF '`## Decided without the owner`' || { echo "workflow-$p: Done does not name the section"; return 1; }
   done

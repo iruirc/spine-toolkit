@@ -694,7 +694,7 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   r="$(before_code 'A `replan` holds every later stage.')"
   has "$r" 'in both modes' 'whose `start_stage` comes after Plan' '`fix-review` and a `catch-up`' 'only a `replan` counts' \
     'an ordinary `continue`' 'no fix-round fields' '`DONE/`' 'mid-run ones included' 'references/restart.md, **A paused round before a new Review.**' \
-    'marks them as left' 'judges the code anew' 'as the `fix-review` paragraph' '`archive_paths`' '`info_replan_dropped`'
+    'marks them as left' 'judges the code anew' 'which needs neither, or does them itself' 'as the `fix-review` paragraph' '`archive_paths`' '`info_replan_dropped`'
   if grep -qF 'nothing is archived' <<<"$r"; then echo "the range still overwrites its documents with no copy"; return 1; fi
   for lang in en ru; do has "$(key "$lang" info_replan_dropped)" '{action}' '{task_id}' '`continue`'; done
   step="$(awk '/^6\.5\. /{f=1} f&&/^```$/{exit} f' "$S" | tr -s '\n ' ' ')"
@@ -747,7 +747,9 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
 @test "the configuration page says what auto does with a question" {
   C="$ROOT/docs/configuration.md"
   field() { awk -v h="### [$1]" '$0==h{f=1;next} f&&/^##+ /{exit} f' "$C" | tr -s '\n ' ' '; }
-  has "$(field WORKFLOW_MODE)" '`(recommended)`' '`[ASSUMED]`' '`Questions.md`' 'stops before the code stage' '`Done.md`' 'in your own words'
+  has "$(field WORKFLOW_MODE)" '`(recommended)`' '`[ASSUMED]`' '`Questions.md`' 'before any code is written' '`Done.md`' 'in your own words' \
+    'An agent, usually the one that writes the plan, takes that option' 'No agent decides it' 'takes another option, the reason stands beside it'
+  for t in 'code stage' 'phase'; do if grep -qF "$t" <<<"$(field WORKFLOW_MODE | grep -oE 'Open questions in .auto.*')"; then echo "unexplained: $t"; return 1; fi; done
   q="$(field QUESTIONS_DIALOG)"
   has "$q" 'open questions after Plan, in `manual`' 'the questions a phase waits for, before a code stage;'
   if grep -qF 'before a code stage, in `manual`' <<<"$q"; then echo "still manual only"; return 1; fi

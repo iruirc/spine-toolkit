@@ -367,13 +367,14 @@ either value — the mode governs the stage boundary, not the commit.
 **Open questions in `auto`.** While it works, a FEATURE, BUG, REFACTOR, TEST or EPIC task may raise questions
 about what you want. In `manual` you answer them between the stages. In `auto` they are settled like this:
 
-- **A question with a recommendation** — one of its options is marked `(recommended)`. The agent that writes the
-  plan takes that option, or another one when it has a reason, and the run goes on. The question gets the mark
-  `[ASSUMED]` in the task's documents. The decision, with its reason, goes to the task's `Questions.md`, signed as
-  the agent's and not as yours.
-- **A question without a recommendation**, or one you put off earlier. No agent decides it. When a phase of the
-  plan cannot start without the answer, the run stops before the code stage and asks you, then goes on. When no
-  phase needs the answer, the run does not stop and the question stays open.
+- **A question with a recommendation** — one of its options is marked `(recommended)`. An agent, usually
+  the one that writes the plan, takes that option, or another one when it has a reason, and the run goes on. The
+  question gets the mark `[ASSUMED]` in the task's documents. The decision goes to the task's `Questions.md`,
+  signed as the agent's and not as yours. When the agent takes another option, the reason stands beside it.
+- **A question without a recommendation**, or one you put off earlier. No agent decides it. When a part of
+  the work cannot start without the answer, the run stops once the plan is ready, before any code is written, and
+  asks you, then goes on. When nothing in the plan needs the answer, the run does not stop and the question stays
+  open.
 
 The final report lists the decisions taken without you and the questions left without an answer. `Done.md` keeps
 the decisions under `## Decided without the owner` and the open questions under `## What is left and risks`. If
@@ -381,7 +382,7 @@ you go on in `manual`, every stop shows the decisions again before it asks you a
 
 To change a decision, say so in your own words, at any stop or when you start the task again: "Q3: keep both
 formats". Your answer is recorded over the agent's, and the plan is revised for it. Code that is already written
-stays, and the change becomes a new phase.
+stays, and the change is made on top of it.
 
 ### [SCALE]
 

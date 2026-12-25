@@ -40,8 +40,8 @@
 # Prints a line per question: assumed <id>; owner <id> or deferred <id>, the owner's word stands;
 # conflict <id>: the number is another question's, two artifacts list its options differently (the
 # reason of a recommendation aside), or the last line of the log that opens with it is no entry the
-# script can read; left <id>, or left <artifact>:<line> for one with no id, not exactly one
-# recommended option. Only assumed changes a file.
+# script can read; left <id>, or left <artifact>:<line> for one with no id: it has
+# not exactly one recommended option, with --pick too. Only assumed changes a file.
 # Exit 0; 2, nothing written: usage, missing artifact, an unknown id, no such option, no reason, a
 # file that is not UTF-8 or cannot be read, a log the entry cannot be read back from. 2 as well when a
 # file cannot be written: the line on stderr names the files already saved, the log being the first.
