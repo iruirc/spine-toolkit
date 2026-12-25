@@ -126,6 +126,20 @@ state() { grep -F "$1" "$S"; }
     'a `⏸️` `R<n>` row is no phase to run, for QUICK too' 'starts at Validation' 'on to Review'
 }
 
+@test "a paused round is settled before Review.md is replaced" {
+  p="$(awk 'index($0, "**A paused round before a new Review.**")==1{f=1} index($0, "**The Plan of a redo.**")==1{exit} f' "$R" | flat)"
+  has "$p" 'a `restart` from Validation or Review' 'a `redo` of Review' 'a `catch-up`' '"start from Validation"' '"only Review"' \
+    'a `continue` that finds no `Review.md`' 'A `fix-review` is not one' 'A `restart` from Done' 'every item when there is no `Review.md`'
+  in_order "$p" 'Before the confirmation' '--plan <task dir>/Plan.md --round <n>' '`restart_findings_left_note`' 'Where no question is asked' \
+    "After the owner's yes, and before \`Review.md\` is moved or copied" 'goes to ✅' '`⏭️ left by owner, <date>`' 'A cancel changes nothing'
+  in_order "$(part 'The Plan of a restart.')" '`restart_rounds_note`' 'the note of **A paused round before a new Review.**' '`confirm_dispatch_yes`' \
+    'The edits of **A paused round before a new Review.**' 'restart-task.sh" archive'
+  has "$(state '6. **A paused fix round.**')" '`references/restart.md`, **A paused round before a new Review.**'
+  has "$(step '6. Confirmation in manual mode:' '6.5. ')" '**A paused round before a new Review.** holds, its note is appended'
+  has "$(step '6.5. ' '```')" 'any other run but a fix-review' '**A paused round before a new Review.**, before step 5.6 and any backup'
+  has "$(state '→ read `references/restart.md`')" 'a `run` or `continue` whose range holds Review'
+}
+
 @test "a skipped phase does not hold a plan open" {
   has "$(state '| QUICK | first phase')" '| QUICK | first phase neither `✅` nor `⏭️` |'
   has "$(flat <"$ROOT/skills/task-status/SKILL.md")" 'passing over an item of a `Review fixes <n>` section with a line that starts with `→` or `⏭️` under it'
@@ -199,6 +213,7 @@ info_restart_archived {paths}
 restart_phases_note {phases}
 restart_rounds_note {rounds}
 restart_skipped_note {skipped}
+restart_findings_left_note {findings} {n}
 restart_epic_note
 redo_stage_confirm {phases} {stage} {task_id}
 redo_phase_confirm {phase} {task_id}

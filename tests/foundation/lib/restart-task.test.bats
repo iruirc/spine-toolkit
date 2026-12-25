@@ -987,3 +987,63 @@ MD
   grep -qxF -- '- [x] two' "$P"
   [[ "$stderr" == *"keeps the lines of phase 2"* ]] || { echo "$stderr"; return 1; }
 }
+
+# tables <line>...: a plan of these lines, with a copy to compare with
+tables() { P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"; printf '%s\n' "$@" >"$P"; cp "$P" "$B"; }
+
+@test "a table headed Phase goes before one that only has numbers and icons" {
+  local head russian
+  russian="$(printf '\320\244\320\260\320\267\320\260')"
+  # Criteria numbered like phases, above the phases.
+  for head in Phase "$russian" Step '# | **Phase**'; do
+    tables '| # | Criterion | State |' '|---|---|---|' '| 1 | a | ✅ covered |' '| 2 | b | ✅ covered |' '' \
+      "| $head | Status |" '|---|---|---|' '| 1 | a | ✅ |' '| 2 | b | ✅ |'
+    [ "$head" = '# | **Phase**' ] || sed -i.bak "s/^| $head | Status |/| $head | What | Status |/" "$P"
+    cp "$P" "$B"
+    run --separate-stderr "$RT" reset "$P"
+    [ "$status" -eq 0 ] || { echo "$head: $stderr"; return 1; }
+    [ "$output" = 'phases=2 rounds=0 skipped=0' ] || { echo "$head: $output"; return 1; }
+    [ "$(changes)" = '< | 1 | a | ✅ |
+< | 2 | b | ✅ |
+> | 1 | a | ⚪ |
+> | 2 | b | ⚪ |' ] || { echo "$head"; changes; return 1; }
+    [ "$stderr" = 'restart-task.sh: the table at line 1 has phase numbers and icons too, not reset: the phases are those of the table at line 6' ] \
+      || { echo "$head: $stderr"; return 1; }
+  done
+  # Phases named by a word, a numbered table below.
+  tables '| Phase | What | Status |' '|---|---|---|' '| Setup | a | ✅ |' '| WP1 | b | ✅ |' '' \
+    '| # | Check | State |' '|---|---|---|' '| 1 | c | ✅ |' '| 2 | d | ✅ |'
+  run --separate-stderr "$RT" reset "$P"
+  [ "$status" -eq 0 ]
+  grep -qxF '| Setup | a | ⚪ |' "$P"
+  grep -qxF '| 1 | c | ✅ |' "$P"
+}
+
+@test "a Phase column that is no name of the row, or a table of rounds alone, does not count" {
+  tables '| # | Criterion | Phase | State |' '|---|---|---|---|' '| 1 | a | 2 | ✅ covered |' '' \
+    '| Phase | What | Status |' '|---|---|---|' '| 1 | a | ✅ |'
+  run --separate-stderr "$RT" reset "$P"
+  grep -qxF '| 1 | a | 2 | ✅ covered |' "$P"
+  grep -qxF '| 1 | a | ⚪ |' "$P"
+  tables '| # | What | Status |' '|---|---|---|' '| 1 | a | ✅ |' '' \
+    '| Phase | What | Status |' '|---|---|---|' '| R1 | Review fixes 1 | ✅ |'
+  run --separate-stderr "$RT" reset "$P"
+  [ "$output" = 'phases=1 rounds=0 skipped=0' ] || { echo "$output"; return 1; }
+  grep -qxF '| 1 | a | ⚪ |' "$P"
+}
+
+@test "phases split over two tables are named before anything is written" {
+  tables '| Phase | What | Status |' '|---|---|---|' '| 1 | a | ✅ |' '' \
+    '| Phase | What | Status |' '|---|---|---|' '| 2 | b | ✅ |' '' '## Phase 1' '- [x] a' '## Phase 2' '- [x] b'
+  run --separate-stderr "$RT" reset "$P" --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *'the table at line 5 has phase numbers and icons too, not reset'* ]] || { echo "$stderr"; return 1; }
+  cmp "$P" "$B"
+  run --separate-stderr "$RT" reset "$P" --phase 2
+  [ "$status" -eq 2 ]
+  [[ "$stderr" == *'no phase 2 in the progress table at line 1'* ]] || { echo "$stderr"; return 1; }
+  cmp "$P" "$B"
+  run --separate-stderr "$RT" reset "$P" --phase 1
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+}

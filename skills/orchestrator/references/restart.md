@@ -42,7 +42,8 @@ restart starts from.
    the question at a code stage is `restart_confirm_none`, and at any other stage it is `confirm_dispatch`, as the
    closing section, **All redo / restart operations**, says. The notes that apply follow it, each on a line of its own:
    when step 2 ran, `restart_phases_note`, `restart_skipped_note` when `{skipped}` is above 0, and `restart_rounds_note`
-   when `{rounds}` is above 0; from an epic's Research, Plan or Execute `restart_epic_note` alone. Options:
+   when `{rounds}` is above 0; from Validation or Review the note of **A paused round before a new Review.**
+   below, when it holds; from an epic's Research, Plan or Execute `restart_epic_note` alone. Options:
    `confirm_dispatch_yes`, which goes on, and `confirm_dispatch_cancel`, which returns
    `{status: cancelled, reason: status_cancelled_user_no}` with nothing moved. In `auto` the same notes are printed, with
    no question.
@@ -54,7 +55,8 @@ restart starts from.
    name files under `ACTIVE/`. A cancel leaves the task in `DONE/`. A move that fails is a stop: nothing is archived and
    nothing is dispatched. A step inside a finished epic does not move: `/task-move` never moves a step's folder.
 6. The first bullet of Resolution step 5.6, the one that ends in `task-ranges.sh record`: it reads the plan as it was.
-7. `bash "<core root>/scripts/restart-task.sh" archive <task dir> --profile <P> --from <stage>`. Each line it prints is
+7. The edits of **A paused round before a new Review.**, when it holds, while `Review.md` is still in the folder; then
+   `bash "<core root>/scripts/restart-task.sh" archive <task dir> --profile <P> --from <stage>`. Each line it prints is
    the path of one archived document, and the lines are the contract's `archive_paths`. In `auto`, where no question
    named the documents, print `info_restart_archived` with `{paths}` those lines, when there are any.
 8. When step 2 ran, the reset itself: `bash "<core root>/scripts/restart-task.sh" reset <task dir>/Plan.md`. An epic's
@@ -93,6 +95,31 @@ and the documents of the stages still to run are no longer among them. A task st
 `DONE/` once the run returns with Done completed, a Done after a fix round of that run included; a REVIEW is moved there
 by its own AutoMove. A run that stops before that leaves it in `ACTIVE/`, and a `continue` in a new session finishes it
 there like any task.
+
+**A paused round before a new Review.** FEATURE, BUG, REFACTOR, TEST and QUICK, in `manual` and `auto`. A new
+`Review.md` numbers its findings anew, so a round still paused on the old ones would open **The fix choice.** over
+findings that are not its own. The owner who asks for a run that replaces `Review.md` has answered "go on" to the
+findings the round left. It holds when both are true:
+- the last `R<n>` row of the progress table is at `⏸️`, and its `Review fixes <n>` section has an unticked finding item
+  with no line that starts with `→` or `⏭️`, as State Detection item 6 reads it;
+- the run goes on to a new Review: a `restart` from Validation or Review, a `redo` of Review, a `catch-up`, a `run`
+  whose range holds Review ("start from Validation", "only Review", "start from Execute"), or a `continue` that finds no
+  `Review.md`. A `fix-review` is not one: Gating settles its round. Nor is a `restart` from an earlier stage, which
+  takes the rounds out of the plan or moves the plan away. A `restart` from Done and a `redo` of any stage but Review
+  leave `Review.md` as it is, so the round keeps waiting and a later `continue` asks about it.
+
+Then, once, before the first dispatch of the run:
+1. Before the confirmation run `bash "<core root>/scripts/fix-choice.sh" list <task dir>/Review.md --plan
+   <task dir>/Plan.md --round <n>`. The findings of the note are the undecided items it prints with `left=owner` or
+   `left=-`. An item it does not print, and every item when there is no `Review.md` or `list` exits non-zero, counts as
+   `left=-`, with its title taken from `Plan.md`.
+2. With any such finding, the question that confirms the run ends with `restart_findings_left_note`, `{n}` the round's
+   number and `{findings}` one line `<id> — <title>` each. Where no question is asked — `auto`, a `catch-up`, a
+   confirmation skipped — print it instead.
+3. After the owner's yes, and before `Review.md` is moved or copied, make the `Plan.md` edits of "go on" in `SKILL.md` →
+   Gating, **After Review fixes: findings left.**: the row `R<n>` goes to ✅, and each undecided item gets the line its
+   `left=` mark gives it, `⏭️ left by owner, <date>` for the findings of the note. They are committed with the task's
+   documents. Only the edits are taken from there: the run goes on from its own first stage. A cancel changes nothing.
 
 **The Plan of a redo.** A `redo` of a code stage or of one phase takes the steps of a restart in the same order, also
 once, before its first dispatch — a dispatch of it again after an owner gate resets nothing —, with these differences:

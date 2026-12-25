@@ -47,6 +47,9 @@ PHASE_WORD = r'(?:phase|\u0444\u0430\u0437\u0430)'
 # A cell that holds a phase's title after its id: `1: Setup`, `2. Capture`, `3 - Reshape`.
 TITLED_RE = re.compile(r'([A-Za-z]{0,3}\d+(?:\.\d+)*)(?:[:.)]\s+|\s+[-\u2013\u2014]\s+)\S.*')
 
+# The word a header calls its rows by, when they are phases.
+HEADED_RE = re.compile(r'\b(?:%s|step)\b' % PHASE_WORD, re.IGNORECASE)
+
 ROUND_RE = re.compile(r'R(\d+)')
 # The opening of an ordinary phase's id cell: `2`, `2.3`, `2a`, `A1`, `2 Screen`. A longer prefix
 # numbers criteria and risks: `AC1`.
@@ -130,13 +133,18 @@ def _row(index, line):
     return Row(index, re.sub(r'^Review fixes (\d+)$', r'R\1', name), icon, status)
 
 
-def progress(lines):
-    """The phase rows of the progress table, looked for among the tables outside code blocks that
-    have a row with a status cell. A table with the id of an ordinary phase goes first, then one
-    with any id that is not a round's: a plan's risks are numbered R1 too, and may be marked
-    `✅ covered`, but a table of nothing but R<n> rows is taken only when there is no other. Among
-    equals it is the first whose every body row has a status cell, else the first."""
-    best, best_rank = [], (-1, False)
+def _headed(table, status):
+    """Whether the header of a table names its rows phases: one of its first two cells, that of
+    the status not counted, has the word. Further right it says which phase a criterion is for."""
+    if len(table) < 2 or not DELIMITER_RE.match(table[1][1]):
+        return False
+    cells = CELL_SPLIT_RE.split(table[0][1].strip().strip('|'))
+    return any(HEADED_RE.search(c) for c in [c for i, c in enumerate(cells) if i != status][:2])
+
+
+def _candidates(lines):
+    """(rank, rows, line) of each table outside code blocks that has a row with a status cell,
+    `line` being the index of its header."""
     for table in _tables(lines):
         rows = [row for row in (_row(index, line) for index, line in table) if row]
         if not rows:
@@ -145,10 +153,27 @@ def progress(lines):
         ids = [row.id for row in rows]
         kind = (2 if any(map(PHASE_ID_RE.match, ids))
                 else 0 if all(map(ROUND_RE.fullmatch, ids)) else 1)
-        rank = (kind, bool(body) and all(_row(index, line) for index, line in body))
-        if rank > best_rank:
-            best, best_rank = rows, rank
-    return best
+        yield ((kind > 0 and _headed(table, rows[0].cell), kind,
+                bool(body) and all(_row(index, line) for index, line in body)), rows, table[0][0])
+
+
+def _choose(lines):
+    """The rows of the progress table, the index of its header, and those of the other tables that
+    have the id of an ordinary phase. A table whose header names its rows phases goes first, unless
+    it holds nothing but R<n> rows. Then one with the id of an ordinary phase, then one with any
+    id that is not a round's: a plan's risks are numbered R1 too, and may be marked `✅ covered`,
+    but a table of nothing but R<n> rows is taken only when there is no other. Among equals it is
+    the first whose every body row has a status cell, else the first."""
+    found = list(_candidates(lines))
+    if not found:
+        return [], None, []
+    best = max(found, key=lambda c: c[0])
+    return best[1], best[2], [c[2] for c in found if c is not best and c[0][1] == 2]
+
+
+def progress(lines):
+    """The phase rows of the progress table."""
+    return _choose(lines)[0]
 
 
 def _free_path(folder, name, stamp):
@@ -359,7 +384,7 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
     sections and rows a full reset could not pair."""
     with open(plan, encoding='utf-8', errors='surrogateescape', newline='') as fh:
         lines = fh.read().split('\n')
-    rows = progress(lines)
+    rows, header, others = _choose(lines)
     if not rows:
         raise Refused('no progress table')
     phases, reviews = _sections(lines, rows)
@@ -375,6 +400,8 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
                  for row in skipped if row not in paired]
         notes += ['round %s leaves the plan, no section Review fixes %s found' % (row.id, row.id[1:])
                   for row in removed if row not in paired]
+        notes += ['the table at line %d has phase numbers and icons too, not reset: the phases are '
+                  'those of the table at line %d' % (other + 1, header + 1) for other in others]
         owner = _owners(phases, set(skipped), set(skipped))
         in_skipped = _lines_of(s for s in phases if s[0] in skipped)
         # The lines of the rounds' sections, and among them those that are a phase's and stay.
@@ -400,7 +427,7 @@ def reset(plan, phase=None, keep_rounds=False, dry_run=False):
     else:
         found = [row for row in rows if row.id == phase]
         if not found:
-            raise Refused('no phase %s in the progress table' % phase)
+            raise Refused('no phase %s in the progress table at line %d' % (phase, header + 1))
         if len(found) > 1:
             raise Refused('phase %s has rows at lines %s'
                           % (phase, ', '.join(str(row.line + 1) for row in found)))
