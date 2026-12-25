@@ -46,6 +46,7 @@ One line per repository, in this form:
 | `[REVIEWED_COMMIT]` | `Review.md`, in its closing block | the reviewer, from `tips --kind reviewed` | every Review |
 | `[DONE_COMMIT]` | `Done.md`, in its closing block | Done, from `tips --kind done` | every Done |
 | `[VALIDATED_COMMIT]` | `Validation.md`, in its closing block | the validator, from `tips --kind validated` | every Validation that ends PASSED or PASSED_WITH_FLAKES |
+| `[FAILED_COMMIT]` | `Validation.md`, in its closing block | the validator, from `tips --kind failed` | a Validation that ends FAILED with `repeatable: true`, never otherwise |
 | `[REVIEW_FIXES]` | `Done.md`, in its closing block, after the `[DONE_COMMIT]` lines | Done, from `tips --kind done` | every Done |
 | `[REOPENED]` | `Done.md`, its last line | the orchestrator, `restart-task.sh reopen`; `close` takes it off | when a changed decision sends a task that has been through Done back to Plan, until its next Done |
 | `[BASE_DIRTY]` | `Base.md`, after the `[BASE_COMMIT]` lines | the orchestrator, `record` | with `[BASE_COMMIT]`, for each repository that had uncommitted changes then |
@@ -69,7 +70,7 @@ carry them on top.
 
 ## Ranges
 
-`ranges --since base|reviewed|done|validated` gives, per repository, `<sha>..HEAD` from the matching record
+`ranges --since base|reviewed|done|validated|failed` gives, per repository, `<sha>..HEAD` from the matching record
 and the number of commits in it. `rewritten` means the recorded sha is no longer an ancestor of
 `HEAD`; `unknown` means there is no record for that repository. With no `Base.md`, `base` falls back
 to the nearest merge base with the repository's main branch, local or `origin`'s, so commits one
@@ -94,6 +95,9 @@ range ends at `HEAD`, so a zero there is the state before the commit, never an e
 `validated` reads `Validation.md` and has no fallback: with no `[VALIDATED_COMMIT]` line a
 repository is `unknown`, never measured from a merge base, because a Validation that did not end
 PASSED or PASSED_WITH_FLAKES has validated nothing.
+`failed` reads the `[FAILED_COMMIT]` lines of `Validation.md` and has no fallback either. State
+Detection reads it, to tell whether code changed since that failed Validation; the next Validation
+never narrows from it, so `rerun` is still measured from `validated`.
 
 `dirty` prints the name of each repository that has uncommitted changes, untracked files included,
 outside the task root (a task root inside the repository is left out of the check), one per

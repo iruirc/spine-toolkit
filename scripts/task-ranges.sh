@@ -2,8 +2,8 @@
 # Where a task's repositories stood, and what changed since: conventions/task-ranges.md.
 #
 # Usage: scripts/task-ranges.sh record <task-dir>                                 # Base.md, once
-#        scripts/task-ranges.sh tips   <task-dir> --kind reviewed|done|validated  # record lines
-#        scripts/task-ranges.sh ranges <task-dir> --since base|reviewed|done|validated [--fallback base]  # JSON
+#        scripts/task-ranges.sh tips   <task-dir> --kind reviewed|done|validated|failed  # record lines
+#        scripts/task-ranges.sh ranges <task-dir> --since base|reviewed|done|validated|failed [--fallback base]  # JSON
 #        scripts/task-ranges.sh since  <task-dir> --action run|continue|redo|restart|restart-full|catch-up|fix-review  # base Review reads from
 #        scripts/task-ranges.sh dirty  <task-dir>                                 # uncommitted work the base did not hold
 #        scripts/task-ranges.sh untouched <task-dir>                              # none, or one code line per cause
@@ -38,8 +38,8 @@ from tasks import TasksRootError, find_config, paths_values, tasks_root
 CMD, TASK_ARG, OPTS = sys.argv[2], sys.argv[3], sys.argv[4:]
 TASK = os.path.realpath(TASK_ARG)
 KINDS = {'base': ('BASE', 'Base.md'), 'reviewed': ('REVIEWED', 'Review.md'), 'done': ('DONE', 'Done.md'),
-         'validated': ('VALIDATED', 'Validation.md')}
-RECORD = re.compile(r'^\[(BASE|REVIEWED|DONE|VALIDATED)_COMMIT\]\s*=\s*(.*)$')
+         'validated': ('VALIDATED', 'Validation.md'), 'failed': ('FAILED', 'Validation.md')}
+RECORD = re.compile(r'^\[(BASE|REVIEWED|DONE|VALIDATED|FAILED)_COMMIT\]\s*=\s*(.*)$')
 
 
 class Refusal(Exception):
@@ -298,7 +298,7 @@ def run(cmd, opts):
             # A later request of the same batch reads the base just written.
             _base = None
     elif cmd == 'tips':
-        kind = opt(cmd, opts, '--kind', ['reviewed', 'done', 'validated'])
+        kind = opt(cmd, opts, '--kind', ['reviewed', 'done', 'validated', 'failed'])
         lines = heads(KINDS[kind][0])
         if kind == 'done':
             # Where Done left the fix rounds: a later catch-up counts its own from here.
@@ -310,7 +310,7 @@ def run(cmd, opts):
             lines.append('[REVIEW_FIXES] = %d' % max([int(n) for n in rounds] or [0]))
         print('\n'.join(lines))
     elif cmd == 'ranges':
-        SINCES = ['base', 'reviewed', 'done', 'validated']
+        SINCES = ['base', 'reviewed', 'done', 'validated', 'failed']
         fallback = opts[2:] == ['--fallback', 'base']
         if not (len(opts) in (2, 4) and opts[0] == '--since' and opts[1] in SINCES and (len(opts) == 2 or fallback)) \
                 or (fallback and opts[1] not in ('reviewed', 'done')):

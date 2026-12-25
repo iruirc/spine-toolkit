@@ -408,6 +408,16 @@ track_tasks() { # the tasks folder tracked by the project repository instead of 
   commit "$PROJ" .gitignore
 }
 
+@test "a failed Validation leaves its own mark, and it is never read as a green one" {
+  "$TR" record "$TASK"
+  { echo '[VALIDATION_STATUS] = FAILED'; "$TR" tips "$TASK" --kind failed; } >"$TASK/Validation.md"
+  grep -qE '^\[FAILED_COMMIT\] = Packages/Core: [0-9a-f]{40}$' "$TASK/Validation.md" || { cat "$TASK/Validation.md"; return 1; }
+  [ "$("$TR" ranges "$TASK" --since failed | state .)" = 'ok 0' ]
+  [ "$("$TR" ranges "$TASK" --since validated | state .)" = 'unknown None' ]
+  commit "$PROJ" code.txt
+  [ "$("$TR" ranges "$TASK" --since failed | state .)" = 'ok 1' ]
+}
+
 @test "tips and ranges know the validated kind" {
   run "$TR" tips "$TASK" --kind validated
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
