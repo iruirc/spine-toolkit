@@ -79,10 +79,29 @@ def _token(head):
     return token.group(1) if token else None
 
 
-def item_id(head):
-    """The item's id without brackets, bold or closing mark, lowercased; None when it has none."""
+def written_id(head):
+    """The item's id as written, without brackets, bold or closing mark; None when it has none."""
     token = _token(head)
-    return token.strip("[]").lower() if token else None
+    return token.strip("[]") if token else None
+
+
+def item_id(head):
+    """written_id, lowercased."""
+    written = written_id(head)
+    return written and written.lower()
+
+
+def closing_mark(head):
+    """The closing mark of an item: RESOLVED, DEFERRED, ASSUMED, or None when it is open."""
+    closed = CLOSED.match(head)
+    return next(filter(None, closed.groups())) if closed else None
+
+
+def owner_mark(marks):
+    """What the closing marks of one question's items say of the owner: "owner" when one is RESOLVED,
+    else "deferred" when one is DEFERRED, else None."""
+    marks = set(marks)
+    return "owner" if "RESOLVED" in marks else "deferred" if "DEFERRED" in marks else None
 
 
 def done(cur):
@@ -277,7 +296,7 @@ def collect(path, lines):
     return records, sorted(warns)
 
 
-def _outside_code(lines):
+def outside_code(lines):
     """(index, line) of every line that is neither inside a code block nor its fence."""
     fence = None
     for n, line in enumerate(lines):
@@ -326,12 +345,11 @@ def waits(path, lines, log):
         token = _token(it["head"])
         if not token:
             continue
-        closed = CLOSED.match(it["head"])
-        mark = next(filter(None, closed.groups())) if closed else None
+        mark = closing_mark(it["head"])
         state = {None: "open", "DEFERRED": "deferred", "RESOLVED": None, "ASSUMED": None}[mark]
         questions.setdefault(item_id(token), []).append((state, token, it))
     phase, above = None, None
-    for n, line in _outside_code(lines):
+    for n, line in outside_code(lines):
         heading, wait = HEADING.match(line), WAIT.match(line)
         if heading:
             phase, above = heading.group(1), None

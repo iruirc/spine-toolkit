@@ -1,11 +1,11 @@
 """The entries of a task's decision log, Questions.md, by question id.
 
 The form of an entry: skills/task-documents/SKILL.md → Questions.md. Read by
-scripts/open-questions.sh --log and assumed.
+scripts/open-questions.sh --log, assumed and assume.
 """
 import re
 
-from open_questions import FENCE, HEADING, LOG, item_id
+from open_questions import FENCE, HEADING, LOG, item_id, written_id
 
 # "- [<stage>] <id> — <first field>"
 ENTRY = re.compile(r"^-\s+\[([^\]]*)\]\s+(.+?)\s+—\s+(.*)$")
@@ -60,7 +60,12 @@ def _entries(lines):
 
 def read_log(lines):
     """Normalized id → {question, decision, decided_by} of the last entry with that id, in the order
-    of those last entries.
+    of those last entries."""
+    return {key: entry for key, (_, entry) in last_entries(lines).items()}
+
+
+def last_entries(lines):
+    """read_log, each entry in a pair with its id as the log writes it, brackets off.
 
     An entry of the old form gives "deferred", or the text after RESOLVED, as its decision.
     The estimation gate's entries and those whose id is not a question's are left out.
@@ -87,5 +92,6 @@ def read_log(lines):
             if label:
                 fields[label].append(line.strip())
         out.pop(key, None)
-        out[key] = {name: " ".join(filter(None, fields.get(label, []))) for label, name in KEYS.items()}
+        out[key] = (written_id(token),
+                    {name: " ".join(filter(None, fields.get(label, []))) for label, name in KEYS.items()})
     return out

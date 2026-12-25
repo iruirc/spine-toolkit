@@ -888,8 +888,8 @@ MD
   printf '## Open Questions\n\n- Q7. which color?\n' >"$BATS_TEST_TMPDIR/Plan.md"
   run --separate-stderr "$OQ" assumed "$BATS_TEST_TMPDIR"
   [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
-  got="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print([i["id"].lower() for i in d["assumed"]], [(i["id"], i["artifact"].rsplit("/",1)[1]) for i in d["open"]])' <<<"$output")"
-  [ "$got" = "['q1'] [('Q7', 'Plan.md')]" ] || { echo "$got"; return 1; }
+  got="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print([i["id"] for i in d["assumed"]], [(i["id"], i["artifact"].rsplit("/",1)[1]) for i in d["open"]])' <<<"$output")"
+  [ "$got" = "['Q1'] [('Q7', 'Plan.md')]" ] || { echo "$got"; return 1; }
 }
 
 @test "assumed with no files gives two empty lists, and with no folder exit 2" {
@@ -898,4 +898,273 @@ MD
   [ "$status" -eq 0 ] && [ "$output" = '{"assumed": [], "open": []}' ] || { echo "$output"; return 1; }
   run "$OQ" assumed "$BATS_TEST_TMPDIR/none"; [ "$status" -eq 2 ] || return 1
   run "$OQ" assumed; [ "$status" -eq 2 ]
+}
+
+# ids <task dir>: the ids of assumed, then those of open
+ids() { "$OQ" assumed "$1" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(*[i["id"] for i in d["assumed"]], "|", *[i["id"] for i in d["open"]])'; }
+
+@test "assumed follows the order of the last entries, and a question put off stays open" {
+  decisions
+  cat >>"$BATS_TEST_TMPDIR/Questions.md" <<'MD'
+- [Plan] [q4] — **Question:** which icon?
+  **Decision:** the round one
+  **Decided by:** agent (Plan, auto), 2026-12-26
+- [Plan] Q1 — **Question:** which store?
+  **Decision:** the local copy
+  **Decided by:** agent (Plan, auto), 2026-12-27
+- [Plan] Q3 — **Question:** which label?
+  **Decision:** deferred
+  **Decided by:** owner, 2026-12-27
+MD
+  printf '## Open Questions\n\n- Q1. which store?\n- Q3. which label?\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  out="$(ids "$BATS_TEST_TMPDIR")"; [ "$out" = 'q4 Q1 | Q3' ] || { echo "$out"; return 1; }
+}
+
+@test "a number the owner closed in one document is not open in another" {
+  local d="$BATS_TEST_TMPDIR" mark from to out
+  for mark in RESOLVED DEFERRED; do
+    for from in Research Reproduce Plan; do
+      for to in Research Reproduce Plan; do
+        [ "$from" != "$to" ] || continue
+        rm -f "$d"/*.md
+        printf '## Open Questions\n\n- [%s] Q1. a?\n' "$mark" >"$d/$from.md"
+        printf '## Open Questions\n\n- Q1. a?\n- Q2. b?\n' >"$d/$to.md"
+        out="$(ids "$d")"; [ "$out" = '| Q2' ] || { echo "$mark $from $to: $out"; return 1; }
+      done
+    done
+  done
+}
+
+auto_plan() {
+  cat >"$BATS_TEST_TMPDIR/Plan.md" <<'MD'
+### Open Questions
+
+- Q1. Which store? Decided by the owner at Plan.
+  - the server copy (recommended — it follows the account)
+  - the local copy
+- Q2. Which key?
+  - the account id
+  - the email
+
+~~~
+- Q8. An example?
+  - yes (recommended)
+**Waits for answer:** Q1
+~~~
+
+### Phase 1. Cart
+**Waits for answer:** Q1
+
+### Phase 2. Keys
+**Waits for answer:** Q1, Q2
+MD
+}
+AS() { run --separate-stderr "$OQ" assume --log "$BATS_TEST_TMPDIR/Questions.md" --stage Plan "$@"; }
+
+@test "assume takes the recommended option, records it and frees the phases that waited" {
+  auto_plan; AS "$BATS_TEST_TMPDIR/Plan.md"
+  [ "$status" -eq 0 ] && [ "$output" = "$(printf 'assumed Q1\nleft Q2')" ] || { echo "$output$stderr"; return 1; }
+  p="$(cat "$BATS_TEST_TMPDIR/Plan.md")"
+  grep -qF -- '- [ASSUMED] Q1. Which store?' <<<"$p" || { echo "$p"; return 1; }
+  [ "$(grep -cF '**Waits for answer:** Q1' <<<"$p")" -eq 1 ] || { echo "the example, and only it, keeps Q1: $p"; return 1; }
+  grep -qxF -- '**Waits for answer:** Q2' <<<"$p" || { echo "$p"; return 1; }
+  q="$(cat "$BATS_TEST_TMPDIR/Questions.md")"
+  grep -qF -- '- [Plan] Q1 — **Question:** Which store?' <<<"$q" || { echo "$q"; return 1; }
+  grep -qF -- '**Decision:** the server copy' <<<"$q" || { echo "$q"; return 1; }
+  grep -qxF -- '  **Rejected:** the local copy' <<<"$q" || { echo "$q"; return 1; }
+  grep -qE -- '^  \*\*Decided by:\*\* agent \(Plan, auto\), [0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$q" || { echo "$q"; return 1; }
+}
+
+@test "a repeated assume adds nothing, and an item written open again only gets its mark" {
+  auto_plan; AS "$BATS_TEST_TMPDIR/Plan.md"; cp "$BATS_TEST_TMPDIR/Questions.md" "$BATS_TEST_TMPDIR/q1"
+  AS "$BATS_TEST_TMPDIR/Plan.md"; [ "$output" = 'left Q2' ] || { echo "$output"; return 1; }
+  auto_plan; AS "$BATS_TEST_TMPDIR/Plan.md"
+  [ "$output" = "$(printf 'assumed Q1\nleft Q2')" ] || { echo "$output"; return 1; }
+  cmp "$BATS_TEST_TMPDIR/Questions.md" "$BATS_TEST_TMPDIR/q1"
+}
+
+# logged_as <question> <decision> <decided by>: a log holding one entry, for Q1
+logged_as() {
+  printf '## Open Questions Log\n\n- [Plan] q1 — **Question:** %s\n  **Decision:** %s\n  **Rejected:** none offered\n  **Decided by:** %s, 2026-12-01\n' "$@" >"$BATS_TEST_TMPDIR/Questions.md"
+}
+
+@test "assume leaves alone what the owner decided or deferred, and a repeated number" {
+  same='which  store? decided by the **owner** at Plan.'
+  for t in "owner|$same|the local copy|owner" "deferred|$same|deferred|owner" "conflict|Which color?|red|agent (Plan, auto)"; do
+    IFS='|' read -r word q d by <<<"$t"
+    auto_plan; logged_as "$q" "$d" "$by"
+    cp "$BATS_TEST_TMPDIR/Plan.md" "$BATS_TEST_TMPDIR/p0"; cp "$BATS_TEST_TMPDIR/Questions.md" "$BATS_TEST_TMPDIR/q0"
+    AS "$BATS_TEST_TMPDIR/Plan.md"
+    [ "$output" = "$(printf '%s Q1\nleft Q2' "$word")" ] || { echo "$word: $output"; return 1; }
+    cmp "$BATS_TEST_TMPDIR/Plan.md" "$BATS_TEST_TMPDIR/p0" && cmp "$BATS_TEST_TMPDIR/Questions.md" "$BATS_TEST_TMPDIR/q0" || return 1
+  done
+}
+
+@test "--pick records another option with its reason, and needs the reason" {
+  auto_plan; cp "$BATS_TEST_TMPDIR/Plan.md" "$BATS_TEST_TMPDIR/p0"
+  AS --pick Q1:2 "$BATS_TEST_TMPDIR/Plan.md" </dev/null
+  [ "$status" -eq 2 ] && cmp "$BATS_TEST_TMPDIR/Plan.md" "$BATS_TEST_TMPDIR/p0" && [ ! -e "$BATS_TEST_TMPDIR/Questions.md" ] || { echo "$output"; return 1; }
+  AS --pick Q1:2 "$BATS_TEST_TMPDIR/Plan.md" <<<'the server has no such table'
+  [ "$status" -eq 0 ] && [ "$output" = 'assumed Q1' ] || { echo "$output$stderr"; return 1; }
+  grep -qF -- '**Decision:** the local copy' "$BATS_TEST_TMPDIR/Questions.md" || return 1
+  grep -qE -- '\*\*Rejected:\*\* the server copy.* — the server has no such table$' "$BATS_TEST_TMPDIR/Questions.md" || { cat "$BATS_TEST_TMPDIR/Questions.md"; return 1; }
+  AS --pick Q1:9 "$BATS_TEST_TMPDIR/Plan.md" <<<'why'; [ "$status" -eq 2 ] || return 1
+  AS --pick Q9:1 "$BATS_TEST_TMPDIR/Plan.md" <<<'why'; [ "$status" -eq 2 ]
+}
+
+@test "--only decides the named questions, and one number in two documents is one entry" {
+  auto_plan; cp "$BATS_TEST_TMPDIR/Plan.md" "$A"
+  AS --only Q2 "$A" "$BATS_TEST_TMPDIR/Plan.md"; [ "$output" = 'left Q2' ] || { echo "$output"; return 1; }
+  AS --only q1 "$A" "$BATS_TEST_TMPDIR/Plan.md"; [ "$output" = 'assumed Q1' ] || { echo "$output"; return 1; }
+  grep -qF '[ASSUMED] Q1' "$A" && grep -qF '[ASSUMED] Q1' "$BATS_TEST_TMPDIR/Plan.md" || return 1
+  [ "$(grep -c '^- \[Plan\]' "$BATS_TEST_TMPDIR/Questions.md")" -eq 1 ]
+}
+
+@test "assume keeps CRLF line endings and leaves the code block as it is" {
+  auto_plan
+  python3 -c 'import sys; p=sys.argv[1]; b=open(p,"rb").read(); open(p,"wb").write(b.replace(b"\n",b"\r\n"))' "$BATS_TEST_TMPDIR/Plan.md"
+  AS "$BATS_TEST_TMPDIR/Plan.md"
+  python3 -c 'import sys; b=open(sys.argv[1],"rb").read(); assert b.count(b"\n")==b.count(b"\r\n"); assert b"- [ASSUMED] Q1." in b; assert b"\r\n- Q8. An example?" in b' "$BATS_TEST_TMPDIR/Plan.md"
+}
+
+@test "assume leaves to the owner a number closed by a mark in another document" {
+  local d="$BATS_TEST_TMPDIR" word mark
+  for word in owner:RESOLVED deferred:DEFERRED; do
+    mark="${word#*:}" word="${word%:*}"
+    auto_plan; cp "$d/Plan.md" "$d/p0"
+    printf '## Open Questions\n\n- [%s] Q1. Which store?\n' "$mark" >"$A"; cp "$A" "$d/r0"
+    AS "$A" "$d/Plan.md"
+    [ "$output" = "$(printf '%s Q1\nleft Q2' "$word")" ] || { echo "$output$stderr"; return 1; }
+    AS --pick Q1:2 "$d/Plan.md" "$A" <<<'why'
+    [ "$status" -eq 0 ] && [ "$output" = "$word Q1" ] || { echo "$output$stderr"; return 1; }
+    cmp "$d/Plan.md" "$d/p0" && cmp "$A" "$d/r0" && [ ! -e "$d/Questions.md" ] || return 1
+  done
+}
+
+@test "--pick refuses what the owner decided or deferred, and a repeated number" {
+  local d="$BATS_TEST_TMPDIR" t word q dec by
+  for t in 'owner||x|owner' 'deferred|Which color?|deferred|owner' 'conflict|Which color?|x|owner'; do
+    IFS='|' read -r word q dec by <<<"$t"
+    auto_plan; logged_as "$q" "$dec" "$by"; cp "$d/Plan.md" "$d/p0"; cp "$d/Questions.md" "$d/q0"
+    AS --pick Q1:2 "$d/Plan.md" <<<'why'
+    [ "$status" -eq 0 ] && [ "$output" = "$word Q1" ] || { echo "$word: $output$stderr"; return 1; }
+    cmp "$d/Plan.md" "$d/p0" && cmp "$d/Questions.md" "$d/q0" || return 1
+  done
+}
+
+@test "--pick changes the agent's own decision once, and assume keeps it after that" {
+  local d="$BATS_TEST_TMPDIR"
+  auto_plan; AS "$d/Plan.md"; cp "$d/Plan.md" "$d/p1"
+  AS --pick q1:2 "$d/Plan.md" <<<'no such table'
+  [ "$output" = 'assumed Q1' ] && cmp "$d/Plan.md" "$d/p1" || { echo "$output$stderr"; return 1; }
+  [ "$(grep -c '^- \[Plan\] Q1' "$d/Questions.md")" -eq 2 ] || return 1
+  cp "$d/Questions.md" "$d/q2"
+  AS --pick Q1:2 "$d/Plan.md" <<<'another reason'
+  [ "$output" = 'assumed Q1' ] && cmp "$d/Questions.md" "$d/q2" || { echo "$output$stderr"; return 1; }
+  auto_plan; AS "$d/Plan.md"
+  [ "$output" = "$(printf 'assumed Q1\nleft Q2')" ] && cmp "$d/Questions.md" "$d/q2"
+}
+
+@test "one number on two different questions is a conflict, and so is a number of the estimation gate" {
+  local d="$BATS_TEST_TMPDIR"
+  printf '## Open Questions\n\n- Q1. Which color?\n  - red (recommended)\n- C2. Which load?\n  - high (recommended)\n' >"$A"
+  auto_plan; cp "$A" "$d/r0"; cp "$d/Plan.md" "$d/p0"
+  AS "$A" "$d/Plan.md"
+  [ "$output" = "$(printf 'conflict Q1\nconflict C2\nleft Q2')" ] || { echo "$output$stderr"; return 1; }
+  cmp "$A" "$d/r0" && cmp "$d/Plan.md" "$d/p0" && [ ! -e "$d/Questions.md" ]
+}
+
+@test "the log holds the question without its number, whatever the item's form" {
+  local d="$BATS_TEST_TMPDIR"
+  cat >"$A" <<'MD'
+## Open Questions
+- **Q1. S3 or a disk?** It holds
+  the images.
+  - S3 (recommended)
+* **[u2]** **Which** key?
+	- the email (recommended)
+3. Q3 — How to load?
+   - Deferred loading (recommended)
+   - at once
+- Which size?
+  - small (recommended)
+MD
+  AS "$A"
+  [ "$output" = "$(printf 'assumed Q1\nassumed u2\nassumed Q3\nleft %s:10' "$A")" ] || { echo "$output$stderr"; return 1; }
+  grep -qxF -- '- [ASSUMED] **Q1. S3 or a disk?** It holds' "$A" && grep -qxF -- '* [ASSUMED] **[u2]** **Which** key?' "$A" \
+    && grep -qxF -- '3. [ASSUMED] Q3 — How to load?' "$A" || { cat "$A"; return 1; }
+  grep -qxF -- '- [Plan] Q1 — **Question:** **S3 or a disk?** It holds the images.' "$d/Questions.md" \
+    && grep -qxF -- '- [Plan] u2 — **Question:** **Which** key?' "$d/Questions.md" \
+    && grep -qxF -- '- [Plan] Q3 — **Question:** How to load?' "$d/Questions.md" \
+    && grep -qxF -- '  **Rejected:** none offered' "$d/Questions.md" || { cat "$d/Questions.md"; return 1; }
+  # An option that opens with the word deferred is a decision, never a deferral.
+  out="$(ids "$d")"; [ "$out" = 'Q1 u2 Q3 | Which size?' ] || { echo "$out"; return 1; }
+  sed 's/\[ASSUMED\] //' "$A" >"$d/r"; mv "$d/r" "$A"; cp "$d/Questions.md" "$d/q1"
+  AS --only Q1,U2,q3 "$A"
+  [ "$output" = "$(printf 'assumed Q1\nassumed u2\nassumed Q3')" ] && cmp "$d/Questions.md" "$d/q1" || { echo "$output$stderr"; return 1; }
+}
+
+@test "a decided number leaves a wait line, what cannot be read stays" {
+  local d="$BATS_TEST_TMPDIR" rest want got
+  while IFS='|' read -r rest want; do
+    printf '## Open Questions\n- Q1. a?\n  - A (recommended)\n\n### Phase 1\n- [ ] **Waits for answer**: %s\nend\n' "$rest" >"$d/Plan.md"
+    rm -f "$d/Questions.md"; AS "$d/Plan.md"
+    got="$(sed -n '6,$p' "$d/Plan.md" | sed 's/^- \[ \] \*\*Waits for answer\*\*: //' | tr '\n' ';')"
+    [ "$got" = "$want" ] || { echo "$rest: $got"; return 1; }
+  done <<'EOF'
+[q1]|end;
+Q1, Q1|end;
+Q2, Q1|Q2;end;
+Q2, Q1, Q3|Q2, Q3;end;
+Q2 and Q1|Q2;end;
+Q1 and Q2|Q2;end;
+**Q2**, **Q1**|**Q2**;end;
+Q1 (the store), Q2 (the key)|Q2 (the key);end;
+Q2 (the key), Q1 (the store)|Q2 (the key);end;
+Q1, Q2-Q3|Q2-Q3;end;
+Q1-Q3|Q1-Q3;end;
+Q1-key|Q1-key;end;
+Q11, Q1|Q11;end;
+Q1,|Q1,;end;
+EOF
+}
+
+@test "the entry goes to the end of the last log section, whatever stands after it" {
+  local d="$BATS_TEST_TMPDIR"
+  auto_plan
+  printf '# Questions\r\n\r\n## Open Questions Log\r\n\r\n- [Plan] Q7 — **Question:** a b c?\r\n  **Decision:** d\r\n\r\n### More\r\n- [Plan] Q8 — **Question:** e?\r\n  **Decision:** f\r\n## Notes\r\n\r\nlast' >"$d/real.md"
+  chmod 640 "$d/real.md"; ln -s real.md "$d/Questions.md"
+  AS "$d/Plan.md"
+  [ -L "$d/Questions.md" ] && [ "$(ls -l "$d/real.md" | cut -c1-10)" = '-rw-r-----' ] || { ls -l "$d"; return 1; }
+  python3 - "$d/real.md" <<'PY'
+import sys
+b = open(sys.argv[1], 'rb').read().decode()
+assert b.count('\n') == b.count('\r\n'), b
+assert '  **Decision:** f\r\n- [Plan] Q1 — ' in b, b
+assert '\r\n\r\n## Notes\r\n\r\nlast' in b and b.endswith('last'), b
+PY
+  printf 'Some notes' >"$d/real.md"; auto_plan; AS "$d/Plan.md"
+  [ "$(sed -n 1,4p "$d/real.md"; sed -n 5p "$d/real.md" | cut -d' ' -f1-3)" = "$(printf 'Some notes\n\n## Open Questions Log\n\n- [Plan] Q1')" ] \
+    || { cat "$d/real.md"; return 1; }
+}
+
+@test "assume writes nothing on a wrong call or a log that cannot take the entry" {
+  local d="$BATS_TEST_TMPDIR" P="$BATS_TEST_TMPDIR/Plan.md"
+  auto_plan; cp "$P" "$d/p0"
+  bad() { "$@" </dev/null; [ "$status" -eq 2 ] && [ -z "$output" ] && cmp "$P" "$d/p0" || { echo "$* -> $status $output"; return 1; }; }
+  bad AS || return 1
+  bad AS "$P" "$d/none.md" || return 1
+  bad AS --only Q1,Q9 "$P" || return 1
+  bad AS --only '' "$P" || return 1
+  bad AS --only Q1 --pick Q1:1 "$P" || return 1
+  bad AS --pick Q1 "$P" || return 1
+  bad AS --other "$P" || return 1
+  bad AS --stage '' "$P" || return 1
+  bad AS --stage 'Plan]' "$P" || return 1
+  bad AS --log "$P" "$P" || return 1
+  bad AS --log "$d/none/Questions.md" "$P" || return 1
+  [ ! -e "$d/Questions.md" ] || return 1
+  AS --pick Q1:0 "$P" <<<'why'; [ "$status" -eq 2 ] || return 1
+  printf '## Open Questions Log\n\n```\nnever closed\n' >"$d/Questions.md"; cp "$d/Questions.md" "$d/q0"
+  bad AS "$P" && cmp "$d/Questions.md" "$d/q0"
 }
