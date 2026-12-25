@@ -1047,3 +1047,47 @@ tables() { P="$T/Plan.md" B="$BATS_TEST_TMPDIR/before"; printf '%s\n' "$@" >"$P"
   [ "$status" -eq 0 ]
   [ -z "$stderr" ] || { echo "$stderr"; return 1; }
 }
+
+@test "reopen marks Done.md as a task back in work, reopened reads the mark, close takes it off" {
+  is() { run --separate-stderr "$RT" reopened "$T"; [ "$status" -eq 0 ] && [ "$output" = "$1" ] || { echo "want $1, got $status $output $stderr"; return 1; }; }
+  printf '# Done\n\n[DONE_COMMIT] = .: 1a2b\n[REVIEW_FIXES] = 2\n' >"$T/Done.md"
+  cp "$T/Done.md" "$BATS_TEST_TMPDIR/before.md"
+  is false
+  for _ in 1 2; do run "$RT" reopen "$T"; [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }; done
+  is true
+  [ "$(grep -cE '^\[REOPENED\] = [0-9]{4}-[0-9]{2}-[0-9]{2}$' "$T/Done.md")" -eq 1 ]
+  grep -qxF '[REVIEW_FIXES] = 2' "$T/Done.md"
+  run "$ROOT/scripts/lint-artifact-readability.sh" --words-per-sentence 30 "$T/Done.md"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  for _ in 1 2; do run "$RT" close "$T"; [ "$status" -eq 0 ] || { echo "$output"; return 1; }; done
+  is false
+  cmp "$T/Done.md" "$BATS_TEST_TMPDIR/before.md"
+}
+
+@test "reopen and close leave a task with no Done.md as it is, and the mark in prose is no mark" {
+  rm "$T/Done.md"
+  for c in reopen close; do run "$RT" "$c" "$T"; [ "$status" -eq 0 ] && [ ! -e "$T/Done.md" ] || { echo "$c: $output"; return 1; }; done
+  [ "$("$RT" reopened "$T")" = false ]
+  printf 'The line [REOPENED] = 2026-01-01 was here.' >"$T/Done.md"
+  [ "$("$RT" reopened "$T")" = false ]
+  "$RT" reopen "$T"
+  [ "$("$RT" reopened "$T")" = true ]
+  run "$RT" reopen "$T/none"
+  [ "$status" -eq 2 ]
+}
+
+@test "close keeps the mark while a phase is still to do, and names it" {
+  plan "$T/Plan.md" ✅ ⚪ ⏭️ 🔵
+  "$RT" reopen "$T"
+  run --separate-stderr "$RT" close "$T"
+  [ "$status" -eq 0 ] && [ "$output" = $'2\n4' ] || { echo "$status $output $stderr"; return 1; }
+  [ "$("$RT" reopened "$T")" = true ]
+  printf '# Plan\n\n| Phase | What | Status |\n|---|---|---|\n| 1 | work | ✅ |\n| R1 | Review fixes 1 | ⏸️ |\n' >"$T/Plan.md"
+  run "$RT" close "$T"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+  [ "$("$RT" reopened "$T")" = false ]
+  # A task with no mark is not judged.
+  plan "$T/Plan.md" ⚪
+  run "$RT" close "$T"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}

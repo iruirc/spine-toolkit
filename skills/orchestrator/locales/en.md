@@ -866,6 +866,12 @@ Finish each one, or close it without a run, then: `continue {epic_id}`.
 ## info_replan_dropped
 The {action} of {task_id} does not start: the plan does not hold an answer of yours yet. The run goes on as a `continue`, from Plan. Findings chosen for a fix, and a way you typed for one, are not carried over: Review judges the code again.
 
+## info_replan_findings_dropped
+Not fixed in this run: {ids}. Ask for them again after the new Review if it does not name them.
+
+## info_reopened_phases_left
+{task_id} is not finished yet: these phases of the plan have not run: {phases}. Say "continue {task_id}" to run them.
+
 ## answer_wait_plan_kept
 Plan has already run with these answers and still does not take them in, so `{stage}` does not start:
 

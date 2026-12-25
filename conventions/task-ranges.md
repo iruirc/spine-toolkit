@@ -47,6 +47,7 @@ One line per repository, in this form:
 | `[DONE_COMMIT]` | `Done.md`, in its closing block | Done, from `tips --kind done` | every Done |
 | `[VALIDATED_COMMIT]` | `Validation.md`, in its closing block | the validator, from `tips --kind validated` | every Validation that ends PASSED or PASSED_WITH_FLAKES |
 | `[REVIEW_FIXES]` | `Done.md`, in its closing block, after the `[DONE_COMMIT]` lines | Done, from `tips --kind done` | every Done |
+| `[REOPENED]` | `Done.md`, its last line | the orchestrator, `restart-task.sh reopen`; `close` takes it off | when a changed decision sends a task that has been through Done back to Plan, until its next Done |
 | `[BASE_DIRTY]` | `Base.md`, after the `[BASE_COMMIT]` lines | the orchestrator, `record` | with `[BASE_COMMIT]`, for each repository that had uncommitted changes then |
 
 `[BASE_DIRTY] = <repository>: <sha1>` is a fingerprint of what that repository held uncommitted

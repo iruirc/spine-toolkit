@@ -755,3 +755,41 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   has "$q" 'open questions after Plan, in `manual`' 'the questions a phase waits for, before a code stage;'
   if grep -qF 'before a code stage, in `manual`' <<<"$q"; then echo "still manual only"; return 1; fi
 }
+
+@test "a finished task sent back to Plan is marked as reopened, so a continue finds the new phase" {
+  r="$(before_code 'A `replan` holds every later stage.')"
+  has "$r" 'It copies `Review.md`, `Validation.md` and `Done.md`, those that exist' 'restart-task.sh" reopen <task dir>' \
+    '`Done.md` stays in the folder' 'after the window of **An owner gate before a dispatch.**' 'exit 2' 'lies in `ACTIVE/`' \
+    'restart-task.sh" close <task dir>' 'a Done after a fix round of that range included'
+  has "$(grep '^1\. Task folder is in' "$S")" 'restart-task.sh" reopened <task dir>' '`true`'
+  has "$(awk '/^\*\*The task.s documents\.\*\*/{f=1} f&&/^$/{exit} f' "$S" | tr -s '\n ' ' ')" 'restart-task.sh" close <task dir>'
+  has "$(grep -F '7. **A stop after a round with no code.**' "$S")" 'holds no other phase than a `✅` or `⏭️` one'
+  # The round of item 8 is settled by the dispatch, or its old failure would hide the new phase.
+  has "$r" 'as State Detection item 8 reads it, goes to `✅`'
+  has "$(awk '/^\*\*The task.s documents\.\*\*/{f=1} f&&/^$/{exit} f' "$S" | tr -s '\n ' ' ')" '`info_reopened_phases_left`' 'stays in `ACTIVE/`'
+  for lang in en ru; do has "$(key "$lang" info_reopened_phases_left)" '{task_id}' '{phases}'; done
+  has "$(cat "$ROOT/skills/task-status/SKILL.md")" 'restart-task.sh" reopened <task dir>' 'the folder lies in `<tasks_root>/DONE/` or'
+  has "$(cat "$ROOT/skills/task-documents/SKILL.md")" 'A `[REOPENED]` line is the orchestrator'
+  has "$(cat "$ROOT/conventions/task-ranges.md")" '`[REOPENED]`'
+}
+
+@test "an answer is compared with the option the plan is written for, not always with the recommended one" {
+  m="$(after_plan 'Matching answer.')"
+  has "$m" '`logged.decision`' 'not a deferral' 'whoever took it' 'With no such entry it is the `recommended`' \
+    'stood in the item when it was opened again' 'no answer matches' 'In doubt the answer does not match' \
+    'When that last entry is a deferral, the entry before it that holds a decision counts'
+  has "$(after_plan 'Any other answer.')" 'does not match by **Matching answer.**'
+  e="$(after_plan 'Edited by hand.')"
+  has "$e" 'does not match by **Matching answer.**' 'the entry that stood in the log before this one' '`[ASSUMED]` turned into `[RESOLVED]`'
+  if grep -qF 'when it is not the `recommended`' <<<"$e"; then echo "a hand mark is still compared with recommended"; return 1; fi
+}
+
+@test "one reply that picks findings and changes a decision marks no round that never runs" {
+  l="$(para '**One reply with findings and a decision.**')"
+  [ -n "$l" ] || { echo "no paragraph"; return 1; }
+  has "$l" 'in `manual` and in `auto`' 'recorded first' 'open-questions.sh waits' '`replan`' 'no line `→ R<n+1>`' \
+    'nothing about the findings goes to `Run.json`' 'the row `R<n>` stays at `⏸️`, where a round was paused' '**A paused round before a new Review.**' '`info_replan_dropped`' \
+    '`info_replan_findings_dropped`'
+  for lang in en ru; do has "$(key "$lang" info_replan_findings_dropped)" '{ids}'; done
+  has "$(para "**An agent's decision changed.**" | grep -F -- '- **Disputed.**')" '**One reply with findings and a decision.**'
+}

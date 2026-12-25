@@ -71,6 +71,9 @@ RAN_RE = re.compile(r'^\s*(?:[-*+]\s+)?`?ran:\s')
 # The orchestrator's marks under a finding it has decided on: `→ R2`, `⏭️ left by owner`.
 DECIDED_RE = re.compile('^\\s*(?:[-*+]\\s+)?(?:\u2192|\u23ed)')
 
+# The mark of a task that has been through Done and is back in work.
+REOPENED_RE = re.compile(r'^\[REOPENED\] = .*(?:\r?\n|\Z)', re.MULTILINE)
+
 # line: the index of the row in the lines given to progress(); cell: that of its status cell
 Row = collections.namedtuple('Row', 'line id icon cell')
 
@@ -224,6 +227,41 @@ def landed(task_dir):
                 if any(row.icon == '✅' for row in progress(fh.read().split('\n'))):
                     return True
     return False
+
+
+def _done(task_dir):
+    """(path of Done.md, its text), the text None when there is no such file."""
+    path = os.path.join(task_dir, 'Done.md')
+    if not os.path.isfile(path):
+        return path, None
+    with open(path, encoding='utf-8', errors='surrogateescape', newline='') as fh:
+        return path, fh.read()
+
+
+def reopened(task_dir):
+    text = _done(task_dir)[1]
+    return text is not None and bool(REOPENED_RE.search(text))
+
+
+def mark_reopened(task_dir, on):
+    """Puts the mark on, or takes it off; the ids of the phases that keep it on."""
+    path, text = _done(task_dir)
+    if text is None or bool(REOPENED_RE.search(text)) == on:
+        return []
+    if on:
+        gap = '' if text.endswith('\n') or not text else '\n'
+        text += '%s[REOPENED] = %s\n' % (gap, datetime.date.today().isoformat())
+    else:
+        plan, left = os.path.join(task_dir, 'Plan.md'), []
+        if os.path.isfile(plan):
+            with open(plan, encoding='utf-8', errors='surrogateescape') as fh:
+                rows = progress(fh.read().split('\n'))
+            left = [row.id for row in rows if row.icon[0] not in '✅⏭' and not ROUND_RE.fullmatch(row.id)]
+        if left:
+            return left
+        text = REOPENED_RE.sub('', text)
+    _replace(path, text)
+    return []
 
 
 def _headings(lines):
@@ -475,7 +513,8 @@ def main(argv):
     move.add_argument('task_dir')
     move.add_argument('--profile', required=True, choices=sorted(STAGES))
     move.add_argument('--from', dest='start', required=True)
-    commands.add_parser('landed', allow_abbrev=False).add_argument('task_dir')
+    for name in ('landed', 'reopen', 'close', 'reopened'):
+        commands.add_parser(name, allow_abbrev=False).add_argument('task_dir')
     again = commands.add_parser('reset', allow_abbrev=False)
     again.add_argument('plan')
     which = again.add_mutually_exclusive_group()
@@ -498,6 +537,11 @@ def main(argv):
             print('phases=%d rounds=%d skipped=%d' % (phases, rounds, skipped))
         elif args.command == 'landed':
             print('true' if landed(task_dir) else 'false')
+        elif args.command == 'reopened':
+            print('true' if reopened(task_dir) else 'false')
+        elif args.command in ('reopen', 'close'):
+            for phase in mark_reopened(task_dir, args.command == 'reopen'):
+                print(phase)
         else:
             for path in archive(task_dir, args.profile, args.start):
                 print(path)

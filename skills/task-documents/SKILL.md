@@ -120,7 +120,7 @@ At `lite` the folded research section is the first section under `## For the imp
 5. `## Objections` — a contested decision the owner insisted on, with the alternative the agents proposed; only when there is one.
 6. `## Estimate retrospective` — when `Plan.md` carries `## Estimation`, in the unit of the axis: by the `run-forecast` skill at `agent-run`, by the `feature-estimation` skill at `days`, one section for both at `both`.
 7. The service sections. First the phase table, whose `What` column is words with the identifier in brackets. Then what the profile's Done stage adds, such as the regression test or the coverage reached. Last the artifacts the task produced, the validation status and `## Review findings closed`. Each entry of `## Review findings closed` opens with the item's id; an item with a `**Dropped:**` line is recorded as dropped by the review, with its reason. When the task has a report (`task-report` skill), these sections link to it and repeat no number from it: the report holds the numbers, `Done.md` the link and the conclusion.
-8. The closing block: the `[DONE_COMMIT]` and `[REVIEW_FIXES]` lines, `**Run:**`, `**Device:**` (`conventions/stage-dispatch.md` → Closing block).
+8. The closing block: the `[DONE_COMMIT]` and `[REVIEW_FIXES]` lines, `**Run:**`, `**Device:**` (`conventions/stage-dispatch.md` → Closing block). A `[REOPENED]` line is the orchestrator's: a `Done.md` rewritten by a later Done keeps it as it stands.
 
 At `lite` the sections stay in the same order. `## Decided without the owner`, `## Objections` and `## Estimate retrospective` are left out when they would be empty. The phase table keeps one line per phase, and each section is a few sentences, never a list of commits.
 

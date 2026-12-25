@@ -6,6 +6,7 @@ set -euo pipefail
 # Usage:
 #   scripts/restart-task.sh archive <task dir> --profile <P> --from <stage>
 #   scripts/restart-task.sh landed <task dir>
+#   scripts/restart-task.sh reopen|close|reopened <task dir>
 #   scripts/restart-task.sh reset <Plan.md> [--phase <id> | --keep-rounds] [--dry-run]
 #
 # archive  takes the documents of the stages from <stage> to the end of profile <P> out of the task
@@ -17,6 +18,11 @@ set -euo pipefail
 #          folder stays as it is.
 # landed   prints `true` when a progress table of Plan.md or of any _archive/Plan-*.md has a ✅
 #          phase, else `false`.
+# reopen   writes `[REOPENED] = <YYYY-MM-DD>` as the last line of Done.md: the task has been through
+#          Done and is back in work. A mark already there stays. close takes the mark off, unless
+#          the progress table still has a phase neither done nor skipped, an R<n> row aside: it
+#          then prints the id of each, one per line, and the mark stays. reopened prints `true` when
+#          the mark is there, else `false`. With no Done.md the first two do nothing.
 # reset    puts the phases of the progress table back to waiting: a row's status cell becomes the
 #          bare waiting icon (`- [ ] ` before it when the cell opened with a checkbox), the ticked
 #          items of its section are unticked and their `ran:` lines dropped. A skipped phase stays
