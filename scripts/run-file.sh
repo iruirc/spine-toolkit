@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Keeps a run's own words in <task dir>/Run.json: the owner's free directives, each addressed to a
-# stage, the owner's decisions on review findings, each keyed by the finding ids it names, and the
-# owner's gates ("ask me before X") with the grant, the gates the next dispatch may pass. The
+# stage, the owner's decisions on review findings, each keyed by the finding ids it names, the
+# owner's gates ("ask me before X") with the grant, the gates the next dispatch may pass, and the
+# owner's consent to a known failure or to another way of running a module in Validation. The
 # one reader and writer of that file; the orchestrator never edits it by hand.
 # How the orchestrator uses it: skills/orchestrator/SKILL.md → The run's own words.
 #
@@ -53,11 +54,24 @@
 #          an id - and a decision left with no id is dropped; a decision kept without titles, from
 #          before they were kept, stays as it is. Exit 0; 2 usage, a missing review, an unreadable
 #          file.
+#        scripts/run-file.sh accept-validation <task dir> [--failures <json>] [--rerun <json>]
+#          Records the owner's consent. --failures: a list of {"repository", "module", "test", "entry",
+#          "message"}; --rerun: one {"repository", "module", "how", "why"}; all strings, none empty.
+#          Each failure keeps where it was given: "at", the HEAD of every repository (task-ranges.sh
+#          tips), and "dirty", those with uncommitted work (task-ranges.sh dirty). A new failure
+#          replaces the one of the same repository, module and test; a new way, the one of the same
+#          repository and module. Exit 0; 2 usage, neither argument, another shape, no Run.json, an
+#          unreadable file, task-ranges.sh failing.
 #        scripts/run-file.sh contract <task dir> [--directives-from <epic dir>]
 #          Prints {"directives": [{"stage", "text"}…], "decisions": [{"ids", "text"}…], "gates":
 #          [{"text", "allowed"}…]}: every directive; of the decisions those with an id in the
 #          round's findings, each with only those ids; every gate, "allowed" when the grant names
-#          it. No round, no decision. No file is three empty lists. With --directives-from, for a
+#          it. No round, no decision. No file is three empty lists. After "gates", only when one of its
+#          lists is not empty, "validation_accepted": {"failures": [{"repository", "module", "test",
+#          "entry", "message"}…], "rerun": [{"repository", "module", "how", "why"}…]} from the task's
+#          own file. A failure is printed while task-ranges.sh count gives 0 for every repository of
+#          its "at" and dirty names none outside its "dirty": a commit outside the tasks folder, an
+#          edit in another repository, a rewritten history or a repository gone drops it. With --directives-from, for a
 #          step an epic handed back, the directives and gate texts are those of the epic's file, the
 #          decisions and the grant those of the step's own; either file missing leaves its list empty.
 #          Exit 0; 2 usage, an unreadable file.
@@ -85,7 +99,7 @@ from fix_reply import read_reply
 from prompt_echo import strip_echo
 from review_findings import read as read_findings
 USAGE = ('usage: run-file.sh init|set-range|add-directive|add-gate|drop-gate|grant|add-decision|round|'
-         'contract|show|delete <task dir> ...')
+         'accept-validation|contract|show|delete <task dir> ...')
 
 
 def die(code, message):
@@ -134,7 +148,8 @@ def typed():
 
 args = sys.argv[2:]
 if len(args) < 2 or args[0] not in ('init', 'set-range', 'add-directive', 'add-gate', 'drop-gate',
-                                    'grant', 'add-decision', 'round', 'contract', 'show', 'delete'):
+                                    'grant', 'add-decision', 'round', 'accept-validation', 'contract',
+                                    'show', 'delete'):
     usage()
 cmd, task, rest = args[0], args[1], args[2:]
 path = os.path.join(task, 'Run.json')
@@ -142,6 +157,28 @@ path = os.path.join(task, 'Run.json')
 
 def strings(value):
     return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+# What a consent holds, by list of "accepted", and which of it names the thing consented to.
+ACCEPTED = {'failures': ('repository', 'module', 'test', 'entry', 'message'),
+            'rerun': ('repository', 'module', 'how', 'why')}
+SAME = {'failures': ('repository', 'module', 'test'), 'rerun': ('repository', 'module')}
+
+
+def texts(value, keys):
+    """Whether value is an object holding a non-empty string under each of keys."""
+    return isinstance(value, dict) and all(isinstance(value.get(k), str) and value[k] for k in keys)
+
+
+def readable_accepted(value):
+    if not isinstance(value, dict):
+        return False
+    for name, keys in ACCEPTED.items():
+        entries = value.get(name, [])
+        if not (isinstance(entries, list) and all(texts(e, keys) for e in entries)):
+            return False
+    return all(isinstance(f.get('at'), dict) and strings(list(f['at'].values()))
+               and strings(f.get('dirty')) for f in value.get('failures', []))
 
 
 def load(at=None):
@@ -160,6 +197,8 @@ def load(at=None):
     for key in ('directives', 'decisions'):
         if key in doc and not isinstance(doc[key], list):
             die(2, '%s: unreadable: "%s" is not a list' % (file, key))
+    if 'accepted' in doc and not readable_accepted(doc['accepted']):
+        die(2, '%s: unreadable: "accepted" is not the lists of a consent' % file)
     gates_of(doc, file)
     grant_of(doc, None, file)
     for d in doc.get('decisions', []):
@@ -240,15 +279,15 @@ def review_titles(review):
     return titles
 
 
-ORDER = ('request', 'run_settings', 'directives', 'decisions', 'gates', 'grant', 'round', 'range',
-         'started')
+ORDER = ('request', 'run_settings', 'directives', 'decisions', 'gates', 'grant', 'accepted', 'round',
+         'range', 'started')
 
 
 def save(doc, directives, decisions):
     """Writes the whole file anew; the old string directive is already among the directives. The
-    gates and the grant are those of doc, written only when not empty."""
+    gates, the grant and the consent are those of doc, written only when not empty."""
     doc = {k: v for k, v in doc.items() if k != 'user_directive' and not (
-        k in ('gates', 'grant') and not v)}
+        k in ('gates', 'grant') and not v) and not (k == 'accepted' and not any(v.values()))}
     doc['directives'], doc['decisions'] = directives, decisions
     out = {k: doc[k] for k in ORDER if k in doc}
     out.update({k: v for k, v in doc.items() if k not in out})
@@ -269,6 +308,34 @@ def save(doc, directives, decisions):
         raise
 
 
+def task_ranges(*args):
+    """(exit code, stdout, stderr) of task-ranges.sh <args[0]> <task dir> <args[1:]>."""
+    call = [os.path.join(HERE, 'task-ranges.sh'), args[0], task] + list(args[1:])
+    done = subprocess.run(call, capture_output=True, text=True, errors='replace')
+    return done.returncode, done.stdout, done.stderr
+
+
+def still_holds(failures):
+    """Those of the accepted failures whose code is as it was at the consent. What task-ranges.sh
+    cannot answer - a repository gone among it - drops the failure."""
+    if not failures:
+        return []
+    code, out, _ = task_ranges('dirty')
+    if code != 0:
+        return []
+    dirty = set(out.splitlines())
+    return [f for f in failures if dirty <= set(f['dirty']) and all(
+        task_ranges('count', repo, sha)[:2] == (0, '0\n') for repo, sha in f['at'].items())]
+
+
+def accepted_of(doc):
+    """The consent of doc as the contract carries it, None when nothing of it is left."""
+    held = doc.get('accepted', {})
+    lists = {'failures': still_holds(held.get('failures', [])), 'rerun': held.get('rerun', [])}
+    out = {name: [{k: e[k] for k in ACCEPTED[name]} for e in entries] for name, entries in lists.items()}
+    return out if any(out.values()) else None
+
+
 def contract(doc, words=None, words_file=None):
     """The three lists; the directives and gates of words (the epic's file, read from words_file)
     when given, else of doc. A gate is allowed by the grant of doc."""
@@ -281,9 +348,13 @@ def contract(doc, words=None, words_file=None):
             decisions.append({'ids': ids, 'text': d['text']})
     gates = gates_of(doc, path) if words is None else gates_of(words, words_file)
     granted = grant_of(doc, len(gates), path)
-    return {'directives': directives_of(doc, path) if words is None else directives_of(words, words_file),
-            'decisions': decisions,
-            'gates': [{'text': g, 'allowed': n in granted} for n, g in enumerate(gates)]}
+    out = {'directives': directives_of(doc, path) if words is None else directives_of(words, words_file),
+           'decisions': decisions,
+           'gates': [{'text': g, 'allowed': n in granted} for n, g in enumerate(gates)]}
+    accepted = accepted_of(doc)
+    if accepted:
+        out['validation_accepted'] = accepted
+    return out
 
 
 def say(obj):
@@ -295,6 +366,20 @@ def need_range(value):
         return json.loads(value)
     except ValueError:
         usage('--range is not json')
+
+
+def need_consent(name, value):
+    """The entries of --failures (a list) or --rerun (one object), from its json."""
+    try:
+        got = json.loads(value)
+    except ValueError:
+        usage('--%s is not json' % name)
+    entries = got if name == 'failures' else [got]
+    keys = ACCEPTED[name]
+    if not (isinstance(entries, list) and all(texts(e, keys) and set(e) == set(keys) for e in entries)):
+        usage('--%s takes %s of {%s}, all non-empty strings'
+              % (name, 'a list' if name == 'failures' else 'one object', ', '.join(keys)))
+    return entries
 
 
 def need_index(value):
@@ -323,7 +408,35 @@ if cmd in ('contract', 'show'):
     say(out)
     sys.exit(0)
 
-if cmd == 'init':
+if cmd == 'accept-validation':
+    opt = parse(rest, {'--failures': 'one', '--rerun': 'one'})
+    new = {name: need_consent(name, opt['--' + name]) if '--' + name in opt else []
+           for name in ACCEPTED}
+    if not any(new.values()):
+        usage('accept-validation needs --failures or --rerun')
+    if not os.path.isfile(path):
+        die(2, 'no such file: %s' % path)
+    doc = load()
+    if new['failures']:
+        answers = []
+        for call in (('tips', '--kind', 'failed'), ('dirty',)):
+            code, out, err = task_ranges(*call)
+            if code != 0:
+                die(2, 'task-ranges.sh %s failed: %s' % (call[0], err.strip()))
+            answers.append(out.splitlines())
+        tips, dirty = answers
+        at = dict(line.split(' = ', 1)[1].rsplit(': ', 1) for line in tips)
+        new['failures'] = [dict(f, at=at, dirty=dirty) for f in new['failures']]
+    held = doc.get('accepted', {})
+    for name, entries in new.items():
+        kept = held.get(name, [])
+        for entry in entries:
+            kept = [e for e in kept if any(e[k] != entry[k] for k in SAME[name])] + [entry]
+        held[name] = kept
+    doc['accepted'] = held
+    save(doc, directives_of(doc), decisions_of(doc))
+
+elif cmd == 'init':
     opt = parse(rest, {'--request': 'one', '--range': 'one', '--set': 'repeat'})
     if '--request' not in opt or '--range' not in opt:
         usage('init needs --request and --range')

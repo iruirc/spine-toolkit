@@ -869,3 +869,138 @@ shown_prompt() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(jv "$RUN" 'dec(d)')" = '[{"ids":["D4"],"text":"first\n\nsecond"}]' ] || { cat "$RUN"; return 1; }
 }
+
+# accept-validation: a project with a config, a code repository and a tasks repository, the task
+# inside it with its Run.json started.
+accept_setup() {
+  PROJ="$BATS_TEST_TMPDIR/proj"
+  TASK="$PROJ/Tasks/ACTIVE/001-x"
+  RUN="$TASK/Run.json"
+  mkdir -p "$TASK"
+  printf '## Paths\n\n- External packages: /Packages/*\n' >"$PROJ/CLAUDE-spine-toolkit.md"
+  printf 'Packages/\nTasks/\n' >"$PROJ/.gitignore"
+  repo "$PROJ" .gitignore
+  # Committed, so the code repository is clean at the consent.
+  git -C "$PROJ" add CLAUDE-spine-toolkit.md
+  git -C "$PROJ" -c user.name=t -c user.email=t@t commit -qm config
+  repo "$PROJ/Tasks" tasks.txt
+  "$RF" init "$TASK" --request run --range '[]'
+}
+
+repo() { git -C "$1" init -q -b main; commit "$1" "$2"; }
+
+commit() { # $1 repository, $2 file inside it: one commit that touches only that file
+  echo "$2 $RANDOM" >>"$1/$2"
+  git -C "$1" add -- "$2"
+  git -C "$1" -c user.name=t -c user.email=t@t commit -qm "$2"
+}
+
+F='[{"repository": ".", "module": "Core", "test": "CoreTests/testClock", "entry": "KF-5", "message": "the commit removes it"}]'
+W='{"repository": ".", "module": "Core", "how": "HostRunner", "why": "it has a window"}'
+accepted() { "$RF" contract "$TASK" | python3 -c 'import json,sys; a=json.load(sys.stdin).get("validation_accepted"); print("none" if a is None else "%d %d" % (len(a["failures"]), len(a["rerun"])))'; }
+
+@test "a consent reaches the contract, and a code commit drops the failure but not the way" {
+  accept_setup
+  [ "$(accepted)" = none ]
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  [ "$(accepted)" = '1 1' ]
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  [ "$(accepted)" = '1 1' ] || { echo "a repeat was added twice"; return 1; }
+  commit "$PROJ/Tasks" doc.md
+  [ "$(accepted)" = '1 1' ] || { echo "a documents commit dropped the consent"; return 1; }
+  commit "$PROJ" code.txt
+  [ "$(accepted)" = '0 1' ]
+}
+
+@test "a documents commit in a tasks folder of the code repository keeps the consent" {
+  accept_setup
+  rm -rf "$PROJ/Tasks/.git"
+  printf 'Packages/\n' >"$PROJ/.gitignore"
+  git -C "$PROJ" -c user.name=t -c user.email=t@t commit -qm track .gitignore
+  "$RF" accept-validation "$TASK" --failures "$F"
+  commit "$PROJ" Tasks/doc.md
+  [ "$(accepted)" = '1 0' ]
+}
+
+@test "an uncommitted edit made after the consent, or a rewritten history, drops the failure" {
+  accept_setup
+  "$RF" accept-validation "$TASK" --failures "$F"
+  echo x >>"$PROJ/.gitignore"; [ "$(accepted)" = none ]
+  git -C "$PROJ" checkout -q -- .gitignore; [ "$(accepted)" = '1 0' ]
+  git -C "$PROJ" -c user.name=t -c user.email=t@t commit -q --amend -m other; [ "$(accepted)" = none ]
+  "$RF" accept-validation "$TASK" --rerun "$W"
+  [ "$(accepted)" = '0 1' ] || { echo "the way went with the failure"; return 1; }
+}
+
+@test "a repository gone drops the failure and leaves exit 0" {
+  accept_setup
+  mkdir -p "$PROJ/Packages/Core"
+  repo "$PROJ/Packages/Core" core.txt
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  [ "$(accepted)" = '1 1' ]
+  rm -rf "$PROJ/Packages/Core"
+  run "$RF" contract "$TASK"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(accepted)" = '0 1' ]
+}
+
+@test "contract and show print the consent after the gates, without where it was given" {
+  accept_setup
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  want='{"directives": [], "decisions": [], "gates": [], "validation_accepted": {"failures": '"$F"', "rerun": ['"$W"']}'
+  run "$RF" contract "$TASK"
+  [ "$output" = "$want}" ] || { echo "$output"; return 1; }
+  run "$RF" show "$TASK"
+  [[ "$output" == "$want, \"run_settings\": "* ]] || { echo "$output"; return 1; }
+  run "$RF" contract "$TASK" --directives-from "$BATS_TEST_TMPDIR/no-epic"
+  [ "$output" = "$want}" ] || { echo "$output"; return 1; }
+}
+
+@test "a new consent replaces the one of the same test, and a new way the one of the same module" {
+  accept_setup
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  "$RF" accept-validation "$TASK" --failures "${F/KF-5/KF-6}" --rerun "${W/HostRunner/Other}"
+  [ "$(jv "$RUN" '[[x["entry"] for x in d["accepted"]["failures"]],[x["how"] for x in d["accepted"]["rerun"]]]')" \
+    = '[["KF-6"],["Other"]]' ] || { cat "$RUN"; return 1; }
+  "$RF" accept-validation "$TASK" --failures "${F/testClock/testDate}" --rerun "${W/Core/UI}"
+  [ "$(accepted)" = '2 2' ]
+}
+
+@test "a consent survives init, set-range and add-gate over the live file" {
+  accept_setup
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  "$RF" init "$TASK" --request again --range '[]'
+  "$RF" set-range "$TASK" --range '["Validation"]'
+  gate 'ask me before push'
+  [ "$(accepted)" = '1 1' ]
+}
+
+@test "accept-validation refuses nothing to accept, another shape and a missing file" {
+  accept_setup
+  for a in '' '--failures {}' '--rerun []' '--failures nojson' '--failures []' '--failures [{}]' '--rerun {}'; do
+    run "$RF" accept-validation "$TASK" $a
+    [ "$status" -eq 2 ] || { echo "accepted: '$a'"; return 1; }
+  done
+  run "$RF" accept-validation "$TASK" --rerun "${W/HostRunner/}"
+  [ "$status" -eq 2 ] || { echo "an empty string was accepted"; return 1; }
+  "$RF" delete "$TASK"
+  run "$RF" accept-validation "$TASK" --rerun "$W"
+  [ "$status" -eq 2 ] && [ ! -e "$RUN" ]
+}
+
+@test "accept-validation is exit 2 and writes nothing when the repositories cannot be read" {
+  accept_setup
+  rm "$PROJ/CLAUDE-spine-toolkit.md"
+  before="$(cat "$RUN")"
+  run "$RF" accept-validation "$TASK" --failures "$F"
+  [ "$status" -eq 2 ] && [ "$(cat "$RUN")" = "$before" ]
+}
+
+@test "an accepted of another shape is unreadable" {
+  for a in '[]' '{"failures": {}}' '{"rerun": [{"module": "Core"}]}' \
+    '{"failures": '"$F"'}'; do
+    printf '{"accepted": %s}' "$a" >"$RUN"
+    run "$RF" contract "$TASK"
+    [ "$status" -eq 2 ] && [[ "$output" == *unreadable* ]] || { echo "read: $a: $output"; return 1; }
+  done
+}
