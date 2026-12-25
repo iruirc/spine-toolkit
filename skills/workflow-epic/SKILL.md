@@ -232,7 +232,7 @@ In push mode, pauses between the inner stages of a step are the responsibility o
 
 ## 4. Auto mode
 
-No pauses. Steps in Execute run sequentially one after another; the only interruption is when a step returns `status=error` or `status=cancelled`. Per-step commits are created autonomously by each step's inner workflow-* (no user prompt). The only commit that always requires confirmation regardless of mode is a flow-level wrap commit (squash, merge, push) the orchestrator may initiate after Done — that confirmation is the orchestrator's responsibility, not workflow-epic's.
+No pauses. One exception: a plan that still waits for an answer stops the run after Plan, at gate `questions-waiting`, as the Plan stage above says. Steps in Execute run sequentially one after another; the only interruption is when a step returns `status=error` or `status=cancelled`. Per-step commits are created autonomously by each step's inner workflow-* (no user prompt). The only commit that always requires confirmation regardless of mode is a flow-level wrap commit (squash, merge, push) the orchestrator may initiate after Done — that confirmation is the orchestrator's responsibility, not workflow-epic's.
 
 On the decomposition branch the orchestrator still checks the steps' anchors between Plan and Execute — `scripts/lint-step-anchors.sh` — and sends a step back to the architect once. It is a check, not a pause, so it runs in `auto` as well.
 

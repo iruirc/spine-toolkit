@@ -25,9 +25,10 @@
 # Usage: scripts/open-questions.sh assumed <task dir>
 # Prints {assumed, open}. assumed: {id, question, decision, decided_by} of every id whose last entry
 # in the task's Questions.md is an agent's, in log order. open: the open records of its Research.md,
-# Reproduce.md and Plan.md, those that exist, one per id, Plan.md's kept; an id whose last log entry
-# holds a decision that is not a deferral is left out, and so is one with no decision in the log that
-# [RESOLVED] or [DEFERRED] closes in one of the three. Exit 0; 2: usage, no such folder.
+# Reproduce.md and Plan.md, those that exist, one per id, Plan.md's kept, and with them the items
+# marked [DEFERRED] whose last log entry is a deferral. An id whose last log entry holds a decision
+# that is not a deferral is left out, and so is one with no decision in the log that [RESOLVED] or
+# [DEFERRED] closes in one of the three. Exit 0; 2: usage, no such folder.
 #
 # Usage: scripts/open-questions.sh assume --log <Questions.md> --stage <stage>
 #          [--only <id>,<id> | --pick <id>:<n>] <artifact>…
@@ -98,7 +99,7 @@ import json, os, sys
 # No bytecode: a python without a cache prefix would otherwise leave scripts/lib/__pycache__.
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
-from open_questions import PUT_OFF, closing_mark, collect, item_id, items, owner_mark, waits
+from open_questions import PUT_OFF, closing_mark, collect, item_id, items, owner_mark, record, waits, written_id
 from question_log import by_agent, last_entries
 
 mode, log_path, entries = sys.argv[2], sys.argv[3], {}
@@ -136,13 +137,18 @@ if mode == "assumed":
         with open(path, encoding="utf-8") as f:
             lines = f.readlines()
         for i in items(path, lines, []):
-            marks.setdefault(item_id(i["head"]), []).append(closing_mark(i["head"]))
-        for r in collect(path, lines)[0]:
-            del r["line"]
-            key = item_id(r["id"])
+            key, mark = item_id(i["head"]), closing_mark(i["head"])
+            marks.setdefault(key, []).append(mark)
             decision = logged.get(key, {}).get("decision")
-            if not decision or PUT_OFF.match(decision):
-                left[key or r["id"]] = r
+            put_off = bool(decision and PUT_OFF.match(decision))
+            # A question put off has no answer yet, whether its item carries the mark or not.
+            if not (put_off if mark == "DEFERRED" else mark is None and (put_off or not decision)):
+                continue
+            r = record(i)
+            del r["line"]
+            if mark:
+                r["id"] = written_id(i["head"])
+            left[key or r["id"]] = r
     left = [r for key, r in left.items()
             if logged.get(key, {}).get("decision") or not (key in marks and owner_mark(marks[key]))]
     assumed = [dict(id=written, **e) for written, e in entries.values() if by_agent(e)]

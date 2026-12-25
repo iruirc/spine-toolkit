@@ -705,7 +705,7 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
     rest="${rest#*"$t"}"
   done
   ten="$(grep '^10\. \*\*' "$S")"
-  has "$ten" 'checked before every other item' 'item 1' '`replan`' 'code stage' 'step 6.5' '`continue`'
+  has "$ten" 'checked before every other item' 'item 1' '`replan`' 'code stage' 'step 6.5' '`continue`' 'With no `Plan.md` this item does not fire and the script is not run.'
 }
 
 @test "a changed decision goes on as an ordinary continue, and never into Run.json" {
@@ -730,7 +730,8 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   [ -n "$p" ] || { echo "no paragraph"; return 1; }
   has "$p" 'FEATURE, BUG, REFACTOR, TEST and EPIC' 'open-questions.sh assumed <task dir>' 'the only source' '`<name>.step`' "the step's id" \
     '`<id> <question> → <decision>`' '`Questions.md`' '`<id> <question>`' 'An empty list prints nothing' \
-    'at every `progress` value, `quiet` included' 'stopped midway' 'before the first question' '`assumed_decisions` alone'
+    'at every `progress` value, `quiet` included' 'stopped midway' 'before the first question' '`assumed_decisions` alone' \
+    'leaves out the questions the stop is about to ask' 'with none remaining it is not shown' 'the ones put off included' 'a closing mark'
   for lang in en ru; do
     for k in assumed_decisions questions_left_open; do has "$(key "$lang" "$k")" '{lines}'; done
     has "$(key "$lang" assumed_decisions)" '`Questions.md`'

@@ -376,9 +376,10 @@ about what you want. In `manual` you answer them between the stages. In `auto` t
   asks you, then goes on. When nothing in the plan needs the answer, the run does not stop and the question stays
   open.
 
-The final report lists the decisions taken without you and the questions left without an answer. `Done.md` keeps
-the decisions under `## Decided without the owner` and the open questions under `## What is left and risks`. If
-you go on in `manual`, every stop shows the decisions again before it asks you anything.
+The final report lists the decisions taken without you and the questions left without an answer, the ones you
+put off included. `Done.md` keeps the decisions under `## Decided without the owner` and the open questions
+under `## What is left and risks`. If you go on in `manual`, every stop shows the decisions again before it asks
+you anything.
 
 To change a decision, say so in your own words, at any stop or when you start the task again: "Q3: keep both
 formats". Your answer is recorded over the agent's, and the plan is revised for it. Code that is already written

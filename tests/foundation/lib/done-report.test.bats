@@ -105,6 +105,32 @@ done_brief() {
   done
 }
 
+@test "Done.md in the prescribed form of a decision and of an open question passes the lint" {
+  s="$(awk '/^## Done\.md/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-documents/SKILL.md")"
+  decided="$(grep -E '^4\. ' <<<"$s")" open="$(grep -E '^3\. ' <<<"$s")"
+  for t in '`- <id>. <question> → <decision>`' '`- <step id> (<id>). <question> → <decision>`'; do
+    grep -qF -- "$t" <<<"$decided" || { echo "a decision has another form than $t"; return 1; }
+  done
+  for t in 'the id with a period' '`<step id> (<id>).`'; do
+    grep -qF -- "$t" <<<"$open" || { echo "an open question lacks: $t"; return 1; }
+  done
+  cat >"$BATS_TEST_TMPDIR/Done.md" <<'MD'
+# Done
+
+## What is left and risks
+
+- Q2. How long is an abandoned cart kept? Until this is decided a shopper may lose the cart.
+- 1.step (Q3). How long is an abandoned cart kept? Until this is decided a shopper may lose the cart.
+
+## Decided without the owner
+
+- Q1. Which store keeps the cart after sign-out? → the server copy ([Questions.md](Questions.md))
+- address-form.step (Q4). Which store keeps the address? → the server copy ([Questions.md](address-form.step/Questions.md))
+MD
+  run "$ROOT/scripts/lint-artifact-readability.sh" "$BATS_TEST_TMPDIR/Done.md"
+  [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
 @test "task-documents: where the decisions taken without the owner stand in Done.md" {
   s="$(awk '/^## Done\.md/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-documents/SKILL.md")"
   got="$(grep -E '^[0-9]+\. `## ' <<<"$s" | grep -A1 '`## What is left and risks`' | tail -n 1)"

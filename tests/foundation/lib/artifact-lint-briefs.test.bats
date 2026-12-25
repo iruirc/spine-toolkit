@@ -121,7 +121,7 @@ auto_contract() {
              "whoever the question's line names" 'never write the [ASSUMED] mark or the log entry by hand' \
              'the logged decision stands' 'the script cannot read' 'different options' 'never gets a new number' \
              'Settle every conflict it prints before step 2' 'repeat the command that printed it' 'read <id> and <n> again from the item as it now stands' 'the option the plan is written for' \
-             'or only Questions.md holds it: write the plan for the logged option' \
+             'Only --pick with a reason changes an earlier decision of an agent' \
              'with anything else there the question stays open' 'mark the question [RESOLVED] in every document that holds it'; do
       grep -qF -- "$t" <<<"${V[0]}" || { echo "profile-$p auto: the Plan brief does not carry: $t"; return 1; }
     done
@@ -131,6 +131,26 @@ auto_contract() {
         if grep -qF -- "$t" <<<"${V[0]}"; then echo "profile-$p [$m]: the Plan brief carries $t"; return 1; fi
       done
     done
+  done
+}
+
+@test "a decision an agent took earlier stands in either mode, and the rule is said once" {
+  for p in feature bug refactor test epic; do
+    for m in '"mode": "auto",' '"mode": "manual",' ''; do
+      rp "$p" "$(auto_contract "$m" Plan)" '{}' "o.calls.find((c) => c.label === 'plan').prompt"
+      [ "$(count 'or only Questions.md holds it: write the plan for the logged option' <<<"${V[0]}")" -eq 1 ] || { echo "profile-$p [$m]: the rule is not there exactly once"; return 1; }
+    done
+  done
+  s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
+  rule='or only `Questions.md` holds it: the plan is written for the logged option'
+  [ "$(count "$rule" <<<"$s")" -eq 1 ] || { echo "task-documents: the rule is not there exactly once"; return 1; }
+  if grep -F '`auto` Plan decides' <<<"$s" | grep -qF "$rule"; then echo "task-documents: the rule is for auto only"; return 1; fi
+}
+
+@test "the auto section of the workflow skills names the stop after Plan, in one wording" {
+  want='One exception: a plan that still waits for an answer stops the run after Plan, at gate `questions-waiting`, as the Plan stage above says.'
+  for p in feature bug refactor test epic; do
+    awk '/^## 4\. Auto mode/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/workflow-$p/SKILL.md" | grep -qF -- "$want" || { echo "workflow-$p"; return 1; }
   done
 }
 
@@ -158,7 +178,7 @@ auto_contract() {
            'never guess' 'open-questions.sh waits' '`replan`' '`waiting_questions`' '`[ASSUMED]`' 'the logged decision stands' \
            'the script cannot read' 'different options' 'never gets a new number' \
            'Every conflict it prints is settled before step 2' 'repeat the command that printed it' 'read `<id>` and `<n>` again from the item as it now stands' 'the option the plan is written for' \
-           'or only `Questions.md` holds it: the plan is written for the logged option' \
+           'Only `--pick` with a reason changes an earlier decision of an agent' \
            'with anything else there the question stays open' 'marked `[RESOLVED]` in every document that holds it'; do
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done

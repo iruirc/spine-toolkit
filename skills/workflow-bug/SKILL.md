@@ -224,7 +224,7 @@ If the active host has no structured question tool, the orchestrator uses a text
 
 ## 4. Auto mode
 
-No pauses between stages. Workflow-bug runs the stages sequentially within `stage_scope` and returns the final result to the orchestrator in a single output.
+No pauses between stages. One exception: a plan that still waits for an answer stops the run after Plan, at gate `questions-waiting`, as the Plan stage above says. Workflow-bug runs the stages sequentially within `stage_scope` and returns the final result to the orchestrator in a single output.
 
 **Per-phase commits inside the Fix stage are autonomous** — created without a user prompt, in both manual and auto modes. The only commit that always requires confirmation regardless of mode is a flow-level wrap commit (squash, merge, push) when the orchestrator initiates one. That confirmation is the orchestrator's responsibility, not workflow-bug's.
 

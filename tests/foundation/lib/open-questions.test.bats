@@ -935,6 +935,34 @@ MD
   done
 }
 
+@test "a question marked put off is open when the log's last word on it is a deferral" {
+  local d="$BATS_TEST_TMPDIR" out
+  printf '## Open Questions\n\n- [DEFERRED] Q1. which store?\n  - A (recommended)\n  - B\n- **Q2** [DEFERRED]: which key?\n- [DEFERRED] which icon?\n' >"$d/Plan.md"
+  # No log, then a log that does not name them: the mark alone closes them.
+  out="$(ids "$d")"; [ "$out" = '|' ] || { echo "no log: $out"; return 1; }
+  printf '## Open Questions Log\n\n- [Plan] Q9 — **Question:** a?\n  **Decision:** b\n  **Decided by:** owner, 2026-12-26\n' >"$d/Questions.md"
+  out="$(ids "$d")"; [ "$out" = '|' ] || { echo "no entry: $out"; return 1; }
+  # The last entry of each is a deferral.
+  cat >>"$d/Questions.md" <<'MD'
+- [Plan] Q1 — **Question:** which store?
+  **Decision:** A
+  **Decided by:** agent (Plan, auto), 2026-12-26
+- [Plan] Q1 — **Question:** which store?
+  **Decision:** deferred
+  **Decided by:** owner, 2026-12-27
+- [Plan] Q2 — DEFERRED until the release
+MD
+  out="$(ids "$d")"; [ "$out" = '| Q1 Q2' ] || { echo "deferral: $out"; return 1; }
+  # Once per id, the record of Plan.md kept, whole.
+  printf '## Open Questions\n\n- Q1. which store?\n' >"$d/Research.md"
+  out="$("$OQ" assumed "$d" | python3 -c 'import json,sys; print([(r["id"], r["artifact"].rsplit("/",1)[1], r["recommended"], len(r["options"])) for r in json.load(sys.stdin)["open"] if r["id"] == "Q1"])')"
+  [ "$out" = "[('Q1', 'Plan.md', 'A', 2)]" ] || { echo "$out"; return 1; }
+  rm "$d/Research.md"
+  # A later decision closes it, the mark still on the item.
+  printf '%s\n' '- [Plan] Q1 — **Question:** which store?' '  **Decision:** B' '  **Decided by:** owner, 2026-12-28' >>"$d/Questions.md"
+  out="$(ids "$d")"; [ "$out" = '| Q2' ] || { echo "decision: $out"; return 1; }
+}
+
 auto_plan() {
   cat >"$BATS_TEST_TMPDIR/Plan.md" <<'MD'
 ### Open Questions
