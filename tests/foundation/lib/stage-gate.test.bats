@@ -36,7 +36,10 @@ key_body() {   # <file> <key>
   done
   at() { awk -v s="$1" '{i=index($0,s); if(i){print NR*100000+i; exit}}' <<<"$block"; }
   c="$(at '`stage_done_option_continue`')"; k="$(at '`known_failures_add_flaky`')"; s="$(at '`stage_done_option_stop`')"
-  [ "$c" -lt "$k" ] && [ "$k" -lt "$s" ] || { echo "options out of order: continue=$c flaky=$k stop=$s"; return 1; }
+  r="$(at '**After Validation: the owner can agree and repeat.**')"
+  [ -n "$r" ] || { echo "Manual does not name the repeat of Validation"; return 1; }
+  [ "$r" -lt "$c" ] && [ "$c" -lt "$k" ] && [ "$k" -lt "$s" ] \
+    || { echo "options out of order: repeat=$r continue=$c flaky=$k stop=$s"; return 1; }
 }
 
 @test "Manual holds the four rules" {

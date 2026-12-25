@@ -493,11 +493,23 @@ Review fixes {n}: остались неисправленные находки: 
 ## info_round_no_code
 Раунд R{n} не тронул код: пропущено — {skipped}. Полную проверку можно вернуть через redo Validation.
 
+## validation_repeat_info
+Validation не прошла, но эти падения не доказывают ошибку в коде задачи: {failures}. {reason}
+
+## validation_repeat_accept
+Принять {entries} в этой задаче и повторить Validation
+
+## validation_repeat_rerun
+Повторить Validation: {how}
+
+## validation_repeat_both
+Принять {entries} и повторить Validation: {how}
+
 ## round_validation_failed_info
 Validation после раунда R{n} не прошла: {failures}. Чтобы задать свой способ, выбери «Стоп» и набери переделку фазы R{n} с этим способом.
 
 ## round_validation_failed_prompt
-Раунд R{n} сломал тесты задачи. Что дальше?
+Validation после раунда R{n} не прошла. Что дальше?
 
 ## round_validation_failed_redo
 Переделать R{n} по этим падениям

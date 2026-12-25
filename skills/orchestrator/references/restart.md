@@ -147,7 +147,7 @@ nothing moves, and no document is named. `info_restart_ask_again` of step 1 is p
   again and the plan has to match the `Review.md` that stands.
 - **One phase**, `start_phase` its id. The count is `reset <task dir>/Plan.md --phase <id> --dry-run`, the question is
   `redo_phase_confirm` with `{phase}` that id, and the reset is `reset <task dir>/Plan.md --phase <id>`. For `R<n>`
-  while State Detection item 8 holds for it, the action is `fix-review` (the trigger table), with that round's own
+  while State Detection item 8 or 11 holds for it, the action is `fix-review` (the trigger table), with that round's own
   backup: it takes none of these steps and resets nothing.
 - **EPIC's Execute**, a step named or not. There is no count and no reset: an epic's steps do not change. The question
   is `redo_epic_confirm`, `{stage}` followed by the step's id when one is named, and `restart_epic_note` follows it.

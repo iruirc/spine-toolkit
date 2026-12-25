@@ -58,9 +58,11 @@ and the validators only read it. In `auto` the registry does not change: what Va
 in `Validation.md` and in the run's report.
 
 - **Adding.** After `PASSED_WITH_FLAKES`, the orchestrator offers to add the failures outside the
-  task whose outcome is `flaky` as `flaky` entries. After `FAILED` where every failure is outside the
-  task with outcome `red`, it offers to add them as `permanent` and repeat Validation, which runs
-  only the failed modules again and carries the rest. A `red` failure that matched a `flaky` entry
+  task whose outcome is `flaky` as `flaky` entries. After `FAILED` where every failure that made it so
+  is outside the task with outcome `red`, it offers to add them as `permanent` and repeat Validation,
+  which runs only the failed modules again and carries the rest; a `known` or `accepted` failure inside
+  the task may stand beside them. The owner's consent to a failure inside the task adds nothing here:
+  it holds for that task alone. A `red` failure that matched a `flaky` entry
   replaces it: the `flaky` entry moves to `## Removed` and the `permanent` one is added, so no two
   entries match the same repository, module and test.
 - **Removing.** Only by observation. A test of a `permanent` entry that passed in an ordinary run, not

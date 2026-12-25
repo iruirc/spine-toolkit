@@ -493,11 +493,23 @@ Review fixes {n} left findings unfixed: {findings}
 ## info_round_no_code
 Round R{n} touched no code; skipped {skipped}. To run the full check, use redo Validation.
 
+## validation_repeat_info
+Validation did not pass, but these failures say nothing certain about the task's code: {failures}. {reason}
+
+## validation_repeat_accept
+Accept {entries} in this task and repeat Validation
+
+## validation_repeat_rerun
+Repeat Validation: {how}
+
+## validation_repeat_both
+Accept {entries} and repeat Validation: {how}
+
 ## round_validation_failed_info
 Validation after round R{n} did not pass: {failures}. For a way of your own, pick Stop and type a redo of phase R{n} with that way.
 
 ## round_validation_failed_prompt
-Round R{n} broke the task's tests. What next?
+Validation after round R{n} did not pass. What next?
 
 ## round_validation_failed_redo
 Redo R{n} with these failures

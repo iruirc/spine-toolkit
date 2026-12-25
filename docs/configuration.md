@@ -213,10 +213,17 @@ and the only failures were flaky tests outside the task, each green on a separat
 goes on as after `PASSED`, and its notes say `Validation passed with <n> flake(s) outside the task.`
 An entry is added and removed only on the owner's word, in `manual`, after Validation. After
 `PASSED_WITH_FLAKES` the orchestrator offers to add the flaky failures as `flaky` entries. After a
-`FAILED` whose every failure is outside the task, it offers to add them as `permanent` and run
+`FAILED` that only failures outside the task caused, it offers to add them as `permanent` and run
 Validation again. When the test of a `permanent` entry passes, it offers to move the entry to
 `## Removed`. Consent writes the row, logs the decision in the task's `Questions.md` and commits the
 registry on its own. In `auto` the registry does not change.
+
+An entry can also explain a failure inside the task, when its quoted message is in the failure's. A
+`permanent` one then needs a green run of the failed classes where `Passes where` says. A `flaky` one
+whose retry is green needs the owner's word: Validation ends `FAILED`, and in `manual` the first option
+of the window after it accepts the failure in this task and repeats Validation. The same option can
+offer to run a red module another way. The consent is not written into the registry, and an accepted
+failure is asked about again once the code changes.
 
 `Scene data` names the project's document of the generators and presets in the build that give a
 manual-check scene its data, and of how the screen names them (`skills/manual-checks`). It is written

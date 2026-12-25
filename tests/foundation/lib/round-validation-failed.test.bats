@@ -1,8 +1,11 @@
 #!/usr/bin/env bats
-# A fix round whose own commit fails Validation inside the task gets a stop of its own in manual:
-# redo the round with those failures, revert the round and leave its findings, or stop. The round
-# backs up Validation.md, so the copy that stood before it is there for the revert to put back.
-# These hold the orchestrator to it.
+# changed: sweep skills conventions workflows
+# A fix round whose Validation fails inside the task gets a stop of its own in manual: redo the round
+# with those failures, revert the round and leave its findings, or stop. The round backs up
+# Validation.md, so the copy that stood before it is there for the revert to put back. Where the
+# owner's consent can cover every cause of the FAILED, that stop and the one after a plain Validation
+# open with one more option, which records the consent and repeats Validation. These hold the
+# orchestrator to both.
 
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
@@ -17,6 +20,7 @@ key() { awk -v h="## $2" '$0==h{f=1;next} f&&/^## /{exit} f' "$L/$1.md"; }
 # A bold-titled paragraph of Gating, up to the next line that opens with a bold title.
 para() { section "$S" 'Gating' | awk -v h="$1" 'index($0,h)==1{f=1;print;next} f&&/^\*\*/{exit} f'; }
 
+REPEAT='**After Validation: the owner can agree and repeat.**'
 KEYS="round_validation_failed_info round_validation_failed_prompt round_validation_failed_redo
 round_validation_failed_revert round_validation_failed_stop round_revert_dirty round_revert_conflict info_round_reverted round_revert_rollback_failed"
 
@@ -34,8 +38,8 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
 
 @test "a round's FAILED inside the task goes to its own stop" {
   d="$(section "$S" 'Gating' | grep -F -- '- **A fix round runs as one dispatch.**')"
-  grep -qF '**After Validation: a fix round broke it.**' <<<"$d" || { echo "the one-dispatch item does not name the stop"; return 1; }
-  p="$(para '**After Validation: a fix round broke it.**')"
+  grep -qF '**After Validation: a fix round did not pass.**' <<<"$d" || { echo "the one-dispatch item does not name the stop"; return 1; }
+  p="$(para '**After Validation: a fix round did not pass.**')"
   [ -n "$p" ] || { echo "no paragraph"; return 1; }
   for f in round_validation_failed_info round_validation_failed_prompt round_validation_failed_redo \
            round_validation_failed_revert round_validation_failed_stop 'round-revert.sh" check' \
@@ -45,13 +49,14 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
            'line 1 of `<task dir>/Review.md`'; do
     grep -qF -- "$f" <<<"$p" || { echo "the stop lost: $f"; return 1; }
   done
-  # The paragraph sits right after the stop for failures outside the task.
-  section "$S" 'Gating' | grep -E '^\*\*After Validation: ' | head -2 | tail -1 | grep -qF 'a fix round broke it.' \
-    || { echo "the stop does not follow After Validation: failures outside the task."; return 1; }
+  # The three paragraphs after Validation stand in this order.
+  order="$(section "$S" 'Gating' | grep -oE '^\*\*After Validation: [^*]*\*\*' | tr '\n' ' ')"
+  [ "$order" = "**After Validation: failures outside the task.** $REPEAT **After Validation: a fix round did not pass.** " ] \
+    || { echo "the paragraphs after Validation: $order"; return 1; }
 }
 
 @test "the stop offers no numbered options and no line to copy" {
-  grep -qF 'no numbers and no line to copy' <<<"$(para '**After Validation: a fix round broke it.**')" \
+  grep -qF 'no numbers and no line to copy' <<<"$(para '**After Validation: a fix round did not pass.**')" \
     || { echo "the paragraph does not say it"; return 1; }
   for l in en ru; do
     t="$(key "$l" round_validation_failed_info)"
@@ -64,7 +69,7 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
   i="$(section "$S" 'State Detection' | grep -F '**A round whose Validation failed.**')"
   [ -n "$i" ] || { echo "no State Detection item"; return 1; }
   for f in '[VALIDATION_STATUS] = FAILED' 'is ticked or already carries a line that starts with `→` or `⏭️`' '⏸️' \
-           '**After Validation: a fix round broke it.**' 'verification checkboxes' 'does not show it again'; do
+           '**After Validation: a fix round did not pass.**' 'verification checkboxes' 'does not show it again'; do
     grep -qF -- "$f" <<<"$i" || { echo "State Detection item lost: $f"; return 1; }
   done
   # Item 6 takes only a finding the owner has not decided on: one a go-on marked is not its.
@@ -75,7 +80,7 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
 }
 
 @test "the revert leaves alone the findings an earlier stop already decided" {
-  p="$(para '**After Validation: a fix round broke it.**')"
+  p="$(para '**After Validation: a fix round did not pass.**')"
   for f in 'every finding item the round ticked is unticked' \
            'An item that already carries a line starting with `→` or `⏭️` stays as it is' \
            'apply` repeats the check' 'go the way of step 1' \
@@ -109,4 +114,109 @@ round_validation_failed_revert round_validation_failed_stop round_revert_dirty r
            'otherwise `single` (at the phase level)'; do
     grep -qF -- "$f" <<<"$r" || { echo "trigger row lost: $f"; return 1; }
   done
+}
+
+# ── the owner agrees and Validation is repeated ─────────────────────────────
+
+# holds <text> <what it is> <fixed string>…: every string is in the text.
+holds() {
+  local text="$1" what="$2" f; shift 2
+  [ -n "$text" ] || { echo "$what: not found"; return 1; }
+  for f in "$@"; do grep -qF -- "$f" <<<"$text" || { echo "$what lost: $f"; return 1; }; done
+}
+
+@test "the four repeat keys are in both locales with the same placeholders" {
+  while read -r k want; do
+    for l in en ru; do
+      got="$(key "$l" "$k" | grep -o '{[a-z_]*}' | sort -u | tr '\n' ' ')"
+      [ "$got" = "$want " ] || { echo "$l: $k has '$got', not '$want'"; return 1; }
+    done
+  done <<'KEYS'
+validation_repeat_info {failures} {reason}
+validation_repeat_accept {entries}
+validation_repeat_rerun {how}
+validation_repeat_both {entries} {how}
+KEYS
+}
+
+@test "the round's question does not say that the round broke the tests" {
+  ! key en round_validation_failed_prompt | grep -qiF 'broke' || { echo "en: the question still blames the round"; return 1; }
+  ! key ru round_validation_failed_prompt | grep -qF "$(unescape '\u0441\u043b\u043e\u043c\u0430\u043b')" \
+    || { echo "ru: the question still blames the round"; return 1; }
+  for l in en ru; do
+    holds "$(key "$l" round_validation_failed_prompt)" "$l: the question" 'R{n}' 'Validation' || return 1
+  done
+}
+
+@test "the old name of the round's stop is nowhere, nor is the claim it made" {
+  hits="$(cd "$ROOT" && grep -rnF -e 'a fix round broke' -e 'broke what the task' skills conventions workflows workflow-src || true)"
+  [ -z "$hits" ] || { echo "$hits" | cut -c1-200; return 1; }
+  p="$(para '**After Validation: a fix round did not pass.**')"
+  holds "$p" "the revert's message" 'that Validation did not pass after it' || return 1
+  ! grep -qF 'it broke the tests' <<<"$p" || { echo "the revert's message still says the change broke the tests"; return 1; }
+}
+
+@test "the repeat is offered only in manual and only when a consent covers the whole FAILED" {
+  p="$(para "$REPEAT")"
+  holds "$p" 'the paragraph' '`manual`' '`validation_status` is `FAILED`' '`repeatable`' '`known_inside`' '`rerun_with`' \
+    '`validation_repeat_info`' '`validation_repeat_accept`' '`validation_repeat_rerun`' '`validation_repeat_both`' \
+    '`auq_stage_recovery_recommended_suffix`' '`[FAILED_COMMIT]`' '**Rerun with:**' '## Known inside the task' \
+    'Method B' '`auto`: unchanged' 'never beside `known_failures_add_permanent`' || return 1
+  holds "$(section "$S" 'Gating' | grep -F -- '- **What the orchestrator noticed.**')" 'What the orchestrator noticed' "$REPEAT"
+}
+
+@test "the repeat comes first: four options after a round, before continue in the stage gate" {
+  p="$(para '**After Validation: a fix round did not pass.**')"
+  holds "$p" "the round's window" "$REPEAT" 'four options' || return 1
+  p="$(para "$REPEAT")"
+  holds "$p" 'the paragraph' 'the repeat, `round_validation_failed_redo`, `round_validation_failed_revert`, `round_validation_failed_stop`' || return 1
+  m="$(section "$S" 'Gating' | grep -F -- '**Manual** (default)')"
+  before="${m%%'`stage_done_option_continue`'*}"
+  holds "$before" 'the options of the stage gate before continue' "$REPEAT"
+}
+
+@test "the consent is written into a Run.json that outlives a failed repeat" {
+  p="$(para "$REPEAT")"
+  holds "$p" 'the paragraph' 'run-file.sh init' 'run-file.sh set-range' 'accept-validation' '--failures' '--rerun' \
+    'without `outcome`' 'never a `known` one' "the run's own range" || return 1
+  i="$(awk '{x=index($0,"run-file.sh init"); if(x){print NR*100000+x; exit}}' <<<"$p")"
+  a="$(awk '{x=index($0,"accept-validation <task dir>"); if(x){print NR*100000+x; exit}}' <<<"$p")"
+  [ -n "$a" ] && [ "$i" -lt "$a" ] || { echo "the file is not made before the consent: init=$i accept=$a"; return 1; }
+  d="$(section "$S" "The run's own words" | awk '/^- \*\*Deleted\*\*/{f=1;print;next} f&&/^- /{exit} f' | tr '\n' ' ' | tr -s ' ')"
+  holds "$d" 'Deleted' "$REPEAT" 'until its window is answered'
+}
+
+@test "the repeat is a redo of Validation, up to Review after a round and alone otherwise" {
+  p="$(para "$REPEAT")"
+  holds "$p" 'the paragraph' '_archive/' 'Questions.md' '`action = redo`' '`stage_target = Validation`' \
+    '`stage_scope = forward`, `end_stage: Review`' '`stage_scope = single`' 'the same `n`' 'the registry is not written' || return 1
+  holds "$(para '**After Validation: a fix round did not pass.**')" "the round's stop" 'or the repeat' || return 1
+  holds "$(section "$S" 'Gating' | grep -F -- '- **A fix round runs as one dispatch.**')" 'the one-dispatch item' "$REPEAT"
+}
+
+@test "a known or accepted failure inside the task is no cause of a FAILED" {
+  t='`known` and `accepted` rows of `## Known inside the task`'
+  holds "$(para '**After Validation: a fix round did not pass.**')" "the round's stop" "$t" || return 1
+  holds "$(para '**After Validation: failures outside the task.**' | grep -F 'gets the option `known_failures_add_permanent`')" \
+    'the permanent offer' "$t" 'every failure that made it so' || return 1
+  holds "$(section "$S" 'Gating' | grep -F -- '- **A fix round runs as one dispatch.**')" 'the one-dispatch item' "$t" || return 1
+  holds "$(tr '\n' ' ' <"$ROOT/conventions/known-failures.md" | tr -s ' ')" 'the convention' 'every failure that made it so' \
+    'a `known` or `accepted` failure inside'
+}
+
+@test "a new session shows the window again while no code changed" {
+  # The item with its conditions, up to the next bold paragraph.
+  i="$(section "$S" 'State Detection' | awk 'index($0,"**A failed Validation the owner can repeat.**"){f=1;print;next} f&&/^\*\*/{exit} f')"
+  holds "$i" 'the State Detection item' '`manual`' '`continue`' '[VALIDATION_STATUS] = FAILED' '`[FAILED_COMMIT]`' \
+    '--since failed' 'checked before item 1' 'before item 8' 'item 6' 'R<n>' '`stage_done_prompt`' "$REPEAT" \
+    '**After Validation: a fix round did not pass.**' '--since done' || return 1
+  n="${i%%.*}"
+  holds "$(section "$S" 'State Detection' | grep -F '**A round whose Validation failed.**')" 'item 8' "item $n goes first"
+}
+
+@test "the contract documents the consent and may leave it out" {
+  o="$(section "$S" 'Outbound Contract')"
+  holds "$(grep -E '^`validation_accepted`' <<<"$o")" 'the field' 'run-file.sh contract' 'as `gates` is' 'left out' 'Method B' || return 1
+  holds "$(grep -F '**Invariant:** workflow-* never receives empty fields' <<<"$o")" 'the invariant' '`validation_accepted`' || return 1
+  holds "$(section "$S" "The run's own words" | awk '/^\*\*Every dispatch\.\*\*/{f=1} f&&/^$/{exit} f')" 'Every dispatch' '`validation_accepted`'
 }
