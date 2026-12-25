@@ -902,7 +902,11 @@ Left without an answer:
 The task's `Task.md` already says `[SCALE] = [full]`, so "lite for this run" is not applied and the run goes at `full`. To run it lite, remove that line yourself.
 
 ## warn_setting_form
-`{line}` — this line sets nothing: a setting is read only as `[FIELD] = [value]`, from the start of the line. Correct it as shown.
+`{place}` — this line sets nothing: a setting is read only as `[FIELD] = [value]`, from the start of the line. Replace it with:
+`{fix}`
+
+## warn_setting_form_now
+In force now: `[{field}] = [{value}]`, source: `{source}`.
 
 ## warn_run_setting_refused
 `{line}` — this run's setting was not applied; the task files decide it.

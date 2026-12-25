@@ -2329,10 +2329,23 @@ EOF
   [ "$(form_lines)" -eq 2 ] && grep -qF "$TASK/Task.md:1 [SCALE]" "$ERR" && grep -qF "$TASK/1.step/Task.md:2 [SCALE]" "$ERR" || { cat "$ERR"; return 1; }
 }
 
+@test "the orchestrator prints a resolver key as written and takes the ready line from the script" {
+  section="$(awk '/^\*\*Announcing what the resolver could not use\.\*\*/{on=1} /^\*\*The dispatch line\*\*/{on=0} on' "$ROOT/skills/orchestrator/SKILL.md" | tr '\n' ' ')"
+  for want in "Print the key's text word for word" \
+    'the text between `write ` and ` at the start of the line`' \
+    'warn_setting_form_now' \
+    'Only a line that matches no row'; do
+    [[ "$section" == *"$want"* ]] || { echo "missing: $want"; return 1; }
+  done
+}
+
 @test "the badly formed line has a key in both locales and is in both documents" {
   grep -qF '| `is not in the form the resolver reads, skipped; write …` | any field |' "$ROOT/skills/orchestrator/SKILL.md"
   for l in en ru; do
-    grep -A1 -xF '## warn_setting_form' "$ROOT/skills/orchestrator/locales/$l.md" | grep -qF '`{line}`' || { echo "$l"; return 1; }
+    body="$(awk '/^## /{on=($0=="## warn_setting_form")} on' "$ROOT/skills/orchestrator/locales/$l.md")"
+    [[ "$body" == *'`{place}`'* && "$body" == *'`{fix}`'* && "$body" != *'{line}'* ]] || { echo "$l: $body"; return 1; }
+    body="$(awk '/^## /{on=($0=="## warn_setting_form_now")} on' "$ROOT/skills/orchestrator/locales/$l.md")"
+    [[ "$body" == *'`[{field}] = [{value}]`'* && "$body" == *'`{source}`'* ]] || { echo "$l now: $body"; return 1; }
   done
   grep -qF 'is not in the form the resolver reads' "$ROOT/conventions/task-settings.md"
   grep -qF 'is not in the form the resolver reads' "$ROOT/docs/configuration.md"

@@ -1379,7 +1379,8 @@ change code, not progress, and the opening block only comes out at the dispatch 
 **Announcing what the resolver could not use.** Every such line is shaped `<source>: '<value>'
 <what happened>`, `<source>` being `Task.md [FIELD]` or a config path and the same `[FIELD]`. The source
 says which field, the text after the quotes which key; the pre-split line quotes the field it read
-in place of a value:
+in place of a value. Print the key's text word for word, in full, with only its placeholders filled:
+never retell it, shorten it or fold it into a sentence of your own:
 
 | text after the quotes | source names | key |
 |---|---|---|
@@ -1393,10 +1394,17 @@ in place of a value:
 | `has no fast@<runtime> in [MODEL_TIERS], read as session` | `[MODELS]` | `warn_model_tier_unset` (`{source}`, `{entry}`, `{runtime}`) — only when `{source}` is a `Task.md` or `--set`; from the project config the opening block's model line already reads `fast → session, no fast@<runtime>`, and `setup` explains it: say nothing at task launch |
 | `does not lower … [SCALE] = [full], kept` | `--set scale` | `warn_run_scale_kept` |
 | `not recognized, skipped`, or no quotes and `not a field a run can set, skipped` | `--set <field>` | `warn_run_setting_refused` (`{line}`) |
-| `is not in the form the resolver reads, skipped; write …` | any field | `warn_setting_form` (`{line}`, the whole line); its source is the file's path with the line number, and this row wins over a row of the same field |
+| `is not in the form the resolver reads, skipped; write …` | any field | `warn_setting_form` (`{place}`, `{fix}`), then `warn_setting_form_now`; its source is the file's path with the line number, and this row wins over a row of the same field |
 
-Any other field has no key of its own: say in one sentence which field, which value, and that the
-next source down applied. Each line is announced once per run, whichever call surfaced it — every
+For `warn_setting_form`, `{place}` is the line's `<file>:<line>` and `{fix}` is the text between `write ` and
+` at the start of the line`, copied as it is, a literal `<value>` included: the file's line had no value,
+and the owner picks one. Right after it print `warn_setting_form_now`, what applies instead: `{field}` is
+the field, `{value}` its value and `{source}` its entry in `sources`, both from the `resolve-settings.sh json`
+output of Resolution. Leave `warn_setting_form_now` out when that output has no single value for the field, as
+for `[MODELS]`, `[EFFORT]`, `[LONG_RUN]`, `[BUDGETS]`, `[MODEL_TIERS]` and `[ARTIFACT_CHECK]`.
+
+Only a line that matches no row of the table has no key of its own: say in one sentence which field,
+which value, and that the next source down applied. Each line is announced once per run, whichever call surfaced it — every
 script that reads the resolver forwards only the lines about the fields it asked for, so the same
 typo never arrives twice under two different names.
 
