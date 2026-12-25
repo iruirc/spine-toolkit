@@ -130,6 +130,7 @@ from a question window — an item marked `[RESOLVED]`, with its entry under `##
 `**Decided by:**` names the owner — and that the stage does not reopen such a question. A dispute
 between the two the agent returns in `decision_conflicts`, and the orchestrator shows it as
 `info_decision_conflict` (`skills/orchestrator/SKILL.md` → Progress reporting).
+The rule does not cover an item marked `[ASSUMED]`: an agent decided it, and the owner may still change it.
 An allowed gate is a fact the orchestrator records, as it records `fix_findings`, not a decision of
 the owner's: the orchestrator saw the answer and wrote it into the contract, so it reaches the agent in
 the brief and is not the owner's words.

@@ -4,6 +4,8 @@
 # task-documents skill and the style of artifact-reader, and to run the readability lint once on the
 # file and name what is left. Each brief says it in two sentences, with its own file and section.
 
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/run-profile-read"
+
 setup() {
   ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
   LINT_CMD="Run \"\${core('scripts/lint-artifact-readability.sh')}\" --words-per-sentence \${WPS} \${DIR}/"
@@ -75,7 +77,7 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
 @test "every Plan brief carries the question format and the plan's question rules once" {
   for t in $PLAN_BRIEFS; do
     b="$(stage_brief "${t%%:*}" "${t##*:}")"
-    for v in '${QUESTION_FORMAT}' '${PLAN_QUESTIONS}' '${PLAN_EXISTING}'; do
+    for v in '${QUESTION_FORMAT}' '${PLAN_QUESTIONS}${AUTO_QUESTIONS}' '${PLAN_EXISTING}'; do
       [ "$(count "$v" <<<"$b")" -eq 1 ] || { echo "profile-${t%%:*}.js Plan: $v is not there exactly once"; return 1; }
     done
   done
@@ -103,6 +105,63 @@ sentence_2() { printf '%s%s%s' "$LINT_CMD" "$1.md" "$LINT_TAIL"; }
            'no `Plan.md`' 'written new, every phase ⚪' 'whatever the action' '_archive/'; do
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done
+}
+
+# auto_contract <mode member, trailing comma, or nothing> <start stage>: a run of one stage.
+auto_contract() {
+  printf '{"task_id": "001", "task_dir": "/p/Tasks/ACTIVE/001-x", "tasks_root": "/p/Tasks", "plugin_root": "/core", "lang": "en", %s "agents": {"architect":"a","developer":"d","tester":"t","reviewer":"r","refactorer":"f","validator":"v","security":"s","diagnostics":"g","init":"—"}, "security": "on", "scale": "full", "stage_scope": "single", "start_stage": "%s"}' "$1" "$2"
+}
+
+@test "in auto the Plan brief has the stage decide the open questions and record them, and in no other mode" {
+  for p in feature bug refactor test epic; do
+    rp "$p" "$(auto_contract '"mode": "auto",' Plan)" '{}' "o.calls.find((c) => c.label === 'plan').prompt"
+    for t in '"/core/scripts/open-questions.sh" assume --log /p/Tasks/ACTIVE/001-x/Questions.md --stage Plan' '--pick <id>:<n>' \
+             '"/core/scripts/open-questions.sh" waits /p/Tasks/ACTIVE/001-x/Plan.md --log /p/Tasks/ACTIVE/001-x/Questions.md' \
+             'waiting_questions' 'replan' 'owner <id>' 'conflict <id>' 'deferred <id>' 'left <id>' 'never guess' 'exception to rule 6' \
+             "whoever the question's line names" 'never write the [ASSUMED] mark or the log entry by hand' \
+             'the logged decision stands' 'the script cannot read' 'different options' 'never gets a new number'; do
+      grep -qF -- "$t" <<<"${V[0]}" || { echo "profile-$p auto: the Plan brief does not carry: $t"; return 1; }
+    done
+    for m in '"mode": "manual",' ''; do
+      rp "$p" "$(auto_contract "$m" Plan)" '{}' "o.calls.find((c) => c.label === 'plan').prompt"
+      for t in 'open-questions.sh" assume' '--pick' 'waiting_questions'; do
+        if grep -qF -- "$t" <<<"${V[0]}"; then echo "profile-$p [$m]: the Plan brief carries $t"; return 1; fi
+      done
+    done
+  done
+}
+
+@test "in auto the Diagnose synthesis decides the questions the cause rests on, and no lens does" {
+  for m in '"mode": "auto",' '"mode": "manual",' ''; do
+    rp bug "$(auto_contract "$m" Diagnose)" '{}' "o.calls.find((c) => c.label === 'diagnose:synthesis').prompt" \
+      "o.calls.filter((c) => c.label !== 'diagnose:synthesis').map((c) => c.prompt).join('\n')" "o.calls.length"
+    [ "${V[2]}" -ge 3 ] || { echo "[$m]: ${V[2]} call(s), the lenses did not run"; return 1; }
+    if grep -qF -- 'open-questions.sh" assume' <<<"${V[1]}"; then echo "[$m]: a lens is told to decide"; return 1; fi
+    if [ "$m" = '"mode": "auto",' ]; then
+      for t in '--stage Diagnose --only <ids> /p/Tasks/ACTIVE/001-x/Reproduce.md' '--stage Diagnose --pick <id>:<n>' 'left to Plan' 'never guess'; do
+        grep -qF -- "$t" <<<"${V[0]}" || { echo "the synthesis brief does not carry: $t"; return 1; }
+      done
+    elif grep -qF -- 'open-questions.sh" assume' <<<"${V[0]}"; then
+      echo "[$m]: the synthesis is told to decide"; return 1
+    fi
+  done
+}
+
+@test "the skills carry the auto rules a host without workflow scripts follows by hand" {
+  s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
+  for t in '`auto`' 'open-questions.sh assume' '--stage Plan' '--pick <id>:<n>' '`owner <id>`' '`conflict <id>`' '`deferred <id>`' '`left <id>`' \
+           'never guess' 'open-questions.sh waits' '`replan`' '`waiting_questions`' '`[ASSUMED]`' 'the logged decision stands' \
+           'the script cannot read' 'different options' 'never gets a new number'; do
+    grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
+  done
+  for p in feature bug refactor test epic; do
+    plan="$(grep -F -A14 -e '- **Plan** —' "$ROOT/skills/workflow-$p/SKILL.md")"
+    for t in 'open-questions.sh assume' '`[ASSUMED]`' '`waiting_questions`'; do
+      grep -qF -- "$t" <<<"$plan" || { echo "workflow-$p Plan does not carry: $t"; return 1; }
+    done
+  done
+  diagnose="$(awk '/^- \*\*Diagnose\*\* —/{p=1;print;next} p&&/^- \*\*/{exit} p' "$ROOT/skills/workflow-bug/SKILL.md")"
+  grep -qF -- 'open-questions.sh assume --log <task dir>/Questions.md --stage Diagnose --only <ids>' <<<"$diagnose" || { echo "workflow-bug Diagnose does not decide"; return 1; }
 }
 
 @test "a repeated epic Plan keeps the step folders, returns every step and skips the unneeded one" {

@@ -89,6 +89,7 @@ doc_section() { # $1 = heading text
     grep -qF -- "$l" <<<"$s" || { echo "the entry lacks $l"; return 1; }
   done
   grep -qF 'RESOLVED' <<<"$s" || { echo "the old RESOLVED tail is not ruled out"; return 1; }
+  grep -qE '^  \*\*Decided by:\*\* agent \(Plan, auto\), [0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$s" || { echo "no example of an agent's decision"; return 1; }
 }
 
 @test "Validation.md cites its logs from the task folder and keeps contract fields out of the summary" {
@@ -117,11 +118,14 @@ doc_section() { # $1 = heading text
     || { echo "a writer may settle a question nobody settled"; return 1; }
   grep -qF '"Decided at this step" with no options is a defect' "$SKILL" \
     || { echo "a declared-but-empty decision still reads as one"; return 1; }
+  rule="$(grep -F 'A document decides nothing its source did not.' "$SKILL")"
+  grep -qF 'The one exception' <<<"$rule" && grep -qF '`auto`' <<<"$rule" \
+    || { echo "rule 6 does not name its exception"; return 1; }
 }
 
 @test "the skill stays within its budget and ships no locales" {
   n="$(wc -l <"$SKILL" | tr -d ' ')"
-  [ "$n" -le 210 ] || { echo "the skill runs to $n lines, budget 210"; return 1; }
+  [ "$n" -le 230 ] || { echo "the skill runs to $n lines, budget 230"; return 1; }
   [ ! -d "$ROOT/skills/task-documents/locales" ] || { echo "task-documents must not carry locales/"; return 1; }
 }
 

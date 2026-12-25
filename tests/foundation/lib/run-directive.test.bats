@@ -213,7 +213,7 @@ to_done() { run_profile "$1" "$(contract ", \"start_stage\": \"Validation\", \"s
         host="$(grep -nF "Claude Code may place the owner's last typed message before this brief." <<<"$pr" | cut -d: -f1)"
         [ -n "$host" ] || { echo "profile-$p: a brief lacks the host rule"; return 1; }
         [ "$host" -eq $((data + 2)) ] || { echo "profile-$p: data $data, host $host"; return 1; }
-        for f in '[RESOLVED]' '## Open Questions Log' '**Decided by:**' 'do not open it again as a question' 'do not recommend against it' 'name the conflict under decision_conflicts'; do
+        for f in '[RESOLVED]' '## Open Questions Log' '**Decided by:**' 'do not open it again as a question' 'do not recommend against it' 'name the conflict under decision_conflicts' 'does not cover an item marked [ASSUMED]'; do
           grep -qF -- "$f" <<<"$pr" || { echo "profile-$p lost: $f"; return 1; }
         done
       done < <(run_profile "$p" "$(contract "$c")" | prompts)
@@ -224,6 +224,7 @@ to_done() { run_profile "$1" "$(contract ", \"start_stage\": \"Validation\", \"s
 @test "the convention says the brief keeps a window decision over the host's older message" {
   s="$(awk '/^## Owner.s directive$/{f=1;next} f&&/^## /{exit} f' "$CONV")"
   grep -qF 'may be older than a decision the owner recorded' <<<"$s" || { echo "$s"; return 1; }
+  grep -qF 'does not cover an item marked `[ASSUMED]`' <<<"$s" || { echo "$s"; return 1; }
 }
 
 @test "every stage schema lets an agent decline the directive" {
