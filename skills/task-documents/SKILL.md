@@ -88,14 +88,14 @@ Written by the epic's planner from the epic's `Task.md`, `Research.md` and `Ques
 
 In `auto` Plan decides every open question of `Research.md`, `Reproduce.md` and the plan. It takes the option marked `(recommended)`, whoever the question's line names, or another one with a reason, and is written for the options taken. An agent's earlier decision, marked `[ASSUMED]`, stands; only `--pick` with a reason changes it. Once the plan is written, the script records the decisions; the mark and the log entry are never written by hand. `<docs>` is those of `Reproduce.md`, `Research.md` and `Plan.md` that exist, in this order.
 
-1. For each option other than the recommended one, the reason on stdin and `n` its number from 1: `scripts/open-questions.sh assume --log <task dir>/Questions.md --stage Plan --pick <id>:<n> <docs>`.
+1. For each option other than the recommended one, the reason on stdin and `n` its number from 1: `scripts/open-questions.sh assume --log <task dir>/Questions.md --stage Plan --pick <id>:<n> <docs>`. Every conflict it prints is settled before step 2.
 2. Then for the rest: the same command without `--pick`.
 3. Every printed line but `assumed` asks for something:
-   - `owner <id>`: the owner's answer from `Questions.md` goes into the plan, and the question is marked `[RESOLVED]`.
+   - `owner <id>`: the owner's answer from `Questions.md` goes into the plan, and the question is marked `[RESOLVED]` in every document that holds it.
    - `deferred <id>`, `left <id>`: the question stays open, never guess. A phase that cannot start without it keeps its wait line.
-   - `conflict <id>`: find its cause and fix it as below; unless the answer is the owner's or the question stays open, run `assume` again. A question the owner has already decided never gets a new number.
+   - `conflict <id>`: fix its cause as below. Unless the answer is the owner's or the question stays open, repeat the command that printed it, a pick with its `--pick` and reason. A question the owner has already decided never gets a new number.
      - The number stands in the log or in another document with another text. For the same question reworded, the logged decision stands. The owner's is handled as `owner <id>`; for the agent's, the item takes the log's wording. With nothing in the log, the copies take one wording. Only a different question, or a `C<number>`, which Plan keeps for the estimation gate, gets the next free number, in its wait lines too.
-     - The log has a line with this number that the script cannot read: read it yourself. An owner's answer there is handled as `owner <id>`; if it settles nothing, the question stays open.
+     - The log has a line with this number that the script cannot read: read it yourself. An owner's answer there is handled as `owner <id>`; with anything else there the question stays open.
      - The documents list different options: all take the later document's list.
 4. Last, `scripts/open-questions.sh waits <task dir>/Plan.md --log <task dir>/Questions.md`. A `replan` record means an owner's answer is not in the plan yet: put it in and run it again. The stage returns the other records in `waiting_questions`, `[]` when there are none.
 

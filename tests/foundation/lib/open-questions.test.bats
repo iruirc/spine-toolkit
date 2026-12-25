@@ -1277,6 +1277,22 @@ EOF
   logged_as '' x owner; AS --only Q1 "$A" "$d/Plan.md"; [ "$output" = 'owner Q1' ] || { echo "$output$stderr"; return 1; }
 }
 
+@test "a pick that met a conflict is repeated after one wording, and the plain call keeps it" {
+  local d="$BATS_TEST_TMPDIR" opts='  - the local copy (recommended)\n  - the server copy\n'
+  auto_plan; printf "## Open Questions\n- Q1. Which storage?\n$opts" >"$A"
+  printf "## Open Questions\n- Q1. Which store?\n$opts" >"$d/Plan.md"
+  AS --pick Q1:2 "$A" "$d/Plan.md" <<<'it follows the account'
+  [ "$output" = 'conflict Q1' ] && [ ! -e "$d/Questions.md" ] || { echo "$output$stderr"; return 1; }
+  sed 's/Which storage?/Which store?/' "$A" >"$d/r1"; cp "$d/r1" "$A"
+  AS --pick Q1:2 "$A" "$d/Plan.md" <<<'it follows the account'
+  [ "$output" = 'assumed Q1' ] || { echo "$output$stderr"; return 1; }
+  cp "$d/Questions.md" "$d/q0"
+  AS "$A" "$d/Plan.md"
+  [ "$status" -eq 0 ] && cmp "$d/Questions.md" "$d/q0" || { echo "$output$stderr"; return 1; }
+  grep -qxF '  **Decision:** the server copy' "$d/Questions.md" && grep -qF 'it follows the account' "$d/Questions.md" || { cat "$d/Questions.md"; return 1; }
+  grep -qF -- '- [ASSUMED] Q1. Which store?' "$A" && grep -qF -- '- [ASSUMED] Q1. Which store?' "$d/Plan.md"
+}
+
 @test "a file that is not UTF-8 or cannot be written is one line on stderr and exit 2" {
   local d="$BATS_TEST_TMPDIR"
   one() { [ "$status" -eq 2 ] && [ -z "$output" ] && [ "$(wc -l <<<"$stderr")" -eq 1 ] && grep -qF -- "$1" <<<"$stderr" || { echo "$status $output $stderr"; return 1; }; }

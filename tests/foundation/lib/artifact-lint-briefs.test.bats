@@ -119,7 +119,9 @@ auto_contract() {
              '"/core/scripts/open-questions.sh" waits /p/Tasks/ACTIVE/001-x/Plan.md --log /p/Tasks/ACTIVE/001-x/Questions.md' \
              'waiting_questions' 'replan' 'owner <id>' 'conflict <id>' 'deferred <id>' 'left <id>' 'never guess' 'exception to rule 6' \
              "whoever the question's line names" 'never write the [ASSUMED] mark or the log entry by hand' \
-             'the logged decision stands' 'the script cannot read' 'different options' 'never gets a new number'; do
+             'the logged decision stands' 'the script cannot read' 'different options' 'never gets a new number' \
+             'Settle every conflict it prints before step 2' 'repeat the command that printed it, a pick with its --pick and reason' \
+             'with anything else there the question stays open' 'mark the question [RESOLVED] in every document that holds it'; do
       grep -qF -- "$t" <<<"${V[0]}" || { echo "profile-$p auto: the Plan brief does not carry: $t"; return 1; }
     done
     for m in '"mode": "manual",' ''; do
@@ -138,7 +140,7 @@ auto_contract() {
     [ "${V[2]}" -ge 3 ] || { echo "[$m]: ${V[2]} call(s), the lenses did not run"; return 1; }
     if grep -qF -- 'open-questions.sh" assume' <<<"${V[1]}"; then echo "[$m]: a lens is told to decide"; return 1; fi
     if [ "$m" = '"mode": "auto",' ]; then
-      for t in '--stage Diagnose --only <ids> /p/Tasks/ACTIVE/001-x/Reproduce.md' '--stage Diagnose --pick <id>:<n>' 'left to Plan' 'never guess'; do
+      for t in "or \"conflict <id>\" where the log holds the owner's answer to the same question" '--stage Diagnose --only <id>,<id> /p/Tasks/ACTIVE/001-x/Reproduce.md' '--stage Diagnose --pick <id>:<n>' 'left to Plan' 'never guess'; do
         grep -qF -- "$t" <<<"${V[0]}" || { echo "the synthesis brief does not carry: $t"; return 1; }
       done
     elif grep -qF -- 'open-questions.sh" assume' <<<"${V[0]}"; then
@@ -151,7 +153,9 @@ auto_contract() {
   s="$(awk '/^## Plan\.md/{p=1;next} p&&/^## /{exit} p' "$ROOT/skills/task-documents/SKILL.md")"
   for t in '`auto`' 'open-questions.sh assume' '--stage Plan' '--pick <id>:<n>' '`owner <id>`' '`conflict <id>`' '`deferred <id>`' '`left <id>`' \
            'never guess' 'open-questions.sh waits' '`replan`' '`waiting_questions`' '`[ASSUMED]`' 'the logged decision stands' \
-           'the script cannot read' 'different options' 'never gets a new number'; do
+           'the script cannot read' 'different options' 'never gets a new number' \
+           'Every conflict it prints is settled before step 2' 'repeat the command that printed it, a pick with its `--pick` and reason' \
+           'with anything else there the question stays open' 'marked `[RESOLVED]` in every document that holds it'; do
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done
   for p in feature bug refactor test epic; do
@@ -161,7 +165,8 @@ auto_contract() {
     done
   done
   diagnose="$(awk '/^- \*\*Diagnose\*\* —/{p=1;print;next} p&&/^- \*\*/{exit} p' "$ROOT/skills/workflow-bug/SKILL.md")"
-  grep -qF -- 'open-questions.sh assume --log <task dir>/Questions.md --stage Diagnose --only <ids>' <<<"$diagnose" || { echo "workflow-bug Diagnose does not decide"; return 1; }
+  grep -qF -- 'open-questions.sh assume --log <task dir>/Questions.md --stage Diagnose --only <id>,<id>' <<<"$diagnose" || { echo "workflow-bug Diagnose does not decide"; return 1; }
+  grep -qF -- "or \`conflict <id>\` where the log holds the owner's answer to the same question" <<<"$diagnose" || { echo "workflow-bug Diagnose drops an owner's reworded answer"; return 1; }
 }
 
 @test "a repeated epic Plan keeps the step folders, returns every step and skips the unneeded one" {
