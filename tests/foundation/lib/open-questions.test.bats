@@ -1293,6 +1293,26 @@ EOF
   grep -qF -- '- [ASSUMED] Q1. Which store?' "$A" && grep -qF -- '- [ASSUMED] Q1. Which store?' "$d/Plan.md"
 }
 
+@test "after the lists are unified a pick takes its number from the item as it now stands" {
+  local d="$BATS_TEST_TMPDIR" plan='## Open Questions\n- Q1. Which store?\n  - server\n  - local (recommended)\n  - none\n'
+  lists() { rm -f "$d/Questions.md"; printf '## Open Questions\n- Q1. Which store?\n  - local (recommended)\n  - server\n  - none\n' >"$A"; printf "$plan" >"$d/Plan.md"; }
+  # "server" is option 2 of Research's list and option 1 of the plan's.
+  lists; AS --pick Q1:2 "$A" "$d/Plan.md" <<<'why'
+  [ "$output" = 'conflict Q1' ] && [ ! -e "$d/Questions.md" ] || { echo "$output$stderr"; return 1; }
+  printf "$plan" >"$A"; AS --pick Q1:1 "$A" "$d/Plan.md" <<<'why'
+  [ "$output" = 'assumed Q1' ] && grep -qxF '  **Decision:** server' "$d/Questions.md" || { echo "$output$stderr"; return 1; }
+  # The number from before names another option.
+  lists; printf "$plan" >"$A"; AS --pick Q1:2 "$A" "$d/Plan.md" <<<'why'
+  grep -qxF '  **Decision:** local' "$d/Questions.md" || { cat "$d/Questions.md"; return 1; }
+}
+
+@test "a new plan's unmarked item keeps the option the agent logged, not the recommended one" {
+  local d="$BATS_TEST_TMPDIR" plan='## Open Questions\n- Q1. Which store?\n  - server\n  - local (recommended)\n'
+  printf "$plan" >"$d/Plan.md"; AS --pick Q1:1 "$d/Plan.md" <<<'why'; cp "$d/Questions.md" "$d/q0"
+  printf "$plan" >"$d/Plan.md"; AS "$d/Plan.md"
+  [ "$output" = 'assumed Q1' ] && cmp "$d/Questions.md" "$d/q0" && grep -qF -- '- [ASSUMED] Q1.' "$d/Plan.md" || { echo "$output$stderr"; return 1; }
+}
+
 @test "a file that is not UTF-8 or cannot be written is one line on stderr and exit 2" {
   local d="$BATS_TEST_TMPDIR"
   one() { [ "$status" -eq 2 ] && [ -z "$output" ] && [ "$(wc -l <<<"$stderr")" -eq 1 ] && grep -qF -- "$1" <<<"$stderr" || { echo "$status $output $stderr"; return 1; }; }

@@ -334,7 +334,7 @@ const PLAN_QUESTIONS = 'The plan\'s own questions. A newly raised question under
 // Each opens with its own blank line, so the brief of any other mode reads as it did.
 const AUTO = A.mode === 'auto'
 const ASSUME = `"${core('scripts/open-questions.sh')}" assume --log ${DIR}/Questions.md --stage`
-const AUTO_QUESTIONS = AUTO ? `\n\nThis run is auto: nobody is asked between stages. Decide every open question of Research.md, Reproduce.md and this plan: take the option marked (recommended), whoever the question's line names, or another one with a reason, and write the plan for the options taken. This is the one exception to rule 6 of the task-documents skill. An agent's earlier decision, marked [ASSUMED], stands; only --pick with a reason changes it.
+const AUTO_QUESTIONS = AUTO ? `\n\nThis run is auto: nobody is asked between stages. Decide every open question of Research.md, Reproduce.md and this plan: take the option marked (recommended), whoever the question's line names, or another one with a reason, and write the plan for the options taken. This is the one exception to rule 6 of the task-documents skill. An agent's earlier decision stands, whether the item is marked [ASSUMED] or only Questions.md holds it: write the plan for the logged option; only --pick with a reason changes it.
 
 Once the plan is written, record the decisions with the script; never write the [ASSUMED] mark or the log entry by hand. <docs> is those of ${DIR}/Reproduce.md, ${DIR}/Research.md and ${DIR}/Plan.md that exist, in this order.
 1. For each option other than the recommended one, with the reason on stdin, n being the option's number from 1: ${ASSUME} Plan --pick <id>:<n> <docs>. Settle every conflict it prints before step 2.
@@ -342,7 +342,7 @@ Once the plan is written, record the decisions with the script; never write the 
 3. Act on every printed line but "assumed":
    - owner <id>: put the owner's answer from Questions.md into the plan and mark the question [RESOLVED] in every document that holds it.
    - deferred <id>, left <id>: leave the question open and never guess; a phase that cannot start without it keeps its wait line.
-   - conflict <id>: fix its cause as below; unless the answer is the owner's or the question stays open, repeat the command that printed it, a pick with its --pick and reason. A question the owner has already decided never gets a new number.
+   - conflict <id>: fix its cause as below; unless the answer is the owner's or the question stays open, repeat the command that printed it. For a pick, read <id> and <n> again from the item as it now stands, so that they name the option the plan is written for, and give its reason. A question the owner has already decided never gets a new number.
      - The number stands in the log or in another document with another text. The same question reworded: the logged decision stands. The owner's is handled as owner <id>; for the agent's, give the item the log's wording. With nothing in the log, give the copies one wording. Only a different question, or a C<number>, which Plan keeps for the estimation gate, gets the next free number, in its wait lines too.
      - The log has a line with this number that the script cannot read: read it yourself. An owner's answer there is handled as owner <id>; with anything else there the question stays open.
      - The documents list different options: give them all the later document's list.

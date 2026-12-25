@@ -120,7 +120,8 @@ auto_contract() {
              'waiting_questions' 'replan' 'owner <id>' 'conflict <id>' 'deferred <id>' 'left <id>' 'never guess' 'exception to rule 6' \
              "whoever the question's line names" 'never write the [ASSUMED] mark or the log entry by hand' \
              'the logged decision stands' 'the script cannot read' 'different options' 'never gets a new number' \
-             'Settle every conflict it prints before step 2' 'repeat the command that printed it, a pick with its --pick and reason' \
+             'Settle every conflict it prints before step 2' 'repeat the command that printed it' 'read <id> and <n> again from the item as it now stands' 'the option the plan is written for' \
+             'or only Questions.md holds it: write the plan for the logged option' \
              'with anything else there the question stays open' 'mark the question [RESOLVED] in every document that holds it'; do
       grep -qF -- "$t" <<<"${V[0]}" || { echo "profile-$p auto: the Plan brief does not carry: $t"; return 1; }
     done
@@ -154,7 +155,8 @@ auto_contract() {
   for t in '`auto`' 'open-questions.sh assume' '--stage Plan' '--pick <id>:<n>' '`owner <id>`' '`conflict <id>`' '`deferred <id>`' '`left <id>`' \
            'never guess' 'open-questions.sh waits' '`replan`' '`waiting_questions`' '`[ASSUMED]`' 'the logged decision stands' \
            'the script cannot read' 'different options' 'never gets a new number' \
-           'Every conflict it prints is settled before step 2' 'repeat the command that printed it, a pick with its `--pick` and reason' \
+           'Every conflict it prints is settled before step 2' 'repeat the command that printed it' 'read `<id>` and `<n>` again from the item as it now stands' 'the option the plan is written for' \
+           'or only `Questions.md` holds it: the plan is written for the logged option' \
            'with anything else there the question stays open' 'marked `[RESOLVED]` in every document that holds it'; do
     grep -qF -- "$t" <<<"$s" || { echo "task-documents Plan.md does not carry: $t"; return 1; }
   done
