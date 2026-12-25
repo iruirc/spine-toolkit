@@ -73,7 +73,7 @@ A stage names its owner as a role in brackets — `[architect]`, `[developer]`. 
 
   Each phase MUST be **independently buildable, test-passing, AND physically committed by the Refactor stage** — that is the requirement of incremental refactoring. "Commit-ready" is NOT enough — an interrupt or rollback destroys all uncommitted work. The Refactor stage produces one git commit per green phase (see Refactor below).
 
-  The plan applies the `task-documents` skill, its `Plan.md` section — it holds how a step or phase is described, how a risk is written, and what the plan leaves out. It is written in two parts, `## For the owner` and then `## For the implementer`, in the style of the `artifact-reader` skill. The plan's own questions follow the `task-documents` skill's `Plan.md` section: a newly raised question under `Open Questions` is only one that waits for an answer, the plan is written for the recommended option, a phase that cannot start without an answer carries `**Waits for answer:**`, and a repeated Plan puts the owner's answers in and removes `**Plan again:**`. In `auto` the plan decides the open questions by the same section: `scripts/open-questions.sh assume` records each and marks it `[ASSUMED]`, and what the plan still waits for is returned in `waiting_questions`. The file decides, whatever the `action`: a `Plan.md` that exists is revised in place, its phases ✅ and 🔵 kept; when there is no `Plan.md`, it is written new, every phase ⚪, and an earlier plan, if any, is in `_archive/`. Last, run scripts/lint-artifact-readability.sh on the file once, with `--words-per-sentence` taken from the contract's `words_per_sentence`; fix each finding once and name what is left in the stage summary. When the contract's `plan_check` is `on`, a fresh reader checks `Plan.md` after this stage; the Done bullet says how.
+  The plan applies the `task-documents` skill, its `Plan.md` section — it holds how a step or phase is described, how a risk is written, and what the plan leaves out. It is written in two parts, `## For the owner` and then `## For the implementer`, in the style of the `artifact-reader` skill. The plan's own questions follow the `task-documents` skill's `Plan.md` section: a newly raised question under `Open Questions` is only one that waits for an answer, the plan is written for the recommended option, a phase that cannot start without an answer carries `**Waits for answer:**`, and a repeated Plan puts the owner's answers in and removes `**Plan again:**`. In `auto` the plan decides the open questions by the same section: `scripts/open-questions.sh assume` records each and marks it `[ASSUMED]`, and what the plan still waits for is returned in `waiting_questions`. When it is not empty, the workflow stops after the plan's check, at gate `questions-waiting` with `ask_user`: `notes` name each waiting phase and its question, and Refactor does not start. The file decides, whatever the `action`: a `Plan.md` that exists is revised in place, its phases ✅ and 🔵 kept; when there is no `Plan.md`, it is written new, every phase ⚪, and an earlier plan, if any, is in `_archive/`. Last, run scripts/lint-artifact-readability.sh on the file once, with `--words-per-sentence` taken from the contract's `words_per_sentence`; fix each finding once and name what is left in the stage summary. When the contract's `plan_check` is `on`, a fresh reader checks `Plan.md` after this stage; the Done bullet says how.
 
   Unless the contract's `report` is `off`, apply the `task-report` skill's `## When`, `## Where` and `## The decision` and write `[REPORT_DECISION]` and `[REPORT_PATH]`.
 
@@ -236,6 +236,7 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
   validation_status: PASSED | PASSED_WITH_FLAKES | FAILED | FLAKY | absent,
   outside_failures: [{repository, module, test, outcome: known | flaky | red, entry}] | absent,
   known_failures_cleared: [KF-<N>] | absent,
+  waiting_questions: [{id, phase, line, state: open | deferred | unknown}] | absent,
   gate_needed: {stage, gate} | null,
   notes: <free-form text, optional>
 }
@@ -250,6 +251,7 @@ Field semantics:
 - `artifact_path` — path to the key artifact of the last stage: `Research.md` (after Analyze), `Plan.md` (after Plan and after Refactor — Refactor has no dedicated `.md` artifact), `Validation.md`, `Review.md`, `Done.md`.
 - `next_recommended_action=continue` — the next stage may start immediately; `stop` — natural finish (Done) or a fatal error; `ask_user` — confirmation is needed before continuing (e.g. after a Validation whose `[VALIDATION_STATUS]` is `FAILED | FLAKY`, after a Review whose `[REVIEW_STATUS]` is anything other than `APPROVED`, or after `behavior_change_required` from Refactor). Each stop is a gate of `### Stops`.
 - `validation_status`, `outside_failures`, `known_failures_cleared` — after a Validation stage: its status line, the rows of `## Outside the task`, and the IDs of its `KF-<N> no longer fails` lines. The orchestrator offers the registry from them (`spine-toolkit:orchestrator` → **Gating**). `PASSED_WITH_FLAKES` passes the gate as `PASSED` does: `continue`, with the note `Validation passed with <n> flake(s) outside the task.`, `<n>` being the items of `outside_failures` whose outcome is `flaky`.
+- `waiting_questions` — after a Plan stage in `auto` whose plan still waits for an answer: the records `scripts/open-questions.sh waits` prints, without `replan` and `item`. `id` and `phase` may be `null`; `line` is the line of `Plan.md`. Absent when nothing waits, and in `manual`.
 - `gate_needed` — `{stage, gate}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished.
 - `notes` — short free-form description (e.g. the example in locale key `notes_test_failed_example`).
 
@@ -261,6 +263,7 @@ The table lists every stop the script makes, apart from a role's handback and an
 
 | Gate | Stage | next_recommended_action |
 | --- | --- | --- |
+| `questions-waiting` | Plan | `ask_user` |
 | `phase-not-in-plan` | Refactor | `stop` |
 | `need-test-plan-defect` | Refactor | `ask_user` |
 | `phases-stalled` | Refactor | `ask_user` |

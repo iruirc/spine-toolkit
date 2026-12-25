@@ -595,6 +595,36 @@ const ESCALATION = {
   properties: { to: { type: 'string', enum: ['full'] }, reason: { type: 'string' } },
 }
 const withEscalation = (schema) => ({ ...schema, properties: { ...schema.properties, scale_escalation: ESCALATION } })
+// What the plan of an unattended run still waits for: Plan has decided every question it could, so a run
+// with a record here ends before its code stage. A manual run asks the owner itself, and its schema stays as it was.
+const WAITING = {
+  type: 'array',
+  description: 'the records of open-questions.sh waits but replan, with these four fields as printed; [] when nothing waits',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['id', 'phase', 'line', 'state'],
+    properties: {
+      id: { type: ['string', 'null'] },
+      phase: { type: ['string', 'null'] },
+      line: { type: 'integer' },
+      state: { type: 'string', enum: ['open', 'deferred', 'unknown'] },
+    },
+  },
+}
+const withWaiting = (schema) =>
+  AUTO ? { ...schema, required: [...schema.required, 'waiting_questions'], properties: { ...schema.properties, waiting_questions: WAITING } } : schema
+const waitingOut = (plan) => (AUTO && plan.waiting_questions && plan.waiting_questions.length ? { waiting_questions: plan.waiting_questions } : {})
+// An epic hands on a step's notes alone, so the note says by itself what waits for what.
+const waitingNote = (plan, stage) => {
+  const waits = (waitingOut(plan).waiting_questions || []).map((q) => {
+    const at = `${q.phase ? `${q.phase}, ` : ''}line ${q.line} of Plan.md`
+    if (!q.id) return `${at} names no question`
+    if (q.state === 'unknown') return `${at}: "${q.id}" cannot be read as a question of the plan or of Questions.md`
+    return `${q.phase || at} waits for the answer to ${q.id}${q.state === 'deferred' ? ', which was deferred' : ''}`
+  })
+  if (waits.length) result.notes.push(`${stage} cannot start yet: ${waits.join('; ')}.`)
+}
 const ratchet = () =>
   lite()
     ? `\n\nThis run is at scale lite, which folded the investigation into this artifact. Raise it to full — return scale_escalation {to: "full", reason: "<what you found>"} and then write this artifact at full depth — if any one of these holds: the perimeter is more than five production files or spans more than one package; the change crosses a package boundary or a public API other code depends on; the work items do not fit in one phase; you cannot state the mechanism in one paragraph. Never lower it.`
@@ -1507,7 +1537,7 @@ Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS
       label: 'plan',
       phase: 'Plan',
       agentType: A.agents.architect, ...tuning('architect', 'stage'),
-      schema: withEscalation({
+      schema: withEscalation(withWaiting({
         ...PLAN,
         required: [...PLAN.required, ...(estimating() ? ['estimation_gate'] : []), ...(estimating() && forecastsRun() ? ['run_forecast'] : [])],
         properties: {
@@ -1523,13 +1553,15 @@ Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS
             },
           },
         },
-      }),
+      })),
     },
   )
   if (!plan) return finish('stop', { status: 'error', reason: 'the Plan agent returned nothing' })
   record('Plan', plan)
   escalate('Plan', plan)
   if (PLAN_CHECK === 'on') await checkArtifact('Plan', 'architect', A.agents.architect, `${DIR}/Plan.md`)
+  // Noted before the estimation gate, whose returns carry the waiting questions too.
+  waitingNote(plan, 'Execute')
 
   // The schema could not require the gate of a plan that raises the scale itself: estimating() turns
   // true only after escalate(). A raised plan with no gate has no ## Estimation to act on, which
@@ -1537,13 +1569,15 @@ Run "${core('scripts/lint-artifact-readability.sh')}" --words-per-sentence ${WPS
   if (estimating() && !plan.estimation_gate) {
     result.notes.push('Plan stays open: the plan raised the scale to full but reported no estimation gate, so ## Estimation is unchecked. Redo Plan so it writes the section. Execute was not started.')
     // gate: estimation-blocked
-    return finish('ask_user', { estimation_gate: 'blocked', ...forecastOut() })
+    return finish('ask_user', { estimation_gate: 'blocked', ...forecastOut(), ...waitingOut(plan) })
   }
   if (plan.estimation_gate && plan.estimation_gate.status === 'blocked') {
     result.notes.push(`Plan stays open: the estimation gate is blocked — ${plan.estimation_gate.reason || 'no reason given'}. Execute was not started.`)
     // gate: estimation-blocked
-    return finish('ask_user', { estimation_gate: 'blocked', ...forecastOut() })
+    return finish('ask_user', { estimation_gate: 'blocked', ...forecastOut(), ...waitingOut(plan) })
   }
+  // gate: questions-waiting
+  if (waitingOut(plan).waiting_questions) return finish('ask_user', { ...forecastOut(), ...waitingOut(plan) })
 }
 
 // ── Execute ─────────────────────────────────────────────────────────────────
