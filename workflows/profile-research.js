@@ -158,8 +158,19 @@ const DECISIONS = (Array.isArray(A.decisions) ? A.decisions : [])
 const GATES = (Array.isArray(A.gates) ? A.gates : [])
   .filter((g) => g && typeof g.text === 'string' && g.text.trim())
   .map((g) => ({ text: g.text.trim(), allowed: g.allowed === true }))
-const RUN_SETTINGS = A.run_settings && typeof A.run_settings === 'object' && !Array.isArray(A.run_settings) ? A.run_settings : {}
 const oneLine = (t) => t.replace(/\s+/g, ' ')
+// What the owner agreed to for this Validation: conventions/stage-dispatch.md → Validation the owner
+// agreed to, whose two blocks these are, word for word. Only the validator's brief carries them.
+const ACCEPTED = A.validation_accepted && typeof A.validation_accepted === 'object' ? A.validation_accepted : {}
+const acceptedItems = (list, fields) =>
+  (Array.isArray(list) ? list : [])
+    .filter((e) => e && fields.every((f) => typeof e[f] === 'string' && e[f].trim()))
+    .map((e) => Object.fromEntries(fields.map((f) => [f, oneLine(e[f].trim())])))
+const CONSENT_NOTE = [
+  ...acceptedItems(ACCEPTED.failures, ['repository', 'module', 'test', 'entry', 'message']).map((f) => `\n\nOwner's consent, recorded by the orchestrator: the failure of ${f.test} (${f.module}, ${f.entry}) with the message «${f.message}» is accepted in this task. When it fails again with that message, it is accepted; with any other message it is an ordinary failure.`),
+  ...acceptedItems(ACCEPTED.rerun, ['repository', 'module', 'how', 'why']).map((r) => `\n\nOwner's consent, recorded by the orchestrator: run ${r.module} in ${r.repository} this way: ${r.how}. Run the whole module, only this way, and say so in ## Scope.`),
+].join('')
+const RUN_SETTINGS = A.run_settings && typeof A.run_settings === 'object' && !Array.isArray(A.run_settings) ? A.run_settings : {}
 const directiveNote = (stage) => {
   const own = DIRECTIVES.filter((d) => d.stage === '*' || d.stage === stage).map((d) => d.text)
   const run = [
@@ -362,7 +373,7 @@ const FINDING_FORMAT = 'A finding\'s recommendation is written so that a choice 
 // repeated id, would reach the owner's fix choice as a typed line instead of the window.
 const FINDING_IDS_CHECK = ` Then run "${core('scripts/fix-choice.sh')}" list ${DIR}/Review.md. While it exits 2, give each finding its stderr names — one without an id, a repeat of an id — an id of its own, the next free one of its letter, and run it again. Of two findings with one id, renumber: when one of them is an item carried word for word from the previous review's ## For Done, the other; when both are, the second in the file, and the first keeps its id; otherwise the one no other text of Review.md refers to. A carried item is never renumbered but in that second case. Review is not finished while it exits 2.`
 // Validation's share of the registry and of the runs it need not repeat; the rules are in the phase-verification skill.
-const FAILURES_OUTSIDE = `${KNOWN_FAILURES_NOTE} Classify every failing test by the spine-toolkit:phase-verification skill, its ### Failures outside the task: one outside the task is a row of ## Outside the task in ${DIR}/Validation.md, in the form the task-documents skill gives, and an item of outside_failures; a permanent entry whose test passed goes into known_failures_cleared. Never write the registry.`
+const FAILURES_OUTSIDE = `${KNOWN_FAILURES_NOTE} Classify every failing test by the spine-toolkit:phase-verification skill, its ### Failures outside the task: one outside the task is a row of ## Outside the task in ${DIR}/Validation.md, in the form the task-documents skill gives, and an item of outside_failures; a permanent entry whose test passed in an ordinary run goes into known_failures_cleared. Judge a failure inside the task by its ### Known failures inside the task: one that section gives an outcome is a row of ## Known inside the task, in the same document's form, and an item of known_inside; that section also says when to return rerun_with and repeatable. Never write the registry.`
 const CARRIED_RUNS = ` A green whole-module run that no later commit and no uncommitted edit reaches is carried, not run again: a ran: line under a phase checkbox in ${DIR}/Plan.md, written \`carried <sha> (phase <N>)\` in the Run cell, or a green ran row of an earlier Validation — ${PRIOR_VALIDATION ? `its archived copy ${PRIOR_VALIDATION}` : `${DIR}/Validation.md, read it before you overwrite it`} — whatever its status, written \`carried <sha> (validation)\`. A module red in the latest Validation that ran it runs again.`
 // A fix round can leave a finding to Validation, the Left mark and the orchestrator's line under it say so.
 const VALIDATION_LEFT = ` Findings a fix round left to this stage: read every "Review fixes <n>" section of ${DIR}/Plan.md, if there are any. Each unticked finding in any of them with a line of its own "**Left:** validation" and a line "→ Validation" under it is yours to close. Run the check its text names, tick the item, write under it what closed it, the section of Validation.md and the path of the evidence, and name it in Validation.md. A check that fails leaves the item unticked, and the summary names it like any red check. A finding without the "→ Validation" line is not asked of you yet: leave it.`
@@ -376,10 +387,10 @@ const VALIDATION_SCOPE = !RANGED
               : ' Run every other module of the set.'
           }`
         : `The task's commits are not handed to you: run "${core('scripts/task-ranges.sh')}" ranges ${DIR} --since base yourself and write what it prints under ## Scope. A repository with commits in its range is changed, and the project root's own diff never shows another repository. Add the uncommitted edits of every root, then build the regression set by the spine-toolkit:phase-verification skill, its ## Validation's regression section.${CARRIED_RUNS}`
-    } Write the set into ${DIR}/Validation.md as the ## Regression set section, in the form the task-documents skill gives Validation.md. ${FAILURES_OUTSIDE} On PASSED or PASSED_WITH_FLAKES, run "${core('scripts/task-ranges.sh')}" tips ${DIR} --kind validated right before you finish and write the lines it prints in the closing block of Validation.md, exactly as printed; on FAILED or FLAKY write none. Then run "${core('scripts/lint-validation-scope.sh')}" ${DIR}, repair what it names once, run it again, and name what is left in the summary. Lines of class reach are not findings: leave them for Review.${VALIDATION_LEFT}`
+    } Write the set into ${DIR}/Validation.md as the ## Regression set section, in the form the task-documents skill gives Validation.md. ${FAILURES_OUTSIDE} On PASSED or PASSED_WITH_FLAKES, run "${core('scripts/task-ranges.sh')}" tips ${DIR} --kind validated right before you finish and write the lines it prints in the closing block of Validation.md, exactly as printed; on FAILED with repeatable true, run "${core('scripts/task-ranges.sh')}" tips ${DIR} --kind failed there instead and write its lines the same way; on any other FAILED and on FLAKY write none. Then run "${core('scripts/lint-validation-scope.sh')}" ${DIR}, repair what it names once, run it again, and name what is left in the summary. Lines of class reach are not findings: leave them for Review.${VALIDATION_LEFT}${CONSENT_NOTE}`
 // Review reads Validation's record before it runs anything itself.
 const REVIEW_VALIDATION = RANGED
-  ? ` Before you re-run anything, read the ## Regression set of ${DIR}/Validation.md and run "${core('scripts/lint-validation-scope.sh')}" ${DIR}. When it prints no finding, run no suite yourself: take the counts from Validation.md. Lines of class reach are not findings: for each, confirm from the diff and the manifests that the commits after the carried sha do not reach the module it names, and when they do, the carried row is a Major finding and goes into blocking_findings. When it prints findings, re-run what they name — for a repository, the modules of the set in it; a module of the set Validation did not run is a Major finding and goes into blocking_findings, even when your re-run is green — unlike the plan findings above, this one blocks although Validation has passed. Check the set itself against the diff and the manifests: a dependent module it leaves out is a Major finding too. A run of modules outside the set is a Minor finding and never blocks. Check each row of ## Outside the task in Validation.md against the diff and the spine-toolkit:phase-verification skill, its ### Failures outside the task: a failure the diff does reach, listed as outside, is a Major finding and goes into blocking_findings. Re-running a test to confirm a finding of your own stays allowed.`
+  ? ` Before you re-run anything, read the ## Regression set of ${DIR}/Validation.md and run "${core('scripts/lint-validation-scope.sh')}" ${DIR}. When it prints no finding, run no suite yourself: take the counts from Validation.md. Lines of class reach are not findings: for each, confirm from the diff and the manifests that the commits after the carried sha do not reach the module it names, and when they do, the carried row is a Major finding and goes into blocking_findings. When it prints findings, re-run what they name — for a repository, the modules of the set in it; a module of the set Validation did not run is a Major finding and goes into blocking_findings, even when your re-run is green — unlike the plan findings above, this one blocks although Validation has passed. Check the set itself against the diff and the manifests: a dependent module it leaves out is a Major finding too. A run of modules outside the set is a Minor finding and never blocks. Check each row of ## Outside the task in Validation.md against the diff and the spine-toolkit:phase-verification skill, its ### Failures outside the task: a failure the diff does reach, listed as outside, is a Major finding and goes into blocking_findings. Check each row of ## Known inside the task by that skill's ### Known failures inside the task: for an accepted row, whether the diff can be the cause of the instability; for a known row, that the run its Where it passed cell names is there and green. A row that fails its check is a Major finding and goes into blocking_findings. Re-running a test to confirm a finding of your own stays allowed.`
   : ''
 // Done's share: close what Review left it, stamp where the repositories stand.
 const doneRecord = (handed) =>
@@ -523,7 +534,37 @@ const VALIDATION = {
         },
       },
     },
-    known_failures_cleared: { type: 'array', items: { type: 'string' }, description: 'KF-<N> of each permanent entry whose test passed' },
+    known_failures_cleared: { type: 'array', items: { type: 'string' }, description: 'KF-<N> of each permanent entry whose test passed in an ordinary run' },
+    known_inside: {
+      type: 'array',
+      description: 'every failure inside the task that ### Known failures inside the task gives an outcome; the rows of ## Known inside the task',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['repository', 'module', 'test', 'entry', 'outcome', 'message'],
+        properties: {
+          repository: { type: 'string' },
+          module: { type: 'string' },
+          test: { type: 'string' },
+          entry: { type: 'string', description: "the registry's KF-<N>" },
+          outcome: { type: 'string', enum: ['known', 'ask', 'accepted'] },
+          message: { type: 'string', description: 'the text the entry quotes' },
+        },
+      },
+    },
+    rerun_with: {
+      type: 'object',
+      description: 'only with FAILED: another way to run one red module whole; absent when there is none',
+      additionalProperties: false,
+      required: ['repository', 'module', 'how', 'why'],
+      properties: {
+        repository: { type: 'string' },
+        module: { type: 'string' },
+        how: { type: 'string' },
+        why: { type: 'string' },
+      },
+    },
+    repeatable: { type: 'boolean', description: "true only with FAILED, when the owner's consent can cover every cause of it" },
     reproduction_status: { type: 'string', enum: ['fixed', 'still-reproduces', 'not-replayed', 'deferred-manual'] },
     artifact_path: { type: 'string' },
     manual_checks_path: { type: 'string' },
@@ -567,11 +608,15 @@ const flakeNote = (v) => {
   result.notes.push(`Validation passed with ${n} flake(s) outside the task.`)
 }
 // What the workflow returns of a Validation: the orchestrator prints outside_failures and offers
-// the registry additions and removals from them, so every finish after Validation carries all three.
+// the registry additions and removals from them, and a repeat the owner agrees to from the last three,
+// so every finish after Validation carries them all.
 const validationOut = (v) => ({
   validation_status: v ? v.validation_status : null,
   outside_failures: (v && v.outside_failures) || [],
   known_failures_cleared: (v && v.known_failures_cleared) || [],
+  known_inside: (v && v.known_inside) || [],
+  rerun_with: (v && v.rerun_with) || null,
+  repeatable: !!v && v.repeatable === true,
 })
 
 // The size axis (conventions/task-scale.md). One way only, lite → full, and the flip applies from

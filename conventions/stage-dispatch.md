@@ -151,6 +151,29 @@ script cannot import, so `scripts/sync-workflow-prelude.sh` copies that file int
 `workflows/profile-*.js` between its prelude markers; `scripts/lint-workflows.sh` fails on a copy
 edited by hand, and its message names the script to run.
 
+## Validation the owner agreed to
+
+The contract carries `validation_accepted` only when the owner agreed to repeat a failed Validation,
+and as `scripts/run-file.sh contract` prints it: `failures`, the failures inside the task the owner
+accepts, `[{"repository", "module", "test", "entry", "message"}]`, and `rerun`, the modules to run
+another way, `[{"repository", "module", "how", "why"}]`. Without the field no prompt says anything of
+it. An item that lacks one of its fields is dropped.
+
+Only the Validation stage's prompt gets it, at its end: one sentence per failure, then one per module,
+each a paragraph of its own. Every value stands on one line: a run of whitespace in it becomes one
+space. The consent is a fact the orchestrator recorded, as an allowed gate is, and adds no part to the
+Run line. What it covers is `skills/phase-verification/SKILL.md` → `### Known failures inside the task`:
+
+```text
+Owner's consent, recorded by the orchestrator: the failure of {test} ({module}, {entry}) with the message «{message}» is accepted in this task. When it fails again with that message, it is accepted; with any other message it is an ordinary failure.
+```
+
+```text
+Owner's consent, recorded by the orchestrator: run {module} in {repository} this way: {how}. Run the whole module, only this way, and say so in ## Scope.
+```
+
+An epic does not pass the consent down: a step has a Validation, and a `Run.json`, of its own.
+
 ## Device
 
 The contract's `device` is the device every build, test and drive of a stage runs on, in the
@@ -211,7 +234,7 @@ for. The closing block follows the body after a blank line and holds, in this or
 artifact has:
 
 1. the marker lines the brief names: `[DONE_COMMIT]` lines, then `[REVIEWED_COMMIT]` lines, then
-   `[VALIDATED_COMMIT]` lines, then `[REVIEW_FIXES] = n`;
+   `[VALIDATED_COMMIT]` or `[FAILED_COMMIT]` lines, then `[REVIEW_FIXES] = n`;
 2. `**Run:** …`, the line of "Owner's directive" above;
 3. `**Device:** …`, the line of "Device" above.
 

@@ -213,3 +213,28 @@ says() { # $1 = text, the rest = strings it must hold
   says "$doc" '`## Known inside the task`' '`| Repository | Module | Test | Outcome | Entry | Message | Where it passed |`' \
     '`**Rerun with:** <repository> <module> — <how> — <why>`' '`## Verdict`' '`known`, `ask` or `accepted`' '`[FAILED_COMMIT]`'
 }
+
+# A stage's bullet of a workflow skill with its continuation lines, up to the next bullet or heading.
+stage_bullet() { # $1 = stage, $2 = file
+  awk -v h="- **$1**" 'index($0, h)==1{f=1;print;next} /^(- \*\*|#)/{f=0} f' "$2"
+}
+
+@test "a Method B run carries the consent, the three fields and Review's check" {
+  for p in feature bug refactor test quick; do
+    f="$ROOT/skills/workflow-$p/SKILL.md"
+    says "$(awk '/^## 1\. Input Contract$/{f=1;next} f&&/^## /{exit} f' "$f")" '- `validation_accepted` — ' \
+      '`conventions/stage-dispatch.md` → Validation the owner agreed to' 'and no other stage' || { echo "workflow-$p: Input Contract"; return 1; }
+    says "$(stage_bullet Validation "$f")" '### Known failures inside the task' '## Known inside the task' '`known_inside`' \
+      '`rerun_with`' '`repeatable`' '`tips --kind failed`' 'any other FAILED' || { echo "workflow-$p: Validation"; return 1; }
+    says "$(stage_bullet Review "$f")" 'Each row of `## Known inside the task`' 'the cause of the instability' \
+      'is there and green' || { echo "workflow-$p: Review"; return 1; }
+    says "$(awk '/^## 5\. Output Contract/{f=1;next} f&&/^## [0-9]/{exit} f' "$f")" \
+      'known_inside: [{repository, module, test, entry, outcome: known | ask | accepted, message}] | absent,' \
+      'rerun_with: {repository, module, how, why} | null,' 'repeatable: true | false,' || { echo "workflow-$p: Output Contract"; return 1; }
+  done
+}
+
+@test "the closing block of the convention names the failed marker" {
+  awk '/^## Closing block$/{f=1;next} f&&/^## /{exit} f' "$ROOT/conventions/stage-dispatch.md" | grep -qF '`[FAILED_COMMIT]`' \
+    || { echo "stage-dispatch.md: no [FAILED_COMMIT] in the closing block"; return 1; }
+}
