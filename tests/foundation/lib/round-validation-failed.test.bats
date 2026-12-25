@@ -209,7 +209,7 @@ KEYS
   i="$(section "$S" 'State Detection' | awk 'index($0,"**A failed Validation the owner can repeat.**"){f=1;print;next} f&&/^\*\*/{exit} f')"
   holds "$i" 'the State Detection item' '`manual`' '`continue`' '[VALIDATION_STATUS] = FAILED' '`[FAILED_COMMIT]`' \
     '--since failed' 'checked before item 1' 'before item 8' 'item 6' 'R<n>' '`stage_done_prompt`' "$REPEAT" \
-    '**After Validation: a fix round did not pass.**' '--since done' || return 1
+    '**After Validation: a fix round did not pass.**' '**Went past:**' || return 1
   n="${i%%.*}"
   holds "$(section "$S" 'State Detection' | grep -F '**A round whose Validation failed.**')" 'item 8' "item $n goes first"
 }
@@ -237,7 +237,10 @@ KEYS
   p="$(para "$REPEAT")"
   holds "$p" 'the paragraph' '`run-file.sh drop-rerun <task dir> --repository <repository> --module <module>`' \
     '`**Could not run:** <repository> <module> — <how> — <why>`' '`info_validation_way_dropped`' 'before any window' \
-    'before its first dispatch' 'in `auto` too' || return 1
+    'when it prints `dropped`' 'Resolution step 1.7' 'in `auto` too' 'no window is shown yet' \
+    'with no question' 'unless all that made it so is a way that could not be run' || return 1
+  holds "$(section "$S" 'Resolution Algorithm' | awk '/^1\.7\. /{f=1;print;next} f&&/^[0-9.]+\. /{exit} f')" 'step 1.7' \
+    '**Could not run:**' 'before any backup' '**A way that could not be run.**' || return 1
   holds "$(section "$S" "The run's own words")" "the run's own words" '`run-file.sh drop-rerun`' || return 1
   for l in en ru; do
     got="$(key "$l" info_validation_way_dropped | grep -o '{[a-z_]*}' | sort -u | tr '\n' ' ')"
@@ -256,4 +259,42 @@ KEYS
   p="$(para "$REPEAT")"
   holds "$p" 'the paragraph' 'the commits of its `[FAILED_COMMIT]` lines' 'before step 3 and before the dispatch' \
     'committed code while the window was open' || return 1
+}
+
+@test "a Validation the owner went past does not bring its window back, and a typed repeat does" {
+  holds "$(para "$REPEAT" | grep -F -- '- **Going past it.**')" 'going past it' '`**Went past:** owner, <date>`' \
+    'starts at Review or Done' 'The next Validation rewrites the file' || return 1
+  i="$(section "$S" 'State Detection' | awk 'index($0,"**A failed Validation the owner can repeat.**"){f=1;print;next} f&&/^\*\*/{exit} f')"
+  holds "$i" 'the State Detection item' 'no line that starts with `**Went past:**`' || return 1
+  [[ "$i" != *'--since done'* ]] || { echo "a finished task still hides the window"; return 1; }
+  grep -qF '`**Went past:** owner, <date>`' "$ROOT/skills/task-documents/SKILL.md"
+}
+
+@test "after a round the same failures are not listed twice" {
+  holds "$(para "$REPEAT" | grep -F -- '- **What is printed before it.**')" 'what is printed' \
+    '`validation_repeat_info_round` with `{reason}` alone' || return 1
+  for l in en ru; do
+    got="$(key "$l" validation_repeat_info_round | grep -o '{[a-z_]*}' | sort -u | tr '\n' ' ')"
+    [ "$got" = '{reason} ' ] || { echo "$l: '$got'"; return 1; }
+  done
+}
+
+@test "going past the window also ends the stop of a round, and is written only for a dispatch that goes out" {
+  holds "$(section "$S" 'State Detection' | grep -F '**A round whose Validation failed.**')" 'item 8' \
+    'no line that starts with `**Went past:**`' || return 1
+  holds "$(para "$REPEAT" | grep -F -- '- **Going past it.**')" 'going past it' 'In either mode' \
+    'after every question that can still end the run' 'items 11 and 8'
+}
+
+@test "a round Done has closed does not get the window of a round" {
+  i="$(section "$S" 'State Detection' | awk 'index($0,"**A failed Validation the owner can repeat.**"){f=1;print;next} f&&/^\*\*/{exit} f')"
+  holds "$i" 'the State Detection item' 'its `[REVIEW_FIXES]` is below `n`, the window is the one of' \
+    'a round Done has already closed included'
+}
+
+@test "the repeat without a question needs every way withdrawn, and keeps the rest of the consent" {
+  holds "$(para "$REPEAT" | grep -F -- '- **A way that could not be run.**')" 'a way that could not be run' \
+    'takes both names from its `validation_accepted`' 'printed `dropped` for every one of them' 'A line with no `dropped` ends this' 'an owner gate still asks' || return 1
+  d="$(section "$S" "The run's own words" | awk '/^- \*\*Deleted\*\*/{f=1;print;next} f&&/^- /{exit} f' | tr '\n' ' ' | tr -s ' ')"
+  holds "$d" 'Deleted' '`**Could not run:**` lines' 'before that repeat returns'
 }

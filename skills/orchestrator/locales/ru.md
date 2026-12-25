@@ -496,6 +496,9 @@ Review fixes {n}: остались неисправленные находки: 
 ## validation_repeat_info
 Validation не прошла, но эти падения не доказывают ошибку в коде задачи: {failures}. {reason}
 
+## validation_repeat_info_round
+Эти падения не доказывают ошибку в коде задачи. {reason}
+
 ## validation_repeat_accept
 Принять {entries} в этой задаче и повторить Validation
 

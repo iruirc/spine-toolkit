@@ -66,8 +66,9 @@
 #          file, and with --failures also no Validation.md, no [FAILED_COMMIT] line in it or one that
 #          cannot be read, or task-ranges.sh failing.
 #        scripts/run-file.sh drop-rerun <task dir> --repository <r> --module <m>
-#          Withdraws the consent to run that module another way; the rest of the consent stays. Exit 0,
-#          also with no such consent or no file, and then nothing is written; 2 usage, an unreadable file.
+#          Withdraws the consent to run that module another way and prints "dropped"; the rest of the
+#          consent stays. Exit 0, also with no such consent or no file, and then nothing is written or
+#          printed; 2 usage, an unreadable file.
 #        scripts/run-file.sh contract <task dir> [--directives-from <epic dir>]
 #          Prints {"directives": [{"stage", "text"}…], "decisions": [{"ids", "text"}…], "gates":
 #          [{"text", "allowed"}…]}: every directive; of the decisions those with an id in the
@@ -327,7 +328,7 @@ def failed_commits():
     file = os.path.join(task, 'Validation.md')
     try:
         with open(file, encoding='utf-8', errors='replace') as fh:
-            lines = [line.strip() for line in fh if line.startswith('[FAILED_COMMIT]')]
+            lines = [line for line in map(str.strip, fh) if line.startswith('[FAILED_COMMIT]')]
     except OSError as e:
         die(2, '%s: unreadable: %s' % (file, e.strerror))
     if not lines:
@@ -471,6 +472,7 @@ elif cmd == 'drop-rerun':
     if len(kept) != len(held):
         doc['accepted']['rerun'] = kept
         save(doc, directives_of(doc), decisions_of(doc))
+        print('dropped')
 
 elif cmd == 'init':
     opt = parse(rest, {'--request': 'one', '--range': 'one', '--set': 'repeat'})

@@ -1070,11 +1070,20 @@ wrap_ranges() {
   [ "$(accepted)" = '0 1' ]
 }
 
+@test "an indented [FAILED_COMMIT] line is read, as task-ranges.sh reads it" {
+  accept_setup
+  sed 's/^\[FAILED_COMMIT\]/  &/' "$TASK/Validation.md" >"$TASK/v" && mv "$TASK/v" "$TASK/Validation.md"
+  grep -q '^  \[FAILED_COMMIT\]' "$TASK/Validation.md"
+  "$RF" accept-validation "$TASK" --failures "$F"
+  [ "$(accepted)" = '1 0' ]
+}
+
 @test "drop-rerun withdraws the way of one module and leaves the rest of the consent" {
   accept_setup
   "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
   "$RF" accept-validation "$TASK" --rerun "${W/Core/UI}"
-  "$RF" drop-rerun "$TASK" --repository . --module Core
+  run "$RF" drop-rerun "$TASK" --repository . --module Core
+  [ "$status" -eq 0 ] && [ "$output" = dropped ]
   [ "$(jv "$RUN" '[[x["module"] for x in d["accepted"]["rerun"]],len(d["accepted"]["failures"]),d["request"]]')" = '[["UI"],1,"run"]' ] \
     || { cat "$RUN"; return 1; }
   "$RF" drop-rerun "$TASK" --repository Packages/UI --module UI
@@ -1084,8 +1093,8 @@ wrap_ranges() {
 @test "drop-rerun with nothing to drop is exit 0 and writes nothing" {
   accept_setup
   before="$(cat "$RUN")"
-  "$RF" drop-rerun "$TASK" --repository . --module Core
-  [ "$(cat "$RUN")" = "$before" ]
+  run "$RF" drop-rerun "$TASK" --repository . --module Core
+  [ "$status" -eq 0 ] && [ -z "$output" ] && [ "$(cat "$RUN")" = "$before" ]
   "$RF" accept-validation "$TASK" --rerun "$W"
   "$RF" drop-rerun "$TASK" --repository . --module Core
   [ "$(accepted)" = none ]

@@ -496,6 +496,9 @@ Round R{n} touched no code; skipped {skipped}. To run the full check, use redo V
 ## validation_repeat_info
 Validation did not pass, but these failures say nothing certain about the task's code: {failures}. {reason}
 
+## validation_repeat_info_round
+These failures say nothing certain about the task's code. {reason}
+
 ## validation_repeat_accept
 Accept {entries} in this task and repeat Validation
 
