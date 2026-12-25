@@ -767,6 +767,20 @@ MD
 - [RESOLVED] Q1. Which store keeps the cart for the session?
   - The server copy, since the cart follows the account.
 - [DEFERRED] Q2. Which cache keeps the prices between visits?
+- [ASSUMED] Q3. Which key names the cart of a guest?
+  - The device id, since a guest has no account.
+MD
+  expect 0
+}
+
+@test "an entry decided by an agent gets no finding" {
+  write Questions.md <<'MD'
+## Open Questions Log
+
+- [Plan] Q1 — **Question:** which store keeps the cart?
+  **Decision:** the server copy
+  **Rejected:** the local copy
+  **Decided by:** agent (Plan, auto), 2026-12-25
 MD
   expect 0
 }

@@ -1,7 +1,7 @@
 """The entries of a task's decision log, Questions.md, by question id.
 
 The form of an entry: skills/task-documents/SKILL.md → Questions.md. Read by
-scripts/open-questions.sh --log.
+scripts/open-questions.sh --log and assumed.
 """
 import re
 
@@ -15,6 +15,13 @@ KEYS = {"Question": "question", "Decision": "decision", "Decided by": "decided_b
 OLD_FORM = re.compile(r"^(?:(DEFERRED)\b|RESOLVED\b\s*[:\u2014\u2013-]?)\s*(.*)$")
 # The estimation gate numbers its own questions C<number> and logs them under Plan.
 GATE_ID = re.compile(r"^c\d+$")
+# "Decided by" of a decision an agent took: its first word.
+AGENT = re.compile(r"agent(?![\w-])", re.I)
+
+
+def by_agent(entry):
+    """True when the entry's "Decided by" begins with the word agent."""
+    return bool(AGENT.match(entry["decided_by"]))
 
 
 def _entries(lines):
@@ -52,7 +59,8 @@ def _entries(lines):
 
 
 def read_log(lines):
-    """Normalized id → {question, decision, decided_by} of the last entry with that id.
+    """Normalized id → {question, decision, decided_by} of the last entry with that id, in the order
+    of those last entries.
 
     An entry of the old form gives "deferred", or the text after RESOLVED, as its decision.
     The estimation gate's entries and those whose id is not a question's are left out.
@@ -78,5 +86,6 @@ def read_log(lines):
                 fields[label] = []
             if label:
                 fields[label].append(line.strip())
+        out.pop(key, None)
         out[key] = {name: " ".join(filter(None, fields.get(label, []))) for label, name in KEYS.items()}
     return out

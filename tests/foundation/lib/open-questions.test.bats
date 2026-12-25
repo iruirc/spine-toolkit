@@ -851,3 +851,51 @@ answered_q1() { waited '## Open Questions' '- Q1. [RESOLVED] a?' '- Q2. b?' '###
     [ "$out" = 'Q2 unknown 2' ] || { echo "$line: $out"; return 1; }
   done
 }
+
+@test "[ASSUMED] closes an item wherever [RESOLVED] does, and answers a wait line" {
+  printf '## Open Questions\n\n- [ASSUMED] Q1. a?\n- Q2. [ASSUMED] b?\n- **U3** [ASSUMED]: c?\n- **[ASSUMED] Q4. d?**\n\n### Phase 1\n**Waits for answer:** Q1, Q2, U3, Q4\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  run --separate-stderr "$OQ" "$BATS_TEST_TMPDIR/Plan.md"
+  [ "$output" = '[]' ] && [ -z "$stderr" ] || { echo "$output$stderr"; return 1; }
+  W; [ "$output" = '[]' ] || { echo "$output"; return 1; }
+}
+
+decisions() { # Q1 the agent's, Q2 the agent's and then the owner's, Q3 the owner's
+  cat >"$BATS_TEST_TMPDIR/Questions.md" <<'MD'
+## Open Questions Log
+
+- [Plan] Q1 — **Question:** which store?
+  **Decision:** the server copy
+  **Rejected:** the local copy
+  **Decided by:** agent (Plan, auto), 2026-12-25
+- [Plan] Q2 — **Question:** which key?
+  **Decision:** the account id
+  **Rejected:** the email
+  **Decided by:** agent (Plan, auto), 2026-12-25
+- [Plan] Q2 — **Question:** which key?
+  **Decision:** the email
+  **Rejected:** the account id
+  **Decided by:** owner, 2026-12-26
+- [Plan] Q3 — **Question:** which label?
+  **Decision:** the short one
+  **Rejected:** none offered
+  **Decided by:** owner, 2026-12-26
+MD
+}
+
+@test "assumed lists the decisions still the agent's, and the questions left open once" {
+  decisions
+  printf '## Open Questions\n\n- Q1. which store?\n  - A (recommended)\n- Q7. which color?\n' >"$BATS_TEST_TMPDIR/Research.md"
+  printf '## Open Questions\n\n- Q7. which color?\n' >"$BATS_TEST_TMPDIR/Plan.md"
+  run --separate-stderr "$OQ" assumed "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  got="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print([i["id"].lower() for i in d["assumed"]], [(i["id"], i["artifact"].rsplit("/",1)[1]) for i in d["open"]])' <<<"$output")"
+  [ "$got" = "['q1'] [('Q7', 'Plan.md')]" ] || { echo "$got"; return 1; }
+}
+
+@test "assumed with no files gives two empty lists, and with no folder exit 2" {
+  mkdir "$BATS_TEST_TMPDIR/empty"
+  run --separate-stderr "$OQ" assumed "$BATS_TEST_TMPDIR/empty"
+  [ "$status" -eq 0 ] && [ "$output" = '{"assumed": [], "open": []}' ] || { echo "$output"; return 1; }
+  run "$OQ" assumed "$BATS_TEST_TMPDIR/none"; [ "$status" -eq 2 ] || return 1
+  run "$OQ" assumed; [ "$status" -eq 2 ]
+}

@@ -12,10 +12,12 @@ ITEM = re.compile(r"^(\s*)(?:[-*]|\d+[.)])\s+(.*)$")
 ID_FORM = r"\[?[A-Za-z]{1,3}\d+\]?"
 ID = re.compile(r"^(%s)(?=[\s:.,)]|$)" % ID_FORM)
 # A closed item: the mark leads, bare or in bold ("**[RESOLVED]** …", "**[RESOLVED] Q5. …**"), or
-# follows a bold id ("**U3** [RESOLVED]: …") or a plain one ("Q3. [RESOLVED] …").
-CLOSED = re.compile(r"^(?:\*\*)?\[(RESOLVED|DEFERRED)\]|^\*\*[^*]+\*\*\s+\[(RESOLVED|DEFERRED)\]"
-                    r"|^%s[.:,)]?\s+\[(RESOLVED|DEFERRED)\]" % ID_FORM)
-LEADING_MARK = re.compile(r"^\[(?:RESOLVED|DEFERRED)\]\s*")
+# follows a bold id ("**U3** [RESOLVED]: …") or a plain one ("Q3. [RESOLVED] …"). [ASSUMED] is the
+# mark of a decision an agent took.
+MARKS = "RESOLVED|DEFERRED|ASSUMED"
+CLOSED = re.compile(r"^(?:\*\*)?\[({m})\]|^\*\*[^*]+\*\*\s+\[({m})\]"
+                    r"|^{i}[.:,)]?\s+\[({m})\]".format(m=MARKS, i=ID_FORM))
+LEADING_MARK = re.compile(r"^\[(?:%s)\]\s*" % MARKS)
 MARK = re.compile(r"\s*\(recommended\)", re.I)
 # The mark with its reason after a dash: "(recommended — why)". The reason stays, in brackets.
 MARK_WHY = re.compile(r"\(recommended\s*[\u2014\u2013-]\s*", re.I)
@@ -326,7 +328,7 @@ def waits(path, lines, log):
             continue
         closed = CLOSED.match(it["head"])
         mark = next(filter(None, closed.groups())) if closed else None
-        state = {None: "open", "DEFERRED": "deferred", "RESOLVED": None}[mark]
+        state = {None: "open", "DEFERRED": "deferred", "RESOLVED": None, "ASSUMED": None}[mark]
         questions.setdefault(item_id(token), []).append((state, token, it))
     phase, above = None, None
     for n, line in _outside_code(lines):

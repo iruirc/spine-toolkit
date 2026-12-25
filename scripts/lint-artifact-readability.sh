@@ -143,8 +143,8 @@ LABEL_LEAD = re.compile(r'^[\s*_>"\'\u201c\u00ab-]*(`?)(%s)\1%s' % (LABEL, AFTER
 LABEL_ALONE = re.compile(r'^[\s*_>"\'\u201c\u00ab-]*(`?)%s\1[.:]?(?:\*\*)?$' % LABEL)
 # The key before a title at the start of a list item or a paragraph: "M1. Title", "**M1. Title**",
 # "M1: title", "M1 \u2014 title". It names the title that follows, as ENTRY_KEY does in Questions.md.
-# A checkbox or the open-questions gate's closing mark ([RESOLVED], [DEFERRED]) may stand before it.
-KEY = re.compile(r'^(?:\[(?:[ xX]|RESOLVED|DEFERRED)\]\s+)?(\*\*)?(`?)%s\2(?:[.:]|\s+\u2014)(\*\*)?\s+' % LABEL)
+# A checkbox or a closing mark of a question ([RESOLVED], [DEFERRED], [ASSUMED]) may stand before it.
+KEY = re.compile(r'^(?:\[(?:[ xX]|RESOLVED|DEFERRED|ASSUMED)\]\s+)?(\*\*)?(`?)%s\2(?:[.:]|\s+\u2014)(\*\*)?\s+' % LABEL)
 KEY_TITLE_WORDS = 3          # a key is dropped only when a title of this many words follows it
 KEY_BOLD_TITLE_WORDS = 2     # ... or of this many, when the title is the bold span the key opens
 QUOTE_MARKS = '"\u201c\u201d\''
