@@ -685,14 +685,18 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
 
 @test "in auto Plan never repeats on its own: an answer it has already met stops the run" {
   r="$(before_code 'Plan never repeats on its own.')"
-  has "$r" 'In `auto`' 'already recorded' 'not sent to it again' '**Same question.**' '`answer_wait_plan_kept`' '`status: error`' 'nothing is dispatched'
+  has "$r" 'In `auto`' 'already recorded' 'not sent to it again' '**Same question.**' '`answer_wait_plan_kept`' '`status: error`' 'nothing is dispatched' \
+    'has completed' 'a new `continue` sends it once more'
   for lang in en ru; do has "$(key "$lang" answer_wait_plan_kept)" '{stage}' '{lines}'; done
 }
 
 @test "a replan holds every stage after Plan, in both modes, and an open question a code stage only" {
   r="$(before_code 'A `replan` holds every later stage.')"
   has "$r" 'in both modes' 'whose `start_stage` comes after Plan' '`fix-review` and a `catch-up`' 'only a `replan` counts' \
-    'an ordinary `continue`' 'no fix-round fields' 'stay in `Review.md`' 'nothing is archived' '`DONE/`'
+    'an ordinary `continue`' 'no fix-round fields' '`DONE/`' 'mid-run ones included' 'references/restart.md, **A paused round before a new Review.**' \
+    'marks them as left' 'judges the code anew' 'as the `fix-review` paragraph' '`archive_paths`' '`info_replan_dropped`'
+  if grep -qF 'nothing is archived' <<<"$r"; then echo "the range still overwrites its documents with no copy"; return 1; fi
+  for lang in en ru; do has "$(key "$lang" info_replan_dropped)" '{action}' '{task_id}' '`continue`'; done
   step="$(awk '/^6\.5\. /{f=1} f&&/^```$/{exit} f' "$S" | tr -s '\n ' ' ')"
   # It stands before a restart archives anything.
   rest="$step"
@@ -718,5 +722,5 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
 
 @test "a gate allowed in a window stays allowed for the stages of that window alone" {
   r="$(before_code 'A return with `waiting_questions`.')"
-  has "$r" 'the stages that window covered' 'a gate refused' 'asked about as usual' 'keeps' '`grant` of the held dispatch' 'a new session asks again'
+  has "$r" '**Plan never repeats on its own.**' 'the stages that window covered' 'a gate refused' 'asked about as usual' 'keeps' '`grant` of the held dispatch' 'a new session asks again'
 }

@@ -355,7 +355,7 @@ Once the plan is written, record the decisions with the script; never write the 
      - The number stands in the log or in another document with another text. The same question reworded: the logged decision stands. The owner's is handled as owner <id>; for the agent's, give the item the log's wording. With nothing in the log, give the copies one wording. Only a different question, or a C<number>, which Plan keeps for the estimation gate, gets the next free number, in its wait lines too.
      - The log has a line with this number that the script cannot read: read it yourself. An owner's answer there is handled as owner <id>; with anything else there the question stays open.
      - The documents list different options: give them all the later document's list.
-4. Last: "${core('scripts/open-questions.sh')}" waits ${DIR}/Plan.md --log ${DIR}/Questions.md. A replan record means an owner's answer is not in the plan yet: put it in and run it again. Return the other records in waiting_questions, [] when there are none.` : ''
+4. Last: "${core('scripts/open-questions.sh')}" waits ${DIR}/Plan.md --log ${DIR}/Questions.md. A replan record means an owner's answer is not in the plan yet: put it in and run it again. Return every record it still prints, a replan included, in waiting_questions, [] when there are none.` : ''
 const AUTO_QUESTIONS_DIAGNOSE = AUTO ? `\n\nThis run is auto: nobody is asked between stages. Where the cause cannot be named without an answer to an open question of Reproduce.md, decide it before you write Research.md: take the option marked (recommended), whoever the question's line names, or another one with a reason. Record it with the script, never by hand: ${ASSUME} Diagnose --only <id>,<id> ${DIR}/Reproduce.md, or, for another option, its reason on stdin and n its number from 1, ${ASSUME} Diagnose --pick <id>:<n> ${DIR}/Reproduce.md. On "owner <id>", or "conflict <id>" where the log holds the owner's answer to the same question, follow that answer. On "deferred", "left" or any other "conflict" never guess: say in Research.md what the cause depends on. Every other question is left to Plan.` : ''
 // What the Plan stage does with a plan that is already there. The file decides, never the action: a restart
 // moves the old plan to _archive/ before the dispatch (scripts/restart-task.sh), so a plan still in the task
@@ -597,11 +597,12 @@ const ESCALATION = {
   properties: { to: { type: 'string', enum: ['full'] }, reason: { type: 'string' } },
 }
 const withEscalation = (schema) => ({ ...schema, properties: { ...schema.properties, scale_escalation: ESCALATION } })
-// What the plan of an unattended run still waits for: Plan has decided every question it could, so a run
-// with a record here ends before its code stage. A manual run asks the owner itself, and its schema stays as it was.
+// What the plan of an unattended run still waits for, an owner's answer it has not taken in (replan)
+// included. Plan has decided every question it could, so a run with a record here ends before its code
+// stage. A manual run asks the owner itself, and its schema stays as it was.
 const WAITING = {
   type: 'array',
-  description: 'the records of open-questions.sh waits but replan, with these four fields as printed; [] when nothing waits',
+  description: 'the records of open-questions.sh waits, with these four fields as printed; [] when nothing waits',
   items: {
     type: 'object',
     additionalProperties: false,
@@ -610,7 +611,7 @@ const WAITING = {
       id: { type: ['string', 'null'] },
       phase: { type: ['string', 'null'] },
       line: { type: 'integer' },
-      state: { type: 'string', enum: ['open', 'deferred', 'unknown'] },
+      state: { type: 'string', enum: ['open', 'deferred', 'unknown', 'replan'] },
     },
   },
 }
@@ -621,6 +622,7 @@ const waitingOut = (plan) => (AUTO && plan.waiting_questions && plan.waiting_que
 const waitingNote = (plan, stage) => {
   const waits = (waitingOut(plan).waiting_questions || []).map((q) => {
     const at = `${q.phase ? `${q.phase}, ` : ''}line ${q.line} of Plan.md`
+    if (q.state === 'replan') return `${at}: ${q.id ? `the owner's answer to ${q.id}` : "an owner's answer"} is not in the plan yet`
     if (!q.id) return `${at} names no question`
     if (q.state === 'unknown') return `${at}: "${q.id}" cannot be read as a question of the plan or of Questions.md`
     return `${q.phase || at} waits for the answer to ${q.id}${q.state === 'deferred' ? ', which was deferred' : ''}`

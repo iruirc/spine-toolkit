@@ -231,5 +231,8 @@ KEYS
 }
 
 @test "a run a replan sends back to Plan settles a paused round too" {
-  has "$(part 'A paused round before a new Review.')" 'a `replan` has sent back to Plan'
+  p="$(awk 'index($0, "**A paused round before a new Review.**")==1{f=1} index($0, "**The Plan of a redo.**")==1{exit} f' "$R" | flat)"
+  has "$p" 'any dispatch a `replan` or a dispute sends to Plan, mid-run ones included' \
+    'When no confirmation of this run carried the note' 'printed right before step 3'
+  has "$(step '6.5. ' '```')" 'any dispatch a `replan` or a dispute sends to Plan'
 }

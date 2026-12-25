@@ -250,7 +250,7 @@ After each stage (in `manual` mode) or after a full pass (in `auto` mode), workf
   validation_status: PASSED | PASSED_WITH_FLAKES | FAILED | FLAKY | absent,
   outside_failures: [{repository, module, test, outcome: known | flaky | red, entry}] | absent,
   known_failures_cleared: [KF-<N>] | absent,
-  waiting_questions: [{id, phase, line, state: open | deferred | unknown}] | absent,
+  waiting_questions: [{id, phase, line, state: open | deferred | unknown | replan}] | absent,
   gate_needed: {stage, gate} | null,
   notes: <free-form text, optional>
 }
@@ -267,7 +267,7 @@ Field semantics:
 - `run_forecast` — after a Plan stage whose plan carries `### Run forecast` (`estimation = on`, `estimation_unit` `agent-run` or `both`): that section's four values, as strings. The orchestrator prints it at the manual gate after Plan (`spine-toolkit:orchestrator` → **Gating**), and never reads it back out of `Plan.md`, so a Plan that wrote the section returns it — on a blocked gate too.
 - `estimation_gate` — `blocked` only from the `estimation-blocked` stop; absent otherwise.
 - `validation_status`, `outside_failures`, `known_failures_cleared` — after a Validation stage: its status line, the rows of `## Outside the task`, and the IDs of its `KF-<N> no longer fails` lines. The orchestrator offers the registry from them (`spine-toolkit:orchestrator` → **Gating**). `PASSED_WITH_FLAKES` passes the gate as `PASSED` does: `continue`, with the note `Validation passed with <n> flake(s) outside the task.`, `<n>` being the items of `outside_failures` whose outcome is `flaky`.
-- `waiting_questions` — after a Plan stage in `auto` whose plan still waits for an answer: the records `scripts/open-questions.sh waits` prints, without `replan` and `item`. `id` and `phase` may be `null`; `line` is the line of `Plan.md`. Absent when nothing waits, and in `manual`.
+- `waiting_questions` — after a Plan stage in `auto` whose plan still waits for an answer or has not taken one in (`replan`): the records `scripts/open-questions.sh waits` prints, without `item`. `id` and `phase` may be `null`; `line` is the line of `Plan.md`. Absent when nothing waits, and in `manual`.
 - `gate_needed` — `{stage, gate}` passed on from the stage that returned it (the gate is its text), `null` when none; the range ends at that stage, with `last_completed_stage` the last one that finished.
 - `notes` — short free-form description (e.g. the example in locale key `notes_build_failed_example`).
 

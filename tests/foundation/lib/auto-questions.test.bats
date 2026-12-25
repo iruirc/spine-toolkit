@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep workflows
+# changed: sweep skills workflows
 # The stop after an unattended Plan: a phase that still waits for the owner's answer ends the run
 # before the code stage. The Plan returns what waits in waiting_questions, which the schema asks for
 # only in auto; the return hands it on with a note readable on its own.
@@ -72,6 +72,28 @@ plan_to_code() {
     grep -qF -- "$w" <<<"${V[2]}" || { echo "the note has no '$w': ${V[2]}"; return 1; }
   done
   if grep -qE 'null|undefined' <<<"${V[2]}"; then echo "the note holds an empty value: ${V[2]}"; return 1; fi
+}
+
+@test "auto: an answer Plan did not take in stops the run before the code stage" {
+  for p in $PROFILES; do
+    plan_to_code "$p" ', "mode": "auto"' ', "waiting_questions": [
+      {"id": "Q1", "phase": null, "line": 7, "state": "replan"}, {"id": null, "phase": null, "line": 31, "state": "replan"}]'
+    [ "${V[0]}" = ask_user ] || { echo "$p: next is ${V[0]}"; return 1; }
+    [ "${V[3]}" = 0 ] || { echo "$p: the code stage ran: ${V[5]}"; return 1; }
+    for w in "line 7 of Plan.md: the owner's answer to Q1 is not in the plan yet" "line 31 of Plan.md: an owner's answer is not in the plan yet"; do
+      grep -qF -- "$w" <<<"${V[2]}" || { echo "$p: the note has no '$w': ${V[2]}"; return 1; }
+    done
+    rp "${p%%:*}" "$(contract "${p##*:}" ', "mode": "auto"')" "{\"plan\": $(plan_reply "${p%%:*}" ', "waiting_questions": []')}" \
+      "o.calls.find((c) => c.label === 'plan').schema.properties.waiting_questions.items.properties.state.enum.join(' ')" \
+      "o.calls.find((c) => c.label === 'plan').prompt"
+    [ "${V[0]}" = 'open deferred unknown replan' ] || { echo "$p: the states are ${V[0]}"; return 1; }
+    grep -qF 'Return every record it still prints, a replan included, in waiting_questions' <<<"${V[1]}" || { echo "$p: the brief leaves replan out"; return 1; }
+  done
+  for n in feature bug refactor test epic; do
+    f="$RP_ROOT/skills/workflow-$n/SKILL.md"
+    grep -qF 'state: open | deferred | unknown | replan}' "$f" && ! grep -qF 'without `replan`' "$f" || { echo "workflow-$n leaves replan out"; return 1; }
+  done
+  grep -qF 'returns every record it still prints, a `replan` included, in `waiting_questions`' "$RP_ROOT/skills/task-documents/SKILL.md"
 }
 
 @test "FEATURE: a blocked estimation gate and a waiting question come back in one return" {

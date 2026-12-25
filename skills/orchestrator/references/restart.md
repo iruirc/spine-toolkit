@@ -105,12 +105,13 @@ findings the round left. It holds when both are true:
   with no line that starts with `→` or `⏭️`, as State Detection item 6 reads it;
 - the run goes on to a new Review: a `restart` from Validation or Review, a `redo` of Review, a `catch-up`, a `run`
   whose range holds Review ("start from Validation", "only Review", "start from Execute"), a `continue` that finds no
-  `Review.md`, or a run a `replan` has sent back to Plan. A `fix-review` is not one: Gating settles its round. Nor is a run whose
-  `start_phase` names that `R<n>`: it runs the round. Nor is a `restart` from an earlier stage, which
-  takes the rounds out of the plan or moves the plan away. A `restart` from Done and a `redo` of any stage but Review
+  `Review.md`, or any dispatch a `replan` or a dispute sends to Plan, mid-run ones included (`SKILL.md` → Gating,
+  **A `replan` holds every later stage.**). A `fix-review` is not one: Gating settles its round. Nor is a run whose
+  `start_phase` names that `R<n>`: it runs the round. Nor is a `restart` from an earlier stage, which takes the rounds
+  out of the plan or moves the plan away. A `restart` from Done and a `redo` of any stage but Review
   leave `Review.md` as it is, so the round keeps waiting and a later `continue` asks about it.
 
-Then, once for the run:
+Then, once for the run, or for the dispatch sent to Plan:
 1. Before the confirmation run `bash "<core root>/scripts/fix-choice.sh" list <task dir>/Review.md --plan
    <task dir>/Plan.md --round <n>` and take the mark of each undecided item from its `left=`, at exit 2 too: `list`
    prints there what it could read. For an item it does not print, and for every item when there is no `Review.md`,
@@ -119,7 +120,8 @@ Then, once for the run:
    range holds no Validation: nothing would close them. With any, the question that confirms the run ends with
    `restart_findings_left_note`, `{n}` the round's number and `{findings}` one line `<id> — <title>` each. When a stage
    picked in the picker of `confirm_dispatch` is what makes this paragraph hold, ask `confirm_dispatch` again with the
-   note. A run that is asked no question, as in `auto`, prints it right before step 3.
+   note. When no confirmation of this run carried the note, as in `auto` or in a run sent back to Plan, it is printed
+   right before step 3.
 3. Make the `Plan.md` edits of "go on" in `SKILL.md` → Gating, **After Review fixes: findings left.**: the row `R<n>`
    goes to ✅, the findings of the note get `⏭️ left by owner, <date>`, and every other undecided item the line its mark
    gives it. They are committed with the task's documents. Only the edits are taken from there: the run goes on from its
