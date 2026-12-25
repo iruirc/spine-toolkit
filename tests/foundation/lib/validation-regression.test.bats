@@ -59,7 +59,7 @@ subsection() { # $1 file, $2 heading text: the body up to the next ## or ### hea
 @test "phase-verification classifies failures outside the task" {
   grep -qxF '### Failures outside the task' "$SKILL" || { echo "no ### Failures outside the task"; return 1; }
   sec="$(subsection "$SKILL" 'Failures outside the task')"
-  for t in 'usage search' 'Doubt keeps it inside' 'even when the test is in the registry' 'a missing registry is an empty one' \
+  for t in 'usage search' 'Doubt keeps it inside' '`### Known failures inside the task`' 'a missing registry is an empty one' \
     '`PASSED_WITH_FLAKES`' '`FAILED` > `FLAKY` > `PASSED_WITH_FLAKES` > `PASSED`' 'up to 3' 'first green' 'no second full run' \
     '`outside_failures`' '`known_failures_cleared`' '`known`' '`flaky`' '`red`' 'conventions/known-failures.md' \
     "a TEST task's added tests aside" "the TEST profile's flake detection" 'an entry that lists a class covers its methods'; do
@@ -71,7 +71,7 @@ subsection() { # $1 file, $2 heading text: the body up to the next ## or ### hea
 @test "a re-run carries green whole-module runs of phases and of earlier Validations" {
   sec="$(section "$SKILL" "Validation's regression")"
   for t in '`ran:`' 'carried <sha> (phase <N>)' 'carried <sha> (validation)' 'whatever its status' 'latest' 'red in the latest Validation that ran it' \
-    "A \`ran\` row is green when its module's run had no failure other than those its \`## Outside the task\` records as \`known\` or \`flaky\`"; do
+    "A \`ran\` row is green when its module's run had no failure other than those its \`## Outside the task\` records as \`known\` or \`flaky\` and its \`## Known inside the task\` as \`known\` or \`accepted\`"; do
     grep -qF -- "$t" <<<"$sec" || { echo "the re-run paragraph lost: $t"; return 1; }
   done
 }
@@ -82,7 +82,7 @@ subsection() { # $1 file, $2 heading text: the body up to the next ## or ### hea
   grep -qF '`| Repository | Module | Test | Outcome | Entry | Why outside | Runs |`' <<<"$sec" \
     || { echo "no ## Outside the task header"; return 1; }
   for t in '`## Outside the task`' '`carried <sha> (phase <N>)`' '`carried <sha> (validation)`' '`reach`' '`PASSED_WITH_FLAKES`' \
-    "A \`ran\` row is green when its module's run had no failure other than those \`## Outside the task\` records as \`known\` or \`flaky\`"; do
+    "A \`ran\` row is green when its module's run had no failure other than those \`## Outside the task\` records as \`known\` or \`flaky\` and \`## Known inside the task\` as \`known\` or \`accepted\`"; do
     grep -qF -- "$t" <<<"$sec" || { echo "Validation.md section lost: $t"; return 1; }
   done
 }

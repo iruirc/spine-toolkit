@@ -83,7 +83,8 @@ section() { # $1 = file, $2 = heading text without "## "
   # 130 until ## Module parts (2026-12): the section is the rule for a declared module, not prose.
   # 160 after the shared-state rule of ## Module parts (2026-12).
   # 165 after the failure outside the phase and the readers of a shared file (2026-12).
-  [ "$n" -le 165 ] || { echo "SKILL.md is $n lines, budget 165"; return 1; }
+  # 190 after ### Known failures inside the task (2026-12).
+  [ "$n" -le 190 ] || { echo "SKILL.md is $n lines, budget 190"; return 1; }
   [ ! -d "$ROOT/skills/phase-verification/locales" ] || { echo "phase-verification must not carry locales/"; return 1; }
 }
 
@@ -243,4 +244,16 @@ section() { # $1 = file, $2 = heading text without "## "
   line="$(section "$SKILL" 'The line')"
   grep -qF 'what an earlier phase of the task changed is outside this phase but inside the task' <<<"$line" \
     || { echo "## The line does not say an earlier phase's symbols stay inside the task"; return 1; }
+}
+
+@test "a known failure inside the phase needs proof, and an unstable one leaves the phase not green" {
+  line="$(section "$SKILL" 'The line')"
+  for t in "An edit of the test's file by this phase makes its failure inside" \
+           '`### Known failures inside the task`' 'the run where it passed' \
+           'A `flaky` entry does not help inside the phase: the phase is not green' \
+           'Validation judges it as inside, whatever the phase decided'; do
+    grep -qF -- "$t" <<<"$line" || { echo "## The line does not say: $t"; return 1; }
+  done
+  ! grep -qF 'fails it even when the registry lists the test' <<<"$line" \
+    || { echo "the old rule for a failure inside the phase is still there"; return 1; }
 }

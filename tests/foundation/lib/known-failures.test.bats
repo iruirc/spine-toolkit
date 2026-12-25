@@ -126,7 +126,7 @@ outside_gate() {
 }
 
 @test "the registry's example row is a neutral one" {
-  grep -qF '| KF-1 | Packages/Core | Core | HostedViewTests | permanent | needs an app host | under the app host, 0 failures |' "$CONV" \
+  grep -qF '| KF-1 | Packages/Core | Core | HostedViewTests | permanent | needs an app host; Message: `the host app has no window` | under the app host, 0 failures |' "$CONV" \
     || { echo "the example row changed"; return 1; }
 }
 
@@ -146,4 +146,70 @@ outside_gate() {
   grep -qF '${KNOWN_FAILURES_NOTE} Never write the registry.' "$pre" || { echo "the phase brief does not name the registry"; return 1; }
   grep -qF "A code stage's prompt also names the task's \`known_failures\` registry" "$ROOT/conventions/stage-dispatch.md" \
     || { echo "stage-dispatch.md: a code stage's prompt does not name the registry"; return 1; }
+}
+
+# ### Known failures inside the task of phase-verification, up to the next heading.
+inside_rule() {
+  awk '/^### Known failures inside the task$/{f=1;next} f&&/^##/{exit} f' "$ROOT/skills/phase-verification/SKILL.md"
+}
+
+says() { # $1 = text, the rest = strings it must hold
+  local text="$1" t; shift
+  [ -n "$text" ] || { echo "the text is empty"; return 1; }
+  for t in "$@"; do grep -qF -- "$t" <<<"$text" || { echo "the text does not say: $t"; return 1; }; done
+}
+
+@test "a registry failure inside the task is judged by proof or by the owner" {
+  rule="$(inside_rule)"
+  grep -E '^\| `permanent`' <<<"$rule" | grep -qF '| `known` |' || { echo "no permanent row giving known"; return 1; }
+  grep -E '^\| `flaky`, no consent, the retry green' <<<"$rule" | grep -qF '| `FAILED` | `ask` |' || { echo "no flaky row giving ask"; return 1; }
+  grep -E "^\\| \`flaky\`, the owner's consent" <<<"$rule" | grep -qF '| `accepted` |' || { echo "no row giving accepted"; return 1; }
+  grep -qE '^\| everything else.*\| `FAILED` \| — \|$' <<<"$rule" || { echo "no row for everything else"; return 1; }
+  [ "$(grep -c '^|' <<<"$rule")" -eq 6 ] || { echo "the table is not a header, a rule and four rows"; return 1; }
+  # It stands right after the outside rule.
+  next="$(awk '/^### Failures outside the task$/{f=1;next} f&&/^##/{print;exit}' "$ROOT/skills/phase-verification/SKILL.md")"
+  [ "$next" = '### Known failures inside the task' ] || { echo "after the outside rule stands: $next"; return 1; }
+  ! grep -qF 'even when the test is in the registry' "$ROOT/skills/phase-verification/SKILL.md" || { echo "the old cell is still there"; return 1; }
+}
+
+@test "an entry applies inside the task only by its message, and its proof is one run on the same commit" {
+  says "$(inside_rule)" '`Message:`' 'An entry with no quoted message does not apply inside the task' \
+    'every one of them when the test failed with several' 'the same commit' 'the failed classes only' '`Passes where`' \
+    'the place is not named' 'no command for it was found' 'the run did not happen' 'any test in it is red' \
+    'the run that failed was already in that place' 'The reason is written'
+}
+
+@test "a consent covers only its own message, and a way to run covers the whole module" {
+  says "$(inside_rule)" '`validation_accepted`' 'only when repository, module, test and message all match' \
+    'with another message is an ordinary failure' 'runs only that way, whole' '`## Scope`' \
+    '`rerun_with`' 'the whole module' 'a way that skips tests is never offered'
+}
+
+@test "repeatable needs a consent for every cause of FAILED" {
+  line="$(inside_rule | grep -F '`repeatable`')"
+  says "$line" 'covers every cause of `FAILED`' 'failed build' 'a replay that did not pass' \
+    'a `red` failure outside the task' 'an ordinary failure inside' 'each make it `false`'
+}
+
+@test "an entry no longer fails only by an ordinary run" {
+  for f in skills/phase-verification/SKILL.md conventions/known-failures.md skills/task-documents/SKILL.md; do
+    tr '\n' ' ' <"$ROOT/$f" | grep -E 'ordinary run.{0,250}no longer fails|no longer fails.{0,200}ordinary run' >/dev/null \
+      || { echo "$f: no longer fails is not tied to an ordinary run"; return 1; }
+  done
+}
+
+@test "a green row allows an accepted failure, and a module with an ask runs again" {
+  sec="$(awk "/^## Validation's regression\$/{f=1;next} f&&/^##/{exit} f" "$ROOT/skills/phase-verification/SKILL.md")"
+  says "$sec" '`known` or `accepted`' 'a module with a `red`, an `ask` or any other inside failure is red'
+}
+
+@test "the convention asks for the message and says what the proof reads" {
+  says "$(tr '\n' ' ' <"$CONV")" 'always writes' '`Message:`' 'no address, path or time' \
+    '`### Known failures inside the task`' 'does not apply inside the task'
+}
+
+@test "task-documents holds the form of a known failure inside the task and of another way to run" {
+  doc="$(awk '/^## Validation\.md$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-documents/SKILL.md")"
+  says "$doc" '`## Known inside the task`' '`| Repository | Module | Test | Outcome | Entry | Message | Where it passed |`' \
+    '`**Rerun with:** <repository> <module> — <how> — <why>`' '`## Verdict`' '`known`, `ask` or `accepted`' '`[FAILED_COMMIT]`'
 }

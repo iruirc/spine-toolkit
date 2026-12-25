@@ -1,9 +1,9 @@
 # Known failures
 
-The project's registry of tests that fail outside any task: a failure the owner has accepted once is
-not asked about again by the next task. Validation reads it to classify a failure outside the task
-(`skills/phase-verification/SKILL.md` → `### Failures outside the task`); the orchestrator writes it.
-No script parses it.
+The project's registry of tests that fail whatever the task: a failure the owner has accepted once is
+not asked about again outside the next task, and inside it the entry has to be confirmed. Validation
+reads it to classify a failure (`skills/phase-verification/SKILL.md` → `### Failures outside the task`
+and `### Known failures inside the task`); the orchestrator writes it. No script parses it.
 
 ## The file
 
@@ -21,18 +21,24 @@ One table, one entry per row:
 ```
 | ID | Repository | Module | Tests | Kind | Cause | Passes where | Accepted | Remove when |
 |---|---|---|---|---|---|---|---|---|
-| KF-1 | Packages/Core | Core | HostedViewTests | permanent | needs an app host | under the app host, 0 failures | owner, 2026-01-01, 0001/Questions.md | the tests move under the app host |
+| KF-1 | Packages/Core | Core | HostedViewTests | permanent | needs an app host; Message: `the host app has no window` | under the app host, 0 failures | owner, 2026-01-01, 0001/Questions.md | the tests move under the app host |
 ```
 
 - `ID` — `KF-<N>`, never reused: `Validation.md` and `Questions.md` refer to it.
 - `Repository` — the name `scripts/task-ranges.sh` prints, `.` for the project. `Module` — as in
   `## Regression set`.
 - `Tests` — classes or `Class/method`, comma-separated. An entry covers only what it lists, a listed class
-  all its methods; a failure matches it by repository, module and test.
+  all its methods; a failure matches it by repository, module and test, inside the task by its message too.
 - `Kind` — `permanent`, a test that fails on every run where the task's regression runs it, or
   `flaky`, one that fails under some runs and passes on a retry.
 - `Cause` and `Passes where` — from the `Validation.md` that found it, its Summary and the failure's
   prose: why it fails, and the run in which it passes.
+- `Cause` ends with the failure's message, quoted in backticks after `Message:` or its translation. The
+  orchestrator always writes it: one unbroken piece of the message that names what went wrong, with
+  no address, path or time in it, since those change from run to run. An entry without it, one written
+  before this rule say, still works outside the task and does not apply inside the task.
+- `Passes where` names a place the validator can run the test in. Inside the task a `permanent` entry
+  counts only when the failed classes pass there.
 - `Accepted` — `owner, <date>, <task id>/Questions.md`, where the decision is logged.
 - `Remove when` — the change that would let the test pass where the regression runs it, from the
   `Validation.md` that found it when it names one, else `—` for the owner to fill in later.
@@ -57,7 +63,8 @@ in `Validation.md` and in the run's report.
   only the failed modules again and carries the rest. A `red` failure that matched a `flaky` entry
   replaces it: the `flaky` entry moves to `## Removed` and the `permanent` one is added, so no two
   entries match the same repository, module and test.
-- **Removing.** Only by observation. A test of a `permanent` entry that passed is named by Validation
+- **Removing.** Only by observation. A test of a `permanent` entry that passed in an ordinary run, not
+  where `Passes where` says and not in a way the owner agreed to, is named by Validation
   (`KF-<N> no longer fails`) and returned in `known_failures_cleared`; the orchestrator asks, as a question of
   its own, whether to move the entry to `## Removed`. A `flaky` entry is never removed this way: a green run of an unstable
   test proves nothing.

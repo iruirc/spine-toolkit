@@ -85,9 +85,11 @@ A check that runs a module whole and green gets one more line under its checkbox
 
 ### A failure outside the phase
 
-A test that fails in a phase's check is outside the phase when it does not reach the symbols the phase's diff changed: the definition, the usage search and the doubt of `### Failures outside the task`, read against the phase's diff instead of the task's. Doubt keeps it inside. A test that reaches only what an earlier phase of the task changed is outside this phase but inside the task: Validation fails it as inside, whatever the phase decided. The retry is that section's: the failed classes only, in a separate run, up to 3 times, and the first green stops; there is no second run of the module or of the parts. The command that re-runs a test task without rebuilding what it depends on is the platform's `test-frameworks` (topic **testing**); where it names none, the narrowest re-run of those classes the build tool has.
+A test that fails in a phase's check is outside the phase when it does not reach the symbols the phase's diff changed: the definition, the usage search and the doubt of `### Failures outside the task`, read against the phase's diff instead of the task's. Doubt keeps it inside. An edit of the test's file by this phase makes its failure inside. A test that reaches only what an earlier phase of the task changed is outside this phase but inside the task: Validation judges it as inside, whatever the phase decided. The retry is that section's: the failed classes only, in a separate run, up to 3 times, and the first green stops; there is no second run of the module or of the parts. The command that re-runs a test task without rebuilding what it depends on is the platform's `test-frameworks` (topic **testing**); where it names none, the narrowest re-run of those classes the build tool has.
 
-A green retry, or a test of a `permanent` entry of the registry the contract names in `known_failures`, does not hold back the phase commit: its check counts as passed and is ticked, and the **Verification:** line names the test, its outcome and the entry, `KF-<N>` or `—`. A red retry leaves the phase not green. A failure inside the phase fails it even when the registry lists the test, and a test a TEST task adds goes by that profile's flake detection. A run with a failure outside the phase gets no `ran:` line, as a red run gets none: Validation runs that module itself and records any failure it sees there by its own rules. The phase reads the registry and never writes it.
+For a failure outside the phase, a green retry, or a `permanent` entry of the registry the contract names in `known_failures`, does not hold back the phase commit: its check counts as passed and is ticked, and the **Verification:** line names the test, its outcome and the entry, `KF-<N>` or `—`. A red retry leaves the phase not green. A test a TEST task adds goes by that profile's flake detection.
+
+A failure inside the phase leaves the phase not green, unless a `permanent` entry explains it and is proved as `### Known failures inside the task` asks: then the check counts as passed and is ticked, and the **Verification:** line names the test, `KF-<N>` and the run where it passed. A `flaky` entry does not help inside the phase: the phase is not green. A run with any failure gets no `ran:` line, whether or not the phase may commit: Validation runs that module itself and records any failure it sees there by its own rules. The phase reads the registry and never writes it.
 
 ## Who does what
 
@@ -107,7 +109,7 @@ A module whose code and dependencies did not change is neither built nor tested:
 
 **A file no build reads reaches no module.** Such a file is in no target, no resources, no build phase and no build configuration, no build script reads it, and no test opens it by path: a document at the root, a `.gitignore`, a documentation registry. A change to it adds nothing to the set. A repository whose changed files are all of this kind has one `none` row, `no module reached`, and runs nothing; in a repository where other files changed too, only those give modules. A project without modules is no exception. How a platform proves that no build reads a file is its validator's to say. Doubt counts the file as read. Each such file is named in `## Scope` of `Validation.md` by the line `No build reads: <files> — <how checked>`, one line per repository.
 
-**A re-run** recomputes the set from the task's ranges and runs only the modules no earlier green run covers. A green run of a whole module covers it when no commit after that run's sha, and no uncommitted edit, reaches the module or its dependencies. There are two sources: a phase's `ran:` line under its checkbox in `Plan.md`, written `carried <sha> (phase <N>)`, and a green `ran` row of an earlier `Validation.md`, the archived copy or the current file, whatever its status, written `carried <sha> (validation)`. Of several sources the latest wins. A `ran` row is green when its module's run had no failure other than those its `## Outside the task` records as `known` or `flaky`; a module with a `red` or an inside failure is red, and a module red in the latest Validation that ran it always runs again. A carried module keeps its source's count, HEAD and log. There is no separate list of when a full regression is needed: a changed build manifest or public API makes the module changed, its dependents join the closure, and the run widens by itself. The driver scenario repeats only when the new commits touch the UI layer or a path the scenario walks.
+**A re-run** recomputes the set from the task's ranges and runs only the modules no earlier green run covers. A green run of a whole module covers it when no commit after that run's sha, and no uncommitted edit, reaches the module or its dependencies. There are two sources: a phase's `ran:` line under its checkbox in `Plan.md`, written `carried <sha> (phase <N>)`, and a green `ran` row of an earlier `Validation.md`, the archived copy or the current file, whatever its status, written `carried <sha> (validation)`. Of several sources the latest wins. A `ran` row is green when its module's run had no failure other than those its `## Outside the task` records as `known` or `flaky` and its `## Known inside the task` as `known` or `accepted`; a module with a `red`, an `ask` or any other inside failure is red, and a module red in the latest Validation that ran it always runs again. A carried module keeps its source's count, HEAD and log. There is no separate list of when a full regression is needed: a changed build manifest or public API makes the module changed, its dependents join the closure, and the run widens by itself. The driver scenario repeats only when the new commits touch the UI layer or a path the scenario walks.
 
 The owner's directive never narrows the regression. The owner may widen it: a run of the whole workspace is legitimate, but it is not Validation's and belongs before packages are released. The project's own whole-workspace script is not run by Validation without the owner asking.
 
@@ -115,13 +117,13 @@ The owner's directive never narrows the regression. The owner may widen it: a ru
 
 A failing test is **outside the task** when it does not reach the symbols the task's diff changed: neither its file nor anything it calls contains them. The module is not the boundary: every module of the set is reachable from the change by definition. Decide it by the same usage search the rungs ask for, and write the reason in one sentence. Doubt keeps it inside.
 
-The registry of failures the owner has accepted is the file the contract names in `known_failures`; its form is `conventions/known-failures.md`, and a missing registry is an empty one. Read its first table only; a failure matches an entry by repository, module and test, and an entry that lists a class covers its methods. Validation never writes it.
+The registry of failures the owner has accepted is the file the contract names in `known_failures`; its form is `conventions/known-failures.md`, and a missing registry is an empty one. Read its first table only; a failure matches an entry by repository, module and test, inside the task by its message too, and an entry that lists a class covers its methods. Validation never writes it.
 
 The first row below leaves out the tests a TEST task adds: whether one of them is unstable is decided by the TEST profile's flake detection, and it gives `FLAKY`. A failure outside the task that is not a `permanent` entry gets a retry: its failed classes only, in a separate run, up to 3 times, and the first green stops. There is no second full run. That it failed under the load of the full regression is written as an observation, not a condition.
 
 | Failure | Status | `outcome` |
 |---|---|---|
-| inside the task, a TEST task's added tests aside | `FAILED`, even when the test is in the registry | — |
+| inside the task, a TEST task's added tests aside | by `### Known failures inside the task` | by the same |
 | outside, a `permanent` entry, still failing | `PASSED`, known, `KF-<N>` | `known` |
 | outside, a `flaky` entry, the retry green | `PASSED`, known flaky, `KF-<N>` | `known` |
 | outside, no entry, the retry green | `PASSED_WITH_FLAKES` | `flaky` |
@@ -130,7 +132,31 @@ The first row below leaves out the tests a TEST task adds: whether one of them i
 
 The status is the worst of the rows: `FAILED` > `FLAKY` > `PASSED_WITH_FLAKES` > `PASSED`. `PASSED_WITH_FLAKES` names its failures, it does not hide them.
 
-Every failure outside the task is a row of `## Outside the task` in `Validation.md` (`skills/task-documents/SKILL.md`) and an item of the return field `outside_failures`: `{repository, module, test, outcome, entry}`, `entry` the entry's ID or `—`. A test of a `permanent` entry that passed in this Validation is a line `KF-<N> no longer fails` under that table, and the ID goes into `known_failures_cleared`.
+Every failure outside the task is a row of `## Outside the task` in `Validation.md` (`skills/task-documents/SKILL.md`) and an item of the return field `outside_failures`: `{repository, module, test, outcome, entry}`, `entry` the entry's ID or `—`. A test of a `permanent` entry that passed in an ordinary run of this Validation is a line `KF-<N> no longer fails` under that table, and the ID goes into `known_failures_cleared`. An ordinary run is the regression's own run of the module, the way it goes with no consent of the owner. A run where `Passes where` says, or a run in a way the owner agreed to, says nothing about the entry.
+
+### Known failures inside the task
+
+A failure inside the task is `FAILED` unless an entry of the registry explains it and a proof or the owner's consent confirms that. The tests a TEST task adds are not judged here.
+
+An entry explains the failure when it matches by repository, module and test, and by message: the text the entry's `Cause` quotes in backticks after `Message:`, or its translation, is a part of the failure's message, and of every one of them when the test failed with several. An entry with no quoted message does not apply inside the task.
+
+| Entry that explains the failure | Status | `outcome` |
+|---|---|---|
+| `permanent`, proved | does not spoil the status | `known` |
+| `flaky`, the owner's consent covers the failure | does not spoil the status | `accepted` |
+| `flaky`, no consent, the retry green | `FAILED` | `ask` |
+| everything else: no such entry, no proof, a red retry | `FAILED` | — |
+
+**The proof of a `permanent` entry** is one run of the failed classes only, where its `Passes where` says, on the same commit and with the same uncommitted edits. The validator finds the command by that description and the project's settings. There is no proof when the place is not named, no command for it was found, the run did not happen or skipped a failed test, any test in it is red, or the run that failed was already in that place. The reason is written in `Validation.md`, beside the failure. **The retry of a `flaky` entry** is the one of `### Failures outside the task`. An accepted failure needs none.
+
+**The owner's consent** arrives in the contract as `validation_accepted`; without the field there is none. An item of its `failures` covers a failure only when repository, module, test and message all match, the message as an entry's does; the same test with another message is an ordinary failure. A module an item of its `rerun` names runs only that way, whole, and `## Scope` says so. Its failures are judged by the same rules, and a way that could not be run leaves `FAILED`.
+
+Every failure with an `outcome` here is a row of `## Known inside the task` in `Validation.md` and an item of the return field `known_inside`: `{repository, module, test, entry, outcome, message}`, `message` the text the entry quotes. `known` and `accepted` never turn `PASSED` into `PASSED_WITH_FLAKES`.
+
+Two more return fields let the owner agree to a repeat, and both come only with `FAILED`:
+
+- `rerun_with`, `{repository, module, how, why}` — another way to run one red module, when there is a reason to expect that its failures do not repeat there. `how` names the way in a few words, `why` gives the reason. It runs the whole module: a way that skips tests is never offered, nor is the way that has just failed.
+- `repeatable` — `true` only when a consent covers every cause of `FAILED`: each is an `ask` row or a failure inside the task in the module `rerun_with` names. A failed build, a replay that did not pass, a `red` failure outside the task and an ordinary failure inside in any other module each make it `false`.
 
 ## Dependents with no aggregate build
 
