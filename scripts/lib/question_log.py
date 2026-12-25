@@ -5,7 +5,7 @@ scripts/open-questions.sh --log, assumed and assume.
 """
 import re
 
-from open_questions import FENCE, HEADING, LOG, item_id, written_id
+from open_questions import FENCE, HEADING, ID_FORM, LOG, item_id, outside_code, written_id
 
 # "- [<stage>] <id> — <first field>"
 ENTRY = re.compile(r"^-\s+\[([^\]]*)\]\s+(.+?)\s+—\s+(.*)$")
@@ -13,6 +13,11 @@ FIELD = re.compile(r"^\*\*(Question|Decision|Rejected|Decided by):\*\*(.*)$")
 KEYS = {"Question": "question", "Decision": "decision", "Decided by": "decided_by"}
 # An entry written before the template, "<id> — RESOLVED: <decision>" or "<id> — DEFERRED …".
 OLD_FORM = re.compile(r"^(?:(DEFERRED)\b|RESOLVED\b\s*[:\u2014\u2013-]?)\s*(.*)$")
+# A line that opens with a question's id, its markup dropped, whatever stands before the id: a bullet,
+# a heading, a table's edge, a stage or a mark in brackets. Neither a list item nor a
+# heading, it needs a separator after the id and no indent, or it is prose.
+OPENER = re.compile(r"^\s*(?:(?P<item>(?:[-+]|\d+[.)])\s+|#{1,6}\s+)|[|>]\s*)?(?:\[[^\]]*\][\s:.\u2014\u2013-]*)*?(?P<id>%s)(?![^\W_])"
+                    r"(?P<sep>\s*[:.)|\u2014\u2013-])?" % ID_FORM)
 # The estimation gate numbers its own questions C<number> and logs them under Plan.
 GATE_ID = re.compile(r"^c\d+$")
 # "Decided by" of a decision an agent took: its first word.
@@ -56,6 +61,45 @@ def _entries(lines):
             cur[2].append(text)
     if cur:
         yield cur
+
+
+def log_sections(lines):
+    """(start, end) line indexes of every "Open Questions Log" section, its heading left out."""
+    start = level = None
+    for n, line in outside_code(lines):
+        h = HEADING.match(line)
+        if not h:
+            continue
+        depth = len(line) - len(line.lstrip("#"))
+        log = h.group(1).lower().startswith(LOG)
+        if level is not None and (log or depth <= level):
+            yield start, n
+            level = None
+        if log:
+            start, level = n + 1, depth
+    if level is not None:
+        yield start, len(lines)
+
+
+def unread_ids(lines):
+    """The normalized ids whose last entry, by the line that opens it, read_log cannot read: another
+    form of the line, or an entry that names neither a question nor a decision."""
+    out = set()
+    sections = list(log_sections(lines))
+    for n, line in outside_code(lines):
+        if not any(start <= n < end for start, end in sections):
+            continue
+        line = line.rstrip("\r\n").expandtabs(4)
+        e = ENTRY.match(line)
+        key = item_id(e.group(2)) if e else None
+        if key:
+            read = FIELD.match(e.group(3)) or OLD_FORM.match(e.group(3))
+            (out.discard if read else out.add)(key)
+            continue
+        o = OPENER.match(re.sub(r"[*_`]", "", re.sub(r"^(\s*)\*(?=\s)", r"\1-", line)))
+        if o and (o.group("item") or (o.group("sep") and line[0] != " ")):
+            out.add(o.group("id").strip("[]").lower())
+    return out
 
 
 def read_log(lines):

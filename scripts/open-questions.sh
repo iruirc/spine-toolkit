@@ -34,13 +34,16 @@
 # Records what an agent decides in an unattended run (scripts/lib/assume_questions.py). Every open
 # question with one recommended option gets the mark [ASSUMED] in each artifact and one entry in the
 # log, "Decided by: agent (<stage>, auto), <date>"; its number leaves the artifacts'
-# "**Waits for answer:**" lines. --only takes the named questions; --pick takes option n of one, in
+# "**Waits for answer:**" lines that hold nothing but numbers, each with a note in round brackets or
+# without; any other wait line stays as it is. --only takes the named questions; --pick takes option n of one, in
 # source order from 1, over the agent's own earlier decision too, and reads the reason on stdin.
 # Prints a line per question: assumed <id>; owner <id> or deferred <id>, the owner's word stands;
-# conflict <id>, the number is another question's; left <id>, or left <artifact>:<line> for one with
+# conflict <id>: the number is another question's, two artifacts list its options differently, or the
+# last line of the log that opens with it is no entry the script can read; left <id>, or left <artifact>:<line> for one with
 # no id, not exactly one recommended option. Only assumed changes a file.
-# Exit 0; 2, nothing written: usage, missing artifact, an unknown id, no such option, no reason, a log
-# the entry cannot be read back from.
+# Exit 0; 2, nothing written: usage, missing artifact, an unknown id, no such option, no reason, a
+# file that is not UTF-8 or cannot be read, a log the entry cannot be read back from. 2 as well when a
+# file cannot be written: the line on stderr names the files already saved, the log being the first.
 set -uo pipefail
 
 usage() {

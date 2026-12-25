@@ -1,28 +1,31 @@
 """Records the options an agent takes for open questions in an unattended run.
 
 Run by scripts/open-questions.sh assume. A decided question gets the mark [ASSUMED] in every document
-that holds it open, its number leaves their "**Waits for answer:**" lines, and Questions.md gets an
-entry (the form: skills/task-documents/SKILL.md → Questions.md). What the owner decided or put off is
+that holds it open, its number leaves their "**Waits for answer:**" lines that hold numbers only, and
+Questions.md gets an entry (the form: skills/task-documents/SKILL.md → Questions.md). What the owner decided or put off is
 never replaced.
 """
 import os
 import re
 
-from open_questions import (FENCE, HEADING, ID_FORM, ITEM, LEADING_MARK, LOG, PLAN_AGAIN, PUT_OFF, RANGE, WAIT,
-                            closing_mark, item_id, items, outside_code, owner_mark, record, written_id)
-from question_log import GATE_ID, by_agent, read_log
+from open_questions import (FENCE, HEADING, ID_FORM, ITEM, LEADING_MARK, PLAN_AGAIN, PUT_OFF, WAIT, closing_mark,
+                            indent, item_id, items, outside_code, owner_mark, record, written_id)
+from question_log import GATE_ID, by_agent, log_sections, read_log, unread_ids
 
 LEAD_ID = re.compile(r"^(%s)(?=[\s:.,)*]|$)" % ID_FORM)
 # What stands between a question's number and its text: "Q1. ", "Q1: ", "Q1 — ".
 AFTER_ID = re.compile(r"^(?:[\s:.,)]+|[\u2014\u2013-]\s+)")
-# What holds an id in a wait line, a range first: a word as open_questions.waits() cuts it.
-WAIT_ID = re.compile(r"%s|(?:[^\W_]|[\[\]-])*[A-Za-z]{1,3}\d(?:[^\W_]|[\[\]-])*" % RANGE.pattern)
-# The separator a piece of a wait line ends with: ", ", " and ", " and the bold that opens the next id.
-JOINER = re.compile(r"\s*(?:[,;&+/]\s*)?(?:(?<=\s)[^\W\d_]{1,3}\s+)?[*_`(]*$")
+# One id of a wait line with its markup and its note in round brackets, and what separates two of them.
+WAIT_PIECE = re.compile(r"([*_`]*)(%s)([*_`]*)(?:\s*\([^()]*\))?([*_`]*)" % ID_FORM)
+WAIT_SEP = re.compile(r"\s*[,;&+/]\s*|\s+")
+# A line under a paragraph that does not continue it, besides a heading, a list item and a fence:
+# a key of its own ("**Goal:** …"), a table row, a quote, a comment.
+OWN_LINE = re.compile(r"^\s*(?:\*\*[^*]+(?:\*\*:|:\*\*)|\||>|<!--)")
 
 
 class AssumeError(Exception):
-    """A wrong call, or a log that cannot take the entry: nothing was written."""
+    """A wrong call, a file that cannot be read or written, or a log that cannot take the entry.
+    Nothing was written, unless the message names what was already saved."""
 
 
 def _flat(text):
@@ -62,8 +65,8 @@ def _question(item, key):
     return _strip_lead(_flat(" ".join(kept)), key)
 
 
-def _norm(text, key=None):
-    """The text as two spellings of it compare: no id, marks, markup, runs of spaces or case."""
+def _norm(text, key):
+    """A question's text as two spellings of it compare: no id, marks, markup, runs of spaces or case."""
     return _flat(re.sub(r"[*_`]", "", _strip_lead(_flat(text), key))).casefold()
 
 
@@ -83,6 +86,8 @@ class _File:
                 self.raw = f.readlines()
         except FileNotFoundError:
             self.raw = []
+        except (OSError, UnicodeError) as e:
+            raise AssumeError("cannot read %s: %s" % (path, e))
         self.lines = [l.rstrip("\r\n") + "\n" for l in self.raw]
         self.eol = "\r\n" if self.raw and self.raw[0].endswith("\r\n") else "\n"
 
@@ -108,8 +113,8 @@ class _Doc(_File):
         for i in self.items:
             i["doc"], i["key"], i["mark"] = self, item_id(i["head"]), closing_mark(i["head"])
 
-    def save(self, marked, decided):
-        """Mark the items of these lines and take the decided ids out of the wait lines."""
+    def edited(self, marked, decided):
+        """The raw lines with these lines' items marked and the decided ids out of the wait lines."""
         out = list(self.raw)
         for n in marked:
             at = ITEM.match(self.lines[n - 1]).start(2)
@@ -117,31 +122,45 @@ class _Doc(_File):
         for n, line in outside_code(self.lines):
             body = line.rstrip("\n")
             wait = WAIT.match(body)
-            if wait:
+            if wait and _stands_alone(self.lines, n):
                 rest = _wait_without(wait.group(1), decided)
-                out[n] = "" if rest is None else body[:wait.start(1)] + rest + self.raw[n][len(body):]
-        if out != self.raw:
-            self.write(out)
+                out[n] = body[:wait.start(1)] + rest + self.raw[n][len(body):] if rest else ""
+        return out
 
 
 def _wait_without(rest, decided):
-    """A wait line's text without the decided ids, each going with what is said about it up to the
-    next one; None when no id is left. A text that ends in a comma, so that its list cannot be read
-    whole, is returned as it is."""
-    found = list(WAIT_ID.finditer(rest))
-    gone = []
-    for m in found:
-        word = m.group(0).strip("-")
-        gone.append(bool(re.fullmatch(ID_FORM, word)) and word.strip("[]").lower() in decided)
-    if not any(gone) or rest.rstrip(" *_`").endswith(","):
-        return rest
-    if all(gone):
-        return None
-    ends = [m.start() for m in found[1:]] + [len(rest)]
-    kept = [rest[m.start():end] for m, end, g in zip(found, ends, gone) if not g]
-    if gone[-1]:   # the last id left ends the line: no separator after it
-        kept[-1] = JOINER.sub("", kept[-1], count=1)
-    return rest[:found[0].start()] + "".join(kept)
+    """A wait line's text without the decided ids, each going with its note; "" when no id is left.
+    A text that holds anything but ids, their notes, separators and markup is returned as it is."""
+    body = rest.strip()
+    pieces, at = [], 0
+    while True:
+        m = WAIT_PIECE.match(body, at)
+        if not m or m.group(1) != (m.group(3) + m.group(4))[::-1]:
+            return rest
+        sep = WAIT_SEP.match(body, m.end())
+        pieces.append((m.group(2).strip("[]").lower() in decided, m.group(0), sep.group(0) if sep else ""))
+        if m.end() == len(body):
+            break
+        if not sep:
+            return rest
+        at = sep.end()
+    kept = [(text, sep) for gone, text, sep in pieces if not gone]
+    if len(kept) == len(pieces) or not kept:
+        return "" if not kept else rest
+    start = len(rest) - len(rest.lstrip())
+    return rest[:start] + "".join(t + s for t, s in kept[:-1]) + kept[-1][0] + rest[start + len(body):]
+
+
+def _stands_alone(lines, n):
+    """True when the wait line n is whole on its line: the next line does not continue it, and no
+    deeper line stands under it when it is a list item."""
+    after = lines[n + 1] if n + 1 < len(lines) else ""
+    if after.strip() and not any(form.match(after) for form in (HEADING, ITEM, FENCE, OWN_LINE)):
+        return False
+    if ITEM.match(lines[n]):
+        under = next((l for l in lines[n + 1:] if l.strip()), "")
+        return not under or indent(under.expandtabs(4)) <= indent(lines[n].expandtabs(4))
+    return True
 
 
 def _with_entries(log, entries):
@@ -149,16 +168,9 @@ def _with_entries(log, entries):
     raw, eol = list(log.raw), log.eol
     if not any(l.strip() for l in raw):
         raw = ["# Questions" + eol]
-    end = level = None
-    for n, line in outside_code(log.lines):
-        h = HEADING.match(line)
-        if not h:
-            continue
-        depth = len(line) - len(line.lstrip("#"))
-        if h.group(1).lower().startswith(LOG):
-            level, end = depth, len(raw)
-        elif level is not None and depth <= level:
-            level, end = None, n
+    end = None
+    for _, end in log_sections(log.lines):
+        pass
     if end in (None, len(raw)) and not raw[-1].endswith(("\n", "\r")):
         raw[-1] += eol
     if end is None:
@@ -178,7 +190,8 @@ def assume(paths, log_path, stage, only, pick, reason, today):
 
     only is a list of ids or None; pick is (id, option number from 1) or None, reason its why.
     Returns the lines to print, one per question in source order. Raises AssumeError, with nothing
-    written, on a wrong id, option number or reason, and on a log that cannot take the entry.
+    written, on a wrong id, option number or reason, on a file that cannot be read and on a log that
+    cannot take the entry; and on a file that cannot be written, naming those already saved.
     """
     docs = {}
     for path in paths:
@@ -192,7 +205,7 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         raise AssumeError("--pick needs the reason on stdin")
     docs = [_Doc(path) for path in docs.values()]
     log = _File(log_path)
-    logged = read_log(log.lines)
+    logged, unread = read_log(log.lines), unread_ids(log.lines)
 
     by_key = {}
     for i in (i for d in docs for i in d.items):
@@ -222,11 +235,10 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         if not copies:
             out.append("%s %s" % (held, name))
             continue
-        # The options of the last copy that has any: the later document is the newer one.
-        choices = [record(c)["options"] for c in copies]
-        options = next(filter(None, reversed(choices)), [])
-        if pick and not (1 <= pick[1] <= len(options) and options[pick[1] - 1]["text"]):
-            raise AssumeError("no option %d in %s" % (pick[1], name))
+        # A copy without options, carried over from another document, leaves them to the others.
+        choices = list(filter(None, (record(c)["options"] for c in copies)))
+        options = choices[-1] if choices else []
+        differ = len({tuple((o["text"], o["recommended"]) for o in c) for c in choices}) > 1
 
         entry = logged.get(key)
         question = _question(copies[0], key)
@@ -234,6 +246,9 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         if entry and entry["question"]:
             asked.add(_norm(entry["question"], key))
         last = entry["decision"] if entry else ""
+        if key in unread:   # it may be the owner's answer
+            out.append("conflict " + name)
+            continue
         if PUT_OFF.match(last):
             out.append("deferred " + name)
             continue
@@ -244,9 +259,14 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         if held or (last and not by_agent(entry)):
             out.append("%s %s" % (held or "owner", name))
             continue
+        if differ:
+            out.append("conflict " + name)
+            continue
 
         advised = [n for n, o in enumerate(options) if o["recommended"]]
         if pick:
+            if not (1 <= pick[1] <= len(options) and options[pick[1] - 1]["text"]):
+                raise AssumeError("no option %d in %s" % (pick[1], name))
             taken = pick[1] - 1
         elif last:
             taken = None   # the agent's earlier decision stands
@@ -255,7 +275,7 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         else:
             out.append("left " + name)
             continue
-        if taken is not None and _norm(_decision(options, taken)) != _norm(last):
+        if taken is not None and _decision(options, taken) != _flat(last):
             others = [n for n in range(len(options)) if n != taken]
             rejected = [options[n]["text"] for n in others] or ["none offered"]
             if pick:
@@ -272,13 +292,21 @@ def assume(paths, log_path, stage, only, pick, reason, today):
         marked += [c for c in copies if not c["mark"]]
         decided.add(key)
 
+    writes = [(d, d.edited([c["line"] for c in marked if c["doc"] is d], decided)) for d in docs]
     if entries:
         new = _with_entries(log, entries)
         read = read_log(new)
         if any(read.get(k, {}).get("decision") != d or not by_agent(read[k]) for k, d in expected.items()):
             raise AssumeError("the log cannot take an entry, look for an unclosed code block: " + log_path)
         # The log first: a call cut short after it leaves items that the next call only marks.
-        log.write(new)
-    for d in docs:
-        d.save([c["line"] for c in marked if c["doc"] is d], decided)
+        writes.insert(0, (log, new))
+    saved = []
+    for f, raw in writes:
+        if raw == f.raw:
+            continue
+        try:
+            f.write(raw)
+        except (OSError, UnicodeError) as e:
+            raise AssumeError("cannot write %s: %s%s" % (f.path, e, "; already saved: " + ", ".join(saved) if saved else ""))
+        saved.append(f.path)
     return out

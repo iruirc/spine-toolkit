@@ -1104,28 +1104,66 @@ MD
   [ "$output" = "$(printf 'assumed Q1\nassumed u2\nassumed Q3')" ] && cmp "$d/Questions.md" "$d/q1" || { echo "$output$stderr"; return 1; }
 }
 
-@test "a decided number leaves a wait line, what cannot be read stays" {
-  local d="$BATS_TEST_TMPDIR" rest want got
+# after_q1 <lines from the wait line on>: those lines once Q1 is decided and Q2 is left open, "/" for a line break
+after_q1() {
+  local d="$BATS_TEST_TMPDIR"
+  printf '## Open Questions\n- Q1. a?\n  - A (recommended)\n- Q2. b?\n\n### Phase 1\n%b' "$1" >"$d/Plan.md"
+  rm -f "$d/Questions.md"; AS "$d/Plan.md"
+  [ "$output" = "$(printf 'assumed Q1\nleft Q2')" ] || { echo "$output$stderr"; return 1; }
+  sed -n '7,$p' "$d/Plan.md" | tr '\n' '/'
+}
+
+@test "a decided number leaves a wait line of numbers and their notes" {
+  local rest want got w='**Waits for answer:** '
   while IFS='|' read -r rest want; do
-    printf '## Open Questions\n- Q1. a?\n  - A (recommended)\n\n### Phase 1\n- [ ] **Waits for answer**: %s\nend\n' "$rest" >"$d/Plan.md"
-    rm -f "$d/Questions.md"; AS "$d/Plan.md"
-    got="$(sed -n '6,$p' "$d/Plan.md" | sed 's/^- \[ \] \*\*Waits for answer\*\*: //' | tr '\n' ';')"
-    [ "$got" = "$want" ] || { echo "$rest: $got"; return 1; }
+    got="$(after_q1 "$w$rest\n\nend\n")"
+    [ "$got" = "${want:+$w$want/}/end/" ] || { echo "$rest: $got"; return 1; }
   done <<'EOF'
-[q1]|end;
-Q1, Q1|end;
-Q2, Q1|Q2;end;
-Q2, Q1, Q3|Q2, Q3;end;
-Q2 and Q1|Q2;end;
-Q1 and Q2|Q2;end;
-**Q2**, **Q1**|**Q2**;end;
-Q1 (the store), Q2 (the key)|Q2 (the key);end;
-Q2 (the key), Q1 (the store)|Q2 (the key);end;
-Q1, Q2-Q3|Q2-Q3;end;
-Q1-Q3|Q1-Q3;end;
-Q1-key|Q1-key;end;
-Q11, Q1|Q11;end;
-Q1,|Q1,;end;
+Q1|
+[q1]|
+Q1, Q1|
+Q1 (the store, or Q2)|
+Q2, Q1|Q2
+Q2, Q1, Q3|Q2, Q3
+Q1; Q2 / Q3|Q2 / Q3
+Q1 Q2|Q2
+**Q2**, **Q1**|**Q2**
+**Q1 (the store)**, `Q2`|`Q2`
+Q1 (needs the v2 API), Q2|Q2
+Q1 (the store), Q2 (the key)|Q2 (the key)
+Q2 (the key, not Q1), Q1 (the store)|Q2 (the key, not Q1)
+Q11, Q1|Q11
+EOF
+  # What follows is a line of its own: a list item, a key, a heading, a code block, a table.
+  for rest in '- [ ] step' '**Goal:** x' '### Phase 2' '~~~\nx\n~~~' '| a |'; do
+    got="$(after_q1 "$w""Q1\n$rest\n")"
+    [ "$got" = "$(printf '%b\n' "$rest" | tr '\n' '/')" ] || { echo "$rest: $got"; return 1; }
+  done
+  got="$(after_q1 "- [ ] **Waits for answer**: Q1\n- next\n")"; [ "$got" = '- next/' ] || { echo "$got"; return 1; }
+}
+
+@test "a wait line that holds anything else stays byte for byte, and its number is answered" {
+  local text got w='**Waits for answer:** '
+  while IFS= read -r text; do
+    got="$(after_q1 "$text\n")"
+    [ "$got" = "$(printf '%b\n' "$text" | tr '\n' '/')" ] || { echo "$text: $got"; return 1; }
+    [ "$("$OQ" waits "$BATS_TEST_TMPDIR/Plan.md" | field 'i["id"]' | grep -cx 'Q1')" -eq 0 ] || { echo "$text: still waits"; return 1; }
+  done <<'EOF'
+**Waits for answer:** Q1 — until then do not touch the migration
+**Waits for answer:** Q1, legal sign-off
+**Waits for answer:** Q2, Q1. Do not start before the release.
+**Waits for answer:** Q1 (which store the\ncart uses). Do step 1.2 only after review.
+**Waits for answer:** Q1\nDo step 1.2 only after review.
+**Waits for answer:** Q2 (not Q1)
+**Waits for answer:** Q2, (the store) Q1
+**Waits for answer:** Q1 (the store (the cart's)), Q2
+**Waits for answer:** **Q1, Q2**
+**Waits for answer:** Q1 and Q2
+**Waits for answer:** Q1, Q2-Q3
+**Waits for answer:** Q1-key
+**Waits for answer:** Q1,\nQ2
+- **Waits for answer:** Q1\n  - only the store
+- **Waits for answer:** Q1\n\n  The store part.
 EOF
 }
 
@@ -1167,4 +1205,77 @@ PY
   AS --pick Q1:0 "$P" <<<'why'; [ "$status" -eq 2 ] || return 1
   printf '## Open Questions Log\n\n```\nnever closed\n' >"$d/Questions.md"; cp "$d/Questions.md" "$d/q0"
   bad AS "$P" && cmp "$d/Questions.md" "$d/q0"
+}
+
+@test "--pick tells apart options that differ in markup or case only" {
+  local d="$BATS_TEST_TMPDIR"
+  printf '## Open Questions\n- Q1. Which column?\n  - user_id (recommended)\n  - userid\n  - `userid`\n  - UserId\n' >"$A"
+  AS "$A"
+  for n in 2 3 4; do
+    AS --pick "Q1:$n" "$A" <<<'why'; [ "$output" = 'assumed Q1' ] || { echo "$output$stderr"; return 1; }
+    [ "$(grep -c '^- \[Plan\] Q1' "$d/Questions.md")" -eq "$n" ] || { cat "$d/Questions.md"; return 1; }
+  done
+}
+
+@test "an entry the log reader cannot read may be the owner's answer: a conflict" {
+  local d="$BATS_TEST_TMPDIR" line
+  while IFS= read -r line; do
+    auto_plan; cp "$d/Plan.md" "$d/p0"
+    printf '## Open Questions Log\n\n%s\n' "$line" >"$d/Questions.md"; cp "$d/Questions.md" "$d/q0"
+    AS "$d/Plan.md"; [ "$output" = "$(printf 'conflict Q1\nleft Q2')" ] || { echo "$line: $output$stderr"; return 1; }
+    AS --pick Q1:2 "$d/Plan.md" <<<'why'; [ "$output" = 'conflict Q1' ] || { echo "$line: $output$stderr"; return 1; }
+    cmp "$d/Plan.md" "$d/p0" && cmp "$d/Questions.md" "$d/q0" || return 1
+  done <<'EOF'
+- Q1 — RESOLVED: B by the owner
+- **Q1.** B by the owner
+* [Plan] Q1 — **Question:** Which store?
+- [Plan] Q1: the local copy
+- [Plan] Q1 — the owner chose the local copy
+  - [Plan] Q1 — RESOLVED: the local copy
+- [RESOLVED] [q1] the local copy
+1. Q1 the local copy
+### Q1 — RESOLVED: B
+Q1: the local copy
+| Q1 | the local copy |
+EOF
+}
+
+@test "only the last entry of the question itself, in the log, makes that conflict" {
+  local d="$BATS_TEST_TMPDIR" good='- [Plan] Q1 — **Question:** Which store? Decided by the owner at Plan.\n  **Decision:** x\n  **Decided by:** agent (Plan, auto), 2026-12-01\n'
+  auto_plan; printf "## Open Questions Log\n\n- Q1 — RESOLVED: B\n$good" >"$d/Questions.md"
+  AS --only Q1 "$d/Plan.md"; [ "$output" = 'assumed Q1' ] || { echo "$output$stderr"; return 1; }
+  auto_plan; printf "## Open Questions Log\n\n$good- Q1 — RESOLVED: B\n" >"$d/Questions.md"
+  AS --only Q1 "$d/Plan.md"; [ "$output" = 'conflict Q1' ] || { echo "$output$stderr"; return 1; }
+  auto_plan; printf '## Notes\n\n- Q1 — a note\n\n## Open Questions Log\n\n- Q11 — RESOLVED: B\n- [Plan] Q7 — **Question:** a?\n  **Decision:** as in\n  Q1: no\n\n```\n- Q1 — an example\n```\n' >"$d/Questions.md"
+  AS --only Q1 "$d/Plan.md"; [ "$output" = 'assumed Q1' ] || { echo "$output$stderr"; return 1; }
+}
+
+@test "copies of a question with different options are a conflict, a copy with none is not" {
+  local d="$BATS_TEST_TMPDIR" opts
+  for opts in '  - the local copy (recommended)\n  - the server copy' '  - the server copy (recommended — it follows the account)' \
+    '  - the server copy (it follows the account)\n  - the local copy (recommended)'; do
+    auto_plan; printf "## Open Questions\n- Q1. Which store? Decided by the owner at Plan.\n$opts\n" >"$A"
+    cp "$A" "$d/r0"; cp "$d/Plan.md" "$d/p0"
+    AS --only Q1 "$A" "$d/Plan.md"; [ "$output" = 'conflict Q1' ] || { echo "$opts: $output$stderr"; return 1; }
+    AS --pick Q1:1 "$A" "$d/Plan.md" <<<'why'; [ "$output" = 'conflict Q1' ] || { echo "$opts: $output$stderr"; return 1; }
+    cmp "$A" "$d/r0" && cmp "$d/Plan.md" "$d/p0" && [ ! -e "$d/Questions.md" ] || return 1
+  done
+  printf '## Open Questions\n- Q1. Which store? Decided by the owner at Plan.\n' >"$A"
+  AS --only Q1 "$d/Plan.md" "$A"; [ "$output" = 'assumed Q1' ] || { echo "$output$stderr"; return 1; }
+  # What the owner decided stays the owner's, whatever the options.
+  auto_plan; printf '## Open Questions\n- Q1. Which store? Decided by the owner at Plan.\n  - x\n' >"$A"
+  logged_as '' x owner; AS --only Q1 "$A" "$d/Plan.md"; [ "$output" = 'owner Q1' ] || { echo "$output$stderr"; return 1; }
+}
+
+@test "a file that is not UTF-8 or cannot be written is one line on stderr and exit 2" {
+  local d="$BATS_TEST_TMPDIR"
+  one() { [ "$status" -eq 2 ] && [ -z "$output" ] && [ "$(wc -l <<<"$stderr")" -eq 1 ] && grep -qF -- "$1" <<<"$stderr" || { echo "$status $output $stderr"; return 1; }; }
+  auto_plan; cp "$d/Plan.md" "$d/p0"
+  printf '## Open Questions\n- Q3. caf\351?\n' >"$A"
+  AS "$d/Plan.md" "$A"; one "$A" || return 1
+  printf '# caf\351\n' >"$d/Questions.md"; AS "$d/Plan.md"; one "$d/Questions.md" || return 1
+  cmp "$d/Plan.md" "$d/p0" && rm "$d/Questions.md" || return 1
+  mkdir "$d/ro"; mv "$d/Plan.md" "$d/ro/"; chmod 555 "$d/ro"
+  AS "$d/ro/Plan.md"; chmod 755 "$d/ro"
+  one "already saved: $d/Questions.md" && grep -q 'Q1' "$d/Questions.md" && cmp "$d/ro/Plan.md" "$d/p0"
 }
