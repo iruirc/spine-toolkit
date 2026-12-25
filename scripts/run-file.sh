@@ -57,11 +57,17 @@
 #        scripts/run-file.sh accept-validation <task dir> [--failures <json>] [--rerun <json>]
 #          Records the owner's consent. --failures: a list of {"repository", "module", "test", "entry",
 #          "message"}; --rerun: one {"repository", "module", "how", "why"}; all strings, none empty.
-#          Each failure keeps where it was given: "at", the HEAD of every repository (task-ranges.sh
-#          tips), and "dirty", those with uncommitted work (task-ranges.sh dirty). A new failure
-#          replaces the one of the same repository, module and test; a new way, the one of the same
-#          repository and module. Exit 0; 2 usage, neither argument, another shape, no Run.json, an
-#          unreadable file, task-ranges.sh failing or naming no repository with a commit.
+#          Each failure keeps the code it was seen on: "at", the commit of every repository by the
+#          [FAILED_COMMIT] lines of the task's Validation.md, never the HEAD of this moment, and
+#          "dirty", the repositories with uncommitted work now (task-ranges.sh dirty). A commit made
+#          since that Validation thus leaves the consent void from the start. A new failure replaces
+#          the one of the same repository, module and test; a new way, the one of the same repository
+#          and module. Exit 0; 2 usage, neither argument, another shape, no Run.json, an unreadable
+#          file, and with --failures also no Validation.md, no [FAILED_COMMIT] line in it or one that
+#          cannot be read, or task-ranges.sh failing.
+#        scripts/run-file.sh drop-rerun <task dir> --repository <r> --module <m>
+#          Withdraws the consent to run that module another way; the rest of the consent stays. Exit 0,
+#          also with no such consent or no file, and then nothing is written; 2 usage, an unreadable file.
 #        scripts/run-file.sh contract <task dir> [--directives-from <epic dir>]
 #          Prints {"directives": [{"stage", "text"}…], "decisions": [{"ids", "text"}…], "gates":
 #          [{"text", "allowed"}…]}: every directive; of the decisions those with an id in the
@@ -99,7 +105,7 @@ from fix_reply import read_reply
 from prompt_echo import strip_echo
 from review_findings import read as read_findings
 USAGE = ('usage: run-file.sh init|set-range|add-directive|add-gate|drop-gate|grant|add-decision|round|'
-         'accept-validation|contract|show|delete <task dir> ...')
+         'accept-validation|drop-rerun|contract|show|delete <task dir> ...')
 
 
 def die(code, message):
@@ -148,8 +154,8 @@ def typed():
 
 args = sys.argv[2:]
 if len(args) < 2 or args[0] not in ('init', 'set-range', 'add-directive', 'add-gate', 'drop-gate',
-                                    'grant', 'add-decision', 'round', 'accept-validation', 'contract',
-                                    'show', 'delete'):
+                                    'grant', 'add-decision', 'round', 'accept-validation', 'drop-rerun',
+                                    'contract', 'show', 'delete'):
     usage()
 cmd, task, rest = args[0], args[1], args[2:]
 path = os.path.join(task, 'Run.json')
@@ -315,8 +321,28 @@ def task_ranges(*args, stdin=''):
     return done.returncode, done.stdout, done.stderr
 
 
+def failed_commits():
+    """{repository: sha} of the [FAILED_COMMIT] lines of the task's Validation.md, the first line of a
+    repository winning, as task-ranges.sh reads them; exit 2 when there is none to read."""
+    file = os.path.join(task, 'Validation.md')
+    try:
+        with open(file, encoding='utf-8', errors='replace') as fh:
+            lines = [line.strip() for line in fh if line.startswith('[FAILED_COMMIT]')]
+    except OSError as e:
+        die(2, '%s: unreadable: %s' % (file, e.strerror))
+    if not lines:
+        die(2, '%s: no [FAILED_COMMIT] line, so nothing says which code failed' % file)
+    out = {}
+    for line in lines:
+        m = re.fullmatch(r'\[FAILED_COMMIT\]\s*=\s*(.+?):\s+([0-9a-f]{7,40})', line)
+        if not m:
+            die(2, '%s: cannot read "%s"' % (file, line))
+        out.setdefault(m.group(1), m.group(2))
+    return out
+
+
 def still_holds(failures):
-    """Those of the accepted failures whose code is as it was at the consent. What task-ranges.sh
+    """Those of the accepted failures whose code is as the failed Validation saw it. What task-ranges.sh
     cannot answer - a repository gone among it - drops the failure."""
     if not failures:
         return []
@@ -421,17 +447,11 @@ if cmd == 'accept-validation':
         die(2, 'no such file: %s' % path)
     doc = load()
     if new['failures']:
-        answers = []
-        for call in (('tips', '--kind', 'failed'), ('dirty',)):
-            code, out, err = task_ranges(*call)
-            if code != 0:
-                die(2, 'task-ranges.sh %s failed: %s' % (call[0], err.strip()))
-            answers.append(out.splitlines())
-        tips, dirty = answers
-        if not any(tips):
-            die(2, 'task-ranges.sh tips names no repository with a commit')
-        at = dict(line.split(' = ', 1)[1].rsplit(': ', 1) for line in tips)
-        new['failures'] = [dict(f, at=at, dirty=dirty) for f in new['failures']]
+        at = failed_commits()
+        code, out, err = task_ranges('dirty')
+        if code != 0:
+            die(2, 'task-ranges.sh dirty failed: %s' % err.strip())
+        new['failures'] = [dict(f, at=at, dirty=out.splitlines()) for f in new['failures']]
     held = doc.get('accepted', {})
     for name, entries in new.items():
         kept = held.get(name, [])
@@ -440,6 +460,17 @@ if cmd == 'accept-validation':
         held[name] = kept
     doc['accepted'] = held
     save(doc, directives_of(doc), decisions_of(doc))
+
+elif cmd == 'drop-rerun':
+    opt = parse(rest, {'--repository': 'one', '--module': 'one'})
+    if not opt.get('--repository') or not opt.get('--module'):
+        usage('drop-rerun needs --repository and --module')
+    doc = load()
+    held = doc.get('accepted', {}).get('rerun', [])
+    kept = [e for e in held if (e['repository'], e['module']) != (opt['--repository'], opt['--module'])]
+    if len(kept) != len(held):
+        doc['accepted']['rerun'] = kept
+        save(doc, directives_of(doc), decisions_of(doc))
 
 elif cmd == 'init':
     opt = parse(rest, {'--request': 'one', '--range': 'one', '--set': 'repeat'})

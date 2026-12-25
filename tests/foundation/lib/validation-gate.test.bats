@@ -168,6 +168,8 @@ CONSENT=', "validation_accepted": {"failures": [{"repository": ".", "module": "C
   one="$(consent_block 1 'test=CoreTests.testClock' module=Core entry=KF-1 'message=timed out')"
   two="$(consent_block 1 'test=NetTests.testPing' module=Net entry=KF-2 'message=no reply')"
   way="$(consent_block 2 module=UI repository=Packages/UI 'how=one test at a time')"
+  [[ "$way" == *'## Verdict'*'**Could not run:** Packages/UI UI — one test at a time — <why>'* ]] \
+    || { echo "the convention does not say what a way that cannot be run leaves: $way"; return 1; }
   for p in $RANGED; do
     rp "$p" "$(stage_contract Validation "$CONSENT")" '{}' 'o.calls[0].prompt'
     for w in "$one" "$two" "$way"; do
@@ -215,7 +217,8 @@ CONSENT=', "validation_accepted": {"failures": [{"repository": ".", "module": "C
     rp "$p" "$(stage_contract Review '')" '{}' 'o.calls[0].prompt'
     row="$(grep -oE 'Check each row of ## Known inside the task.*Re-running a test' <<<"${V[0]}")"
     for t in '### Known failures inside the task' 'an accepted row' 'the cause of the instability' 'a known row' \
-      'is there and green' 'a Major finding and goes into blocking_findings'; do
+      'is there and green' 'a Major finding and goes into blocking_findings' \
+      'a module ran in a way the owner agreed to' '/p/Tasks/ACTIVE/001-x/_archive/' 'one it explains is a Major finding'; do
       grep -qF -- "$t" <<<"$row" || { echo "profile-$p: the Review brief does not say: $t"; return 1; }
     done
   done

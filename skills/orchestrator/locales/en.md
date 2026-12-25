@@ -505,6 +505,9 @@ Repeat Validation: {how}
 ## validation_repeat_both
 Accept {entries} and repeat Validation: {how}
 
+## info_validation_way_dropped
+Module {module} could not be run the way you agreed to: {how}. That agreement is withdrawn, and the next Validation runs the module the ordinary way.
+
 ## round_validation_failed_info
 Validation after round R{n} did not pass: {failures}. For a way of your own, pick Stop and type a redo of phase R{n} with that way.
 

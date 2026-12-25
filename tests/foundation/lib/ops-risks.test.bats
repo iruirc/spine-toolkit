@@ -142,7 +142,8 @@ stage_prompt() { # $1 = profile, $2 = stage, $3 = label, $4 = scale
 
 @test "the old skill is gone and no file names it" {
   [ ! -e "$ROOT/skills/ops-checklist" ] || { echo "skills/ops-checklist still exists"; return 1; }
-  hits="$(grep -rIl 'ops-checklist' --exclude-dir=.git "$ROOT" | sed "s|^$ROOT/||")"
+  # .superpowers is git-ignored: the working notes and logs of whoever develops the plugin.
+  hits="$(grep -rIl 'ops-checklist' --exclude-dir=.git --exclude-dir=.superpowers "$ROOT" | sed "s|^$ROOT/||")"
   [ "$hits" = "tests/foundation/lib/ops-risks.test.bats" ] || { echo "files naming it: $hits"; return 1; }
 }
 

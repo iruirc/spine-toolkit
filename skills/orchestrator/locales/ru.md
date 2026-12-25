@@ -505,6 +505,9 @@ Validation не прошла, но эти падения не доказываю
 ## validation_repeat_both
 Принять {entries} и повторить Validation: {how}
 
+## info_validation_way_dropped
+Модуль {module} не удалось запустить так, как ты разрешил: {how}. Это разрешение снято, следующая Validation запустит модуль обычным способом.
+
 ## round_validation_failed_info
 Validation после раунда R{n} не прошла: {failures}. Чтобы задать свой способ, выбери «Стоп» и набери переделку фазы R{n} с этим способом.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# changed: sweep workflows
+# changed: sweep skills conventions workflows docs
 # A phase that runs a whole module records the run under its check, so Validation carries it instead of
 # running the module again; the Plan brief and the rungs say which tests belong to a phase at all.
 
@@ -23,14 +23,26 @@ plan_brief() {
     n=$((n + 1))
     for s in 'add one line '"'"'ran: <repository> <module> HEAD <the phase commit'"'"'s short sha> tests <N> result "<result line>" log phase-evidence/phase-${ph.id}/<module>.log'"'"'' \
              'N being the sum of their counts' 'a line of the log that counts no tests is not quoted' 'a log with no result line gets no line' \
-             'a run of named test classes gets none' 'and neither does a red run or a run with a failure outside the phase' \
-             "goes by the phase-verification skill's ### A failure outside the phase" 'a check whose only failures that rule settles counts as passed' 'after the commit, take its short sha in the module'"'"'s repository' \
+             'a run of named test classes gets none' 'and neither does a run with any failure' \
+             "A test that fails in the phase's check, outside the phase or inside it, goes by the phase-verification skill's ### A failure in a phase's check" 'a check whose only failures that rule settles counts as passed' 'after the commit, take its short sha in the module'"'"'s repository' \
              'keep <the log> ${DIR}/phase-evidence/phase-${ph.id}/ --name <module>, with --match for each result-line form test-frameworks names (topic testing)'; do
       grep -qF -- "$s" "$f" || { echo "$(basename "$f"): the phase brief lacks: $s"; return 1; }
     done
     ! grep -qF 'Executed <N>' "$f" || { echo "$(basename "$f"): the phase brief still writes Executed <N>"; return 1; }
   done
   [ "$n" -eq 8 ] || { echo "scanned $n script(s), expected 8"; return 1; }
+}
+
+@test "no text sends only a failure outside the phase to the rule, and no run with a failure is recorded" {
+  hits="$(cd "$ROOT" && grep -rnF -e 'A failure outside the phase' -e 'a red run, get none' -e 'fails outside a phase' \
+    skills conventions workflows workflow-src docs || true)"
+  [ -z "$hits" ] || { echo "$hits" | cut -c1-160; return 1; }
+  grep -qF 'for a test that fails in a phase'"'"'s check, outside the phase or inside it (`skills/phase-verification/SKILL.md` → `### A failure in a phase'"'"'s check`)' \
+    "$ROOT/conventions/stage-dispatch.md" || { echo "stage-dispatch.md: a Method B phase is not sent to the rule"; return 1; }
+  for p in feature bug refactor test quick; do
+    grep -qF 'A run of named classes, and a run with any failure, get none' "$ROOT/skills/workflow-$p/SKILL.md" \
+      || { echo "workflow-$p: which run gets no line"; return 1; }
+  done
 }
 
 @test "phase-verification gives the form of a ran: line and what the tests of the perimeter are" {

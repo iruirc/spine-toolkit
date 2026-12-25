@@ -215,6 +215,13 @@ says() { # $1 = text, the rest = strings it must hold
     '`**Rerun with:** <repository> <module> — <how> — <why>`' '`## Verdict`' '`known`, `ask` or `accepted`' '`[FAILED_COMMIT]`'
 }
 
+@test "an agreed way that could not be run is written down, and no repeat is offered over it" {
+  t='`**Could not run:** <repository> <module> — <how> — <why>`'
+  says "$(awk '/^### Known failures inside the task$/{f=1;next} f&&/^#/{exit} f' "$ROOT/skills/phase-verification/SKILL.md")" \
+    "$t" '`## Verdict`' 'An agreed way that could not be run, a failed build' 'nor is the way that has just failed or could not be run'
+  says "$(awk '/^## Validation\.md$/{f=1;next} f&&/^## /{exit} f' "$ROOT/skills/task-documents/SKILL.md")" "$t"
+}
+
 # A stage's bullet of a workflow skill with its continuation lines, up to the next bullet or heading.
 stage_bullet() { # $1 = stage, $2 = file
   awk -v h="- **$1**" 'index($0, h)==1{f=1;print;next} /^(- \*\*|#)/{f=0} f' "$2"
@@ -228,7 +235,8 @@ stage_bullet() { # $1 = stage, $2 = file
     says "$(stage_bullet Validation "$f")" '### Known failures inside the task' '## Known inside the task' '`known_inside`' \
       '`rerun_with`' '`repeatable`' '`tips --kind failed`' 'any other FAILED' || { echo "workflow-$p: Validation"; return 1; }
     says "$(stage_bullet Review "$f")" 'Each row of `## Known inside the task`' 'the cause of the instability' \
-      'is there and green' || { echo "workflow-$p: Review"; return 1; }
+      'is there and green' 'a module ran in a way the owner agreed to' 'one it explains is a Major finding' \
+      || { echo "workflow-$p: Review"; return 1; }
     says "$(awk '/^## 5\. Output Contract/{f=1;next} f&&/^## [0-9]/{exit} f' "$f")" \
       'known_inside: [{repository, module, test, entry, outcome: known | ask | accepted, message}] | absent,' \
       'rerun_with: {repository, module, how, why} | null,' 'repeatable: true | false,' || { echo "workflow-$p: Output Contract"; return 1; }

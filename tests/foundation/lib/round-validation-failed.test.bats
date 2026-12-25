@@ -232,3 +232,28 @@ KEYS
 @test "an earlier consent is not promised to outlive a range of Validation alone" {
   holds "$(para "$REPEAT")" 'the paragraph' 'unless that file went with its range' 'a `FAILED` that has no `repeatable`'
 }
+
+@test "a way that could not be run is withdrawn and announced before the window" {
+  p="$(para "$REPEAT")"
+  holds "$p" 'the paragraph' '`run-file.sh drop-rerun <task dir> --repository <repository> --module <module>`' \
+    '`**Could not run:** <repository> <module> — <how> — <why>`' '`info_validation_way_dropped`' 'before any window' \
+    'before its first dispatch' 'in `auto` too' || return 1
+  holds "$(section "$S" "The run's own words")" "the run's own words" '`run-file.sh drop-rerun`' || return 1
+  for l in en ru; do
+    got="$(key "$l" info_validation_way_dropped | grep -o '{[a-z_]*}' | sort -u | tr '\n' ' ')"
+    [ "$got" = '{how} {module} ' ] || { echo "$l: info_validation_way_dropped has '$got'"; return 1; }
+  done
+}
+
+@test "with nothing to agree to there is no repeat, in this session or a new one" {
+  holds "$(para "$REPEAT" | grep -F -- '- **When it is offered.**')" 'when it is offered' \
+    'neither an `ask` item nor a `rerun_with`' || return 1
+  i="$(section "$S" 'State Detection' | awk 'index($0,"**A failed Validation the owner can repeat.**"){f=1;print;next} f&&/^\*\*/{exit} f')"
+  holds "$i" 'the State Detection item' 'an `ask` row' 'a `**Rerun with:**` line'
+}
+
+@test "the consent is recorded while the red Validation.md is still in the task folder" {
+  p="$(para "$REPEAT")"
+  holds "$p" 'the paragraph' 'the commits of its `[FAILED_COMMIT]` lines' 'before step 3 and before the dispatch' \
+    'committed code while the window was open' || return 1
+}

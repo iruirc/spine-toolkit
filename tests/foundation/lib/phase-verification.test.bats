@@ -193,7 +193,7 @@ section() { # $1 = file, $2 = heading text without "## "
 
 @test "a failure outside the phase retries its classes and leaves the module alone" {
   line="$(section "$SKILL" 'The line')"
-  for t in '### A failure outside the phase' '`### Failures outside the task`' "the phase's diff" \
+  for t in "### A failure in a phase's check" '`### Failures outside the task`' "the phase's diff" \
            'the failed classes only' 'no second run of the module or of the parts' '`permanent`' \
            'gets no `ran:` line' 'never writes it' '`test-frameworks`'; do
     grep -qF -- "$t" <<<"$line" || { echo "## The line does not say: $t"; return 1; }

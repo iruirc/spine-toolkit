@@ -541,6 +541,24 @@ redo_contract() { contract "$1" ", \"action\": \"fix-review\", \"fix_findings\":
   done
 }
 
+@test "a redo is not told to make a known or accepted failure pass" {
+  for pair in $PAIRS; do
+    p="${pair%%:*}"; s="${pair#*:}"; l="$(tr '[:upper:]' '[:lower:]' <<<"$s")"
+    ph="$(run_profile "$p" "$(redo_contract "$s" ", \"redo_after_validation\": \"$REDO_PATH\"")" "$(replies "$l" true)" | prompt_of "$l:R2")"
+    for f in 'The known and accepted rows of its ## Known inside the task are not among the failures this brief names' \
+             'Run each of those failed tests in the set where it failed'; do
+      grep -qF -- "$f" <<<"$ph" || { echo "profile-$p: the redo brief lost: $f"; return 1; }
+    done
+    if grep -qF 'Run every failed test' <<<"$ph"; then echo "profile-$p: the redo still runs every failed test"; return 1; fi
+  done
+  t='`known` and `accepted` rows of its `## Known inside the task` are not among them'
+  for f in "$ROOT"/skills/workflow-{feature,bug,refactor,test,quick}/SKILL.md "$ROOT/conventions/stage-dispatch.md"; do
+    grep -qF -- "$t" "$f" || { echo "$f: the redo takes every failure"; return 1; }
+  done
+  grep -E '^`redo_after_validation` — ' "$ROOT/skills/orchestrator/SKILL.md" | grep -qF -- "$t" \
+    || { echo "the contract field takes every failure"; return 1; }
+}
+
 @test "Method B copies of the redo keep the untick rule" {
   for f in "$ROOT"/skills/workflow-{feature,bug,refactor,test,quick}/SKILL.md "$ROOT/conventions/stage-dispatch.md"; do
     grep -qF 'a fix that cannot be kept with its tests passing is taken back' "$f" || { echo "$f: no untick rule"; return 1; }

@@ -885,6 +885,13 @@ accept_setup() {
   git -C "$PROJ" -c user.name=t -c user.email=t@t commit -qm config
   repo "$PROJ/Tasks" tasks.txt
   "$RF" init "$TASK" --request run --range '[]'
+  failed
+}
+
+# The Validation.md of a FAILED the owner can repeat, over the code as it stands now.
+failed() {
+  printf '[VALIDATION_STATUS] = FAILED\n\n%s\n' "$("$ROOT/scripts/task-ranges.sh" tips "$TASK" --kind failed)" \
+    >"$TASK/Validation.md"
 }
 
 repo() { git -C "$1" init -q -b main; commit "$1" "$2"; }
@@ -917,6 +924,7 @@ accepted() { "$RF" contract "$TASK" | python3 -c 'import json,sys; a=json.load(s
   rm -rf "$PROJ/Tasks/.git"
   printf 'Packages/\n' >"$PROJ/.gitignore"
   git -C "$PROJ" -c user.name=t -c user.email=t@t commit -qm track .gitignore
+  failed
   "$RF" accept-validation "$TASK" --failures "$F"
   commit "$PROJ" Tasks/doc.md
   [ "$(accepted)" = '1 0' ]
@@ -936,6 +944,7 @@ accepted() { "$RF" contract "$TASK" | python3 -c 'import json,sys; a=json.load(s
   accept_setup
   mkdir -p "$PROJ/Packages/Core"
   repo "$PROJ/Packages/Core" core.txt
+  failed
   "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
   [ "$(accepted)" = '1 1' ]
   rm -rf "$PROJ/Packages/Core"
@@ -948,6 +957,7 @@ accepted() { "$RF" contract "$TASK" | python3 -c 'import json,sys; a=json.load(s
   accept_setup
   mkdir -p "$PROJ/Packages/Core"
   repo "$PROJ/Packages/Core" core.txt
+  failed
   echo x >>"$PROJ/.gitignore"
   "$RF" accept-validation "$TASK" --failures "$F"
   [ "$(accepted)" = '1 0' ] || { echo "the work under way at the consent dropped it"; return 1; }
@@ -971,6 +981,7 @@ wrap_ranges() {
   accept_setup
   mkdir -p "$PROJ/Packages/Core"
   repo "$PROJ/Packages/Core" core.txt
+  failed
   wrap_ranges
   "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
   "$RF" accept-validation "$TASK" --failures "${F/testClock/testDate}"
@@ -1035,13 +1046,63 @@ wrap_ranges() {
   [ "$status" -eq 2 ] && [ "$(cat "$RUN")" = "$before" ]
 }
 
-@test "accept-validation is exit 2 and writes nothing when no repository has a commit" {
+@test "a commit made after the failed Validation and before the consent leaves the consent void" {
   accept_setup
-  rm -rf "$PROJ/.git"
+  commit "$PROJ/Tasks" doc.md
+  commit "$PROJ" code.txt
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  [ "$(accepted)" = '0 1' ] || { echo "the consent covers code no Validation has seen: $(accepted)"; return 1; }
+  failed
+  "$RF" accept-validation "$TASK" --failures "$F"
+  [ "$(accepted)" = '1 1' ]
+}
+
+@test "a consent to a failure needs readable [FAILED_COMMIT] lines, a consent to a way does not" {
+  accept_setup
   before="$(cat "$RUN")"
-  run "$RF" accept-validation "$TASK" --failures "$F"
-  [ "$status" -eq 2 ] && [ "$(cat "$RUN")" = "$before" ] || { echo "$status: $output"; return 1; }
-  [[ "$output" != *Traceback* ]] || { echo "$output"; return 1; }
+  for v in '[VALIDATION_STATUS] = FAILED' '[VALIDATED_COMMIT] = .: 0123456789abcdef' '[FAILED_COMMIT] = .: nosha' none; do
+    if [ "$v" = none ]; then rm "$TASK/Validation.md"; else printf '%s\n' "$v" >"$TASK/Validation.md"; fi
+    run "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+    [ "$status" -eq 2 ] && [ "$(cat "$RUN")" = "$before" ] || { echo "$v: $status: $output"; return 1; }
+    [[ "$output" == *Validation.md* && "$output" != *Traceback* ]] || { echo "$v: $output"; return 1; }
+  done
+  "$RF" accept-validation "$TASK" --rerun "$W"
+  [ "$(accepted)" = '0 1' ]
+}
+
+@test "drop-rerun withdraws the way of one module and leaves the rest of the consent" {
+  accept_setup
+  "$RF" accept-validation "$TASK" --failures "$F" --rerun "$W"
+  "$RF" accept-validation "$TASK" --rerun "${W/Core/UI}"
+  "$RF" drop-rerun "$TASK" --repository . --module Core
+  [ "$(jv "$RUN" '[[x["module"] for x in d["accepted"]["rerun"]],len(d["accepted"]["failures"]),d["request"]]')" = '[["UI"],1,"run"]' ] \
+    || { cat "$RUN"; return 1; }
+  "$RF" drop-rerun "$TASK" --repository Packages/UI --module UI
+  [ "$(accepted)" = '1 1' ] || { echo "a module of another repository went"; return 1; }
+}
+
+@test "drop-rerun with nothing to drop is exit 0 and writes nothing" {
+  accept_setup
+  before="$(cat "$RUN")"
+  "$RF" drop-rerun "$TASK" --repository . --module Core
+  [ "$(cat "$RUN")" = "$before" ]
+  "$RF" accept-validation "$TASK" --rerun "$W"
+  "$RF" drop-rerun "$TASK" --repository . --module Core
+  [ "$(accepted)" = none ]
+  "$RF" delete "$TASK"
+  "$RF" drop-rerun "$TASK" --repository . --module Core
+  [ ! -e "$RUN" ]
+}
+
+@test "drop-rerun is exit 2 without its flags or over an unreadable file" {
+  accept_setup
+  for a in '' '--repository .' '--module Core' '--repository . --module Core --how x'; do
+    run "$RF" drop-rerun "$TASK" $a
+    [ "$status" -eq 2 ] || { echo "accepted: '$a'"; return 1; }
+  done
+  echo nojson >"$RUN"
+  run "$RF" drop-rerun "$TASK" --repository . --module Core
+  [ "$status" -eq 2 ] && [ "$(cat "$RUN")" = nojson ]
 }
 
 @test "an accepted of another shape is unreadable" {

@@ -96,7 +96,8 @@ range ends at `HEAD`, so a zero there is the state before the commit, never an e
 repository is `unknown`, never measured from a merge base, because a Validation that did not end
 PASSED or PASSED_WITH_FLAKES has validated nothing.
 `failed` reads the `[FAILED_COMMIT]` lines of `Validation.md` and has no fallback either. State
-Detection reads it, to tell whether code changed since that failed Validation; the next Validation
+Detection reads it, to tell whether code changed since that failed Validation, and
+`scripts/run-file.sh accept-validation` ties the owner's consent to those lines; the next Validation
 never narrows from it, so `rerun` is still measured from `validated`.
 
 `dirty` prints the name of each repository that has uncommitted changes, untracked files included,
