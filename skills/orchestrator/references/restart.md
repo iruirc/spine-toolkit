@@ -29,10 +29,10 @@ puts the phases of `Plan.md` back to waiting. Take these steps in this order, on
 restart and never before a later stage of the same restart. `<P>` is the profile in capitals, `<stage>` the stage the
 restart starts from.
 1. In `manual` and in `auto`, before Execute, Fix, Refactor or Write: `SKILL.md` → Gating, **Before a code stage: the
-   answers it waits for.** QUICK's Edit has no such check. A Plan that check repeats is not the first dispatch of the restart: these
-   steps wait for the code stage that is held. Right after `info_plan_again`, or `info_auto_plan_first` in `auto`, print `info_restart_ask_again` with
-   `{stage}` that code stage: the plan is not reset yet, so a `continue` after a stop before it would pass over the ✅
-   phases.
+   answers it waits for.** QUICK's Edit has no such check. A Plan that check repeats is not the first dispatch of the
+   restart: these steps wait for the code stage that is held. Right after `info_plan_again`, or `info_auto_plan_first`
+   in `auto`, print `info_restart_ask_again` with `{stage}` that code stage: the plan is not reset yet, so a `continue`
+   after a stop before it would pass over the ✅ phases.
 2. At a code stage with no `Plan.md` in the task folder there is nothing to run again: error using key
    `error_restart_no_plan` with `{stage}`, and dispatch nothing. At a code stage of any profile but EPIC, count what the
    reset will change: `bash "<core root>/scripts/restart-task.sh" reset <task dir>/Plan.md --dry-run`. It writes nothing
@@ -104,8 +104,8 @@ findings the round left. It holds when both are true:
 - the last `R<n>` row of the progress table is at `⏸️`, and its `Review fixes <n>` section has an unticked finding item
   with no line that starts with `→` or `⏭️`, as State Detection item 6 reads it;
 - the run goes on to a new Review: a `restart` from Validation or Review, a `redo` of Review, a `catch-up`, a `run`
-  whose range holds Review ("start from Validation", "only Review", "start from Execute"), or a `continue` that finds no
-  `Review.md`. A `fix-review` is not one: Gating settles its round. Nor is a run whose
+  whose range holds Review ("start from Validation", "only Review", "start from Execute"), a `continue` that finds no
+  `Review.md`, or a run a `replan` has sent back to Plan. A `fix-review` is not one: Gating settles its round. Nor is a run whose
   `start_phase` names that `R<n>`: it runs the round. Nor is a `restart` from an earlier stage, which
   takes the rounds out of the plan or moves the plan away. A `restart` from Done and a `redo` of any stage but Review
   leave `Review.md` as it is, so the round keeps waiting and a later `continue` asks about it.

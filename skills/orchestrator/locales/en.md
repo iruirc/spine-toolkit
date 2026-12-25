@@ -863,6 +863,13 @@ Finish each one, or close it without a run, then: `continue {epic_id}`.
 
 {lines}
 
+## answer_wait_plan_kept
+Plan has already run with these answers and still does not take them in, so `{stage}` does not start:
+
+{lines}
+
+Put the answers into `Plan.md` yourself and remove its `**Plan again:**` lines, or run Plan again.
+
 ## answer_wait_needs_decision
 {phase} cannot start without this decision. Choose an answer, or cancel the run.
 

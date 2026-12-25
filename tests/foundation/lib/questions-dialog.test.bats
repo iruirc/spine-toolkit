@@ -632,7 +632,7 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
 @test "before a code stage in auto: what is asked, then one dispatch from Plan" {
   a="$(before_code 'In `auto`.')"
   has "$a" '`open` record whose `item.recommended` is `null`' 'every `deferred`' '`info_auto_plan_first`' '`start_stage=Plan`' \
-    "up to the run's end stage" 'anything was asked' 'a `replan`' '`answer_wait_unknown`' '`[]`'
+    "the run's end stage" 'anything was asked' 'a `replan`' '`answer_wait_unknown`' '`[]`'
   # The order it is read in.
   rest="$a"
   for t in 'item.recommended` is `null`' 'anything was asked' '`answer_wait_unknown`' '`[]`'; do
@@ -647,7 +647,7 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
 @test "a run in auto that comes back with waiting questions neither loops nor asks twice" {
   r="$(before_code 'A return with `waiting_questions`.')"
   has "$r" 'not from the field' 'one the owner has already answered is not asked again' '**Same question.**' \
-    'whatever its `recommended`' 'already allowed for the range'
+    'whatever its `recommended`'
   has "$(before_code 'In `auto`.')" 'has not been reset' '`end_stage=Plan`' 'references/restart.md'
   has "$(egate | grep -F 'With no `pending_user` row left')" '`waiting_questions`' 'one dispatch from Plan carries both'
   has "$(egate | grep -F -- '- After each answer:')" 'in `auto` when the return carries `waiting_questions`'
@@ -681,4 +681,42 @@ before_code() { para '**Before a code stage: the answers it waits for.**' | grep
   E="$(tr -s '\n ' ' ' <"$ROOT/skills/orchestrator/references/epic.md")"
   has "$E" 'step 6.5' 'between the two calls' 'stays in `failed_steps` with its note' 'asked when the step is continued'
   grep -F "an EPIC's push dispatch" "$ROOT/runtimes/codex-cli.md" | grep -qF 'in both modes'
+}
+
+@test "in auto Plan never repeats on its own: an answer it has already met stops the run" {
+  r="$(before_code 'Plan never repeats on its own.')"
+  has "$r" 'In `auto`' 'already recorded' 'not sent to it again' '**Same question.**' '`answer_wait_plan_kept`' '`status: error`' 'nothing is dispatched'
+  for lang in en ru; do has "$(key "$lang" answer_wait_plan_kept)" '{stage}' '{lines}'; done
+}
+
+@test "a replan holds every stage after Plan, in both modes, and an open question a code stage only" {
+  r="$(before_code 'A `replan` holds every later stage.')"
+  has "$r" 'in both modes' 'whose `start_stage` comes after Plan' '`fix-review` and a `catch-up`' 'only a `replan` counts' \
+    'an ordinary `continue`' 'no fix-round fields' 'stay in `Review.md`' 'nothing is archived' '`DONE/`'
+  step="$(awk '/^6\.5\. /{f=1} f&&/^```$/{exit} f' "$S" | tr -s '\n ' ' ')"
+  # It stands before a restart archives anything.
+  rest="$step"
+  for t in '**A `replan` holds every later stage.**' '**The Plan of a restart.**'; do
+    [[ "$rest" == *"$t"* ]] || { echo "missing or out of order: $t"; return 1; }
+    rest="${rest#*"$t"}"
+  done
+  ten="$(grep '^10\. \*\*' "$S")"
+  has "$ten" 'checked before every other item' 'item 1' '`replan`' 'code stage' 'step 6.5' '`continue`'
+}
+
+@test "a changed decision goes on as an ordinary continue, and never into Run.json" {
+  d="$(para "**An agent's decision changed.**")"
+  has "$d" 'as an ordinary `continue`' '**A `replan` holds every later stage.**' 'waits for its reset'
+  has "$(awk '/^Typed text at a stop that opens no round/{f=1} f&&/^$/{exit} f' "$S" | tr -s '\n ' ' ')" "**An agent's decision changed.**" 'to neither'
+}
+
+@test "the dispatch from Plan in auto: its scope, its end, and where Plan goes alone" {
+  a="$(before_code 'In `auto`.')"
+  has "$a" '`stage_scope=forward`' "\`end_stage\` the run's end stage" 'the `start_stage` of a `single` run' 'held at a code stage'
+  has "$(egate | grep -F 'With no `pending_user` row left')" 'or Plan alone in the two cases'
+}
+
+@test "a gate allowed in a window stays allowed for the stages of that window alone" {
+  r="$(before_code 'A return with `waiting_questions`.')"
+  has "$r" 'the stages that window covered' 'a gate refused' 'asked about as usual' 'keeps' '`grant` of the held dispatch' 'a new session asks again'
 }

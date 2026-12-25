@@ -229,3 +229,7 @@ KEYS
     has "$(key "$l" restart_rounds_note)" '`R<n>`'
   done
 }
+
+@test "a run a replan sends back to Plan settles a paused round too" {
+  has "$(part 'A paused round before a new Review.')" 'a `replan` has sent back to Plan'
+}
