@@ -1037,6 +1037,9 @@ No document names these files, so they can be deleted: {files} files, {size}. Gi
 ## task_size_failed
 The task's size was not checked: {reason}.
 
+## task_size_hold_failed
+The big files could not be written into `.gitignore`: {reason}. They were left out of this commit.
+
 ## local_reason_unmarked
 the log was not scrubbed of secrets
 

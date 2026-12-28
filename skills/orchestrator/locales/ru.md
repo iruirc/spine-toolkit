@@ -1037,6 +1037,9 @@ Plan уже запускался с этими ответами, но так и 
 ## task_size_failed
 Размер задачи не проверен: {reason}.
 
+## task_size_hold_failed
+Не удалось записать большие файлы в `.gitignore`: {reason}. В этот коммит они не вошли.
+
 ## local_reason_unmarked
 лог не очищен от секретов
 

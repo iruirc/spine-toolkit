@@ -387,6 +387,64 @@ shots/keep.mov" ]
 disk_limit() { printf '# Task\n[TASK_SIZE] = [disk: %s]\n' "$1" >"${2:-$TASK}/Task.md"; }
 frees() { sed -n 's/^free path=//p' <<<"$output"; }
 
+@test "exclude prints one pathspec per path, in the order given, every glob character escaped" {
+  run "$SIZE" exclude "$TASK" 'Attachments/v w.mov' '*[a]?.png' 'a\b.png' "it's.png" ./--set.png ':c.png' gone.mov
+  [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }
+  [ "$output" = ':(exclude,glob)\Attachments/v w.mov
+:(exclude,glob)\*\[a\]\?.png
+:(exclude,glob)\a\\b.png
+:(exclude,glob)\it'"'"'s.png
+:(exclude,glob)\--set.png
+:(exclude,glob)\:c.png
+:(exclude,glob)\gone.mov' ] || { echo "$output"; return 1; }
+  run "$SIZE" exclude "$TASK" --set.png; [ "$output" = ':(exclude,glob)\--set.png' ] || { echo "$output"; return 1; }
+  [ "$(find "$TASK" -type f)" = "$TASK/Task.md" ]
+}
+
+@test "exclude refuses a path that names no file of the task, and prints nothing of the others" {
+  local bad
+  for bad in '' . .. ../x.png /x.png a/../../x.png $'a\nb.png' $'a\tb.png' $'\377.png'; do
+    run --separate-stderr "$SIZE" exclude "$TASK" ok.png "$bad"
+    [ "$status" -eq 2 ] && [ -z "$output" ] && [[ "$stderr" == "task-size: exclude: "* ]] || { echo "[$bad] $status $output $stderr"; return 1; }
+  done
+  run "$SIZE" exclude "$TASK"; [ "$status" -eq 2 ]
+  run "$SIZE" exclude "$TASK/none" a.png; [ "$status" -eq 2 ]
+}
+
+# What the orchestrator does with the files left out: hold for the new ones, every one excluded, then add and commit.
+@test "hold, exclude, add and commit together leave out every kept file and take the documents" {
+  local decomposed line p new tracked x
+  decomposed="$(printf '\320\270\314\206 [1].mov')"   # the letter U+0439, decomposed
+  tracked=(Attachments/v.mov trace.log seen.bin)
+  for p in "${tracked[@]}"; do blob "$p" 9; done
+  commit_all
+  printf 'Attachments/\n*.log\n' >"$PROJ/.gitignore"; git -C "$PROJ" add .gitignore; git -C "$PROJ" commit -qm rules
+  mkdir -p "$TASK/deep" "$TASK/1.step/.gitignore"; printf '!n.mov\n' >"$TASK/deep/.gitignore"   # n.mov is shown again
+  printf '# Step\n' >"$TASK/1.step/Task.md"
+  leave_out() {   # <hold's exit> <document>
+    new=("a b.mov" "it's.mov" '*[x]?.mov' "$decomposed" deep/n.mov); [ "$1" -eq 0 ] || new+=(1.step/s.mov)
+    for p in "${tracked[@]}" "${new[@]}"; do blob "$p" 20; done
+    echo "$2" >"$TASK/$2"
+    run "$SIZE" hold "$TASK" "${new[@]}"; [ "$status" -eq "$1" ] || { echo "hold: $status $output"; return 1; }
+    x=(-- . ':(exclude,glob)**/Run.json')
+    while IFS= read -r line; do x+=("$line"); done < <("$SIZE" exclude "$TASK" "${tracked[@]}" "${new[@]}")
+    [ "${#x[@]}" -eq $((3 + ${#tracked[@]} + ${#new[@]})) ] || { echo "${x[@]}"; return 1; }
+    run git -C "$TASK" add -A "${x[@]}"; [ "$status" -eq 0 ] || { echo "add: $output"; return 1; }
+    run git -C "$TASK" commit -qm docs "${x[@]}"; [ "$status" -eq 0 ] || { echo "commit: $output"; return 1; }
+    git -C "$TASK" diff --cached --quiet "${x[@]}" || { echo "something is still staged"; return 1; }
+    git -C "$TASK" show --format= --name-only --relative HEAD >"$BATS_TEST_TMPDIR/took"
+  }
+  # A .gitignore that is a folder stops hold before it writes anything: git sees every new file.
+  leave_out 2 Plan.md; [ ! -e "$TASK/.gitignore" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/took")" = "1.step/Task.md
+Plan.md
+deep/.gitignore" ] || { cat "$BATS_TEST_TMPDIR/took"; return 1; }
+  rm -r "$TASK/1.step"
+  leave_out 0 Done.md; [ -f "$TASK/.gitignore" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/took")" = "1.step/Task.md
+Done.md" ] || { cat "$BATS_TEST_TMPDIR/took"; return 1; }
+}
+
 @test "report says one line for a task within its limits" {
   blob a.png 300000; commit_all; run "$SIZE" report "$TASK"
   [ "$status" -eq 0 ] && [[ "$output" =~ ^size\ disk=300[0-9]{3}\ git=30[0-9]{4}$ ]] || { echo "$output"; return 1; }

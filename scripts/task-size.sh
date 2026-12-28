@@ -38,6 +38,13 @@
 #          evidence.sh local names them. All is decided before the first file is written. Outside git, or with the
 #          task folder itself ignored, writes nothing.
 #          Prints nothing.
+#        scripts/task-size.sh exclude <task dir> <path>…
+#          Reads only. Prints, for each <path>, from <task dir>, in the order given, one line: the git pathspec that keeps
+#          the file out of `git -C <task dir> add` and `commit`, whether git ignores it, holds it or sees it as new:
+#          `:(exclude,glob)\<path>`, with a backslash before the first character and before each `\`, `*`, `?`, `[` and
+#          `]`. The leading backslash makes git read the path as a pattern: `git add` fails on an exclude without one
+#          when the file is ignored or lies in an ignored folder. The file need not be there. When one path is refused
+#          nothing is printed.
 #        scripts/task-size.sh report <task dir> [--set task_size.<git|disk>=<n>]…
 #          Reads only. Measures the same folders, each on its own files, against both limits; --set as in plan. Disk:
 #          the sizes of the files that lie there, raw/ and what git ignores too, a step git ignores whole as well; a
@@ -58,7 +65,8 @@
 # Exit: 0: done, no file picked. 1: plan picked a file. 2: usage, a folder without Task.md, a --set the resolver
 #       does not take, settings or a file that cannot be read, a git command that failed, a repository git does not
 #       read, a path given to hold that is outside <task dir>, no file, below a link or a repository, of a kind plan
-#       never picks or with a line break in its name, a .gitignore that is no regular file or cannot be written, or
+#       never picks or with a line break in its name, a .gitignore that is no regular file or cannot be written, a
+#       path given to exclude that is outside <task dir> or has a control character or bytes that are not UTF-8, or
 #       any other error.
 set -uo pipefail
 
@@ -560,6 +568,24 @@ def hold(args):
     return 0
 
 
+def exclude(args):
+    if len(args) < 2 or args[0].startswith("--"):
+        usage("exclude takes <task dir> and the paths to leave out of a commit", full=True)
+    if not os.path.isfile(os.path.join(args[0], "Task.md")):
+        usage("%s is not a task folder (no Task.md in it)" % args[0])
+    out = []
+    for given in args[1:]:
+        path = os.path.normpath(given)
+        if os.path.isabs(path) or path.split("/")[0] in (".", ".."):
+            usage("exclude: %s is not a path inside the task folder" % (quoted(given) or "''"))
+        if quoted(path) != path:
+            usage("exclude: a name with a control character or bytes that are not UTF-8: %s" % quoted(given))
+        # The first character gets its backslash whatever it is, and only one.
+        out.append(":(exclude,glob)" + re.sub(r"^.|[\\*?\[\]]", r"\\\g<0>", path))
+    print("\n".join(out))
+    return 0
+
+
 def may_go(parts):
     """True when the file, given as the components of its path from its task folder, may be offered for deletion once
     git does not hold it and no document names it: it is not the owner's own and not a file the scripts read."""
@@ -630,7 +656,7 @@ def report(args):
 if not ARGS:
     usage("a subcommand is needed", full=True)
 cmd = ARGS.pop(0)
-COMMANDS = {"plan": plan, "hold": hold, "report": report}
+COMMANDS = {"plan": plan, "hold": hold, "exclude": exclude, "report": report}
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd, full=True)
 try:

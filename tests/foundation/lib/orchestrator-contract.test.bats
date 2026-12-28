@@ -1033,7 +1033,7 @@ section() {
   done
   # An answer to the foreign check leads to the size check, never past it.
   ! grep -qF 'go on to the commit;' <<<"$docs" || { echo "the foreign check still goes straight to the commit"; return 1; }
-  for t in 'left the run without a commit, `plan` is not run' '`--exclude <path>` for each path already excluded in `X`' \
+  for t in 'left the run without a commit, `plan` is not run' '`--exclude '"'<path>'"'` for each path already excluded in `X`' \
            '`sources["task_size.git"]`' '`--set task_size.git=<value>`' 'Exit 2 of `plan` does not stop the commit'; do
     grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
   done
@@ -1041,18 +1041,23 @@ section() {
 
 @test "the size check keeps big files on disk in auto and asks once in manual" {
   docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
-  for t in '`<core root>/scripts/task-size.sh hold <task dir> <path>…` with the `tracked=no` ones' \
-           'for every kept file, `tracked=yes` or `tracked=no`, run `git -C <task dir> check-ignore -q -- '"'./<path>'"'`' \
-           'leave it out of `X`, since `git add` fails on an exclude that names an ignored file' \
-           "At any other exit append \`':(exclude,literal)<path>'\` to \`X\`" \
-           'In `auto` nothing is asked and nothing is shown: keep every picked file' \
+  for t in "\`<core root>/scripts/task-size.sh hold <task dir> '<path>'…\` with the \`tracked=no\` ones" \
+           "run \`<core root>/scripts/task-size.sh exclude <task dir> '<path>'…\` with every kept file, \`tracked=yes\` or \`tracked=no\`" \
+           'append each line it prints to `X` as one argument in single quotes' 'Exit 2 of `exclude` stops the commit' \
+           'keep the plain paths in a list beside `X`' "an apostrophe in it written as \`'\\''\`" '`task_size_hold_failed`' \
+           'In `auto` nothing is asked and none of the messages below is shown: keep every picked file' \
+           'does the deletion first' \
            'In `manual` nothing is committed before the answer' 'one question for the whole task, an epic and its steps together' \
            '`task_size_option_hold`, first and with the suffix `auq_stage_recovery_recommended_suffix`' \
            'left out when every picked file is `tracked=yes`' 'then run only `plan` again' \
-           'begin again from `hide`' 'A file his text does not name is kept' 'say which files will be deleted' \
-           'a `tracked=yes` one is never deleted' 'Write that choice down nowhere' 'Exit 2 of `hold` does not stop the commit'; do
+           'begin again from `hide`' 'A file it does not name is kept' 'say which files will be deleted' \
+           'a `tracked=yes` file is never deleted' 'Write that choice down nowhere' 'Exit 2 of `hold` does not stop the commit'; do
     grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
   done
+  # A literal exclude of a file below an ignored folder makes git add fail.
+  check="${docs#*Then check the size}"; check="${check%%Then the commit itself*}"
+  ! grep -qE "exclude,literal|check-ignore" <<<"$check" || { echo "the size check excludes a path literally"; return 1; }
+  ! grep -qwE '[Hh]e|[Hh]is|[Hh]im' <<<"$check" || { echo "the size check calls the owner he"; return 1; }
 }
 
 @test "a file kept for its size is named in the disk-only report" {
@@ -1061,6 +1066,7 @@ section() {
   rule="$(grep -nF '| `local path=<path> by=<rule>` |' <<<"$loc" | cut -d: -f1)"
   [ -n "$size" ] && [ "$size" -lt "$rule" ] || { echo "$loc"; return 1; }
   grep -qF '`task_size_held_changed` (`{path}`)' <<<"$loc" || { echo "a changed file left out for its size is not reported"; return 1; }
+  tr '\n' ' ' <<<"$loc" | grep -qF 'when the commit was stopped or failed no such line is given' || { echo "a failed commit is not said"; return 1; }
 }
 
 @test "the size report runs after clean, whatever became of the commit" {
@@ -1102,6 +1108,7 @@ task_size_disk_over {root} {disk} {limit}
 task_size_big {path} {size}
 task_size_free {files} {size} {paths}
 task_size_failed {reason}
+task_size_hold_failed {reason}
 KEYS
 }
 
