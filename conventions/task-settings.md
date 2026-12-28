@@ -204,6 +204,7 @@ answers.
 | `manual_checks_pass` | `[MANUAL_CHECKS_PASS]` | `[MANUAL_CHECKS_PASS]` | `per-step` `end` | `per-step` |
 | `evidence_cleanup` | `[EVIDENCE_CLEANUP]` | `[EVIDENCE_CLEANUP]` | `done` `keep` | `done` |
 | `evidence_commit` | `[EVIDENCE_COMMIT]` | `[EVIDENCE_COMMIT]` | `all` `text` `none` | `all` |
+| `task_size` | `[TASK_SIZE]` | `[TASK_SIZE]`, entries `<key>: <MB>` | keys `git` `disk`, a whole number of MB ≥ 0 (1 MB = 1 000 000 bytes); `0` turns a key off | `git: 10, disk: 200` |
 | `driver` | `[DRIVER]` | `[DRIVER]` | a plugin name, `auto`, `—` | `auto` |
 | `device` | `[DEVICE]` | `[DEVICE]` | `auto`, or a device in the platform's own terms | `auto` |
 | `phase_verification` | `[PHASE_VERIFICATION]` | `[PHASE_VERIFICATION]` | `proportional` `full` | `proportional` |
@@ -241,6 +242,9 @@ driver does not travel").
 `fix_rounds` is the orchestrator's alone too: how many `fix-review` rounds `auto` runs by itself
 after Review returns `CHANGES_REQUESTED`, `0` for none. It never rides the Outbound Contract; the
 loop is in the orchestrator's Gating.
+
+`task_size` is the orchestrator's alone as well: how many MB a task folder may take in git (`git`) and
+on disk (`disk`). It never rides the Outbound Contract.
 
 `model_tiers` is not a chain of its own. The project config alone writes it, so no `Task.md`, epic or
 `--set` reaches it. A `models` value of `fast` is looked up in it for the runtime the call is for:

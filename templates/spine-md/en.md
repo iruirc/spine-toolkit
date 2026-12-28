@@ -28,6 +28,7 @@
 [MANUAL_CHECKS_PASS] = [per-step]       # per-step | end
 [EVIDENCE_CLEANUP] = [done]            # done | keep
 [EVIDENCE_COMMIT] = [all]              # all | text | none
+[TASK_SIZE] = [git: 10, disk: 200]     # MB a task folder may take: git | disk, 0 turns one off
 [REPORT] = [auto]                      # auto | on | off
 [DRIVER] = [auto]                      # <driver-plugin> | auto | —
 [DEVICE] = [auto]                      # auto | <device>

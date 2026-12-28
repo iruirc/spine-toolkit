@@ -74,7 +74,7 @@ and an owner gate is a third part apart from both (**An owner gate.** below):
   `drive_app=off`, "review it on opus" → `models.reviewer=opus`, "keep it light" → `scale=lite`,
   "validate it on <device>" → `device=<device>`, the device's name as said. A
   run may set every field with a `Task.md` line (`conventions/task-settings.md`): a scalar as
-  `<field>`, one key of `models`, `effort`, `long_run` or `budgets` as `<field>.<key>` (`budgets` has one, `words-per-sentence`). `mode` is not set here —
+  `<field>`, one key of `models`, `effort`, `long_run`, `task_size` or `budgets` as `<field>.<key>` (`budgets` has one, `words-per-sentence`). `mode` is not set here —
   `mode_override` carries it — and neither is the stack, which `stack_override` carries.
 - **`directives`** — everything else, verbatim: "leave the Net package alone", "look hard at the
   cache". The `text` of each is not interpreted, not shortened, not translated.
@@ -1428,7 +1428,7 @@ For `warn_setting_form`, `{place}` is the line's `<file>:<line>` and `{fix}` is 
 and the owner picks one. Right after it print `warn_setting_form_now`, what applies instead: `{field}` is
 the field, `{value}` its value and `{source}` its entry in `sources`, both from the `resolve-settings.sh json`
 output of Resolution. Leave `warn_setting_form_now` out when that output has no single value for the field, as
-for `[MODELS]`, `[EFFORT]`, `[LONG_RUN]`, `[BUDGETS]`, `[MODEL_TIERS]` and `[ARTIFACT_CHECK]`.
+for `[MODELS]`, `[EFFORT]`, `[LONG_RUN]`, `[TASK_SIZE]`, `[BUDGETS]`, `[MODEL_TIERS]` and `[ARTIFACT_CHECK]`.
 
 Only a line that matches no row of the table has no key of its own: say in one sentence which field,
 which value, and that the next source down applied. Each line is announced once per run, whichever call surfaced it — every

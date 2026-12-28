@@ -120,6 +120,8 @@ ROLES, UNSET_MODELS = (s.split() for s in sys.argv[1:3])
 
 # The value kind of a map whose values are whole minutes rather than words.
 MINUTES = 'minutes'
+# The value kind of a map whose values are whole numbers, 0 included.
+WHOLE = 'whole'
 # The value kind of a map whose values are any token the runtime will check for itself
 # (a runtime file's `"models": "any"`).
 ANY = 'any'
@@ -133,6 +135,8 @@ TIERS = ('fast',)
 def map_value(values, raw):
     if values == MINUTES:
         return int(raw) if re.fullmatch(r'[1-9][0-9]*', raw) else None
+    if values == WHOLE:
+        return int(raw) if re.fullmatch(r'[0-9]+', raw) else None
     if values == ANY:
         return raw if TOKEN.fullmatch(raw) else None
     return raw if raw in values else None
@@ -334,6 +338,7 @@ MAPS = (
     ('effort', 'EFFORT', ['walkthrough', 'done'] + ROLES, EFFORT_VALUES, [],
      dict({r: 'session' for r in ROLES}, walkthrough='session', done='session')),
     ('long_run', 'LONG_RUN', ['stall', 'max'], MINUTES, [], {'stall': 5, 'max': 30}),
+    ('task_size', 'TASK_SIZE', ['git', 'disk'], WHOLE, [], {'git': 10, 'disk': 200}),
 )
 # A spelling an older release wrote, still applied. Reported in words a caller can tell apart from
 # a typo's, so the two get different announcements.
@@ -1142,7 +1147,7 @@ FIELD_OF = dict((s[0], s[1]) for s in SCALARS)
 def show_rows(show_all):
     """The column's lines, and how many fields it left out."""
     rows, rest = [], 0
-    for name in [s[0] for s in SCALARS] + ['models', 'effort', 'long_run']:
+    for name in [s[0] for s in SCALARS] + ['models', 'effort', 'long_run', 'task_size']:
         value = resolved[name]
         if isinstance(value, dict):
             # A models key whose chain ended at a tier is compared by what was written (the tier),
@@ -1284,7 +1289,7 @@ if plain.returncode:
     refuse('json without --set failed: %s' % plain.stderr.strip())
 before = json.loads(plain.stdout)
 changed = [(n, before[n], resolved[n]) for n in [s[0] for s in SCALARS] if sources[n] == 'run']
-for name in ('models', 'effort', 'long_run'):
+for name in ('models', 'effort', 'long_run', 'task_size'):
     changed += [('%s.%s' % (name, k), before[name][k], v) for k, v in resolved[name].items()
                 if sources.get('%s.%s' % (name, k)) == 'run']
 

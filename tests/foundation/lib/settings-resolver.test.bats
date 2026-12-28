@@ -215,7 +215,7 @@ map_value() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1
     ! grep -q "^\[$f\]" <<<"$out" || { echo "$f is the default written down, and printed: $out"; return 1; }
   done
   [ "$(grep -c '^\[' <<<"$out")" -eq 2 ] || { echo "$out"; return 1; }
-  grep -qxF '# 33 more at their default' <<<"$out" || { echo "$out"; return 1; }
+  grep -qxF '# 34 more at their default' <<<"$out" || { echo "$out"; return 1; }
 }
 
 @test "a project words-per-sentence equal to the default is not a diff, and --all still names it" {
@@ -2261,6 +2261,53 @@ PY
   grep -qF '[EVIDENCE_COMMIT] = [all]              # all | text | none' "$ROOT/templates/spine-md/en.md"
   grep -qF '| `evidence_commit` | `[EVIDENCE_COMMIT]` | `[EVIDENCE_COMMIT]` | `all` `text` `none` | `all` |' "$ROOT/conventions/task-settings.md"
   grep -qF '`[EVIDENCE_COMMIT] = [<all|text|none>]`' "$ROOT/skills/task-new/SKILL.md"
+}
+
+@test "task_size defaults to 10 and 200, and each key walks the chain on its own" {
+  run "$RESOLVE" json "$TASK"
+  [ "$(map_value task_size git <<<"$output")" = 10 ] && [ "$(map_value task_size disk <<<"$output")" = 200 ] || { echo "$output"; return 1; }
+  printf '[TASK_SIZE] = [git: 20, disk: 50]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '[TASK_TYPE] = [BUG]\n[TASK_SIZE] = [git: 0]\n' >"$TASK/Task.md"
+  run "$RESOLVE" json "$TASK"
+  [ "$(map_value task_size git <<<"$output")" = 0 ] && [ "$(source_of task_size.git <<<"$output")" = task ] || { echo "$output"; return 1; }
+  [ "$(map_value task_size disk <<<"$output")" = 50 ] && [ "$(source_of task_size.disk <<<"$output")" = project ] || { echo "$output"; return 1; }
+  run "$RESOLVE" json "$TASK" --set task_size.git=7
+  [ "$(map_value task_size git <<<"$output")" = 7 ] && [ "$(source_of task_size.git <<<"$output")" = run ] || { echo "$output"; return 1; }
+}
+
+@test "a bad task_size entry is refused and the next source applies" {
+  printf '[TASK_SIZE] = [git: 20]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  printf '[TASK_TYPE] = [BUG]\n[TASK_SIZE] = [git: 1.5, disc: 9]\n' >"$TASK/Task.md"
+  out="$("$RESOLVE" json "$TASK" 2>"$ERR")"
+  grep -qF "Task.md [TASK_SIZE]: 'git: 1.5' not recognized, skipped" "$ERR" && grep -qF "'disc: 9' not recognized, skipped" "$ERR" || { cat "$ERR"; return 1; }
+  [ "$(map_value task_size git <<<"$out")" = 20 ] || { echo "$out"; return 1; }
+}
+
+@test "task_size in the template, the field table and task-new" {
+  grep -qF '[TASK_SIZE] = [git: 10, disk: 200]     # MB a task folder may take: git | disk, 0 turns one off' "$ROOT/templates/spine-md/en.md"
+  grep -qF '| `task_size` | `[TASK_SIZE]` | `[TASK_SIZE]`, entries `<key>: <MB>` |' "$ROOT/conventions/task-settings.md"
+  grep -qF '`[TASK_SIZE] = [git: <MB>, disk: <MB>]`' "$ROOT/skills/task-new/SKILL.md"
+}
+
+@test "a step inherits the epic's task_size key" {
+  EPIC="$PROJ/Tasks/ACTIVE/060-an-epic"
+  STEP="$EPIC/1-first.step"
+  mkdir -p "$STEP"
+  printf '[TASK_TYPE] = [EPIC]\n[TASK_SIZE] = [git: 30]\n' >"$EPIC/Task.md"
+  printf '[TASK_TYPE] = [FEATURE]\n' >"$STEP/Task.md"
+  run "$RESOLVE" json "$STEP"
+  [ "$(map_value task_size git <<<"$output")" = 30 ] || { echo "$output"; return 1; }
+  [ "$(source_of task_size <<<"$output")" = epic ] || { echo "$output"; return 1; }
+}
+
+@test "show names a chosen task_size key and write puts one into Task.md" {
+  run "$RESOLVE" show "$TASK"
+  ! grep -qF '[TASK_SIZE]' <<<"$output" || { echo "$output"; return 1; }
+  printf '[TASK_SIZE] = [git: 20]\n' >>"$PROJ/CLAUDE-spine-toolkit.md"
+  run "$RESOLVE" show "$TASK"
+  grep -qF '[TASK_SIZE] = [git: 20]' <<<"$output" || { echo "$output"; return 1; }
+  run "$RESOLVE" write "$TASK" --to task --set task_size.git=20
+  [ "$status" -eq 0 ] && grep -qxF '[TASK_SIZE] = [git: 20]' "$TASK/Task.md" || { echo "$output"; cat "$TASK/Task.md"; return 1; }
 }
 
 # A line that names a known field but is not in the form [FIELD] = [value] from the first column.

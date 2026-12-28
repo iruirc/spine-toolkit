@@ -611,6 +611,15 @@ cleanup at `[EVIDENCE_CLEANUP] = [done]` never deletes a file this setting hid.
 `validation-evidence/` in a `.gitignore`. Git ignores that folder before the setting is asked, so at `all` and
 at `text` the excerpts would stay out of git. To move, remove the line and set the value you want.
 
+### [TASK_SIZE]
+
+**Values:** `git` and `disk`, each a whole number of MB, `0` for off · **Default:** `git: 10, disk: 200` ·
+**Task override:** `[TASK_SIZE] = [<key>: <MB>, …]` ·
+**Defined by:** [`../conventions/task-settings.md`](../conventions/task-settings.md)
+
+How much a task folder may take in git (`git`) and on disk (`disk`). 1 MB is 1 000 000 bytes. A `Task.md`
+overrides the project's value key by key.
+
 ### [REPORT]
 
 **Values:** `auto` `on` `off` · **Default:** `auto` — stays `auto` for `TEST`, `FEATURE`, `RESEARCH` and `EPIC`, `off` for `QUICK`, `BUG` and `REFACTOR`, always `off` for `REVIEW` ·
