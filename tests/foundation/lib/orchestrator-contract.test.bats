@@ -831,7 +831,7 @@ section() {
   [ -n "$para" ] || { echo "no task's documents paragraph in the orchestrator"; return 1; }
   for token in 'stage-leftovers.sh foreign' task_docs_foreign_file task_docs_foreign_prompt \
                task_docs_foreign_option_exclude task_docs_foreign_option_remove task_docs_foreign_option_commit_all \
-               "':(exclude,literal)<path>'" 'A path in double quotes' 'A path that ends in `/`'; do
+               'A path in double quotes' 'A path that ends in `/`'; do
     grep -qF -- "$token" <<<"$para" || { echo "the task's documents paragraph does not name $token"; return 1; }
   done
   check="$(grep -bo 'stage-leftovers.sh foreign' <<<"$para" | head -1 | cut -d: -f1)"
@@ -901,6 +901,22 @@ section() {
   [ -n "$para" ] || { echo "no evidence drafts paragraph in the orchestrator"; return 1; }
   for phrase in 'RESEARCH' 'status --porcelain'; do
     ! grep -qF -- "$phrase" <<<"$para" || { echo "the evidence drafts paragraph still says: $phrase"; return 1; }
+  done
+}
+
+# git add fails on a plain exclude when git ignores the file or its folder, so a script writes every one.
+@test "the foreign files are left out by the lines of task-size.sh exclude, in manual and in auto" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  ! grep -qF 'exclude,literal' <<<"$docs" || { echo "the orchestrator still writes a plain exclude"; return 1; }
+  check="${docs#*stage-leftovers.sh foreign}"; check="${check%%Then check the size*}"
+  for t in "run \`<core root>/scripts/task-size.sh exclude <task dir> '<path>'…\` with every path" 'one that ends in `/` with that `/`' \
+           'append each line it prints to `X` as one argument in single quotes' "an apostrophe is written as \`'\\''\`" \
+           'Exit 2 of `exclude` stops the commit'; do
+    grep -qF -- "$t" <<<"$check" || { echo "the foreign check does not say: $t"; return 1; }
+  done
+  manual="${check#*In \`manual\`, report}"; auto="${manual#*In \`auto\` there is no question}"; manual="${manual%%In \`auto\` there is no question*}"
+  for part in "$manual" "$auto"; do
+    grep -qF 'leave every path out of the commit' <<<"$part" || { echo "one mode does not leave the paths out: $part"; return 1; }
   done
 }
 

@@ -114,7 +114,7 @@ clean_and_single() {
   moved
   run "$ROOT/scripts/stage-leftovers.sh" foreign "$NEW"
   [ "$status" -eq 1 ] && [ "$output" = "foreign tracked reason=secret path=validation-evidence/t/app.log" ] || { echo "$status $output"; return 1; }
-  X=(-- . ':(exclude,literal)validation-evidence/t/app.log')
+  X=(-- . "$("$ROOT/scripts/task-size.sh" exclude "$NEW" validation-evidence/t/app.log)")
   git -C "$NEW" add -A "${X[@]}"; git -C "$NEW" commit -qm docs "${X[@]}"
   [ "$(git -C "$P" show HEAD:Tasks/DONE/001-x/validation-evidence/t/app.log)" = "$was" ]
   ! git -C "$P" ls-tree -r --name-only HEAD | grep -q ACTIVE

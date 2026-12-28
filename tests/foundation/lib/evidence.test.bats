@@ -1270,7 +1270,9 @@ validation-evidence/t/job.log.pid
 validation-evidence/t/leaked.log
 validation-evidence/t/unlisted.png
 validation-evidence/t/unmarked.log" ] || { echo "$named"; return 1; }
-  X=(-- . ':(exclude,glob)**/Run.json'); while IFS= read -r path; do X+=(":(exclude,literal)$path"); done <<<"$named"
+  X=(-- . ':(exclude,glob)**/Run.json'); named_paths=(); while IFS= read -r path; do named_paths+=("$path"); done <<<"$named"
+  while IFS= read -r path; do X+=("$path"); done < <("$ROOT/scripts/task-size.sh" exclude "$TASK" "${named_paths[@]}")
+  [ "${#X[@]}" -eq $((3 + ${#named_paths[@]})) ] || { printf '%s\n' "${X[@]}"; return 1; }
   git -C "$TASK" add -A "${X[@]}"; git -C "$TASK" -c user.email=t@t -c user.name=t commit -qm docs "${X[@]}"
   run "$EV" local "$TASK"
   [ "$status" -eq 0 ] || { echo "$status $output"; return 1; }

@@ -398,12 +398,16 @@ frees() { sed -n 's/^free path=//p' <<<"$output"; }
 :(exclude,glob)\:c.png
 :(exclude,glob)\gone.mov' ] || { echo "$output"; return 1; }
   run "$SIZE" exclude "$TASK" --set.png; [ "$output" = ':(exclude,glob)\--set.png' ] || { echo "$output"; return 1; }
+  # Without its slash the pathspec does not keep a nested repository out of git add.
+  run "$SIZE" exclude "$TASK" clone/ './sub//[a] b/'
+  [ "$status" -eq 0 ] && [ "$output" = ':(exclude,glob)\clone/
+:(exclude,glob)\sub/\[a\] b/' ] || { echo "$status $output"; return 1; }
   [ "$(find "$TASK" -type f)" = "$TASK/Task.md" ]
 }
 
 @test "exclude refuses a path that names no file of the task, and prints nothing of the others" {
   local bad
-  for bad in '' . .. ../x.png /x.png a/../../x.png $'a\nb.png' $'a\tb.png' $'\377.png'; do
+  for bad in '' . ./ .. ../ / ../x.png /x.png a/../../x.png $'a\nb.png' $'a\tb.png' $'\377.png'; do
     run --separate-stderr "$SIZE" exclude "$TASK" ok.png "$bad"
     [ "$status" -eq 2 ] && [ -z "$output" ] && [[ "$stderr" == "task-size: exclude: "* ]] || { echo "[$bad] $status $output $stderr"; return 1; }
   done

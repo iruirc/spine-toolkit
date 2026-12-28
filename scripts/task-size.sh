@@ -45,8 +45,9 @@
 #          the file out of `git -C <task dir> add` and `commit`, whether git ignores it, holds it or sees it as new:
 #          `:(exclude,glob)\<path>`, with a backslash before the first character and before each `\`, `*`, `?`, `[` and
 #          `]`. The leading backslash makes git read the path as a pattern: `git add` fails on an exclude without one
-#          when the file is ignored or lies in an ignored folder. The file need not be there. When one path is refused
-#          nothing is printed.
+#          when the file is ignored or lies in an ignored folder. A path that ends in `/`, a folder holding a
+#          repository of its own, keeps that `/`: without it `git add` takes the repository. The file need not be
+#          there. When one path is refused nothing is printed.
 #        scripts/task-size.sh report <task dir> [--set task_size.<git|disk>=<n>]…
 #          Reads only. Measures the same folders, each on its own files, against both limits; --set as in plan. Disk:
 #          the sizes of the files that lie there, raw/ and what git ignores too, a step git ignores whole as well; a
@@ -584,6 +585,8 @@ def exclude(args):
             usage("exclude: %s is not a path inside the task folder" % (quoted(given) or "''"))
         if quoted(path) != path:
             usage("exclude: a name with a control character or bytes that are not UTF-8: %s" % quoted(given))
+        if given.endswith("/"):
+            path += "/"
         # The first character gets its backslash whatever it is, and only one.
         out.append(":(exclude,glob)" + re.sub(r"^.|[\\*?\[\]]", r"\\\g<0>", path))
     print("\n".join(out))

@@ -318,12 +318,19 @@ In an evidence folder and in `Attachments/` it asks `<core root>/scripts/evidenc
 screenshot not kept with `keep-image`, a text attachment with a secret in it. On exit 1 what follows depends on
 `mode`, the run's resolved `[WORKFLOW_MODE]`.
 
+To leave every path out of the commit, in either mode, run
+`<core root>/scripts/task-size.sh exclude <task dir> '<path>'…` with every path `foreign` printed, all in one call, one
+that ends in `/` with that `/`, and append each line it prints to `X` as one argument in single quotes. A path is one
+argument in single quotes too, and in both an apostrophe is written as `'\''`. Take the lines as they are, and write no
+exclude of your own: `git add` fails on a plain one when git ignores the file or its folder. Exit 2 of `exclude` stops
+the commit, since a file that may not be committed would go into it: announce what it printed on stderr as is.
+
 In `manual`, report each `foreign tracked` and each `foreign blocked` line with key `task_docs_changed_file` (`{path}`, `{reason}`),
 `{reason}` being the text of key `local_reason_<reason>`, and each `foreign path=` line with key `task_docs_foreign_file`
 (`{path}`), except a line whose path has the component `Attachments`: that one is reported with key
 `task_docs_attachment_secret` (`{path}`), because the only reason `foreign` names an attachment is a secret in it. Then AUQ with key `task_docs_foreign_prompt`: `task_docs_foreign_option_exclude`, first
-and with the suffix `auq_stage_recovery_recommended_suffix`, appends `':(exclude,literal)<path>'` to
-`X` for each path and leaves the files on disk, so git keeps the older version of a changed one; `task_docs_foreign_option_remove` runs `rm -f` on
+and with the suffix `auq_stage_recovery_recommended_suffix`: leave every path out of the commit as above and
+leave the files on disk, so git keeps the older version of a changed one; `task_docs_foreign_option_remove` runs `rm -f` on
 them, then `hide` and `foreign` again: it deletes only the files of the `foreign path=` lines, save a
 path in double quotes and one that ends in `/`, and it is not offered when no line names a file it may delete, since deleting a committed file would take its older version out of the
 commit too; `task_docs_foreign_option_commit_all` leaves `X` as it was.
@@ -335,8 +342,8 @@ leave that file out: report each `foreign blocked` line with key `task_docs_bloc
 `{reason}`, the text of key `local_reason_<reason>`) and each other path in double quotes with key
 `task_docs_auto_blocked` (`{path}`), as `auto` does below, and exclude nothing.
 
-In `auto` there is no question and none of the messages above. When there is no `foreign blocked` line and no path is in double quotes, append
-`':(exclude,literal)<path>'` to `X` for each path, one that ends in `/` included, leave the files on disk and
+In `auto` there is no question and none of the messages above. When there is no `foreign blocked` line and no path is in double quotes,
+leave every path out of the commit as above, one that ends in `/` included, leave the files on disk and
 go on to the size check below; **What stayed on disk only.** names them in the final report. When there is a
 `foreign blocked` line or at least one path is in double quotes, make no commit: report each of them with the
 keys the option above uses, and exclude nothing and remove nothing, the other paths included.

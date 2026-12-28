@@ -7,6 +7,14 @@ setup() {
   SKILL="$ROOT/skills/orchestrator/SKILL.md"
 }
 
+# What the orchestrator does with the lines foreign printed: every path goes to exclude, every line of it into X.
+leave_out() {
+  local line named=() specs
+  while IFS= read -r line; do named+=("${line#foreign* path=}"); done <<<"$1"
+  specs="$("$ROOT/scripts/task-size.sh" exclude "$TASK" "${named[@]}")" || return 1
+  while IFS= read -r line; do X+=("$line"); done <<<"$specs"
+}
+
 S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
 
 @test "the orchestrator commits the task folder after Done, once Run.json is gone, and never stages it" {
@@ -58,7 +66,7 @@ S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
   [ "$status" -eq 1 ] && [ "$output" = "foreign path=validation-evidence/t/by-hand.log" ] || { echo "$status $output"; return 1; }
   X=(-- . ':(exclude,glob)**/Run.json')
-  while IFS= read -r line; do X+=(":(exclude,literal)${line#foreign path=}"); done <<<"$output"
+  leave_out "$output"
   git -C "$TASK" add -A "${X[@]}"
   git -C "$TASK" -c user.email=t@t -c user.name=t commit -qm docs "${X[@]}"
   run git -C "$P" grep FAKE HEAD
@@ -80,13 +88,49 @@ S_OF() { awk -v h="## $1" '$0==h{f=1;next} f&&/^## /{exit} f' "$SKILL"; }
   run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
   X=(-- . ':(exclude,glob)**/Run.json')
-  while IFS= read -r line; do X+=(":(exclude,literal)${line#foreign tracked reason=* path=}"); done <<<"$output"
+  leave_out "$output"
   git -C "$TASK" add -A "${X[@]}"
   git -C "$TASK" "${G[@]}" commit -qm docs "${X[@]}"
   run git -C "$P" grep FAKE HEAD
   [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$status $output"; return 1; }
   [ "$(git -C "$P" show HEAD:Tasks/DONE/042/Attachments/a.txt)" = fine ] && git -C "$P" cat-file -e HEAD:Tasks/DONE/042/Done.md
   grep -q FAKE9 "$TASK/Attachments/a.txt"
+}
+
+# git add fails on an exclude that is no pattern when git ignores the file it names or the folder the file lies in.
+@test "a foreign file git ignores does not stop the commit, and every named path stays out of it" {
+  FIX="$ROOT/tests/foundation/fixtures/evidence"
+  P="$BATS_TEST_TMPDIR/Ignored"; TASK="$P/Tasks/DONE/042"; G=(-c user.email=t@t -c user.name=t)
+  mkdir -p "$TASK/Attachments" "$TASK/tools"; cp "$FIX/SPINE.md" "$P/SPINE.md"; printf '# Task\n' >"$TASK/Task.md"
+  "$ROOT/scripts/evidence.sh" keep "$FIX/secrets.log" "$TASK/validation-evidence/t" --name app
+  printf 'fine\n' >"$TASK/Attachments/n.txt"
+  git -C "$P" init -q -b main; git -C "$P" add -A; git -C "$P" "${G[@]}" commit -qm first
+  printf 'Attachments/\n*.log\n' >"$P/.gitignore"; git -C "$P" add -A; git -C "$P" "${G[@]}" commit -qm rules
+  # One lies in an ignored folder, the other is ignored by its own name.
+  printf 'token=FAKE9\n' >>"$TASK/Attachments/n.txt"; printf 'password=FAKE123\n' >>"$TASK/validation-evidence/t/app.log"
+  new=('a b.py' "it's.py" '[x]*.py' 'b\c.py' "$(printf '\320\271.py')")   # the last one is the letter U+0439
+  for n in "${new[@]}"; do : >"$TASK/tools/$n"; done
+  for n in clone 'tools/re [1]*'; do
+    git init -q "$TASK/$n"; git -C "$TASK/$n" "${G[@]}" commit -q --allow-empty -m x; : >"$TASK/$n/f"
+  done
+  # Each would go too if the name beside it were read as a pattern.
+  : >"$TASK/tools/xa.md"; : >"$TASK/tools/bc.md"; printf 'done\n' >"$TASK/Done.md"
+  run "$ROOT/scripts/stage-leftovers.sh" foreign "$TASK"
+  [ "$status" -eq 1 ] && [ "${#lines[@]}" -eq 9 ] || { echo "$status $output"; return 1; }
+  X=(-- . ':(exclude,glob)**/Run.json'); leave_out "$output"
+  [ "${#X[@]}" -eq 12 ] || { printf '%s\n' "${X[@]}"; return 1; }
+  run git -C "$TASK" add -A "${X[@]}"; [ "$status" -eq 0 ] || { echo "add: $output"; return 1; }
+  run git -C "$TASK" "${G[@]}" commit -qm docs "${X[@]}"; [ "$status" -eq 0 ] || { echo "commit: $output"; return 1; }
+  git -C "$TASK" diff --cached --quiet "${X[@]}" || { echo "something is still staged"; return 1; }
+  [ -z "$(git -C "$P" diff --cached --name-only)" ] || { git -C "$P" diff --cached --name-only; return 1; }
+  took="$(git -C "$TASK" show --format= --name-only --relative HEAD)"
+  [ "$took" = "Done.md
+tools/bc.md
+tools/xa.md" ] || { echo "$took"; return 1; }
+  # Nothing new to commit: the check after the commit still tells that from a failed one.
+  git -C "$TASK" add -A "${X[@]}"
+  run git -C "$TASK" "${G[@]}" commit -qm docs "${X[@]}"; [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+  git -C "$TASK" diff --cached --quiet "${X[@]}"
 }
 
 # git add -N puts only the name into the index, and neither the staged diff nor the list of new files shows it.
