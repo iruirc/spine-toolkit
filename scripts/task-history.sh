@@ -51,7 +51,8 @@
 #          Refuses, exit 1, with a `refuse code=<code> text=<what is in the way>` line for each of these:
 #          no-git          no commit takes the task root: it is outside git, or ignored whole. No other is looked for.
 #          with-code       the project config lies in the task repository.
-#          dirty           changes not committed, new files too.
+#          dirty           changes not committed, new files too, and files flagged assume-unchanged or skip-worktree,
+#                          changed or not: git does not show their changes.
 #          worktree        another working copy of the repository, or its .git is a file.
 #          operation       a merge, rebase, cherry-pick, revert or bisect not finished.
 #          detached        HEAD is on no branch, or on one with no commit.
@@ -66,7 +67,8 @@
 #          nothing         no version may go.
 #          A check git gives no answer to refuses with its code too, its text beginning `not known:`.
 #          Also refuses, with a `recent task=<folder>` line for each, when a commit of any branch or a file in the task
-#          root is less than 30 minutes old: somebody may be at work on that task, `.` for a change outside every task.
+#          root is less than 30 minutes old: somebody may be at work on that task. `.` is a change outside every
+#          task, or a folder or a history that cannot be read.
 #          --sessions-closed says that nobody is, and leaves out these lines and no other.
 #        scripts/task-history.sh apply <work folder>
 #          Not available yet. Moves the rewritten history into the task repository, and hides the files that left git, so
@@ -209,10 +211,10 @@ def prepare(args):
     refused = print_refusals(preparing.refusals(repo))
     if not repo.top:
         return 1
-    groups = history.group(repo, history.read_versions(repo), given["--task"], given["--skip"])
-    refused |= print_refusals(preparing.nothing_chosen(groups, given["--linked"][0]))
     if not given["--sessions-closed"]:
         refused |= print_recent(repo)
+    groups = history.group(repo, history.read_versions(repo), given["--task"], given["--skip"])
+    refused |= print_refusals(preparing.nothing_chosen(groups, given["--linked"][0]))
     return 1 if refused else not_yet(args)
 
 

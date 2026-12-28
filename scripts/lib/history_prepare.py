@@ -4,7 +4,7 @@ import os
 import shutil
 
 from history_select import (Failed, asked, folder_bytes, repository_above, selection, task_folders, task_of)
-from task_git import LOG_CONFIG, files_below, git, nfc, quoted
+from task_git import LOG_CONFIG, files_below, git, is_repo, nfc, quoted
 
 RECENT = 30 * 60  # seconds
 SHOWN = 10
@@ -13,6 +13,10 @@ OWN_REFS = ("refs/heads/", "refs/tags/", "refs/remotes/", "refs/spine-history/")
 OPERATIONS = (("MERGE_HEAD", "merge"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase or am"),
               ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"),
               ("sequencer", "cherry-pick or revert of several commits"), ("BISECT_LOG", "bisect"))
+# Those of them that are refs: a repository that keeps its refs in a reftable has no file for them.
+OPERATION_REFS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+# Neither starts the file monitor of the owner's config nor writes the index.
+QUIET = ("-c", "core.fsmonitor=false", "--no-optional-locks")
 
 
 def shown(names):
@@ -51,10 +55,17 @@ def with_code(repo):
 
 def dirty(repo):
     # What a submodule holds is not of this repository; the commit it is at is.
-    out = asked(repo.top, "--no-optional-locks", "status", "--porcelain", "-z", "--no-renames",
+    out = asked(repo.top, *QUIET, "status", "--porcelain", "-z", "--no-renames",
                 "--untracked-files=all", "--ignore-submodules=dirty")
     paths = [os.fsdecode(entry[3:]) for entry in out.split(b"\0") if entry]
-    return "%d not committed: %s" % (len(paths), shown(paths)) if paths else None
+    found = ["%d not committed: %s" % (len(paths), shown(paths))] if paths else []
+    # Status says nothing about these, changed or not.
+    entries = [os.fsdecode(entry) for entry in asked(repo.top, *QUIET, "ls-files", "-v", "-z").split(b"\0")]
+    hidden = [entry[2:] for entry in entries if entry and (entry[0].islower() or entry[0] == "S")]
+    if hidden:
+        found.append("%d whose changes git does not show, flagged assume-unchanged or skip-worktree: %s"
+                     % (len(hidden), shown(hidden)))
+    return "; ".join(found) or None
 
 
 def worktree(repo):
@@ -68,7 +79,14 @@ def worktree(repo):
 
 def operation(repo):
     folder = own_git_dir(repo)
-    found = [name for entry, name in OPERATIONS if os.path.lexists(os.path.join(folder, entry))]
+    there = {entry for entry, _name in OPERATIONS if os.path.lexists(os.path.join(folder, entry))}
+    for ref in OPERATION_REFS:
+        run = git("-C", repo.top, "rev-parse", "--verify", "-q", ref)
+        if run.returncode not in (0, 1):
+            raise Failed("git rev-parse failed: " + run.stderr.decode("utf-8", "replace").strip())
+        if run.returncode == 0:
+            there.add(ref)
+    found = [name for entry, name in OPERATIONS if entry in there]
     return "not finished: %s" % ", ".join(found) if found else None
 
 
@@ -126,8 +144,9 @@ def remote_ahead(repo):
         return None
     # A ref that reaches such a commit is at one: all that a local commit reaches is local.
     lines = os.fsdecode(asked(repo.top, "for-each-ref", "--format=%(objectname) %(symref) %(refname)",
-                              "refs/remotes/")).splitlines()
-    names = [name for tip, symref, name in (line.split(" ", 2) for line in lines) if tip in ahead and not symref]
+                              "refs/remotes/")).split("\n")
+    names = [name for tip, symref, name in (line.split(" ", 2) for line in lines if line)
+             if tip in ahead and not symref]
     return "%d commits that no local branch or tag has: %s" % (len(ahead), shown(names))
 
 
@@ -179,8 +198,9 @@ def refusals(repo, leave_out=()):
             continue
         try:
             text = check(repo)
-        except (Failed, OSError) as e:
-            text = "not known: %s" % " ".join(str(e).split())
+        except Exception as e:
+            said = str(e) if isinstance(e, (Failed, OSError)) else "%s: %s" % (type(e).__name__, e)
+            text = "not known: %s" % " ".join(said.split())
         if text:
             found.append((code, text))
     return found
@@ -191,12 +211,15 @@ def nothing_chosen(groups, linked):
     return [] if selection(groups, linked) else [("nothing", "no big version may leave git")]
 
 
-def recent(repo, now):
-    """The names of the task folders with a commit of any branch, or a file on the disk, from the last RECENT seconds
-    before now, in order; "." for a change outside every task."""
-    since = int(now - RECENT)
-    out = asked(repo.top, *LOG_CONFIG, "log", "--branches", "--since=@%d" % since, "-m", "--root", "--raw",
-                "--no-renames", "--format=tformat:commit %H", "-z")
+def fresh_commits(repo, since):
+    """[the paths it changed] for each commit of any branch made at since or later. All dates are looked at: a commit
+    with an old one may come after it."""
+    stamps = [line.split() for line in asked(repo.top, "rev-list", "--branches", "--timestamp").splitlines()]
+    fresh = [commit for at, commit in stamps if int(at) >= since]
+    if not fresh:
+        return []
+    out = asked(repo.top, *LOG_CONFIG, "log", "--no-walk", "--stdin", "-m", "--root", "--raw", "--no-renames",
+                "--format=tformat:commit %H", "-z", stdin=b"".join(c + b"\n" for c in fresh))
     touched, commit, tokens = {}, None, iter(out.split(b"\0"))  # commit -> its paths; a merge comes once per parent
     for token in tokens:
         head = token.strip(b"\n")
@@ -204,16 +227,42 @@ def recent(repo, now):
             commit = touched.setdefault(head, set())
         elif head:
             commit.add(nfc(os.fsdecode(next(tokens))))
-    changed, on_disk = set().union(*touched.values()), []
-    for path in files_below(os.path.join(repo.top, repo.tasks)):
-        name = nfc(os.path.relpath(path, repo.top))
-        on_disk.append(name)
-        try:
-            if os.path.basename(path) != ".DS_Store" and os.lstat(path).st_mtime >= since:
-                changed.add(name)
-        except FileNotFoundError:
-            pass
+    return list(touched.values())
+
+
+def disk_files(repo, since):
+    """(the files in the task root, those changed at since or later, whether all of it could be read), paths from top.
+    Enters no link and no repository, as files_below, and goes on past a folder that it cannot list."""
+    files, fresh, lost = [], set(), []
+    for here, folders, names in os.walk(os.path.join(repo.top, repo.tasks), onerror=lost.append):
+        links = [f for f in folders if os.path.islink(os.path.join(here, f))]
+        folders[:] = [f for f in folders if not is_repo(os.path.join(here, f))]
+        for name in names + links:
+            path = nfc(os.path.relpath(os.path.join(here, name), repo.top))
+            files.append(path)
+            try:
+                if name != ".DS_Store" and os.lstat(os.path.join(here, name)).st_mtime >= since:
+                    fresh.add(path)
+            except OSError as e:
+                lost.append(e)
+    return files, fresh, not lost
+
+
+def recent(repo, now):
+    """The names of the task folders with a commit of any branch, or a file on the disk, from the last RECENT seconds
+    before now, in order; "." for a change outside every task, and for what could not be read: it may have changed."""
+    since = int(now - RECENT)
+    files, changed, whole = disk_files(repo, since)
+    outside = not whole
     # A task may have moved since the commit, or not be in git yet.
-    folders = task_folders(repo, [*on_disk, *(path for _commit, _blob, path in repo.history.entries)])
+    paths = list(files)
+    try:
+        for touched in fresh_commits(repo, since):
+            changed |= touched
+            outside = outside or not touched  # an empty commit
+        paths += [path for _commit, _blob, path in repo.history.entries]
+    except Failed:
+        outside = True
+    folders = task_folders(repo, paths)
     tasks = {os.path.basename(task_of(path, folders) or ".") for path in changed}
-    return sorted(tasks if all(touched.values()) else tasks | {"."})
+    return sorted(tasks | {"."} if outside else tasks)
