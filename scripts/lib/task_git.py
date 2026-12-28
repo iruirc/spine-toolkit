@@ -149,30 +149,58 @@ def ignore_lines(root, rel):
     return [ignore_line(name) for name in names]
 
 
-def size_lines(text):
-    """The lines between SIZE_BEGIN and SIZE_END in a .gitignore, of every such block: a merge may leave two."""
-    out = []
-    while True:
-        _own, block, first, _last = split_block(text, SIZE_BEGIN, SIZE_END)
-        if not first:
-            return out
-        out += block
-        text = "".join(re.findall(r"[^\n]*\n", text)[:first - 1])
+def size_lines(text, unclosed=True):
+    """The lines between SIZE_BEGIN and SIZE_END in a .gitignore, of every such block: a merge may leave two. With
+    unclosed also those after a SIZE_BEGIN whose SIZE_END is missing, up to the next SIZE_BEGIN or the end."""
+    out, block = [], None
+    for line in [l.rstrip("\r\n") for l in re.findall(r"[^\n]*\n|[^\n]+", text)] + [SIZE_BEGIN]:
+        if line == SIZE_BEGIN:
+            out += block if block and unclosed else []
+            block = []
+        elif line == SIZE_END and block is not None:
+            out += block
+            block = None
+        elif block is not None:
+            block.append(line)
+    return out
+
+
+def from_top(prefix, line):
+    """line of the .gitignore in the folder prefix as a pattern read at the top of the work tree; None for a line that
+    is no pattern."""
+    kept = re.fullmatch(r"((?:\\.|[^\\])*?) *", line)  # git drops the spaces at the end that no backslash keeps
+    line = kept.group(1) if kept else line
+    sign, body = ("!", line[1:]) if line.startswith("!") else ("", line)
+    if line.startswith("#") or not body.strip("/"):
+        return None
+    folder = ignore_line(prefix) + "/" if prefix else "/"
+    return sign + folder + (body.lstrip("/") if "/" in body.rstrip("/") else "**/" + body)
 
 
 @functools.lru_cache(maxsize=None)
-def held_names(root):
-    """The paths, spelled, that the size limit's block in root's .gitignore names; read once per run."""
-    names = map(line_name, size_lines(ignore_text(os.path.join(root, ".gitignore"))))
-    return frozenset(spelled(n) for n in names if n not in (None, ".gitignore"))
+def held_paths(root):
+    """What the size limit's block in root's .gitignore keeps out of git, as spelled paths from root, a folder with a
+    slash at its end; asked once per run. The names in the block, and what git finds with the lines of the block alone:
+    the owner may have put a pattern there, and a line of another file may be the one git goes by."""
+    lines = size_lines(ignore_text(os.path.join(root, ".gitignore")))
+    found = {n for n in map(line_name, lines) if n}
+    repo = work_tree(root) if lines else None
+    patterns = [p for p in (from_top(repo[1], l) for l in lines) if p] if repo else []
+    for how in ([], ["--directory"]) if patterns else ():
+        run = git("-C", root, "ls-files", "--others", "--ignored", "-z", *how, *("--exclude=" + p for p in patterns))
+        if run.returncode != 0:
+            raise OSError("git ls-files failed in %s: %s" % (root, run.stderr.decode("utf-8", "replace").strip()))
+        found.update(os.fsdecode(run.stdout).split("\0"))
+    return frozenset(spelled(p) for p in found if os.path.basename(p) != ".gitignore")
 
 
 def held(task, rel):
-    """True when the size limit keeps rel, a file's path from task, on this disk: the block in the .gitignore of the
-    task folder that owns the file, task or one of its steps, names it. A .gitignore that is there and cannot be read
-    raises OSError: it may name the file."""
-    own = "/".join(step_parts(rel))
-    return spelled(own) in held_names(os.path.join(task, rel[:len(rel) - len(own)].rstrip("/")))
+    """True when the size limit keeps rel, a path from task, on this disk: the block in the .gitignore of the task
+    folder that owns it, or of one above that up to task, hides it. A .gitignore that is there and cannot be read
+    raises OSError: it may hide the file."""
+    parts = rel.split("/")
+    steps = len(parts) - len(step_parts(rel))
+    return any(spelled("/".join(parts[n:])) in held_paths(os.path.join(task, *parts[:n])) for n in range(steps + 1))
 
 
 def write_ignore(path, text):

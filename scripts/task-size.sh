@@ -29,11 +29,14 @@
 #          Hides files from git for good, so that they stay on this disk only. Each <path> is one plan prints, from
 #          <task dir>, taken as it is, a leading `--` too. It goes into the .gitignore of the task folder it belongs
 #          to, <task dir> or the *.step/ it lies in, as a line of the block between `# spine task_size: begin` and
-#          `# spine task_size: end`, after the owner's lines, which stay; without such lines the block hides the
-#          .gitignore too, unless the index holds it. The block is not built anew: the names already in it stay,
-#          and a name whose file is gone goes. A file the index holds is not written, since the line would not hide
-#          it. evidence.sh clean keeps the files of the block, and evidence.sh local names them. All is decided
-#          before the first file is written. Outside git, or with the task folder itself ignored, writes nothing.
+#          `# spine task_size: end`. The block always goes last in the file, after the owner's lines, which stay; without
+#          such lines it hides the .gitignore too, unless the index holds it. The block is not built anew: the names
+#          already in it stay, and a name whose file is gone goes. A line the owner wrote in the block stays too, in
+#          its order, before the names. To commit a held file after all, raise the limit in Task.md and remove the
+#          file's line from the block: with the line alone removed plan picks the file again. A file the index holds
+#          is not written, since the line would not hide it. evidence.sh clean keeps the files of the block, and
+#          evidence.sh local names them. All is decided before the first file is written. Outside git, or with the
+#          task folder itself ignored, writes nothing.
 #          Prints nothing.
 # Exit: 0: done, no file picked. 1: plan picked a file. 2: usage, a folder without Task.md, a --set the resolver does
 #       not take, settings or a file that cannot be read, a git command that failed, a path given to hold that is
@@ -455,11 +458,13 @@ def holdable(task, given):
     return rel
 
 
-def still_held(root, line):
-    """False for a line of the block in root's .gitignore that names a file which is gone. A line hold does not write,
-    a pattern of the owner's, stays."""
+def held_file(root, line):
+    """(True when line, of the block in root's .gitignore, is one hold writes; True when it still counts). hold writes
+    the name of a file, and the line goes with the file. A pattern, a comment or a folder's name is the owner's."""
     name = line_name(line)
-    return name is None or ignore_line(name) != line or on_disk(root, name) is not None
+    if name is None or name.endswith("/") or ignore_line(name) != line or os.path.isdir(os.path.join(root, name)):
+        return False, True
+    return True, on_disk(root, name) is not None
 
 
 def hold(args):
@@ -487,7 +492,16 @@ def hold(args):
             usage("hold: %s is not a regular file, nothing written" % ignore)
         old = ignore_text(ignore)
         own, _block, _first, _last = split_block(old, SIZE_BEGIN, SIZE_END)
-        lines = {l for l in size_lines(old) if l.strip() and l != "/.gitignore" and still_held(root, l)}
+        # The order of the owner's patterns is their meaning: a later one may take back what an earlier one hides.
+        theirs, lines = [], set()
+        for line in size_lines(old, unclosed=False):
+            ours, stays = held_file(root, line)
+            if line == "/.gitignore" or not stays:
+                continue
+            if ours:
+                lines.add(line)
+            else:
+                theirs.append(line)
         for rel in files:
             lines.update(ignore_lines(root, rel))
         if not own.strip():
@@ -496,7 +510,8 @@ def hold(args):
             own += "\n"
         # A .gitignore the owner committed is in git whatever it says.
         hides_itself = not own and spelled(os.path.join(prefix, step, ".gitignore")) not in index
-        text = own + "\n".join([SIZE_BEGIN, *(["/.gitignore"] if hides_itself else []), *sorted(lines), SIZE_END]) + "\n"
+        text = own + "\n".join([SIZE_BEGIN, *(["/.gitignore"] if hides_itself else []), *theirs, *sorted(lines),
+                                SIZE_END]) + "\n"
         if text != old:
             writes.append((ignore, text))
     for ignore, text in writes:

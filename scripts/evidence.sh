@@ -62,8 +62,9 @@
 #          once nothing is left beside or below it. A .log or a kept.txt that cannot be read, a kept.txt that is a
 #          link to nothing included, is no draft either, and stderr says so. Keeps a file git tracks, a file git
 #          neither tracks nor ignores, a repository inside an evidence folder, and everything outside the evidence
-#          folders: Attachments/, experiment/, _archive/. Keeps a file the block of `task-size.sh hold` names, a
-#          draft and one in raw/ too: the owner chose to leave it on this disk. When the .gitignore with that block
+#          folders: Attachments/, experiment/, _archive/. Keeps a file the block of `task-size.sh hold` hides, a
+#          draft and one in raw/ too, by a name or by a pattern the owner wrote there: it is to stay on this disk. A
+#          block without its end line is read to the end of the file. When the .gitignore with that block
 #          cannot be read, nothing is removed and the exit code is 2. Removes a symbolic link that is a draft,
 #          never what it points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's
 #          folder, a *.step/ folder that is a repository, that git ignores whole or whose own Task.md says
@@ -85,7 +86,8 @@
 #          `local files=<n> by=<file>:<line>:<pattern>`, a rule that hides more than 5 entries outside the evidence
 #          folders, their number in place of their paths, a folder ignored whole counted as one;
 #          `local path=<path> by=size`, a file `task-size.sh hold` keeps out of git for its size, in an evidence folder
-#          or outside, on a line of its own however many there are, and in none of the counts above;
+#          or outside, on a line of its own however many there are, and in none of the counts above; a folder that
+#          block hides whole is one `<folder>/` outside the evidence folders;
 #          `local path=<path> by=<file>:<line>:<pattern>`, anything else git ignores, a folder ignored whole as one
 #          `<folder>/`, the evidence in it not counted again; `local path=<path> by=uncommitted reason=<reason>`, an
 #          untracked file git does not ignore (a staged one is not listed), the reason
@@ -1148,7 +1150,7 @@ def local_files(args):
     if roots:
         evidence = [e for e in untracked(top, prefix, tracked, warned, ignored,
                                           [os.path.join(prefix, r) for r in roots])
-                    if held_here(task, e) or not passed_over(e, True)]
+                    if not passed_over(e, True) or (held_here(task, e) and os.path.basename(e) != ".DS_Store")]
     by_size = {e for e in [*rules, *evidence] if held_here(task, e)}
     rules = {e: rule for e, rule in rules.items() if e not in by_size}
     evidence = [e for e in evidence if e not in by_size]

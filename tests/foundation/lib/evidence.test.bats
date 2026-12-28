@@ -1434,3 +1434,48 @@ local path=a.txt by=uncommitted reason=other" ] || { echo "$output"; return 1; }
   chmod 644 "$TASK/.gitignore"
   [ "$cleaned" -eq 2 ] && [ -f "$OUT/raw/app.log" ] && [ "$status" -eq 0 ] || { echo "$cleaned $status $output"; return 1; }
 }
+
+# The size limit's block in <folder>'s .gitignore, its lines as the owner wrote them; the end line only without `open`.
+size_block() {   # <folder> <open|closed> <line>...
+  local at="$1" end="$2"; shift 2
+  { printf '%s\n' '# spine task_size: begin' "$@"; [ "$end" = open ] || echo '# spine task_size: end'; } >"$at/.gitignore"
+}
+
+@test "clean keeps what a line the owner wrote in the size limit's block hides, takes the draft beside, and local names it" {
+  local e=validation-evidence/t case line end
+  for case in "closed /$e/a*.png" "closed /$e/a.png " "closed a.png" "open /$e/a.png" "open /$e/a*.png"; do
+    end="${case%% *}" line="${case#* }"
+    mkdir -p "$OUT"; printf 'x' >"$OUT/a.png"; printf 'x' >"$OUT/b.png"
+    printf 'b.png\n' >"$PROJ/.gitignore"; size_block "$TASK" "$end" "$line"; commit_task
+    run "$EV" clean "$TASK"
+    [ "$status" -eq 0 ] && [ -f "$OUT/a.png" ] && [ ! -e "$OUT/b.png" ] || { echo "[$case] $output"; ls "$OUT"; return 1; }
+    run "$EV" local "$TASK"
+    [ "$output" = "local path=$e/a.png by=size" ] || { echo "[$case] $output"; return 1; }
+  done
+}
+
+@test "clean keeps a folder the size limit's block names, raw logs in it too, and local names the files" {
+  mkdir -p "$TASK/plan-evidence" "$TASK/shots"; keep_fixture; printf 'x' >"$OUT/a.png"; printf 'x' >"$TASK/plan-evidence/b.png"; : >"$TASK/shots/v.mov"
+  : >"$OUT/raw/.DS_Store"; printf 'b.png\n' >"$PROJ/.gitignore"; size_block "$TASK" closed /validation-evidence/t/ /shots/; commit_task
+  "$EV" clean "$TASK"
+  [ -f "$OUT/a.png" ] && [ -f "$OUT/raw/app.log" ] && [ ! -e "$TASK/plan-evidence" ] || { find "$TASK"; return 1; }
+  run "$EV" local "$TASK"
+  [ "$output" = "local path=shots/ by=size
+local path=validation-evidence/t/a.png by=size
+local path=validation-evidence/t/app.log by=size
+local path=validation-evidence/t/raw/app.log by=size" ] || { echo "$output"; return 1; }
+}
+
+@test "clean keeps what the size limit's block hides when a line of another file wins in git, and a step's file its epic's block hides" {
+  mkdir -p "$OUT/raw" "$TASK/1.step/phase-evidence"; printf '*\n' >"$OUT/raw/.gitignore"; : >"$OUT/raw/a.log"; : >"$OUT/raw/b.log"
+  : >"$TASK/1.step/phase-evidence/s.png"; : >"$TASK/1.step/phase-evidence/d.png"; printf 'd.png\n' >"$PROJ/.gitignore"
+  size_block "$TASK" closed '/validation-evidence/t/raw/a*' '/1.step/*/s.png'; commit_task
+  run "$EV" clean "$TASK"
+  [ "$(cd "$TASK" && find . -name '*.log' -o -name '*.png' | LC_ALL=C sort | tr '\n' ' ')" = "./1.step/phase-evidence/s.png ./validation-evidence/t/raw/a.log " ] || { echo "$output"; find "$TASK"; return 1; }
+}
+
+@test "clean takes a draft the size limit's block takes back with a negated line" {
+  mkdir -p "$OUT"; : >"$OUT/a.png"; : >"$OUT/b.png"; mkdir -p "$TASK/validation-evidence"; printf 'b.png\n' >"$TASK/validation-evidence/.gitignore"
+  size_block "$TASK" closed '/validation-evidence/t/*.png' '!/validation-evidence/t/b.png'; commit_task
+  "$EV" clean "$TASK"; [ -f "$OUT/a.png" ] && [ ! -e "$OUT/b.png" ]
+}

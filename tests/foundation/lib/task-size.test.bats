@@ -287,10 +287,10 @@ b.png" ] || { echo "$status $output"; return 1; }
   "$SIZE" hold "$TASK" c.mov
   [ "$(cat "$TASK/.gitignore")" = "mine
 # spine task_size: begin
+/shots/*.mov
 /a.mov
 /b.mov
 /c.mov
-/shots/*.mov
 # spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
 }
 
@@ -353,4 +353,33 @@ xy1.mov" ] || { git -C "$TASK" -c core.quotePath=false ls-files --others --exclu
   blob a.mov 9; printf 'Tasks/\n' >"$PROJ/.gitignore"
   run "$SIZE" hold "$TASK" a.mov; silent; [ ! -e "$TASK/.gitignore" ]
   rm -rf "$PROJ/.git"; run "$SIZE" hold "$TASK" a.mov; silent; [ ! -e "$TASK/.gitignore" ]
+}
+
+@test "hold keeps the owner's lines of the block in their order, before its own" {
+  blob z.mov 9; blob b.mov 9; blob shots/keep.mov 9; blob shots/x.mov 9; blob dir/f.mov 9
+  printf '%s\n' '# spine task_size: begin' /.gitignore /z.mov '# videos' '/shots/*' '!/shots/keep.mov' /dir/ /gone.mov '# spine task_size: end' >"$TASK/.gitignore"
+  "$SIZE" hold "$TASK" b.mov
+  [ "$(cat "$TASK/.gitignore")" = "# spine task_size: begin
+/.gitignore
+# videos
+/shots/*
+!/shots/keep.mov
+/dir/
+/b.mov
+/z.mov
+# spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
+  [ "$(git -C "$TASK" -c core.quotePath=false ls-files --others --exclude-standard)" = "Task.md
+shots/keep.mov" ]
+}
+
+@test "hold leaves a block without its end line as the owner's text, and adds its own after it" {
+  printf '%s\n' mine '# spine task_size: begin' /b.mov /a.mov >"$TASK/.gitignore"; blob a.mov 9; blob b.mov 9; blob c.mov 9
+  "$SIZE" hold "$TASK" c.mov; "$SIZE" hold "$TASK" c.mov
+  [ "$(cat "$TASK/.gitignore")" = "mine
+# spine task_size: begin
+/b.mov
+/a.mov
+# spine task_size: begin
+/c.mov
+# spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
 }
