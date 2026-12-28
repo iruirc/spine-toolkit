@@ -146,6 +146,18 @@ b.png" ] || { echo "$status $output"; return 1; }
   [ "$status" -eq 1 ] && [ "$(picked)" = 2-b.step/3-c.step/c.png ] || { echo "$status $output"; return 1; }
 }
 
+@test "an ignored step is measured when the commit takes a tracked file from it" {
+  mkdir -p "$TASK/1-s.step/2-t.step" "$TASK/3-u.step"; limit 1; limit 1 "$TASK/1-s.step"
+  blob 1-s.step/a.png 1000; blob 1-s.step/2-t.step/b.png 1000; commit_all
+  printf '*.step/\n' >"$PROJ/.gitignore"; blob 3-u.step/c.png 2000000; blob 1-s.step/new.png 2000000
+  run "$SIZE" plan "$TASK"; silent
+  blob 1-s.step/a.png 2000000; run "$SIZE" plan "$TASK"
+  [ "$status" -eq 1 ] && [ "$(picked)" = 1-s.step/a.png ] && [[ "$output" == *" tracked=yes "* ]] || { echo "$status $output"; return 1; }
+  run "$SIZE" plan "$TASK" --exclude 1-s.step/a.png; silent
+  blob 1-s.step/2-t.step/b.png 2000000; run "$SIZE" plan "$TASK" --exclude 1-s.step/a.png
+  [ "$status" -eq 1 ] && [ "$(picked)" = 1-s.step/2-t.step/b.png ] || { echo "$status $output"; return 1; }
+}
+
 @test "linked says whether a document of the task, its epic or its steps names the file" {
   # The letter U+0439, composed and decomposed.
   local composed decomposed
@@ -177,10 +189,23 @@ b.png" ] || { echo "$status $output"; return 1; }
 }
 
 @test "a file under Git LFS weighs nothing, and its filter is not run" {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   limit 1; printf '*.mov filter=lfs\n' >"$PROJ/.gitattributes"
   git -C "$PROJ" config filter.lfs.clean "touch '$BATS_TEST_TMPDIR/ran'; cat"
   blob a.mov 2000000; run "$SIZE" plan "$TASK"
   silent; [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+}
+
+@test "without an LFS filter in the git config an LFS file is weighed like any other" {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  limit 1; printf '*.mov filter=lfs\n' >"$PROJ/.gitattributes"; blob a.mov 2000000
+  run "$SIZE" plan "$TASK"
+  [ "$status" -eq 1 ] && [ "$(picked)" = a.mov ] || { echo "$status $output"; return 1; }
+  # Git takes an empty command for none.
+  git -C "$PROJ" config filter.lfs.clean ''; run "$SIZE" plan "$TASK"
+  [ "$status" -eq 1 ] && [ "$(picked)" = a.mov ] || { echo "$status $output"; return 1; }
+  git -C "$PROJ" config filter.lfs.process cat; run "$SIZE" plan "$TASK"
+  silent
 }
 
 @test "a submodule, a nested repository and a link add nothing" {

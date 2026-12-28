@@ -12,8 +12,10 @@
 #          reaches, at the size git stores it, the folder looked up by its name wherever it lies in the repository,
 #          a step by its epic's name and its own. An object this copy of the repository lacks counts 0, and stderr
 #          says how many. Addition: the new and changed files a commit would take, at the size zlib gives. A file
-#          whose content a ref already reaches, or that Git LFS keeps elsewhere (the attribute filter=lfs),
-#          weighs 0. Run.json, a nested repository and a submodule are not counted.
+#          whose content a ref already reaches weighs 0, and so does one that Git LFS keeps elsewhere: it has the
+#          attribute filter=lfs, and the git config gives filter.lfs.clean or filter.lfs.process a command (without
+#          one git commits the whole file). Run.json, a nested repository and a submodule are not counted. A step
+#          git ignores whole is measured only when the commit would take a changed tracked file from it.
 #          Prints, for each folder over its limit, in path order,
 #          `over root=<folder> history=<bytes> add=<bytes> limit=<bytes> left=<bytes>`, `.` for <task dir> itself,
 #          left the size without the files picked, then those files, biggest first, until the rest fits:
@@ -118,10 +120,11 @@ def task_args(args, keys, options=()):
     return task, run_set, given
 
 
-def folders(task, run_set):
+def folders(task, run_set, taken=()):
     """[(path from task, {"git": bytes, "disk": bytes})] for task, as ".", and its *.step/ folders, any depth, in path
     order; run_set is the --set of this run, for every one of them. Not entered: a link, a repository, a folder that
-    is ignored itself. Settings that cannot be read stop the run."""
+    is ignored itself, unless taken, composed paths from task, holds it: a commit takes a file from that one all the
+    same. Settings that cannot be read stop the run."""
     found, said_before = [], set()
 
     def visit(folder, rel, above):
@@ -140,9 +143,10 @@ def folders(task, run_set):
             limits = {k: sizes[k] * MB for k in ("git", "disk")}
         found.append((rel, limits))
         for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+            below = entry.name if rel == "." else rel + "/" + entry.name
             if (entry.name.endswith(".step") and entry.is_dir(follow_symlinks=False) and not is_repo(entry.path)
-                    and not folder_ignored(entry.path)):
-                visit(entry.path, entry.name if rel == "." else rel + "/" + entry.name, limits)
+                    and (nfc(below) in taken or not folder_ignored(entry.path))):
+                visit(entry.path, below, limits)
 
     visit(task, ".", None)
     return found
@@ -238,8 +242,16 @@ def added_paths(top, prefix):
 
 
 def in_lfs(top, paths):
-    """Those of paths, from top, whose content Git LFS keeps outside the repository."""
+    """Those of paths, from top, whose content Git LFS keeps outside the repository: they have its attribute, and the
+    config holds a command for it. Without one git ignores the attribute and stores the whole file."""
     if not paths:
+        return set()
+    run = git("-C", top, "config", "-z", "--get-regexp", r"^filter\.lfs\.(clean|process)$")
+    if run.returncode not in (0, 1):
+        usage("git config failed in %s: %s" % (top, run.stderr.decode("utf-8", "replace").strip()))
+    # `<key>\n<value>` each; the last value of a key counts, and an empty one is no command.
+    commands = dict(entry.partition(b"\n")[::2] for entry in run.stdout.split(b"\0") if entry)
+    if not any(commands.values()):
         return set()
     out = asked(top, "check-attr", "-z", "--stdin", "filter", stdin=b"".join(os.fsencode(p) + b"\0" for p in paths))
     values = out.split(b"\0")[2::3]
@@ -328,23 +340,23 @@ def plan(args):
     if repo is None:
         return 0
     top, prefix = repo
-    limits = {rel: sizes["git"] for rel, sizes in folders(task, run_set) if sizes["git"]}
-    if not limits:
-        return 0
     out_of_commit = {nfc(os.path.normpath(p)) for p in given["--exclude"]}
     lead = len(prefix) + 1 if prefix else 0
     # Git prints a path composed, a disk may hold it decomposed: the folders are told apart in one spelling.
-    folder_of = {nfc(rel): rel for rel in limits}
-    added = {rel: [] for rel in limits}
+    added, taken = {}, set()
     for full in added_paths(top, prefix):
         path = full[lead:]
         parts = nfc(path).split("/")
         own = step_parts(nfc(path))
-        rel = folder_of.get("/".join(parts[:len(parts) - len(own)]) or ".")
-        if (rel is None or own == ["Run.json"]
-                or any("/".join(parts[:n]) in out_of_commit for n in range(1, len(parts) + 1))):
+        steps = parts[:len(parts) - len(own)]
+        if own == ["Run.json"] or any("/".join(parts[:n]) in out_of_commit for n in range(1, len(parts) + 1)):
             continue
-        added[rel].append(path)
+        added.setdefault("/".join(steps) or ".", []).append(path)
+        taken.update("/".join(steps[:n]) for n in range(1, len(steps) + 1))
+    limits = {rel: sizes["git"] for rel, sizes in folders(task, run_set, taken) if sizes["git"]}
+    if not limits:
+        return 0
+    added = {rel: added.get(nfc(rel), []) for rel in limits}
     past = {rel: versions(top, chain_of(prefix, rel)) for rel in limits}
     weight = weights(top, [os.path.join(prefix, p) for paths in added.values() for p in paths],
                      set().union(*past.values()))
