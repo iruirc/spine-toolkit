@@ -519,3 +519,48 @@ g3.bin' ] || { echo "$output"; return 1; }
   run "$SIZE" report "$TASK" --set task_size.disk=x; [ "$status" -eq 2 ]
   run "$SIZE" report "$PROJ"; [ "$status" -eq 2 ]
 }
+
+@test "a repository git refuses to read is exit 2 with the reason, not a task outside git" {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  printf '# Task\n[TASK_SIZE] = [git: 1, disk: 1]\n' >"$TASK/Task.md"; blob a.mov 1500000; commit_all; blob b.mov 1500000
+  for how in owner gitfile; do
+    if [ "$how" = owner ]; then export GIT_TEST_ASSUME_DIFFERENT_OWNER=1; reason=dubious
+    else unset GIT_TEST_ASSUME_DIFFERENT_OWNER; rm -rf "$PROJ/.git"; printf 'gitdir: /nowhere\n' >"$PROJ/.git"; reason='not a git repository'; fi
+    for args in "report" "plan" "hold b.mov"; do
+      set -- $args
+      run --separate-stderr "$SIZE" "$1" "$TASK" "${@:2}"
+      [ "$status" -eq 2 ] && [ -z "$output" ] && [[ "$stderr" == "task-size: "*"$reason"* ]] || { echo "$how $args: $status $output $stderr"; return 1; }
+      [ ! -e "$TASK/.gitignore" ]
+    done
+  done
+}
+
+@test "report frees no file a document names in another case, percent-encoded too" {
+  # The letter U+0439; its capital is U+0419, bytes D0 99.
+  local small; small="$(printf '\320\271.mov')"
+  disk_limit 1; blob big.md 1500000; blob shot.png 9; blob "$small" 9; blob "my clip.mov" 9; blob Shots/in.mov 9; blob lone.mov 9
+  printf '![c](Shot.png) [d](%%d0%%99.MOV) [e](My%%20Clip.mov) [f](shots/)\n' >"$TASK/Plan.md"
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [ "$(frees)" = lone.mov ] || { echo "$status $output"; return 1; }
+  printf '[d](%%D0%%B9.mov)\n' >"$TASK/Plan.md"; run "$SIZE" report "$TASK"
+  [[ "$(frees)" == *shot.png* && "$(frees)" != *"$small"* ]] || { echo "$output"; return 1; }
+}
+
+@test "report frees no file of a folder a document links to, whatever ends the link" {
+  disk_limit 1; blob big.md 1500000; blob "my shots/in.mov" 9
+  for link in '[a](<my shots/>)' '[a](<my shots>)' '[a](my%20shots/#part)' '[a](my%20shots#part)' '[a](my%20shots/?raw=1)'; do
+    printf '%s\n' "$link" >"$TASK/Plan.md"; run "$SIZE" report "$TASK"
+    [ "$status" -eq 0 ] && [[ "$output" == *disk-over* && "$output" != *free* ]] || { echo "$link: $output"; return 1; }
+  done
+  # A longer name is another folder.
+  printf '[a](<my shots2/>)\n' >"$TASK/Plan.md"; run "$SIZE" report "$TASK"
+  [ "$(frees)" = "my shots/in.mov" ] || { echo "$output"; return 1; }
+}
+
+@test "report frees no link" {
+  disk_limit 1; blob big.md 1500000; mkdir "$BATS_TEST_TMPDIR/out"; blob lone.mov 9
+  for l in Attachments 2.step a.mov; do ln -s "$BATS_TEST_TMPDIR/out" "$TASK/$l"; done; ln -s nowhere "$TASK/dangling"
+  run "$SIZE" report "$TASK"
+  [ "$(grep '^free' <<<"$output")" = "free files=1 bytes=9
+free path=lone.mov" ] || { echo "$output"; return 1; }
+}

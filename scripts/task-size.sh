@@ -21,8 +21,8 @@
 #          `over root=<folder> history=<bytes> add=<bytes> limit=<bytes> left=<bytes>`, `.` for <task dir> itself,
 #          left the size without the files picked, then those files, biggest first, until the rest fits:
 #          `pick bytes=<n> linked=<yes|no> tracked=<yes|no> path=<path>`, the path from <task dir>. linked=yes: a
-#          .md file of the task, its epic or a step names the file or a folder it lies in. tracked=yes: the index
-#          holds the path, so a .gitignore line would not hide it. Never picked: a .md file, kept.txt,
+#          .md file of the task, its epic or a step names the file or a folder it lies in, in any case. tracked=yes:
+#          the index holds the path, so a .gitignore line would not hide it. Never picked: a .md file, kept.txt,
 #          .gitignore, a file under 100 000 compressed bytes, and a name with a control character or bytes that are
 #          not UTF-8, which stderr names. Outside git, or with the task folder itself ignored, prints nothing.
 #        scripts/task-size.sh hold <task dir> <path>…
@@ -52,13 +52,14 @@
 #          biggest folders, whose paths end in `/`; one of them may lie in another. git=yes: the index holds the
 #          file, for a folder every file in it. linked=yes: as in plan, for a folder one file in it is enough.
 #          `free files=<n> bytes=<n>` and the ten biggest as `free path=<path>`: the files the owner may delete, none
-#          of them in the index or linked. Never among them: a file in an Attachments/ folder, a .md file, kept.txt,
-#          .gitignore, Run.json and .DS_Store. Without such files there is no free line.
+#          of them in the index or linked. Never among them: a link, a file in an Attachments/ folder, a .md file,
+#          kept.txt, .gitignore, Run.json and .DS_Store. Without such files there is no free line.
 #          Paths are from <task dir>; one with a control character or bytes that are not UTF-8 is in git's quotes.
-# Exit: 0: done, no file picked. 1: plan picked a file. 2: usage, a folder without Task.md, a --set the resolver does
-#       not take, settings or a file that cannot be read, a git command that failed, a path given to hold that is
-#       outside <task dir>, no file, below a link or a repository, of a kind plan never picks or with a line break
-#       in its name, a .gitignore that is no regular file or cannot be written, or any other error.
+# Exit: 0: done, no file picked. 1: plan picked a file. 2: usage, a folder without Task.md, a --set the resolver
+#       does not take, settings or a file that cannot be read, a git command that failed, a repository git does not
+#       read, a path given to hold that is outside <task dir>, no file, below a link or a repository, of a kind plan
+#       never picks or with a line break in its name, a .gitignore that is no regular file or cannot be written, or
+#       any other error.
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
@@ -105,9 +106,9 @@ def usage(msg, full=False):
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
 try:
-    from task_git import (SIZE_BEGIN, SIZE_END, folder_ignored, git, ignore_line, ignore_lines, ignore_text, is_repo,
-                          line_name, nfc, quoted, settings_of, size_lines, spelled, split_block, step_parts, task_repo,
-                          work_tree, write_ignore)
+    from task_git import (SIZE_BEGIN, SIZE_END, folder_ignored, git, ignore_line, ignore_lines, ignore_text,
+                          ignored_whole, is_repo, line_name, nfc, quoted, settings_of, size_lines, spelled,
+                          split_block, step_parts, work_tree, write_ignore)
 except Exception as e:
     # Python's own exit 1 would read as a picked file.
     usage("scripts/lib/task_git.py cannot be loaded: %s: %s" % (type(e).__name__, e))
@@ -120,6 +121,28 @@ def asked(top, *args, stdin=None):
         name = next(a for a in args if not a.startswith("-") and "=" not in a)
         usage("git %s failed in %s: %s" % (name, top, run.stderr.decode("utf-8", "replace").strip()))
     return run.stdout
+
+
+def repo_of(task):
+    """work_tree's (top, prefix), or None outside git. A .git in the folder or above it that git gives no answer about,
+    a repository of another owner for one, stops the run: taken for no repository, it would let a big file into a
+    commit and offer a file git holds for deletion."""
+    repo = work_tree(task)
+    if repo is None:
+        here = os.path.realpath(task)
+        while not os.path.lexists(os.path.join(here, ".git")):
+            if here == os.path.dirname(here):
+                return None
+            here = os.path.dirname(here)
+        said = git("-C", task, "rev-parse", "--show-toplevel").stderr.decode("utf-8", "replace").strip()
+        usage("git does not read the repository in %s: %s" % (here, said or "the task folder is not in its work tree"))
+    return repo
+
+
+def commit_repo(task):
+    """repo_of's (top, prefix), or None where no commit takes the task folder: outside git, or ignored whole."""
+    repo = repo_of(task)
+    return None if repo is None or ignored_whole(task) else repo
 
 
 def task_args(args, keys, options=()):
@@ -336,7 +359,8 @@ def weights(top, paths, known):
 
 def linked(task):
     """A function that says of a path from task whether a .md file below the topmost task folder names the file, or a
-    folder above it by its path from the task folder the file belongs to. Percent-encoding is read too."""
+    folder above it by its path from the task folder the file belongs to. Percent-encoding is read too, and
+    case does not count: on many a disk a link in another case opens."""
     root = task
     while root.endswith(".step"):
         root = os.path.dirname(root)
@@ -346,17 +370,17 @@ def linked(task):
             with open(path, encoding="utf-8", errors="surrogateescape") as fh:
                 texts.append(fh.read())
     plain = "\n".join(texts)
-    texts = [nfc(plain), nfc(urllib.parse.unquote(plain, errors="surrogateescape"))]
+    texts = [spelled(plain), spelled(urllib.parse.unquote(plain, errors="surrogateescape"))]
     named = {}
 
     def folder_named(folder):
         if folder not in named:
-            link = re.compile(re.escape(folder) + r"/?(?:[)\"'`\s]|\Z)")
+            link = re.compile(re.escape(folder) + r"/?(?:[)>#?\"'`\s]|\Z)")
             named[folder] = any(link.search(t) for t in texts)
         return named[folder]
 
     def is_linked(path):
-        parts = step_parts(nfc(path))
+        parts = [spelled(p) for p in step_parts(path)]
         return (any(parts[-1] in t for t in texts)
                 or any(folder_named("/".join(parts[:n])) for n in range(1, len(parts))))
     return is_linked
@@ -376,7 +400,7 @@ def index_paths(top):
 
 def plan(args):
     task, run_set, given = task_args(args, ("git",), ("--exclude",))
-    repo = task_repo(task)
+    repo = commit_repo(task)
     if repo is None:
         return 0
     top, prefix = repo
@@ -491,7 +515,7 @@ def hold(args):
     if not os.path.isfile(os.path.join(task, "Task.md")):
         usage("%s is not a task folder (no Task.md in it)" % args[0])
     paths = [holdable(task, p) for p in args[1:]]
-    repo = task_repo(task)
+    repo = commit_repo(task)
     if repo is None:
         return 0
     top, prefix = repo
@@ -543,8 +567,8 @@ def may_go(parts):
             and not any(p.casefold() == "attachments" for p in parts[:-1]))
 
 
-def print_biggest(rel, sizes, committed, in_index, is_linked):
-    """Prints the big and the free lines of the task folder rel; sizes is {path from the task: bytes} of its files,
+def print_biggest(task, rel, sizes, committed, in_index, is_linked):
+    """Prints the big and the free lines of rel, a task folder of task; sizes is {path from the task: bytes} of its files,
     committed is False where no commit takes the task folder."""
     lead = 0 if rel == "." else len(rel) + 1
     inside = {}
@@ -564,7 +588,8 @@ def print_biggest(rel, sizes, committed, in_index, is_linked):
                   % (weight[path], "yes" if committed and all(map(in_index, files)) else "no",
                      "yes" if any(map(is_linked, files)) else "no", quoted(path)))
     free = {p: size for p, size in sizes.items()
-            if may_go(p[lead:].split("/")) and not in_index(p) and not is_linked(p)}
+            if may_go(p[lead:].split("/")) and not os.path.islink(os.path.join(task, p))
+            and not in_index(p) and not is_linked(p)}
     if free:
         print("free files=%d bytes=%d" % (len(free), sum(free.values())))
         for path in biggest(free, 10):
@@ -573,7 +598,7 @@ def print_biggest(rel, sizes, committed, in_index, is_linked):
 
 def report(args):
     task, run_set, _given = task_args(args, ("git", "disk"))
-    repo = task_repo(task)
+    repo = commit_repo(task)
     limits = dict(folders(task, run_set, ignored=True))
     sizes = {rel: {os.path.relpath(p, task): os.lstat(p).st_size for p in own_files(os.path.join(task, rel))}
              for rel in limits if rel == "." or limits[rel]["disk"]}
@@ -591,14 +616,14 @@ def report(args):
     if over:
         is_linked = linked(task)
         # An ignored task folder may still hold files the index has: those are not free to delete.
-        tree = work_tree(task)
+        tree = repo_of(task)
         index = index_paths(tree[0]) if tree else set()
 
         def in_index(path):
             return tree is not None and spelled(os.path.join(tree[1], path)) in index
     for rel in over:
         print("disk-over root=%s disk=%d limit=%d" % (quoted(rel), disk[rel], limits[rel]["disk"]))
-        print_biggest(rel, sizes[rel], repo is not None, in_index, is_linked)
+        print_biggest(task, rel, sizes[rel], repo is not None, in_index, is_linked)
     return 0
 
 
