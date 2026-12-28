@@ -81,6 +81,24 @@ def setting(repo, *args):
 
 # Each check gives the text of its refusal, or None. An answer git does not give raises Failed.
 
+def unfinished(repo):
+    above, base = os.path.split(repo.top)
+    begun = []
+    for name in sorted(os.listdir(above)):
+        work = os.path.join(above, name)
+        if not re.fullmatch(re.escape(nfc(base)) + WORK_NAME, nfc(name)):
+            continue
+        try:
+            state = load_state(work)
+            ours = os.path.samefile(state["top"], repo.top)
+        except (Failed, OSError):
+            continue  # nothing apply could go on with
+        # The first and the last step of apply.
+        if ours and "finish" not in state["done"] and ("transfer" in state["done"] or has_moved(repo.top, state)):
+            begun.append(work)
+    return "a cleanup has begun and not ended, its work folder: %s" % shown(begun) if begun else None
+
+
 def with_code(repo):
     run = git("-C", repo.project, "rev-parse", "--git-common-dir")
     if run.returncode != 0:
@@ -220,6 +238,7 @@ def work_folder(repo):
 
 
 CHECKS = {
+    "unfinished": unfinished,
     "with-code": with_code,
     "dirty": dirty,
     "worktree": worktree,
@@ -235,19 +254,23 @@ CHECKS = {
     "work-folder": work_folder,
 }
 CODES = ("no-git", *CHECKS, "nothing")
+# What a cleanup that has not ended leaves in the repository looks like these.
+OF_UNFINISHED = ("dirty", "locked", "refs", "remote-ahead")
 
 
 def refusals(repo, leave_out=()):
     """[(code, text)] of all that stops a cleanup, but for "nothing", which nothing_chosen gives; the codes of
-    leave_out are not looked at. A check that gets no answer refuses with its own code: it did not pass."""
+    leave_out are not looked at, nor are those of OF_UNFINISHED once "unfinished" is found. A check that gets no answer
+    refuses with its own code: it did not pass."""
     if not repo.top:
         return [("no-git", "no commit takes the task root: it lies outside git, or git ignores it whole")]
-    found = []
+    found, begun = [], False
     for code, check in CHECKS.items():
-        if code in leave_out:
+        if code in leave_out or begun and code in OF_UNFINISHED:
             continue
         try:
             text = check(repo)
+            begun = begun or code == "unfinished" and bool(text)
         except Exception as e:
             said = str(e) if isinstance(e, (Failed, OSError)) else "%s: %s" % (type(e).__name__, e)
             text = "not known: %s" % " ".join(said.split())

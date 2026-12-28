@@ -60,6 +60,9 @@
 #          of report.
 #          Refuses, exit 1, with a `refuse code=<code> text=<what is in the way>` line for each of these:
 #          no-git          no commit takes the task root: it is outside git, or ignored whole. No other is looked for.
+#          unfinished      a work folder beside the task repository whose apply has begun to move the history and has not
+#                          ended: run apply with it. dirty, locked, refs and remote-ahead are then not told, since such
+#                          a cleanup causes them itself.
 #          with-code       the project config lies in the task repository.
 #          dirty           changes not committed, new files too, and files flagged assume-unchanged or skip-worktree,
 #                          changed or not: git does not show their changes.
@@ -110,8 +113,8 @@
 #          branch that only the server has. A second run prints only what it still had to do; one after the end
 #          changes nothing, and prints the lines from `after` on again.
 #          Refuses, exit 1, when anything changed since prepare: a branch, a tag or another ref, HEAD, or one of the
-#          `refuse` lines of prepare, all but no-filter-repo, space and nothing; also when a hook of the repository
-#          turns the transaction down, or another apply or discard is at work with the folder.
+#          `refuse` lines of prepare, all but unfinished, no-filter-repo, space and nothing; also when a hook of the
+#          repository turns the transaction down, or another apply or discard is at work with the folder.
 #          Once the history has moved, whatever stops it is exit 3, with the line `step name=<step>` and the reason on
 #          stderr. Run it again then: it goes on where it stopped. So it does after it was killed. If that was while
 #          the history moved, index.lock stays and git refuses to commit: do not delete it, apply knows its own. Then

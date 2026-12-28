@@ -82,3 +82,33 @@ a.save_state = full'; [ "$status" -eq 3 ] && says 'No space' || fails full
   : >"$WORK/.git/refs/spine-history/heads/main.lock"; : >"$MADE/new-index"; : >"$MADE/new-index.lock"
   run "$HIST" discard "$MADE"; [ "$status" -eq 0 ] && [ ! -e "$MADE" ] && [ "$before" = "$(snapshot)" ] || fails discard
 }
+
+@test "a cleanup that has begun and not ended refuses a new one, and what comes from it is not told as the owner's" {
+  # <codes>: what report names now, and prepare too.
+  in_the_way() {
+    cd "$PROJ"; run "$HIST" report; [ "$status" -eq 0 ] || fails report
+    [ "$(sed -n 's/^refuse code=\([a-z-]*\) .*/\1/p' <<<"$output" | grep -vx nothing | paste -sd ' ' -)" = "$1" ] || fails "$2: report, not $1"
+    [ -z "$1" ] || says "^refuse code=unfinished text=.*/$(basename "$MADE")\$"
+    [ -z "$1" ] || { run "$HIST" prepare --linked take --sessions-closed; [ "$status" -eq 1 ] && says '^refuse code=unfinished ' || fails "$2: prepare"; }
+  }
+  local other name
+  in_the_way '' prepared
+  upto_hold 'die("fetch", "after")'; in_the_way '' 'nothing moved'
+  for cut in "$(half side)" 'die("swap_index")' "$UNSAVED"; do fresh; upto_hold "$cut"; [ "$status" -eq 9 ]; in_the_way unfinished "$cut"; done
+  fresh; steps 1; in_the_way unfinished transfer
+  # The hidden files make a .gitignore in git differ; a fetch and a stash are what the owner may have done since.
+  fresh; upto_hold; [ -n "$(g status --porcelain)" ]; g update-ref refs/stash HEAD
+  g fetch -q "$MADE/backup.git" refs/heads/side:refs/remotes/origin/side; in_the_way unfinished hold
+  printf 'x' >"$WORK/.git/index.lock"; in_the_way unfinished locked
+  # What does not come from it is told beside it.
+  : >"$WORK/tasks/ACTIVE/043-c/Run.json"; in_the_way 'unfinished run-json' both; rm "$WORK/tasks/ACTIVE/043-c/Run.json" "$WORK/.git/index.lock"
+  g update-ref -d refs/stash; g update-ref -d refs/remotes/origin/side
+  applies; [ "$status" -eq 0 ] || fails apply; in_the_way '' finished
+  # One of another repository, one that cannot be read, and one that is a file.
+  fresh; steps 1; other="$(dirname "$WORK")/Other"; cp -Rp "$WORK" "$other"; name="Other${MADE##*/Work}"
+  mv "$MADE" "$(dirname "$WORK")/$name"
+  python3 -c 'import json, sys
+state = json.load(open(sys.argv[1])); state["top"] = sys.argv[2]; json.dump(state, open(sys.argv[1], "w"))' "$(dirname "$WORK")/$name/state" "$other"
+  mkdir "$MADE"; printf '{' >"$MADE/state"; : >"$MADE-2"
+  cd "$PROJ"; run "$HIST" report; [ "$status" -eq 0 ] && lacks 'code=unfinished' || fails other
+}

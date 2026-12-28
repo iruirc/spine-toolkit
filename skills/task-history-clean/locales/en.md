@@ -12,13 +12,13 @@ The task repository could not be read: {reason}
 Nothing was changed.
 
 ## report_summary
-The task repository takes {git} in its `.git` folder. Big files that can leave its history, 100 KB or more each, take {total}:
+The task repository takes {git} in its `.git` folder. Its history holds big versions of files, 100 KB or more each, that can leave it: {total} in all. A version is one content of a file, so a file that was changed twice counts three times. The chosen tasks are those in `DONE/` and the ones you add.
 
-| What | Files | Size |
+| What | Versions | Size |
 |---|---|---|
 | Old versions, no longer in any branch | {gone_n} | {gone} |
-| Files of finished tasks that a document links to or names | {linked_n} | {linked} |
-| Other files of finished tasks | {unlinked_n} | {unlinked} |
+| Files of the chosen tasks that a document links to or names | {linked_n} | {linked} |
+| Other files of the chosen tasks | {unlinked_n} | {unlinked} |
 
 The tasks that take the most:
 
@@ -42,14 +42,14 @@ never
 Signed commits: {commits}, signed tags: {tags}. A cleanup drops their signatures.
 
 ## report_kept
-These big files stay in git, {n} of them, {size} in all:
+These big versions of files stay in git, {n} of them, {size} in all:
 {files}
 
 ## kept_skipped
 you asked to keep it
 
 ## kept_other_task
-a task that is not being cleaned needs it
+a task that is not chosen needs it
 
 ## kept_outside_tasks
 it lies outside the task folders
@@ -68,10 +68,10 @@ its name holds characters that `.gitignore` cannot take
 Old versions
 
 ## group_linked
-Files that documents link to or name
+Files of the chosen tasks that documents link to or name
 
 ## group_unlinked
-Other files of finished tasks
+Other files of the chosen tasks
 
 ## file_documents
 named in: {documents}
@@ -89,11 +89,20 @@ Git gave no answer to one of the checks (`{code}`), and without it a cleanup is 
 ## refuse_no_git
 The tasks are not in git: their folder lies outside a repository, or git ignores it. There is no history to clean.
 
+## refuse_unfinished
+An earlier cleanup of this repository has begun and not ended. Do not start this command anew: finish that cleanup first.
+
+```
+{command}
+```
+
+If the command stops again, it says what to do. Until it ends, make no commits in the task repository and do not run `git pull`: both can bring the old history back. Details: {text}
+
 ## refuse_with_code
 The tasks lie in the same repository as the project. This command cleans only a separate task repository, so that the history of the code stays as it is. Details: {text}
 
 ## refuse_dirty
-Some changes are not committed. Commit them or take them back. Where git was told to ignore changes in a file, turn that off: `git update-index --no-assume-unchanged <file>`, or `--no-skip-worktree` if that is the flag named below. Details: {text}
+Some changes are not committed. Commit them or take them back. Where git was told to ignore changes in a file, turn that off: `git update-index --no-assume-unchanged <file>`, and for the flag skip-worktree `git update-index --no-skip-worktree <file>`. Details: {text}
 
 ## refuse_worktree
 The repository has more than one working copy. Clean it from the main one, and remove the others with `git worktree remove <folder>`. Details: {text}
@@ -111,13 +120,15 @@ Another git command is at work in the repository. Wait until it ends. If none is
 A task run has not ended. Continue that task to its end. If you gave the run up, delete its `Run.json`. Details: {text}
 
 ## refuse_refs
-Git keeps more here than branches and tags, for example changes put aside with `git stash`. A cleanup would not carry that over. Commit what you need on a branch and delete the rest: `git stash drop` for a stash, `git update-ref -d <name>` for anything else. Details: {text}
+Git keeps more here than branches and tags, for example changes put aside with `git stash`. A cleanup would not carry that over. Commit what you need on a branch and delete the rest. `git stash list` shows what was put aside, and `git stash drop` deletes only the newest entry: repeat it for each, or delete them all with `git stash clear` once you have looked through them. Anything else goes with `git update-ref -d <name>`. Details: {text}
 
 ## refuse_incomplete
 This copy of the repository is not whole. If it is only shallow, `git fetch --unshallow` completes it. If only a part of the files is checked out, `git sparse-checkout disable` brings the rest. Otherwise make a new full clone. Details: {text}
 
 ## refuse_remote_ahead
-The server has commits that you do not have here, and a cleanup would lose them. Run `git pull` on that branch. If you have no such branch, create it: `git branch <branch> <server>/<branch>`. Details: {text}
+The server has commits that you do not have here. If you have cleaned this repository before and have not sent the result to the server yet, these are the old history: do not run `git pull`, send the new history instead. The commands for that are printed again by `{script} apply <folder>`, where the folder is the one beside the task repository whose name has `-history-` and the date of the cleanup in it.
+
+Otherwise a cleanup would lose these commits. Run `git pull` on that branch. If you have no such branch, create it: `git branch <branch> <server>/<branch>`. Details: {text}
 
 ## refuse_no_filter_repo
 The program `git-filter-repo`, which rewrites the history, is not installed. Install it, for example with `brew install git-filter-repo`. Details: {text}
@@ -188,7 +199,11 @@ The new history is moving in, but the cleanup has not ended. It stopped at this 
 
 {reason}
 
-Until it ends, make no commits in the task repository, except one that the reason above asks for: a commit that is made and then dropped is lost for good. Do not delete, move or rename `{work}`: the only copy of the old history is there.
+Until it ends:
+- Make no commits in the task repository, except one that the reason above asks for: a commit that is made and then dropped is lost for good.
+- Do not run `git pull`: it brings the old history back.
+- Do not start `/spine-toolkit:task-history-clean` anew: this cleanup has to end first.
+- Do not delete, move or rename `{work}`: the only copy of the old history is there.
 
 When the reason is settled, tell me and I will go on from this step. You can also run it yourself:
 
@@ -217,9 +232,14 @@ the final check of the repository
 ## report_done
 The history is cleaned: the `.git` folder took {before} and now takes {after}.
 
-- Commit ids corrected in the documents: {mentions}, in {files} files.
-- The big files of the tasks are where they were on this disk, but git does not see them any more. `git clean` with `-x` or `-X` deletes them without a question.
+- The big files of the tasks are where they were on this disk, but git does not see them any more. `git clean -f` with `-x` or `-X` added deletes them without a question.
 - The backup takes {backup_size}: `{backup}`. It is never deleted automatically. Delete the folder `{work}` yourself when you are sure that you do not need the old history.
+
+## report_mentions
+Commit ids corrected in the documents: {mentions}, in {files} files.
+
+## report_rerun_failed
+The cleanup itself has ended, and this run changed nothing. It could not print the result again: {reason}
 
 ## report_commit
 The corrected documents are in the commit `{commit}`.
@@ -229,7 +249,13 @@ The cleanup also reported:
 {lines}
 
 ## report_left
-Not all of the space is free: {n} old versions are still in the repository. Something holds them: a pack in `.git/objects/pack` with a `.keep` file beside it, or a branch, a tag or a commit made during the cleanup. When you have removed it, run `git gc --prune=now` in the task repository.
+Not all of the space is free: {n} old versions are still in the repository. One of these holds them:
+- A pack in `.git/objects/pack` with a `.keep` file beside it. Delete the `.keep` file if you do not need it.
+- A stash made during the cleanup. Look at it with `git stash list`, and drop it when you do not need it.
+- A record of a server's branch that has changed since the copy was made. It is renewed when you send the new history.
+- A branch, a tag or a commit made during the cleanup. Do not delete it if it holds new work: the old versions then simply stay.
+
+Once nothing holds them, git frees the space itself in one of its later cleanups.
 
 ## report_restore
 You can take the cleanup back until you send the new history to the server:
@@ -240,7 +266,7 @@ cp -Rp {work}/backup.git {top}/.git
 git -C {top} config core.bare false
 ```
 
-The repository is then as it was before the cleanup. Commits made after it stay only in `after-cleanup.git`, and the documents it corrected show up as uncommitted changes.
+The repository is then as it was before the cleanup. Commits made after it stay only in `after-cleanup.git`, and the documents and `.gitignore` files that it changed show up as uncommitted changes.
 
 ## report_push_warnings
 The server still has the old history. What to keep in mind:
@@ -259,7 +285,7 @@ cd {top}
 A command with `--force-with-lease` overwrites the branch only if nobody has sent anything there since your last `git fetch`.
 
 ## report_push_behind
-The server's branch `{branch}` (`{remote}`) has commits that your branch here lacks, so there is no command for it: sending it would delete them on the server. Merge them into `{branch}` from the local branch that has them, and tell me. I will then give you the command.
+The server's branch `{branch}` (`{remote}`) has commits that your branch here lacks, so there is no command for it: sending it would delete them on the server. They are in another local branch or under a tag. Merge that into `{branch}`, and tell me. I will then give you the command.
 
 ## report_push_tags
 Some tags now point to other commits. See which of them the server has:

@@ -92,14 +92,29 @@ has_keys() {   # <prefix>, names on stdin: both locales have a text for each, a 
   need_filter_repo
   commands() { value "$1" report_restore | sed -n '/^```/,/^```/p' | grep -v '^```'; }
   [ -n "$(commands en)" ] && [ "$(commands en)" = "$(commands ru)" ]
-  prepare_repos solo; fresh solo
+  prepare_repos linked; fresh_linked
   before="$(git -C "$MADE/backup.git" for-each-ref; cat "$MADE/backup.git/HEAD")"
   applies; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  changed="$(g -c core.quotepath=off show --name-only --format= HEAD | sort)"; grep -q '/\.gitignore$' <<<"$changed"
   text="$(commands en)"; text="${text//'{top}'/$(printf %q "$WORK")}"; text="${text//'{work}'/$(printf %q "$MADE")}"
   if grep -F '{' <<<"$text"; then return 1; fi
   run bash -e -c "$text"; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$before" = "$(g for-each-ref; cat "$WORK/.git/HEAD")" ]
-  [ -z "$(g status --porcelain | grep -v .gitignore)" ]; g fsck; [ -d "$(find "$MADE" -maxdepth 1 -name 'after-*')" ]
+  [ "$before" = "$(g for-each-ref; cat "$WORK/.git/HEAD")" ]; g fsck; [ -d "$MADE/after-cleanup.git" ]
+  # What the text says of the changes left: the documents and each .gitignore the cleanup committed, and nothing else.
+  [ "$(g -c core.quotepath=off diff --name-only | sort)" = "$changed" ]; [ -z "$(g ls-files --others --exclude-standard)" ]
+  for lang in en ru; do value "$lang" report_restore | grep -qF '`.gitignore`' || { echo "$lang: .gitignore"; return 1; }; done
+}
+
+@test "after a cleanup that has not ended or was not pushed, no text leads back to the old history" {
+  for lang in en ru; do
+    value "$lang" refuse_unfinished | grep -qF '{command}' || { echo "$lang: no command"; return 1; }
+    for key in refuse_unfinished apply_unfinished refuse_remote_ahead; do
+      value "$lang" "$key" | grep -qF 'git pull' || { echo "$lang $key: no word on git pull"; return 1; }
+    done
+    # Before it says when to pull, it says when not to.
+    value "$lang" refuse_remote_ahead | head -1 | grep -qF '{script} apply' || { echo "$lang: no way to push"; return 1; }
+    if value "$lang" report_done | grep -F '{mentions}'; then return 1; fi
+  done
 }
 
 @test "the settings say that the size limit does not shrink a history, and what does" {

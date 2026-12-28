@@ -221,7 +221,7 @@ def take_lock(repo, work, state):
 
 def check(repo, state):
     """Refuses when the repository is not as it was at prepare."""
-    found = refusals(repo, leave_out=("locked", "space", "no-filter-repo"))
+    found = refusals(repo, leave_out=("unfinished", "locked", "space", "no-filter-repo"))
     if found:
         raise InTheWay(found)
     head, now = snapshot(repo.top)
