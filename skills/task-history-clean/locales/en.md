@@ -261,6 +261,13 @@ The history is cleaned: the `.git` folder took {before} and now takes {after}.
 ## report_mentions
 Commit ids corrected in the documents: {mentions}, in {files} files.
 
+## report_taken_back
+This cleanup was taken back: the old history is in the repository again. There is nothing to finish, and nothing to send to the server.
+
+The work folder `{work}` is no longer needed for that. Commits made after the cleanup are in `after-cleanup.git` there, if you moved the `.git` folder to it. Look inside, and delete the folder by hand when you need nothing from it.
+
+To clean the history anew, run `/spine-toolkit:task-history-clean`.
+
 ## report_rerun_failed
 The cleanup itself has ended, and this run changed nothing. It could not print the result again: {reason}
 

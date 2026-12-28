@@ -118,6 +118,14 @@ has_keys() {   # <prefix>, names on stdin: both locales have a text for each, a 
   done
 }
 
+@test "a cleanup taken back ends there, wherever the skill would run apply again" {
+  # After the owner says it has ended, after a killed run, and after the owner says that a stop is settled.
+  for lead in '- After `unfinished`' '- Exit 1 or 2 from a run after' '- Exit 3, any other end'; do
+    grep -F -- "$lead" "$SKILL/SKILL.md" | grep -qF '**Taken back.**' || { echo "$lead"; return 1; }
+  done
+  grep -F -- '- **Taken back.**' "$SKILL/SKILL.md" | grep -F '`report_taken_back`' | grep -qF 'Run no `apply` and no `discard`'
+}
+
 @test "an earlier work folder is deleted only after the owner's answer" {
   asked="$(grep -nF '`auq_leftover`' "$SKILL/SKILL.md" | head -1)"
   grep -qF 'Only the first option (delete) → `task-history.sh discard <folder>`' <<<"$asked"

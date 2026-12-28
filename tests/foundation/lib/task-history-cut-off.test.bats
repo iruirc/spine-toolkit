@@ -4,8 +4,14 @@
 bats_require_minimum_version 1.5.0
 load "$(dirname "$BATS_TEST_FILENAME")/../helpers/task-history"
 
-setup_file() { prepare_repos base solo; }
+setup_file() { prepare_repos base solo apart; }
 setup() { need_filter_repo; fresh; }
+
+# The branch of HEAD holds no big version, now or before, and another one did.
+apart() {
+  task DONE/041-a; save one; g update-ref refs/remotes/origin/main HEAD; g checkout -q -b side; blob DONE/041-a/x.png 120000; save two
+  rm "$WORK/tasks/DONE/041-a/x.png"; save three; g checkout -q main
+}
 
 @test "cut off anywhere, a second apply ends as an unbroken one" {
   local whole; upto_hold; [ "$status" -eq 0 ] || fails apply; whole="$(result)"
@@ -133,11 +139,57 @@ state = json.load(open(sys.argv[1])); state["top"] = sys.argv[2]; json.dump(stat
   left 'leftover path=Work-history-2020-01-02-0304 discard=no' 'no state'
 }
 
-@test "the backup put back while a cleanup has not ended ends that cleanup" {
-  for n in 1 2 4; do
-    fresh; steps "$n"; [ "$status" -eq 0 ] || fails steps
-    mv "$WORK/.git" "$MADE/after-cleanup.git"; cp -Rp "$MADE/backup.git" "$WORK/.git"; g config core.bare false
-    g commit -q --allow-empty -m later
-    cd "$PROJ"; run "$HIST" report; [ "$status" -eq 0 ] && lacks 'code=unfinished' && says "^leftover path=.*/${MADE##*/} discard=no\$" || fails "$n"
+restore() { mv "$WORK/.git" "$MADE/after-cleanup.git"; cp -Rp "$MADE/backup.git" "$WORK/.git"; g config core.bare false; }
+record() { [ -e "$WORK/.git/spine-history" ]; }
+reported() { cd "$PROJ"; run "$HIST" report; [ "$status" -eq 0 ] || fails report; }
+taken_back() {   # <when>: neither apply nor report takes the work folder for one to go on with, and nothing changes
+  local before; before="$(snapshot; g reflog; cat "$WORK/.git/config")"
+  applies; [ "$status" -eq 1 ] && says 'put back' && lacks '^step ' || fails "$1: apply"
+  [ "$before" = "$(snapshot; g reflog; cat "$WORK/.git/config")" ] || fails "$1: changed"
+  reported; lacks 'code=unfinished' && says "^leftover path=.*/${MADE##*/} discard=no\$" || fails "$1: report"
+}
+
+@test "with the backup put back, apply refuses and nothing made since goes" {
+  local lost
+  for cut in 'die("swap_index")' "$(half side)" "$ANNOUNCED" 1 2 4 5; do
+    fresh
+    case "$cut" in [0-9]) steps "$cut"; [ "$status" -eq 0 ] || fails "$cut" ;; *) upto_hold "$cut"; [ "$status" -eq 9 ] || fails "$cut" ;; esac
+    restore; taken_back "$cut, no commit"
+    g commit -q --allow-empty -m lost; lost="$(g rev-parse HEAD)"; g reset -q --soft HEAD~1; g commit -q --allow-empty -m later
+    taken_back "$cut"; g cat-file -e "$lost"; g rev-parse -q --verify refs/remotes/origin/main
   done
+}
+
+@test "a backup put back is known though the branch of HEAD kept its id, and an amended and pruned tip is not taken for one" {
+  fresh apart; steps 1; [ "$status" -eq 0 ]; [ "$(g rev-parse main)" = "$(git -C "$MADE/backup.git" rev-parse main)" ]
+  reported; says 'code=unfinished'; restore; taken_back apart
+  fresh solo; steps 5; [ "$status" -eq 0 ] || fails steps; g commit -q --amend -m other
+  g reflog expire --expire=now --expire-unreachable=now --all; g gc -q --prune=now
+  if g cat-file -e "$(in_state moving)" 2>/dev/null; then return 1; fi
+  reported; says 'code=unfinished'; applies; [ "$status" -eq 0 ] || fails apply
+}
+
+@test "killed around the record of a cleanup, apply and discard still find their way, and it goes at the end" {
+  local before whole; before="$(snapshot)"; upto_hold; whole="$(result)"
+  for cut in 'die("write_record")' 'die("write_record", "after")' "$ANNOUNCED"; do
+    fresh; upto_hold "$cut"; [ "$status" -eq 9 ] || fails "$cut"
+    [ "$cut" = 'die("write_record")' ] || record || fails "$cut: no record"
+    reported; lacks 'code=unfinished' && says ' discard=yes$' || fails "$cut: report"
+    upto_hold; [ "$status" -eq 0 ] && [ "$whole" = "$(result)" ] && record || fails "$cut: apply"
+    fresh; upto_hold "$cut"; run "$HIST" discard "$MADE"; [ "$status" -eq 0 ] && [ "$before" = "$(snapshot)" ] || fails "$cut: discard"
+    if record; then return 1; fi
+  done
+  # A refusal before anything moved takes it away; so does the end, a second run when the first was killed there.
+  fresh; printf '#!/bin/sh\n[ "$1" != prepared ]\n' >"$WORK/.git/hooks/reference-transaction"; chmod +x "$WORK/.git/hooks/reference-transaction"
+  applies; [ "$status" -eq 1 ] || [ "$status" -eq 2 ] || fails hook; if record; then return 1; fi
+  fresh; steps 6 'die("drop_record")'; [ "$status" -eq 9 ] && record || fails end
+  reported; lacks 'unfinished|leftover'; applies; [ "$status" -eq 0 ] || fails again; if record; then return 1; fi
+}
+
+@test "the record of another cleanup is replaced when that one did not begin, and stops this one when it did" {
+  other() { python3 -c 'import json, sys
+s = json.load(open(sys.argv[1])); s["id"] = "other"; json.dump(s, open(sys.argv[1], "w"))' "$1/state"; }
+  fresh solo; printf 'somebody\nelse\n' >"$WORK/.git/spine-history"; applies; [ "$status" -eq 0 ] || fails replaced; if record; then return 1; fi
+  fresh solo; cp -Rp "$MADE" "$MADE-2"; other "$MADE-2"; steps 2; MADE="$MADE-2"
+  applies; [ "$status" -eq 1 ] && says '^refuse code=unfinished ' || fails stopped
 }

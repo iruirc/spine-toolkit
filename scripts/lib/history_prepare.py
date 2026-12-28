@@ -40,6 +40,9 @@ WORK_ENTRIES = (*WORK_FOLDERS, "commit-map.tsv", "removed.tsv", *STAGED, "state.
 NO_HOOKS = ("-c", "core.hooksPath=" + os.devnull)
 # In the repository while a transfer has begun and not ended: made in one transaction with the moved refs.
 MARK = "refs/spine-history/moved"
+# In the git folder from before the history begins to move until the cleanup has ended: the name of the work folder and
+# the id in its state. No backup has it, so a repository without it was put back.
+RECORD = "spine-history"
 INTERRUPTS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # What follows the name of the task repository in that of a work folder.
 WORK_NAME = r"-history-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?"
@@ -106,9 +109,9 @@ def begun(repo, state):
 
 
 def put_back(repo, state):
-    """Whether the owner has put the backup in place of a history that had begun to move: it has no rewritten commit."""
-    return (state["moving"] is not None
-            and git("-C", repo.top, "cat-file", "-e", state["moving"] + "^{commit}").returncode != 0)
+    """Whether the owner has put the backup in place of .git since the history began to move, or was about to, and
+    before the cleanup had ended."""
+    return state["moving"] is not None and "finish" not in state["done"] and not own_record(repo.top, state)
 
 
 def unfinished(repo):
@@ -125,10 +128,10 @@ def leftovers(repo):
         if state is None:
             found.append((work, False))
         elif "finish" not in state["done"]:
-            if not begun(repo, state):
-                found.append((work, not foreign_entries(work)))
-            elif put_back(repo, state):
+            if put_back(repo, state):
                 found.append((work, False))
+            elif not begun(repo, state):
+                found.append((work, not foreign_entries(work)))
     return found
 
 
@@ -477,8 +480,8 @@ def build(repo, work, before, groups, linked):
     with open(os.path.join(work, "commit-map.tsv"), "w", encoding="ascii", newline="\n") as fh:
         fh.writelines("%s\t%s\n" % pair for pair in commit_map.items())
     save_state(work, {
-        "version": STATE_VERSION, "top": repo.top, "project": repo.project, "head": before[0], "refs": before[1],
-        "hold": sorted({path for version in chosen for path in version.current}),
+        "version": STATE_VERSION, "id": os.urandom(16).hex(), "top": repo.top, "project": repo.project,
+        "head": before[0], "refs": before[1], "hold": sorted({path for version in chosen for path in version.current}),
         "lock": None, "moving": None, "written": {}, "commit_base": None, "committing": [],
         "commit": None, "done": []})
     changed = {old for old, new in commit_map.items() if old != new}
@@ -506,9 +509,12 @@ def back_up(repo, backup, before):
     """Copies the .git folder to backup, whole and sound, or raises: Refused when the repository is not as it was
     before, InTheWay when a check of refusals does not pass any more."""
     def special(folder, names):
-        """The sockets and pipes, such as that of git's file monitor: they hold nothing and cannot be copied."""
+        """The sockets and pipes, such as that of git's file monitor: they hold nothing and cannot be copied. The record
+        of an earlier cleanup is not of the history."""
         modes = {n: os.lstat(os.path.join(folder, n)).st_mode for n in names if os.path.lexists(os.path.join(folder, n))}
-        return [n for n, m in modes.items() if not (stat.S_ISREG(m) or stat.S_ISDIR(m) or stat.S_ISLNK(m))]
+        records = {RECORD, RECORD + ".tmp"} if folder == repo.git_dir else ()
+        return [n for n, m in modes.items()
+                if n in records or not (stat.S_ISREG(m) or stat.S_ISDIR(m) or stat.S_ISLNK(m))]
     try:
         shutil.copytree(repo.git_dir, backup, symlinks=True, ignore=special)
     except shutil.Error as e:
@@ -801,6 +807,7 @@ def named_strings(value):
 # What save_state writes, and what each value must be.
 STATE = {
     "version": lambda v: type(v) is int and v == STATE_VERSION,  # True is no version, though it equals 1
+    "id": lambda v: isinstance(v, str),  # as RECORD has it
     "top": lambda v: isinstance(v, str),
     "project": lambda v: isinstance(v, str),
     "head": lambda v: isinstance(v, str),
@@ -873,16 +880,47 @@ def own_lock(top, state):
         return False
 
 
+def record_path(top):
+    return os.path.join(own_git_dir(top), RECORD)
+
+
+def write_record(top, work, state):
+    """Makes RECORD tell of the cleanup of work, in one step; one of another cleanup is replaced."""
+    path = record_path(top)
+    with open(path + ".tmp", "wb") as fh:
+        fh.write(os.fsencode("%s\n%s\n" % (quoted(os.path.basename(work)), state["id"])))
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(path + ".tmp", path)
+    settle(os.path.dirname(path))
+
+
+def own_record(top, state):
+    """True when RECORD is there and has the id of state."""
+    try:
+        with open(record_path(top), "rb") as fh:
+            return fh.read().splitlines()[1:] == [state["id"].encode()]
+    except FileNotFoundError:
+        return False
+
+
+def drop_record(top, state):
+    """Takes RECORD away when it tells of the cleanup of state."""
+    if own_record(top, state):
+        os.unlink(record_path(top))
+
+
 def own_index(top, work):
     """Where apply writes its index.lock before it gives it that name."""
     return os.path.join(own_git_dir(top), "index." + os.path.basename(work))
 
 
 def drop_transfer(top, work):
-    """Deletes from the repository at top what an apply of work has made there for itself, refs and a file. The lock
-    and MARK are not among it."""
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(own_index(top, work))
+    """Deletes from the repository at top what an apply of work has made there for itself, refs and files. The lock,
+    MARK and RECORD are not among it."""
+    for path in own_index(top, work), record_path(top) + ".tmp":
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
     # A git command that was cut off leaves its locks, and nobody else writes these refs.
     folder = os.path.join(own_git_dir(top), "refs", "spine-history")
     for path in list(files_below(folder)) if os.path.isdir(folder) else ():
@@ -927,6 +965,10 @@ def discard(work):
                          % (quoted(work), shown(other)))
         if own_lock(state["top"], state):
             os.unlink(lock_path(state["top"]))
+        if state["moving"] is not None:
+            state["moving"] = None  # before the record goes: without it the repository would read as put back
+            save_state(work, state)
+        drop_record(state["top"], state)
         drop_transfer(state["top"], work)
         # The state goes last, so that a discard that was cut off can be repeated.
         for path in (os.path.join(work, name) for name in WORK_ENTRIES if name in there):

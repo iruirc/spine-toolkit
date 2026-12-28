@@ -349,6 +349,7 @@ numbers() { sed -n "s/^$1 //p" <<<"$output"; }
 import json, os, sys
 s = json.load(open(sys.argv[1]))
 assert os.path.realpath(s.pop("top")) == sys.argv[2] and os.path.basename(s.pop("project")) == "Proj"
+assert len(bytes.fromhex(s.pop("id"))) == 16
 assert s == {"version": 1, "head": "refs/heads/main", "refs": {"refs/heads/main": sys.argv[3]}, "lock": None, "moving": None, "written": {},
              "commit_base": None, "committing": [], "commit": None, "done": [],
              "hold": ["tasks/DONE/041-a/other.bin", "tasks/DONE/041-a/x.png"]}, s
@@ -571,7 +572,7 @@ s = json.load(open(sys.argv[1])); exec(sys.argv[3]); json.dump(s, open(sys.argv[
     drop "$MADE" 2 && [ "$there" = "$(find "$MADE" | sort)" ] || { echo "$1"; return 1; }
   }
   stays 's = {"version": 1, "serial": 4}'; stays 's["version"] = True'; stays 's["version"] = 1.0'
-  for key in top project head refs hold lock moving written commit_base committing commit done; do stays "del s['$key']"; done
+  for key in id top project head refs hold lock moving written commit_base committing commit done; do stays "del s['$key']"; done
   stays 's["done"] = "transfer"'; stays 's["lock"] = 0'; stays 's["moving"] = True'; stays 's["hold"] = [1]'; stays 's["refs"] = {"refs/heads/main": 1}'; stays 's["top"] += "2"'
   cp "$kept" "$MADE/state"
   mkdir "$BATS_TEST_TMPDIR/else"; cp -R "$MADE" "$BATS_TEST_TMPDIR/else/"; drop "$BATS_TEST_TMPDIR/else/$(basename "$MADE")" 2

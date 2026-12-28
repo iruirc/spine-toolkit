@@ -51,7 +51,8 @@
 #          Makes a backup and a rewritten copy in a new work folder beside the task repository, checks the copy commit
 #          by commit, and says what it saves. The task repository stays as it is, and after a refusal, an error or an
 #          interruption no work folder is left. In it, `<name of the task repository>-history-<YYYY-MM-DD-HHMM>`:
-#          backup.git      the .git folder as it was, hooks and settings too; only core.bare and core.worktree differ.
+#          backup.git      the .git folder as it was, hooks and settings too; only core.bare and core.worktree differ,
+#                          and spine-history of an earlier cleanup is left out.
 #          rewritten.git   the branches and the tags without the versions that go. Every commit is there, one that held
 #                          nothing else too, with its author, dates and message; an id of a commit in a message is
 #                          the new one, unless that commit was written later. Signatures are gone.
@@ -118,12 +119,14 @@
 #          branch that only the server has. A second run prints only what it still had to do; one after the end
 #          changes nothing, and prints the lines from `after` on again.
 #          Refuses, exit 1, when anything changed since prepare: a branch, a tag or another ref, HEAD, or one of the
-#          `refuse` lines of prepare, all but unfinished, no-filter-repo, space and nothing; also when a hook of the
+#          `refuse` lines of prepare, all but no-filter-repo, space and nothing; also when a hook of the
 #          repository turns the transaction down, or another apply or discard is at work with the folder.
 #          Once the history has moved, whatever stops it is exit 3, with the line `step name=<step>` and the reason on
 #          stderr. Run it again then: it goes on where it stopped. So it does after it was killed. If that was while
 #          the history moved, index.lock stays and git refuses to commit: do not delete it, apply knows its own. Then
-#          refs/spine-history/moved is there too, until the transfer has ended. A branch or a tag that got commits on
+#          refs/spine-history/moved is there too, until the transfer has ended. From before the move until the cleanup
+#          has ended the file spine-history in the .git folder names the work folder. When it is gone, the backup was put
+#          back in place of .git: apply then refuses, exit 1, and changes nothing. A branch or a tag that got commits on
 #          the old history meanwhile, a new one there, what was staged meanwhile, a file that is in git again, and a
 #          document or a .gitignore to commit that the owner has changed too are named, with what to do about them.
 #        scripts/task-history.sh discard <work folder>

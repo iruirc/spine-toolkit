@@ -12,9 +12,10 @@ import subprocess
 import sys
 
 from history_prepare import (INTERRUPTS, MARK, NO_HOOKS, QUIET, SHOWN, STAGED, UPLOAD_PACK, InTheWay, alone,
-                             check_contents, check_sound, content_id, detached, drop_transfer, has_moved,
-                             interruptible, load_state, lock_path, locked, not_committed, only_one, own_git_dir,
-                             own_index, own_lock, refs_of, refusals, remove, save_state, settle, shown, snapshot)
+                             check_contents, check_sound, content_id, detached, drop_record, drop_transfer,
+                             has_moved, interruptible, load_state, lock_path, locked, not_committed, only_one,
+                             own_git_dir, own_index, own_lock, put_back, refs_of, refusals, remove, save_state, settle,
+                             shown, snapshot, write_record)
 from history_select import (Failed, Refused, asked, folder_bytes, folders_above, open_repo, task_folders, task_of,
                             tree_files)
 from history_select import mentions as ids_in
@@ -37,21 +38,31 @@ def apply(work):
     state = load_state(work)
     name = next((step for step in STEPS if step not in state["done"]), STEPS[-1])
     ended = "finish" in state["done"]
+    restored = False
     try:
         with only_one(work), interruptible():
             state = load_state(work)  # another apply may just have ended
             if "finish" in state["done"]:
                 ended = True
-                tell(task_repository(state), work, state)
+                repo = task_repository(state)
+                drop_record(repo.top, state)  # when the run that ended it was cut off
+                tell(repo, work, state)
                 return 0
+            restored = put_back(task_repository(state), state)
+            if restored:
+                raise Refused("the backup was put back in place of .git after this cleanup had begun, so there is "
+                              "nothing to go on with; a new cleanup starts with the cleanup command itself, from its "
+                              "report")
             for name in STEPS:
                 if name not in state["done"]:
                     globals()[name](task_repository(state), work, state)
                     state["done"].append(name)
                     save_state(work, state)
+                    if name == "finish":
+                        drop_record(state["top"], state)
     except (Exception, KeyboardInterrupt) as e:
         # transfer takes "moving" back when nothing has moved.
-        if ended or not state["done"] and state["moving"] is None:
+        if ended or restored or not state["done"] and state["moving"] is None:
             raise
         said = str(e) if isinstance(e, (Failed, Refused, OSError)) else "%s: %s" % (type(e).__name__, e)
         with contextlib.suppress(OSError):
@@ -136,8 +147,9 @@ def undo(repo, work, state):
     ours = own_lock(repo.top, state)
     state["moving"] = None
     # What stops it is worth telling, not this: the next run, or discard, takes away what is left.
-    with contextlib.suppress(OSError):
+    with contextlib.suppress(Failed, OSError):
         save_state(work, state)
+        drop_record(repo.top, state)  # only once the state says that nothing moves
     if ours:
         os.unlink(lock_path(repo.top))
     state["lock"] = None
@@ -209,7 +221,7 @@ def take_lock(repo, work, state):
 
 def check(repo, state):
     """Refuses when the repository is not as it was at prepare."""
-    found = refusals(repo, leave_out=("unfinished", "locked", "space", "no-filter-repo"))
+    found = refusals(repo, leave_out=("locked", "space", "no-filter-repo"))
     if found:
         raise InTheWay(found)
     head, now = snapshot(repo.top)
@@ -229,6 +241,7 @@ def move_refs(repo, work, state, new, first=False):
     out = os.fsdecode(asked(repo.top, "for-each-ref", "--format=%(refname) %(symref)", "refs/heads/", "refs/tags/"))
     stands_for = dict(line.split(" ", 1) for line in out.split("\n") if line)
     if first:
+        write_record(repo.top, work, state)
         state["moving"] = new[state["head"]]
         save_state(work, state)
     # Without `commit` at the end git takes the transaction back, so half of these lines moves nothing.
