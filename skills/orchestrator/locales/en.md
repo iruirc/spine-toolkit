@@ -989,6 +989,54 @@ Not committed, on this disk only: `{path}` ({reason}). Commit it by hand if the 
 ## task_local_changed
 Git holds the older version of `{path}`; the new one is on this disk only: {reason}.
 
+## task_size_over
+`{root}` takes {git} in git, this commit adds {add}, and the limit is {limit}. A file that is committed stays in the history even when it is deleted later.
+
+## task_size_pick
+`{path}`, {size}{linked}
+
+## task_size_pick_linked
+, a document of the task links to it
+
+## task_size_prompt
+What to do with these big files? You can also name another way for some of them, or compress them yourself and ask to count again.
+
+## task_size_option_hold
+Keep them on this disk only
+
+## task_size_option_remove
+Delete those not in git yet: {files}, of them named in documents: {linked}
+
+## task_size_option_commit
+Commit them as they are
+
+## task_size_held
+Kept on this disk only, over the size limit: `{path}`. A link to it does not open in another clone.
+
+## task_size_held_changed
+Git holds the older version of `{path}`; the new one is over the size limit and is on this disk only.
+
+## task_size_line
+The task takes {disk} on disk and {git} in git.
+
+## task_size_line_no_git
+The task takes {disk} on disk; git does not hold its folder.
+
+## task_size_git_over
+`{root}` takes {git} in git, over the limit of {limit}. Deleting files frees the disk, not the repository: the history keeps them.
+
+## task_size_disk_over
+`{root}` takes {disk} on disk, over the limit of {limit}. The biggest in it:
+
+## task_size_big
+`{path}`, {size}
+
+## task_size_free
+No document names these files, so they can be deleted: {files} files, {size}. Git does not hold them, so they cannot be restored: {paths}
+
+## task_size_failed
+The task's size was not checked: {reason}.
+
 ## local_reason_unmarked
 the log was not scrubbed of secrets
 

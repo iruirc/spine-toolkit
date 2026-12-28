@@ -326,10 +326,10 @@ and with the suffix `auq_stage_recovery_recommended_suffix`, appends `':(exclude
 `X` for each path and leaves the files on disk, so git keeps the older version of a changed one; `task_docs_foreign_option_remove` runs `rm -f` on
 them, then `hide` and `foreign` again: it deletes only the files of the `foreign path=` lines, save a
 path in double quotes and one that ends in `/`, and it is not offered when no line names a file it may delete, since deleting a committed file would take its older version out of the
-commit too; `task_docs_foreign_option_commit_all` commits with `X` as it was.
+commit too; `task_docs_foreign_option_commit_all` leaves `X` as it was.
 They run again because a deleted `.gitignore` may have held the names `hide` wrote, and `hide` takes the same
 arguments as the first time. Exit 2 of either stops the commit, as it does the first time. When this `foreign`
-exits 0, go on to the commit; when it exits 1, report its lines as above and ask again. With a `foreign blocked`
+exits 0, go on to the size check below; when it exits 1, report its lines as above and ask again. With a `foreign blocked`
 line or a path in double quotes in the list, `task_docs_foreign_option_exclude` makes no commit, since it cannot
 leave that file out: report each `foreign blocked` line with key `task_docs_blocked_spelling` (`{path}`,
 `{reason}`, the text of key `local_reason_<reason>`) and each other path in double quotes with key
@@ -337,14 +337,74 @@ leave that file out: report each `foreign blocked` line with key `task_docs_bloc
 
 In `auto` there is no question and none of the messages above. When there is no `foreign blocked` line and no path is in double quotes, append
 `':(exclude,literal)<path>'` to `X` for each path, one that ends in `/` included, leave the files on disk and
-go on to the commit; **What stayed on disk only.** names them in the final report. When there is a
+go on to the size check below; **What stayed on disk only.** names them in the final report. When there is a
 `foreign blocked` line or at least one path is in double quotes, make no commit: report each of them with the
 keys the option above uses, and exclude nothing and remove nothing, the other paths included.
 
 In both modes, exit 2 of `foreign` stops the commit and is announced as is. A path in double quotes is one
 whose name holds a control character, quoted as git quotes it: it is shown, never removed and never excluded, and `foreign` reports it again
 until someone renames it. A path that ends in `/` is a folder holding a repository of its own: it is
-excluded like any path, but never removed — it may hold work pushed nowhere. When
+excluded like any path, but never removed — it may hold work pushed nowhere.
+
+Then check the size: what is once committed stays in the history for good. When anything above, `foreign`
+included, left the run without a commit, `plan` is not run. Otherwise run `<core root>/scripts/task-size.sh plan <task dir>`, with
+`--exclude <path>` for each path already excluded in `X`. When `sources["task_size.git"]` in the
+`resolve-settings.sh json` output of Resolution is `run`, add `--set task_size.git=<value>`, `<value>` being
+`task_size.git` of the same output; `plan` takes no other key. It reads the limit of the task and of every step
+itself, and prints a line `over root=<folder> history=<bytes> add=<bytes> limit=<bytes> left=<bytes>` for each folder
+over its limit, followed by its picked files, `pick bytes=<n> linked=<yes|no> tracked=<yes|no> path=<path>`, the path
+being everything after ` path=`. `tracked=yes` means that git holds an older version of the file.
+
+- Exit 0: go on to the commit. An `over` line without a `pick` needs no question, since there is nothing to leave
+  out; **The task's size.** below tells it.
+- Exit 1: files are picked. What follows depends on `mode`, as above.
+- Exit 2 of `plan` does not stop the commit: go on to it with `X` as it is, and report `task_size_failed`
+  (`{reason}`, what it printed on stderr) in the final report.
+
+What `plan` printed on stderr at exit 0 or 1 is passed on to the owner as is.
+
+To keep picked files on this disk only, run
+`<core root>/scripts/task-size.sh hold <task dir> <path>…` with the `tracked=no` ones, all in one call, and not at
+all when there are none: it writes them into the task's `.gitignore`, so the next run does not pick them again. Then,
+for every kept file, `tracked=yes` or `tracked=no`, run `git -C <task dir> check-ignore -q -- './<path>'`. At exit 0
+git ignores the file and nothing more is needed: leave it out of `X`, since `git add` fails on an exclude that names
+an ignored file. At any other exit append `':(exclude,literal)<path>'` to `X`: git holds the file, or `hold` failed, or
+a rule of the owner's in a deeper `.gitignore` shows git what `hold` wrote down. Exit 2 of `hold` does not stop the
+commit: `X` keeps the files out of it, and the final report says why with key `task_size_failed` (`{reason}`, its
+stderr).
+
+In `auto` nothing is asked and nothing is shown: keep every picked file and go on to the commit.
+
+In `manual` nothing is committed before the answer. For each `over` line, one without a `pick` included, show key
+`task_size_over` (`{root}`, `{git}` from `history`, `{add}`, `{limit}`), then a line with key `task_size_pick`
+(`{path}`, `{size}` from `bytes`, `{linked}`: the text of key `task_size_pick_linked` at `linked=yes`, nothing at
+`linked=no`) for each `pick` below it. `{root}` is the printed folder, and for `root=.` the name of the task's folder.
+Every size is given as KB under one MB and as MB from there, 1 MB being 1 000 000 bytes. Then AUQ with key
+`task_size_prompt`, one question for the whole task, an epic and its steps together:
+
+- `task_size_option_hold`, first and with the suffix `auq_stage_recovery_recommended_suffix`: keep every picked file,
+  then go on to the commit.
+- `task_size_option_remove` (`{files}`, the number of `tracked=no` files, and `{linked}`, how many of those are
+  `linked=yes`): append `':(exclude,literal)<path>'` to `X` for each `tracked=yes` file, which is not deleted, run
+  `rm -f -- '<task dir>/<path>'` for each `tracked=no` one, then run only `plan` again, with the same `--set` and an
+  `--exclude` for each path now in `X`; `foreign` would repeat a question already answered. Read its exit code as
+  above. This option is left out when every picked file is `tracked=yes`.
+- `task_size_option_commit`: go on to the commit with `X` as it is. Write that choice down nowhere: a committed file
+  is in the history and is not picked again.
+
+The owner may answer in his own words. Take the first of these that fits:
+
+1. He asks to count again, having compressed the files, say: act on no file, set `X` back to
+   `-- . ':(exclude,glob)**/Run.json'` and begin again from `hide`, `foreign` and its question included.
+2. His text settles no file, a question of his for one: answer it and ask the same question again.
+3. It names a way for some files or for all. A file his text does not name is kept, and so is one whose way is not
+   clear from it. Files to keep are kept as above, and files to commit are not excluded. Before a deletion say which
+   files will be deleted, each by its path, then delete them without another question; a `tracked=yes` one is never
+   deleted, it is appended to `X` instead. After a deletion run `plan` again as `task_size_option_remove` does; a file
+   he already said to commit needs no new answer, so when it picks no other file, go on to the commit, and otherwise
+   ask about the others only. Without a deletion go on to the commit.
+
+Then the commit itself. When
 `<tasks_root>/_calibration` exists, `git -C <task dir> rev-parse --show-toplevel` prints what
 `git -C <tasks_root>/_calibration rev-parse --show-toplevel` prints, and
 `git -C <task dir> check-ignore -q <tasks_root>/_calibration` does not match, append that folder's
@@ -361,12 +421,13 @@ after `->`. When `D`'s toplevel equals the task folder's, append to `X` the abso
 file. When it differs, and the list is not empty, announce `info_directions_uncommitted` (`{paths}`, those
 files) and commit nothing there. When `D` is in no git repository, announce it with `{paths}` = `D`. An
 empty list announces nothing. An epic's commit holds its step
-folders: its `reset`, `task-moved.sh`, `hide` and `foreign` run on the epic's folder, which covers the steps, and never
-once per step.
+folders: its `reset`, `task-moved.sh`, `hide`, `foreign`, `plan` and `hold` run on the epic's folder, which covers the
+steps, and never once per step.
 
 **The task's evidence drafts.** Once the task is finished and its documents are in git, the orchestrator
 removes the drafts from the task's evidence folders: every file in `raw/` and, outside `raw/`, a log that is no
-scrubbed excerpt and a screenshot not kept with `keep-image`, each only when git ignores it. Every other file
+scrubbed excerpt and a screenshot not kept with `keep-image`, each only when git ignores it and
+`task-size.sh hold` did not write it down. Every other file
 stays, whether git holds it or not, since the documents may cite it; the one exception is
 an ignored `.gitignore`, which goes once nothing is left beside or below it. The command deletes for good, so go through the
 steps in this order; a step that says stop ends these steps with no `clean`, and nothing is reported unless
@@ -427,19 +488,52 @@ after the lines about `clean`, give one line for each:
 | `local files=<n> by=<rule>` | `task_local_rule` (`{files}`, `{rule}`) |
 | `local path=<path> by=uncommitted reason=<reason>` | `task_local_uncommitted` (`{path}`, `{reason}`) |
 | `local path=<path> by=changed reason=<reason>` | `task_local_changed` (`{path}`, `{reason}`) |
+| `local path=<path> by=size` | `task_size_held` (`{path}`) |
 | `local path=<path> by=<rule>` | `task_local_path` (`{path}`, `{rule}`) |
 
 A path and a rule may hold spaces and `=`, so do not split a line at spaces. A line that begins with
 `local path=` and ends in ` by=uncommitted reason=<reason>`, where `<reason>` is one word, takes
 `task_local_uncommitted`, and one that ends in ` by=changed reason=<reason>` takes `task_local_changed`:
 ` reason=` is the last field of both, and the path is everything between `local path=` and
-that ending. In every other line the first ` by=` separates the count or the path from the cause, and `{rule}`
-is everything after it. A path or a rule in double quotes is shown as printed, quotes included. `{reason}` is the text of key `local_reason_<reason>`:
+that ending. One that ends in ` by=size` takes `task_size_held`, its path read the same way. In every
+other line the first ` by=` separates the count or the path from the cause, and `{rule}` is everything after it. A path or a rule in double quotes is shown as printed, quotes included. `{reason}` is the text of key `local_reason_<reason>`:
 `local_reason_unmarked`, `local_reason_secret`, `local_reason_unlisted`, `local_reason_changed` or
 `local_reason_other`.
 
-When it printed nothing, say nothing. Exit 2 is reported with what it printed on stderr, as is, and stops
+Two kinds of file the size check of this run left out need more than the table. A `by=uncommitted` line whose path is
+one of them, `hold` having failed or a deeper `.gitignore` showing it to git, takes `task_size_held` instead: the
+size, not `{reason}`, kept it out. For each `tracked=yes` file left out, add a line with key
+`task_size_held_changed` (`{path}`), whatever `local` printed.
+
+When it printed nothing, give no line of the table. Exit 2 is reported with what it printed on stderr, as is, and stops
 nothing: the run goes on.
+
+**The task's size.** The final report says in every run that came to the documents commit how much the task takes,
+whatever became of that commit: at `keep`, for a folder outside git or ignored, and when the commit was stopped or
+failed too. A run that never came to it, as the paragraph above says, does not say the size. Run
+`<core root>/scripts/task-size.sh report <task dir>` after `clean` and `local`, or where they would have run when one
+or both did not, so that drafts already removed are not counted. For each key of `task_size`, `git` and `disk`, whose
+`sources["task_size.<key>"]` in the output of Resolution is `run`, add `--set task_size.<key>=<value>`, as for `plan`.
+For an epic, run it in one call on the epic's folder: it measures each step on its own.
+
+After the lines of the two paragraphs above, give in the final report, in the order printed:
+
+| Printed line | Key |
+|---|---|
+| `size disk=<bytes> git=<bytes>` | `task_size_line` (`{disk}`, `{git}`), in every report, over a limit or not |
+| `size disk=<bytes> git=none` | `task_size_line_no_git` (`{disk}`) |
+| `git-over root=<folder> git=<bytes> limit=<bytes>` | `task_size_git_over` (`{root}`, `{git}`, `{limit}`) |
+| `disk-over root=<folder> disk=<bytes> limit=<bytes>` | `task_size_disk_over` (`{root}`, `{disk}`, `{limit}`) |
+| `big bytes=<n> git=<yes\|no> linked=<yes\|no> path=<path>` | `task_size_big` (`{path}`, `{size}`) |
+| `free files=<n> bytes=<n>` and the `free path=<path>` lines after it | one `task_size_free` (`{files}`, `{size}`, `{paths}`) |
+
+`{paths}` is the printed paths, each in backticks, joined with `, `, and `, …` after the last when `{files}` is more
+than their number. `{root}`, the sizes and a path are written as in the question above, and a path in double quotes as
+printed. The report only names files: delete none of them.
+
+What it printed on stderr at exit 0 is passed on as is, unless `plan` said the same in this run. Exit 2 stops nothing:
+give the lines it did print, by the table, then `task_size_failed` (`{reason}`, its stderr). A
+`task_size_failed` of `plan` or `hold` stands here too, and the same reason is told once.
 
 ## Routing
 

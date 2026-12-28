@@ -1023,6 +1023,88 @@ section() {
   done
 }
 
+@test "the size check stands between the foreign check and the documents commit" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  last=0
+  for t in 'evidence.sh hide <task dir>' 'stage-leftovers.sh foreign <task dir>' 'task-size.sh plan <task dir>' 'git -C <task dir> add -A X'; do
+    at="$(grep -bo -F -- "$t" <<<"$docs" | head -1 | cut -d: -f1)"
+    [ -n "$at" ] && [ "$at" -gt "$last" ] || { echo "out of order or missing: $t at '$at' after $last"; return 1; }
+    last="$at"
+  done
+  # An answer to the foreign check leads to the size check, never past it.
+  ! grep -qF 'go on to the commit;' <<<"$docs" || { echo "the foreign check still goes straight to the commit"; return 1; }
+  for t in 'left the run without a commit, `plan` is not run' '`--exclude <path>` for each path already excluded in `X`' \
+           '`sources["task_size.git"]`' '`--set task_size.git=<value>`' 'Exit 2 of `plan` does not stop the commit'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+}
+
+@test "the size check keeps big files on disk in auto and asks once in manual" {
+  docs="$(awk '/^\*\*The task.s documents\.\*\*/{f=1} /^\*\*The task.s evidence drafts\.\*\*/{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in '`<core root>/scripts/task-size.sh hold <task dir> <path>…` with the `tracked=no` ones' \
+           'for every kept file, `tracked=yes` or `tracked=no`, run `git -C <task dir> check-ignore -q -- '"'./<path>'"'`' \
+           'leave it out of `X`, since `git add` fails on an exclude that names an ignored file' \
+           "At any other exit append \`':(exclude,literal)<path>'\` to \`X\`" \
+           'In `auto` nothing is asked and nothing is shown: keep every picked file' \
+           'In `manual` nothing is committed before the answer' 'one question for the whole task, an epic and its steps together' \
+           '`task_size_option_hold`, first and with the suffix `auq_stage_recovery_recommended_suffix`' \
+           'left out when every picked file is `tracked=yes`' 'then run only `plan` again' \
+           'begin again from `hide`' 'A file his text does not name is kept' 'say which files will be deleted' \
+           'a `tracked=yes` one is never deleted' 'Write that choice down nowhere' 'Exit 2 of `hold` does not stop the commit'; do
+    grep -qF -- "$t" <<<"$docs" || { echo "the documents paragraph does not say: $t"; return 1; }
+  done
+}
+
+@test "a file kept for its size is named in the disk-only report" {
+  loc="$(awk '/^\*\*What stayed on disk only\.\*\*/{f=1} /^\*\*The task.s size\.\*\*/{exit} f&&/^## /{exit} f' "$SKILL")"
+  size="$(grep -nxF '| `local path=<path> by=size` | `task_size_held` (`{path}`) |' <<<"$loc" | cut -d: -f1)"
+  rule="$(grep -nF '| `local path=<path> by=<rule>` |' <<<"$loc" | cut -d: -f1)"
+  [ -n "$size" ] && [ "$size" -lt "$rule" ] || { echo "$loc"; return 1; }
+  grep -qF '`task_size_held_changed` (`{path}`)' <<<"$loc" || { echo "a changed file left out for its size is not reported"; return 1; }
+}
+
+@test "the size report runs after clean, whatever became of the commit" {
+  tail="$(awk '/^\*\*The task.s evidence drafts\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  clean="$(grep -bo -F 'evidence.sh clean <task dir>' <<<"$tail" | head -1 | cut -d: -f1)"
+  report="$(grep -bo -F 'task-size.sh report <task dir>' <<<"$tail" | head -1 | cut -d: -f1)"
+  [ -n "$clean" ] && [ -n "$report" ] && [ "$clean" -lt "$report" ] || { echo "clean at $clean, report at $report"; return 1; }
+  size="$(awk '/^\*\*The task.s size\.\*\*/{f=1} f&&/^## /{exit} f' "$SKILL" | tr '\n' ' ' | tr -s ' ')"
+  for t in 'every run that came to the documents commit' 'at `keep`' 'outside git or ignored' 'when the commit was stopped or failed' \
+           '`--set task_size.<key>=<value>`' 'Exit 2 stops nothing' '`task_size_failed`'; do
+    grep -qF -- "$t" <<<"$size" || { echo "the size paragraph does not say: $t"; return 1; }
+  done
+}
+
+@test "every size key is in both locales with its placeholders and is named in the skill" {
+  while read -r key holes; do
+    grep -qF "\`$key\`" "$SKILL" || { echo "the skill does not name $key"; return 1; }
+    for l in en ru; do
+      text="$(grep -A1 -x "## $key" "$ROOT/skills/orchestrator/locales/$l.md" | tail -n +2)"
+      [ -n "$text" ] || { echo "$l.md has no $key"; return 1; }
+      got="$(grep -oE '\{[a-z]+\}' <<<"$text" | sort -u | tr '\n' ' ')"
+      want="$(tr ' ' '\n' <<<"$holes" | grep . | sort -u | tr '\n' ' ')"
+      [ "$got" = "$want" ] || { echo "$l $key: placeholders '$got', not '$want'"; return 1; }
+    done
+  done <<'KEYS'
+task_size_over {root} {git} {add} {limit}
+task_size_pick {path} {size} {linked}
+task_size_pick_linked
+task_size_prompt
+task_size_option_hold
+task_size_option_remove {files} {linked}
+task_size_option_commit
+task_size_held {path}
+task_size_held_changed {path}
+task_size_line {disk} {git}
+task_size_line_no_git {disk}
+task_size_git_over {root} {git} {limit}
+task_size_disk_over {root} {disk} {limit}
+task_size_big {path} {size}
+task_size_free {files} {size} {paths}
+task_size_failed {reason}
+KEYS
+}
+
 @test "every task-docs foreign key exists in both locales" {
   for key in task_docs_foreign_file task_docs_foreign_prompt task_docs_foreign_option_exclude \
              task_docs_foreign_option_remove task_docs_foreign_option_commit_all; do
