@@ -1479,3 +1479,19 @@ local path=validation-evidence/t/raw/app.log by=size" ] || { echo "$output"; ret
   size_block "$TASK" closed '/validation-evidence/t/*.png' '!/validation-evidence/t/b.png'; commit_task
   "$EV" clean "$TASK"; [ -f "$OUT/a.png" ] && [ ! -e "$OUT/b.png" ]
 }
+
+@test "clean removes nothing and exits 2 when git does not say where the size limit's block lies, and local still answers" {
+  local e="$TASK/1.step/phase-evidence" real; real="$(command -v git)"
+  mkdir -p "$e" "$BATS_TEST_TMPDIR/bin"; : >"$e/a.png"; : >"$e/b.png"; printf '*.png\n' >"$PROJ/.gitignore"
+  size_block "$TASK/1.step" closed '/phase-evidence/a*.png'; commit_task
+  # Fails the one question about the step's place in the work tree; every other call is git's own.
+  printf '#!/bin/sh\ncase "$*" in *"/1.step rev-parse --is-inside-work-tree"*) exit 128 ;; esac\nexec "%s" "$@"\n' "$real" >"$BATS_TEST_TMPDIR/bin/git"
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run --separate-stderr "$EV" clean "$TASK"
+  [ "$status" -eq 2 ] && [ -f "$e/a.png" ] && [ -f "$e/b.png" ] && [[ "$stderr" == "evidence: clean: "*1.step* ]] || { echo "$status $output $stderr"; ls "$e"; return 1; }
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "local evidence files=1 by=.gitignore:1:*.png
+local evidence files=1 by=Tasks/ACTIVE/042/1.step/.gitignore:2:/phase-evidence/a*.png" ] || { echo "$status $output"; return 1; }
+  run "$EV" clean "$TASK"
+  [ "$status" -eq 0 ] && [ -f "$e/a.png" ] && [ ! -e "$e/b.png" ]
+}

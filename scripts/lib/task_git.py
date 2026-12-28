@@ -184,8 +184,12 @@ def held_paths(root):
     the owner may have put a pattern there, and a line of another file may be the one git goes by."""
     lines = size_lines(ignore_text(os.path.join(root, ".gitignore")))
     found = {n for n in map(line_name, lines) if n}
-    repo = work_tree(root) if lines else None
-    patterns = [p for p in (from_top(repo[1], l) for l in lines) if p] if repo else []
+    patterns = []
+    if lines:
+        repo = work_tree(root)
+        if repo is None:
+            raise OSError("git does not say where %s lies in a work tree" % root)
+        patterns = [p for p in (from_top(repo[1], l) for l in lines) if p]
     for how in ([], ["--directory"]) if patterns else ():
         run = git("-C", root, "ls-files", "--others", "--ignored", "-z", *how, *("--exclude=" + p for p in patterns))
         if run.returncode != 0:
@@ -196,8 +200,8 @@ def held_paths(root):
 
 def held(task, rel):
     """True when the size limit keeps rel, a path from task, on this disk: the block in the .gitignore of the task
-    folder that owns it, or of one above that up to task, hides it. A .gitignore that is there and cannot be read
-    raises OSError: it may hide the file."""
+    folder that owns it, or of one above that up to task, hides it. A .gitignore that is there and cannot be read,
+    or a block that git gives no answer about, outside git too, raises OSError: it may hide the file."""
     parts = rel.split("/")
     steps = len(parts) - len(step_parts(rel))
     return any(spelled("/".join(parts[n:])) in held_paths(os.path.join(task, *parts[:n])) for n in range(steps + 1))

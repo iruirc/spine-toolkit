@@ -1059,8 +1059,8 @@ def by_setting(top, prefix, rule):
 
 
 def held_here(task, entry):
-    """held, for a list that only names files: a .gitignore that cannot be read hides nothing from git, and git has
-    said on stderr that it could not read it."""
+    """held, for a list that only names files: without an answer the file is listed under the rule git gives. A
+    .gitignore that cannot be read hides nothing from git, and git has said on stderr that it could not read it."""
     try:
         return held(task, entry)
     except OSError:
