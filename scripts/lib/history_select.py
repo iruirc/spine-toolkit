@@ -240,14 +240,27 @@ def named_folder(repo, task):
 
 
 def skipped_paths(repo, skip):
-    """The paths of the history that the values of --skip name. With a `/` a value is a file or a folder, from top;
-    without one it is a task, by its folder's name or the id that begins it. One that names none raises Failed."""
+    """The paths of the history that the values of --skip name. With a `/` a value is a file or a folder, from top,
+    and one that is or lies in a task folder is meant under every folder that task has lain in; without one it is a
+    task, by its folder's name or the id that begins it. One that names none raises Failed."""
     paths = {path for _commit, _blob, path in repo.history.entries}
+    then = task_folders(repo, paths)
     found = set()
+
+    def in_task(path):
+        """(the name of path's task folder, path from it), or None for a path in no task folder."""
+        folder = task_of(path, then)
+        return (os.path.basename(folder), nfc(path)[len(folder) + 1:]) if folder else None
+
     for value in skip:
         if "/" in value:
             name = nfc(os.path.normpath(value))
-            hit = {p for p in paths if nfc(p) == name or nfc(p).startswith(name + "/")}
+            hit = {p for p in paths if (nfc(p) + "/").startswith(name + "/")}
+            # With a name below it the task folder itself is found too; the slash that is left then ends the path.
+            task, below = in_task(name + "/") or (None, "")
+            if task:
+                hit |= {p for p, (t, rel) in ((p, in_task(p) or (None, "")) for p in paths)
+                        if t == task and (rel + "/").startswith(below)}
         else:
             name = nfc(value)
             hit = {p for p in paths if name and any(c == name or c.startswith(name + "-") for c in nfc(p).split("/"))}
@@ -277,10 +290,12 @@ def kept_reason(version, chosen, folders, skipped):
 
 def outside_docs(repo, wanted):
     """{path: the documents of the repository that name it by its task folder} for wanted, {task folder: its files, from
-    top}: the folder's name, a `/`, and the file's name with no whitespace and no `)` between them."""
+    top}: the folder's name, a `/`, and either the file's path from that folder, whatever is in it, or the file's name
+    with no whitespace and no `)` before it."""
     files = collections.defaultdict(list)
     for folder, paths in wanted.items():
-        files[spelled(os.path.basename(folder))] += [(spelled(os.path.basename(p)), p) for p in paths]
+        files[spelled(os.path.basename(folder))] += [
+            (spelled(os.path.basename(p)), spelled(nfc(p)[len(folder) + 1:]), p) for p in paths]
     found = collections.defaultdict(set)
     if not files:
         return found
@@ -289,8 +304,8 @@ def outside_docs(repo, wanted):
     for doc, content in repo.documents:
         text = readings(content.decode("utf-8", "surrogateescape"))
         for folder, start, end in {(m.group(1), m.start(2), m.end(2)) for m in names.finditer(text)}:
-            for name, path in files[folder]:
-                if text.find(name, start, end + len(name)) != -1:
+            for name, rel, path in files[folder]:
+                if text.find(name, start, end + len(name)) != -1 or text.startswith(rel, start):
                     found[path].add(nfc(doc))
     return found
 
@@ -312,8 +327,9 @@ def documents_of(repo, paths, folders):
 
 
 def group(repo, versions, tasks, skip):
-    """versions, of read_versions, as Groups. A version is passed over when no path of it is pickable, or a path at HEAD
-    is not. Files of the tasks in DONE/, and of tasks, the ids the owner named, may go; skip is what --skip gave."""
+    """versions, of read_versions, as Groups. A version is passed over unless every path it has had is pickable:
+    what a document once held stays, though it had another name before. Files of the tasks in DONE/, and of tasks, the
+    ids the owner named, may go; skip is what --skip gave."""
     folders = head_tasks(repo)
     done = os.path.join(repo.tasks, "DONE")
     chosen = {f for f in folders if os.path.dirname(f) == done} | {named_folder(repo, t) for t in tasks}
@@ -322,7 +338,7 @@ def group(repo, versions, tasks, skip):
     skipped = skipped_paths(repo, skip)
     groups, stays_on_disk = Groups(), []
     for version in sorted(versions.values(), key=lambda v: (-v.size, v.last, v.id)):
-        if not any(map(pickable, version.paths)) or not all(map(pickable, version.current)):
+        if not all(map(pickable, version.paths)):
             continue
         reason = kept_reason(version, chosen, folders, skipped)
         if reason:

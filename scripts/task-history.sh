@@ -5,12 +5,12 @@
 #
 # Usage: scripts/task-history.sh report [--task <id>]… [--skip <path or task>]… [--list]
 #          Reads only. Says what the task repository of the project in the current folder could lose. A version is one
-#          content of a file, whatever paths it has lain under; a big one takes 100 000 bytes or more in git, and is not
-#          a .md file, kept.txt or .gitignore. Every version is in one group:
+#          content of a file, whatever paths it has lain under; a big one takes 100 000 bytes or more in git, and never
+#          was a .md file, kept.txt or .gitignore. Every version is in one group:
 #          gone      at the tip of no branch, whatever task it was of: after a cleanup only the backup holds it.
 #          linked    files of the chosen tasks that a document names: one of the task, its epic or a step as `linked`
-#                    of task-size.sh, any other .md file at HEAD by the task folder's name, a `/` and the file's name
-#                    with no whitespace and no `)` between them.
+#                    of task-size.sh, any other .md file at HEAD by the task folder's name, a `/` and the file's path
+#                    from there, or its name with no whitespace and no `)` before it.
 #          unlinked  the other files of the chosen tasks.
 #          kept      what stays in git, and why: `skipped`; `other-task`, a task not chosen has it at HEAD;
 #                    `outside-tasks`, a path at HEAD in no task folder; `other-branch`, the tip of another branch has it
@@ -19,7 +19,9 @@
 #          Chosen are the tasks directly in DONE/, their steps too, and each --task, an id as task-dir.sh takes it.
 #          --skip keeps files in git, gone ones too: with a `/` a file or a folder, its path from the top of the task
 #          repository; without one a task, by the name of its folder or the id before its first `-`. It counts for
-#          every path a version has had; a value that names nothing in the history is an error.
+#          every path a version has had. A path that is a task folder or lies in one counts under every status folder
+#          the task has been in: `--skip tasks/DONE/041-a` also keeps a gone version of tasks/ACTIVE/041-a/old.png. A
+#          value that names nothing in the history is an error.
 #          Prints, in this order:
 #          `size git=<bytes>`: the .git folder.
 #          `group name=<gone|linked|unlinked|kept> versions=<n> bytes=<bytes>`: the four, sizes as git stores them.
@@ -88,7 +90,7 @@ try:
     import history_select as history
     from task_git import quoted
 except Exception as e:
-    stop(2, "scripts/lib/history_history.py cannot be loaded: %s: %s" % (type(e).__name__, e))
+    stop(2, "scripts/lib/history_select.py cannot be loaded: %s: %s" % (type(e).__name__, e))
 
 
 def options(args, valued, flags):

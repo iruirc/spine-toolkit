@@ -69,6 +69,12 @@ move() { mv "$WORK/tasks/$1" "$WORK/tasks/$2"; }
   report; lacks '^file '
 }
 
+@test "a file that was a document under one of its names is in no group" {
+  task DONE/041-a; blob DONE/041-a/log.txt 300000; save one
+  mv "$WORK/tasks/DONE/041-a/log.txt" "$WORK/tasks/DONE/041-a/log.md"; save two; printf 'x\n' >"$WORK/tasks/DONE/041-a/log.md"; save three
+  report; lacks '^file '
+}
+
 @test "a file outside every task folder is kept, one in DONE too" {
   blob DONE/x.png 300000; blob ../notes/y.png 200000; mkdir "$WORK/notes/Old"; printf 'x\n' >"$WORK/notes/Old/Task.md"
   blob ../notes/Old/z.png 150000; save one
@@ -99,6 +105,17 @@ move() { mv "$WORK/tasks/$1" "$WORK/tasks/$2"; }
     'file group=unlinked bytes=30[0-9]{4} path=tasks/DONE/041-a/shots/z.png'
 }
 
+@test "a file another document names through a folder with a space or a bracket is linked" {
+  task DONE/041-a; mkdir -p "$WORK/docs/a"
+  blob "DONE/041-a/my shots/x y.png" 300000; blob "DONE/041-a/my shots/z.png" 300000; blob "DONE/041-a/shots (1)/w.png" 300000
+  blob "DONE/041-a/my shots/n.png" 300000
+  printf '%s\n' '![](../../DONE/041-a/my%20shots/x%20y.png)' '![](<../../DONE/041-a/my shots/z.png>)' \
+    '![](<../../DONE/041-a/shots (1)/w.png>)' >"$WORK/docs/a/all.md"; save one
+  report
+  has 'doc of=tasks/DONE/041-a/my shots/x y.png path=docs/a/all.md' 'doc of=tasks/DONE/041-a/my shots/z.png path=docs/a/all.md' \
+    'doc of=tasks/DONE/041-a/shots \(1\)/w.png path=docs/a/all.md' 'file group=unlinked bytes=30[0-9]{4} path=tasks/DONE/041-a/my shots/n.png'
+}
+
 @test "a file of an epic's step is linked by a document of the epic" {
   task DONE/052-e; task DONE/052-e/1.step; blob DONE/052-e/1.step/x.png 300000
   printf 'see 1.step/x.png\n' >"$WORK/tasks/DONE/052-e/Done.md"; save one
@@ -118,6 +135,16 @@ move() { mv "$WORK/tasks/$1" "$WORK/tasks/$2"; }
   for value in nope 04 tasks/DONE/041 ''; do
     report --skip "$value"
     [ "$status" -eq 2 ] && ! grep -q '^file ' <<<"$output" || { echo "$value: $status $output"; return 1; }
+  done
+}
+
+@test "--skip with the path of a task keeps what the task had under another status, and no other task" {
+  task ACTIVE/041-a; blob ACTIVE/041-a/old.png 200000; task ACTIVE/042-b; blob ACTIVE/042-b/old.png 300000; save one
+  rm "$WORK/tasks/ACTIVE/041-a/old.png" "$WORK/tasks/ACTIVE/042-b/old.png"; save two; move ACTIVE/041-a DONE/; save three
+  for value in tasks/DONE/041-a tasks/DONE/041-a/old.png; do
+    report --skip "$value"
+    has 'file group=kept bytes=20[0-9]{4} why=skipped path=tasks/ACTIVE/041-a/old.png' \
+      'file group=gone bytes=30[0-9]{4} path=tasks/ACTIVE/042-b/old.png'
   done
 }
 
@@ -199,4 +226,10 @@ move() { mv "$WORK/tasks/$1" "$WORK/tasks/$2"; }
   done
   rm -rf "$WORK/.git"; report
   [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
+}
+
+@test "a module that cannot be loaded is named" {
+  mkdir -p "$BATS_TEST_TMPDIR/s/lib"; cp "$HIST" "$BATS_TEST_TMPDIR/s/"
+  run "$BATS_TEST_TMPDIR/s/task-history.sh" report
+  [ "$status" -eq 2 ] && [[ "$output" == *"scripts/lib/history_select.py cannot be loaded"* ]] || { echo "$status $output"; return 1; }
 }
