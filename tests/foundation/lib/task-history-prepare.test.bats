@@ -566,7 +566,23 @@ s = json.load(open(sys.argv[1])); exec(sys.argv[3]); json.dump(s, open(sys.argv[
   real
   builds; printf 'mine\n' >"$MADE/notes.txt"; : >"$MADE/.DS_Store"; local there; there="$(find "$MADE" | sort)"
   drop "$MADE" 2; says 'notes\.txt'; [ "$there" = "$(find "$MADE" | sort)" ]
-  rm "$MADE/notes.txt"; : >"$MADE/state.tmp"; drop "$MADE" 0; [ ! -e "$MADE" ]
+  rm "$MADE/notes.txt"
+  # A folder under a name prepare gives to a file is not of prepare.
+  for name in commit-map.tsv removed.tsv state.tmp .DS_Store; do
+    [ ! -e "$MADE/$name" ] || mv "$MADE/$name" "$BATS_TEST_TMPDIR/aside"
+    mkdir "$MADE/$name"; printf 'mine\n' >"$MADE/$name/note"; there="$(find "$MADE" | sort)"
+    drop "$MADE" 2; says "$name"; [ "$there" = "$(find "$MADE" | sort)" ]
+    rm -r "$MADE/$name"; [ ! -e "$BATS_TEST_TMPDIR/aside" ] || mv "$BATS_TEST_TMPDIR/aside" "$MADE/$name"
+  done
+  : >"$MADE/state.tmp"; drop "$MADE" 0; [ ! -e "$MADE" ]
+}
+
+@test "discard: the folder above may be spelled otherwise in the state, as long as it is the same one" {
+  real
+  mkdir "$BATS_TEST_TMPDIR/Above"; [ -d "$BATS_TEST_TMPDIR/above" ] || skip "this disk tells upper and lower case apart"
+  mv "$PROJ" "$WORK" "$BATS_TEST_TMPDIR/Above/"; PROJ="$BATS_TEST_TMPDIR/Above/Proj"; WORK="$BATS_TEST_TMPDIR/Above/Work"
+  builds; sed 's:/Above/Work":/above/Work":' "$MADE/state" >"$BATS_TEST_TMPDIR/state"; cp "$BATS_TEST_TMPDIR/state" "$MADE/state"
+  grep -q '/above/Work"' "$MADE/state"; drop "$MADE" 0; [ ! -e "$MADE" ]
 }
 
 @test "prepare: an annotated tag with no tagger is named before the backup is made, one behind another tag too" {

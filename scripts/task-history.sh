@@ -82,10 +82,19 @@
 #          --sessions-closed says that nobody is, and leaves out these lines and no other.
 #          All but `space` is looked at again when the backup is made; a commit made meanwhile is a refusal too.
 #        scripts/task-history.sh apply <work folder>
-#          Not available yet. Moves the rewritten history into the task repository, and hides the files that left git, so
-#          that they stay on this disk. After exit 3 run it again: it goes on where it stopped.
+#          Moves the rewritten history into the task repository: all branches and tags in one transaction, and the
+#          index with them. The files on the disk stay as they are, and task-size.sh hold hides those that left git, so
+#          that no commit takes them again; one that is gone from the disk is named on stderr. May be run from any
+#          folder. While it moves the history it holds index.lock, so nobody can commit.
+#          Refuses, exit 1, when anything changed since prepare: a branch, a tag or another ref, HEAD, or one of the
+#          `refuse` lines of prepare, all but no-filter-repo, space and nothing; also when a hook of the repository
+#          turns the transaction down, or another apply or discard is at work with the folder.
+#          Once the history has moved, whatever stops it is exit 3, with the line `step name=<step>` and the reason on
+#          stderr. Run it again then: it goes on where it stopped. So it does after it was killed. If that was while
+#          the history moved, index.lock stays and git refuses to commit: do not delete it, apply knows its own.
 #        scripts/task-history.sh discard <work folder>
-#          Deletes a work folder of prepare, the backup too. Once apply has begun it refuses, exit 1. Nothing is deleted
+#          Deletes a work folder of prepare, the backup too, and what an apply that was cut off early left in the task
+#          repository. Once apply has begun to move the history it refuses, exit 1. Nothing is deleted
 #          and it is exit 2 when the folder was moved or renamed, its state is not whole, or it holds anything else than
 #          the above; a .DS_Store goes with it.
 # No subcommand uses the network or pushes.
@@ -129,6 +138,7 @@ def usage(msg):
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
 try:
+    import history_apply as applying
     import history_prepare as preparing
     import history_select as history
     from task_git import quoted
@@ -246,6 +256,19 @@ def prepare(args):
     return 0
 
 
+def apply(args):
+    if len(args) != 1 or args[0].startswith("-"):
+        usage("apply needs one work folder")
+    try:
+        code = applying.apply(args[0])
+        if code == 3:
+            os._exit(3)  # all is printed; a reader that went away must not make it another code
+        return code
+    except preparing.InTheWay as e:
+        print_refusals(e.found)
+        return 1
+
+
 def discard(args):
     if len(args) != 1 or args[0].startswith("-"):
         usage("discard needs one work folder")
@@ -253,11 +276,7 @@ def discard(args):
     return 0
 
 
-def not_yet(args):
-    stop(2, "%s is not available yet" % cmd)
-
-
-COMMANDS = {"report": report, "prepare": prepare, "apply": not_yet, "discard": discard}
+COMMANDS = {"report": report, "prepare": prepare, "apply": apply, "discard": discard}
 cmd = ARGS[0] if ARGS else ""
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd if cmd else "a subcommand is needed")

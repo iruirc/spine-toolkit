@@ -1,8 +1,9 @@
 """What stops `task-history.sh` from rewriting a task repository, who has worked in it lately, and the work folder: the
-backup, the rewritten copy and its check. Nothing here writes into the repository or takes a lock in it. Standard library
-only."""
+backup, the rewritten copy and its check. Nothing here writes into the repository or takes a lock in it, but for
+drop_transfer, which deletes there what apply had made for itself. Standard library only."""
 import bisect
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -30,7 +31,13 @@ OPERATION_REFS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 QUIET = ("-c", "core.fsmonitor=false", "--no-optional-locks")
 STATE_VERSION = 1
 # What a work folder may hold, in the order discard deletes it; .DS_Store is the Finder's.
-WORK_ENTRIES = ("rewritten.git", "backup.git", "commit-map.tsv", "removed.tsv", "state.tmp", ".DS_Store", "state")
+WORK_FOLDERS = ("rewritten.git", "backup.git")
+# The index apply builds, and git's lock on it.
+STAGED = ("new-index", "new-index.lock")
+WORK_ENTRIES = (*WORK_FOLDERS, "commit-map.tsv", "removed.tsv", *STAGED, "state.tmp", ".DS_Store", "state")
+# For what is no business of the owner's hooks.
+NO_HOOKS = ("-c", "core.hooksPath=" + os.devnull)
+INTERRUPTS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # What follows the name of the task repository in that of a work folder.
 WORK_NAME = r"-history-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?"
 # Run by git-filter-repo for each commit, in rewritten.git. Its own --strip-blobs-with-ids only passes over the change
@@ -56,9 +63,9 @@ def shown(names):
     return ", ".join(quoted(n) for n in names[:SHOWN]) + (" and %d more" % more if more > 0 else "")
 
 
-def own_git_dir(repo):
-    """The folder with HEAD and the index of this work tree; of a linked one it is not repo.git_dir."""
-    return os.fsdecode(asked(repo.top, "rev-parse", "--absolute-git-dir")).rstrip("\n")
+def own_git_dir(top):
+    """The folder with HEAD and the index of the work tree top; of a linked one it is not that of the objects."""
+    return os.fsdecode(asked(top, "rev-parse", "--absolute-git-dir")).rstrip("\n")
 
 
 def setting(repo, *args):
@@ -109,7 +116,7 @@ def worktree(repo):
 
 
 def operation(repo):
-    folder = own_git_dir(repo)
+    folder = own_git_dir(repo.top)
     there = {entry for entry, _name in OPERATIONS if os.path.lexists(os.path.join(folder, entry))}
     for ref in OPERATION_REFS:
         run = git("-C", repo.top, "rev-parse", "--verify", "-q", ref)
@@ -134,7 +141,7 @@ def detached(repo):
 
 
 def locked(repo):
-    lock = os.path.join(own_git_dir(repo), "index.lock")
+    lock = os.path.join(own_git_dir(repo.top), "index.lock")
     return "another git command holds %s, or one that was cut off left it" % quoted(lock) \
         if os.path.lexists(lock) else None
 
@@ -300,9 +307,9 @@ def recent(repo, now):
 
 
 class InTheWay(Refused):
-    """A refusal that came up while the backup was made; found is what refusals gives."""
+    """A refusal that came up after the first look, the backup or the lock being made; found is what refusals gives."""
     def __init__(self, found):
-        super().__init__("something changed while the backup was made")
+        super().__init__("; ".join("%s: %s" % refusal for refusal in found))
         self.found = found
 
 
@@ -336,33 +343,40 @@ def remove(folder):
 
 
 @contextlib.contextmanager
-def new_work_folder(repo):
-    """Makes the work folder beside the task repository and gives its path. Any exception, and SIGINT, SIGTERM and
-    SIGHUP, which come as KeyboardInterrupt, delete it."""
+def interruptible():
+    """SIGINT, SIGTERM and SIGHUP come as KeyboardInterrupt; gives those that do. One that is ignored, as SIGHUP is
+    under nohup, stays so; a shell's background job ignores SIGINT."""
     def interrupted(_number, _frame):
         raise KeyboardInterrupt
-    # One that is ignored, as SIGHUP is under nohup, stays so; a shell's background job ignores SIGINT.
-    signals = [s for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if signal.getsignal(s) != signal.SIG_IGN]
-    before = {s: signal.signal(s, interrupted) for s in signals}
-    name = "%s-history-%s" % (repo.top, time.strftime("%Y-%m-%d-%H%M"))
-    work, n = None, 1
+    before = {s: signal.signal(s, interrupted) for s in INTERRUPTS if signal.getsignal(s) != signal.SIG_IGN}
     try:
-        while not work:
-            path = name if n == 1 else "%s-%d" % (name, n)
-            n += 1
-            with contextlib.suppress(FileExistsError):
-                os.mkdir(path)
-                work = path
-        yield work
-    except BaseException as e:
-        for s in signals:
-            signal.signal(s, signal.SIG_IGN)
-        if work and not remove(work):
-            raise Failed("%s; %s could not be deleted whole" % (e or type(e).__name__, quoted(work))) from e
-        raise
+        yield tuple(before)
     finally:
         for s, handler in before.items():
             signal.signal(s, handler)
+
+
+@contextlib.contextmanager
+def new_work_folder(repo):
+    """Makes the work folder beside the task repository and gives its path. Any exception, and SIGINT, SIGTERM and
+    SIGHUP, which come as KeyboardInterrupt, delete it."""
+    name = "%s-history-%s" % (repo.top, time.strftime("%Y-%m-%d-%H%M"))
+    work, n = None, 1
+    with interruptible() as signals:
+        try:
+            while not work:
+                path = name if n == 1 else "%s-%d" % (name, n)
+                n += 1
+                with contextlib.suppress(FileExistsError):
+                    os.mkdir(path)
+                    work = path
+            yield work
+        except BaseException as e:
+            for s in signals:
+                signal.signal(s, signal.SIG_IGN)
+            if work and not remove(work):
+                raise Failed("%s; %s could not be deleted whole" % (e or type(e).__name__, quoted(work))) from e
+            raise
 
 
 @dataclass
@@ -667,6 +681,15 @@ def compare_tag(old, new, ref):
     return target
 
 
+def settle(folder):
+    """Has the disk keep the names in folder as they are now."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def save_state(work, state):
     """Writes the state of the work folder in one step."""
     path = os.path.join(work, "state")
@@ -675,6 +698,7 @@ def save_state(work, state):
         fh.flush()
         os.fsync(fh.fileno())
     os.replace(path + ".tmp", path)
+    settle(work)
 
 
 def strings(value):
@@ -710,28 +734,72 @@ def load_state(work):
                      % (quoted(work), ", ".join(wrong)))
     above, name = os.path.split(os.path.realpath(work))
     beside, top = os.path.split(os.path.realpath(state["top"]))
-    if above != beside or not re.fullmatch(re.escape(nfc(top)) + WORK_NAME, nfc(name)):
+    try:
+        there = os.path.samefile(above, beside)
+    except OSError:
+        there = False
+    if not there or not re.fullmatch(re.escape(nfc(top)) + WORK_NAME, nfc(name)):
         raise Failed("%s is not where prepare made it, beside %s and under the name it gave"
                      % (quoted(work), quoted(state["top"])))
     return state
 
 
-def discard(work):
-    """Deletes a work folder of prepare; Refused once apply has begun. Something else in it raises Failed, and all of
-    it stays."""
-    work = os.path.realpath(work)
-    state = load_state(work)
-    if state["done"] or state["lock"]:
-        raise Refused("apply has begun with %s: its backup is the only copy of the old history" % quoted(work))
-    there = os.listdir(work)
-    other = sorted(set(there) - set(WORK_ENTRIES))
-    if other:
-        raise Failed("%s holds what prepare did not make, so nothing was deleted: %s" % (quoted(work), shown(other)))
-    # The state goes last, so that a discard that was cut off can be repeated.
-    for path in (os.path.join(work, name) for name in WORK_ENTRIES if name in there):
-        if os.path.isdir(path) and not os.path.islink(path):
-            if not remove(path):
-                raise Failed("%s could not be deleted whole" % quoted(path))
-        else:
+@contextlib.contextmanager
+def only_one(work):
+    """Refuses while another apply or discard has the work folder. The system lets go of it with the process."""
+    fd = os.open(work, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("another apply or discard is at work with %s" % quoted(work))
+        yield
+    finally:
+        os.close(fd)
+
+
+def own_index(top, work):
+    """Where apply writes its index.lock before it gives it that name."""
+    return os.path.join(own_git_dir(top), "index." + os.path.basename(work))
+
+
+def drop_transfer(top, work):
+    """Deletes from the repository at top what an apply of work has made there for itself, refs and a file. The lock is
+    not among it."""
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(own_index(top, work))
+    # A git command that was cut off leaves its locks, and nobody else writes these refs.
+    folder = os.path.join(own_git_dir(top), "refs", "spine-history")
+    for path in list(files_below(folder)) if os.path.isdir(folder) else ():
+        if path.endswith(".lock"):
             os.unlink(path)
-    os.rmdir(work)
+    refs = refs_of(top, "refs/spine-history/")
+    if refs:
+        asked(top, *NO_HOOKS, "update-ref", "--no-deref", "--stdin",
+              stdin=b"".join(b"delete %s\n" % os.fsencode(name) for name in refs))
+
+
+def discard(work):
+    """Deletes a work folder of prepare, and what an apply that was cut off early left in the repository; Refused once
+    apply has begun. Something else in the folder raises Failed, and all of it stays."""
+    work = os.path.realpath(work)
+    load_state(work)
+    with only_one(work):
+        state = load_state(work)
+        if state["done"] or state["lock"]:
+            raise Refused("apply has begun with %s: its backup is the only copy of the old history" % quoted(work))
+        there = os.listdir(work)
+        other = sorted(name for name in there if name not in WORK_ENTRIES or name not in WORK_FOLDERS
+                       and os.path.isdir(os.path.join(work, name)) and not os.path.islink(os.path.join(work, name)))
+        if other:
+            raise Failed("%s holds what prepare did not make, so nothing was deleted: %s"
+                         % (quoted(work), shown(other)))
+        drop_transfer(state["top"], work)
+        # The state goes last, so that a discard that was cut off can be repeated.
+        for path in (os.path.join(work, name) for name in WORK_ENTRIES if name in there):
+            if os.path.isdir(path) and not os.path.islink(path):
+                if not remove(path):
+                    raise Failed("%s could not be deleted whole" % quoted(path))
+            else:
+                os.unlink(path)
+        os.rmdir(work)

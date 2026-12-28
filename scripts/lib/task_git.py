@@ -24,11 +24,14 @@ SUBMODULE = "160000"
 LOG_CONFIG = ("-c", "log.diffMerges=separate", "-c", "log.showRoot=true", "-c", "log.showSignature=false")
 
 
-def git(*args, stdin=None, env=None):
+def git(*args, stdin=None, env=None, index=None):
     """git with its arguments and stdin (bytes), run in env, this process's environment when not given, without the
-    variables that point it at another repository and without fetching an object a partial clone lacks."""
+    variables that point it at another repository and without fetching an object a partial clone lacks. index is a file
+    to use in place of the repository's own index."""
     env = {k: v for k, v in (os.environ if env is None else env).items() if k not in GIT_VARIABLES}
     env["GIT_NO_LAZY_FETCH"] = "1"
+    if index:
+        env["GIT_INDEX_FILE"] = index
     return subprocess.run(["git", *args], input=stdin, capture_output=True, env=env)
 
 

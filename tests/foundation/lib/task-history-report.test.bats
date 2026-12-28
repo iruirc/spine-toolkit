@@ -229,5 +229,5 @@ move() { mv "$WORK/tasks/$1" "$WORK/tasks/$2"; }
 @test "a module that cannot be loaded is named" {
   mkdir -p "$BATS_TEST_TMPDIR/s/lib"; cp "$HIST" "$BATS_TEST_TMPDIR/s/"
   run "$BATS_TEST_TMPDIR/s/task-history.sh" report
-  [ "$status" -eq 2 ] && [[ "$output" == *"scripts/lib cannot be loaded"*"history_prepare"* ]] || { echo "$status $output"; return 1; }
+  [ "$status" -eq 2 ] && [[ "$output" == *"scripts/lib cannot be loaded"*"history_apply"* ]] || { echo "$status $output"; return 1; }
 }
