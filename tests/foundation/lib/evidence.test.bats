@@ -485,7 +485,7 @@ EOF2
 @test "an unexpected error exits 2 with an evidence line" {
   local d="$BATS_TEST_TMPDIR/broken"
   mkdir -p "$d"
-  cp "$ROOT/scripts/evidence.sh" "$ROOT/scripts/resolve-settings.sh" "$d/"
+  cp -R "$ROOT/scripts/evidence.sh" "$ROOT/scripts/resolve-settings.sh" "$ROOT/scripts/lib" "$d/"
   sed -i.bak 's/^def check(args):$/&\
     raise RuntimeError("boom")/' "$d/evidence.sh" && rm "$d/evidence.sh.bak"
   grep -q 'RuntimeError("boom")' "$d/evidence.sh"
@@ -570,7 +570,7 @@ EOF2
 }
 
 @test "both scripts quote a path the same way" {
-  run python3 - "$ROOT/scripts/evidence.sh" "$ROOT/scripts/stage-leftovers.sh" <<'PY'
+  run python3 - "$ROOT/scripts/lib/task_git.py" "$ROOT/scripts/stage-leftovers.sh" <<'PY'
 import ast, re, sys
 def body(script):
     with open(script, encoding="utf-8") as fh:
