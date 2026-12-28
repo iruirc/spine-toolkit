@@ -383,3 +383,139 @@ shots/keep.mov" ]
 /c.mov
 # spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
 }
+
+disk_limit() { printf '# Task\n[TASK_SIZE] = [disk: %s]\n' "$1" >"${2:-$TASK}/Task.md"; }
+frees() { sed -n 's/^free path=//p' <<<"$output"; }
+
+@test "report says one line for a task within its limits" {
+  blob a.png 300000; commit_all; run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^size\ disk=300[0-9]{3}\ git=30[0-9]{4}$ ]] || { echo "$output"; return 1; }
+}
+
+@test "report counts raw/, and after clean it does not" {
+  printf '# Task\n[TASK_SIZE] = [disk: 1]\n' >"$TASK/Task.md"
+  raw="$("$ROOT/scripts/evidence.sh" raw "$TASK/validation-evidence/t")"; head -c 1500000 /dev/urandom >"$raw/m.log"; commit_all
+  run "$SIZE" report "$TASK"; grep -qE '^disk-over root=\. disk=15[0-9]{5} limit=1000000$' <<<"$output" || { echo "$output"; return 1; }
+  grep -qxF 'free path=validation-evidence/t/raw/m.log' <<<"$output" || { echo "$output"; return 1; }
+  "$ROOT/scripts/evidence.sh" clean "$TASK" >/dev/null
+  run "$SIZE" report "$TASK"; [ "${#lines[@]}" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "report names a history over the limit, the deleted versions too, and changes nothing" {
+  limit 1; blob a.png 1500000; commit_all; rm "$TASK/a.png"; commit_all
+  # What is not committed yet is not in the history.
+  blob b.png 1500000
+  before="$(git -C "$PROJ" rev-parse HEAD; git -C "$PROJ" status --porcelain; find "$PROJ" | sort)"
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 2 ] || { echo "$status $output"; return 1; }
+  [[ "${lines[0]}" =~ ^size\ disk=15[0-9]{5}\ git=(15[0-9]{5})$ ]] || { echo "$output"; return 1; }
+  [ "${lines[1]}" = "git-over root=. git=${BASH_REMATCH[1]} limit=1000000" ] || { echo "$output"; return 1; }
+  [ "$before" = "$(git -C "$PROJ" rev-parse HEAD; git -C "$PROJ" status --porcelain; find "$PROJ" | sort)" ]
+}
+
+@test "report has no git size outside git and in an ignored task folder, and the disk limit still counts" {
+  disk_limit 1; blob a.mov 1500000; commit_all; printf 'Tasks/\n' >"$PROJ/.gitignore"
+  for where in ignored outside; do
+    [ "$where" = ignored ] || rm -rf "$PROJ/.git"
+    run "$SIZE" report "$TASK"
+    [ "$status" -eq 0 ] && [[ "${lines[0]}" =~ ^size\ disk=15[0-9]{5}\ git=none$ ]] || { echo "$where $output"; return 1; }
+    [[ "${lines[1]}" == "disk-over root=. "* ]] || { echo "$where $output"; return 1; }
+    [ "${lines[2]}" = "big bytes=1500000 git=no linked=no path=a.mov" ] || { echo "$where $output"; return 1; }
+    # The index still holds the ignored file, so it is not offered for deletion.
+    if [ "$where" = ignored ]; then [ -z "$(frees)" ]; else [ "$(frees)" = a.mov ]; fi || { echo "$where $output"; return 1; }
+    [[ "$output" != *git-over* ]] || { echo "$where $output"; return 1; }
+  done
+}
+
+@test "report frees no attachment, no named file, no committed one and no document" {
+  disk_limit 1; blob committed.mov 1000; blob Cased.mov 1000; commit_all
+  mv "$TASK/Cased.mov" "$TASK/tmp"; mv "$TASK/tmp" "$TASK/cased.mov"
+  blob Attachments/deep/a.mov 1500000; blob _archive/Attachments/b.mov 1000; blob named.mov 1000; blob shots/in.mov 1000
+  printf 'named.mov [all](shots/)\n' >"$TASK/Plan.md"
+  for f in Notes.MD .gitignore validation-evidence/kept.txt Run.json x/.DS_Store; do mkdir -p "$(dirname "$TASK/$f")"; : >"$TASK/$f"; done
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" == *disk-over* && "$output" != *free* ]] || { echo "$output"; return 1; }
+  blob lone.mov 2000; blob x/small.mov 1000
+  run "$SIZE" report "$TASK"
+  [ "$(grep '^free' <<<"$output")" = "free files=2 bytes=3000
+free path=lone.mov
+free path=x/small.mov" ] || { echo "$output"; return 1; }
+}
+
+@test "report frees no file the index holds in another Unicode spelling" {
+  # The letter U+0439: git composes the name on a disk that keeps it decomposed.
+  local composed decomposed id
+  composed="$(printf '\320\271.mov')"; decomposed="$(printf '\320\270\314\206.mov')"
+  disk_limit 1; blob "$decomposed" 1500000
+  id="$(git -C "$PROJ" hash-object -w "$TASK/$decomposed")"
+  git -C "$PROJ" update-index --add --cacheinfo "100644,$id,Tasks/ACTIVE/042-a/$composed"
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" == *"big bytes=1500000 git=yes "* && "$output" != *free* ]] || { echo "$output"; return 1; }
+}
+
+@test "report measures an epic and its steps apart, an ignored step on disk only" {
+  mkdir -p "$TASK/1-a.step" "$TASK/2-b.step"; disk_limit 1
+  printf '# Task\n[TASK_SIZE] = [git: 1, disk: 1]\n' | tee "$TASK/1-a.step/Task.md" >"$TASK/2-b.step/Task.md"
+  blob a.png 200000; blob 1-a.step/s/b.png 1500000; blob 2-b.step/c.png 1600000; commit_all
+  printf '2-b.step/\n' >"$PROJ/.gitignore"; blob 2-b.step/d.png 300000
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [[ "${lines[0]}" =~ ^size\ disk=200[0-9]{3}\ git=20[0-9]{4}$ ]] || { echo "$output"; return 1; }
+  [ "$(grep -o '^[a-z]*-over root=[^ ]*' <<<"$output")" = "git-over root=1-a.step
+disk-over root=1-a.step
+disk-over root=2-b.step" ] || { echo "$output"; return 1; }
+  grep -qxF 'big bytes=1500000 git=yes linked=no path=1-a.step/s/' <<<"$output" || { echo "$output"; return 1; }
+  [ "$(frees)" = 2-b.step/d.png ] || { echo "$output"; return 1; }
+  # A step asked for by itself is found by its epic's name.
+  run "$SIZE" report "$TASK/1-a.step"
+  [[ "${lines[0]}" =~ ^size\ disk=15[0-9]{5}\ git=15[0-9]{5}$ && "${lines[1]}" == "git-over root=. "* ]] || { echo "$output"; return 1; }
+}
+
+@test "report lists five files, then five folders, and ten free files, biggest first" {
+  disk_limit 1; blob d1/git.bin 900000; commit_all
+  printf 'f3.bin\n' >"$TASK/Plan.md"
+  for i in 1 2 3 4 5 6 7 8 9; do blob "d$i/sub/f$i.bin" "$((i * 10000))"; done
+  for i in 1 2 3; do blob "g$i.bin" "$i"; done
+  blob "$(printf 'd1/a\nb.bin')" 95000
+  run "$SIZE" report "$TASK"
+  [ "$(grep '^big' <<<"$output")" = 'big bytes=900000 git=yes linked=no path=d1/git.bin
+big bytes=95000 git=no linked=no path="d1/a\nb.bin"
+big bytes=90000 git=no linked=no path=d9/sub/f9.bin
+big bytes=80000 git=no linked=no path=d8/sub/f8.bin
+big bytes=70000 git=no linked=no path=d7/sub/f7.bin
+big bytes=1005000 git=no linked=no path=d1/
+big bytes=90000 git=no linked=no path=d9/
+big bytes=90000 git=no linked=no path=d9/sub/
+big bytes=80000 git=no linked=no path=d8/
+big bytes=80000 git=no linked=no path=d8/sub/' ] || { echo "$output"; return 1; }
+  grep -qxF 'free files=12 bytes=515006' <<<"$output" || { echo "$output"; return 1; }
+  [ "$(frees | wc -l)" -eq 10 ] && [ "$(frees | sed -n '1p;10p')" = '"d1/a\nb.bin"
+g3.bin' ] || { echo "$output"; return 1; }
+  rm -rf "$TASK"/d[4-9]; run "$SIZE" report "$TASK"
+  grep -qxF 'big bytes=30000 git=no linked=yes path=d3/' <<<"$output" || { echo "$output"; return 1; }
+}
+
+@test "report enters no link and no repository" {
+  disk_limit 1; mkdir -p "$TASK/nested" "$BATS_TEST_TMPDIR/out"; git -C "$TASK/nested" init -q
+  blob nested/x.bin 1500000; head -c 1500000 /dev/urandom >"$BATS_TEST_TMPDIR/out/y.bin"
+  ln -s "$BATS_TEST_TMPDIR/out" "$TASK/dir"; ln -s "$BATS_TEST_TMPDIR/out/y.bin" "$TASK/y.bin"; ln -s nowhere "$TASK/dangling"
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^size\ disk=[0-9]{1,4}\ git=0$ ]] || { echo "$output"; return 1; }
+}
+
+@test "report measures a task that is a repository of its own" {
+  mkdir "$TASK/1-a.step"; blob a.png 300000; blob 1-a.step/b.png 700000
+  git -C "$TASK" init -q; git -C "$TASK" add -A; git -C "$TASK" -c user.name=t -c user.email=t@example.invalid commit -qm c
+  rm -rf "$TASK/.git/hooks"; run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [[ "$output" =~ ^size\ disk=300[0-9]{3}\ git=30[0-9]{4}$ ]] || { echo "$output"; return 1; }
+}
+
+@test "report takes both limits from the run, and 0 turns one off" {
+  blob a.png 1500000; commit_all
+  run "$SIZE" report "$TASK" --set task_size.git=1 --set task_size.disk=1
+  [ "$status" -eq 0 ] && [[ "$output" == *"git-over root=. "*"disk-over root=. "* ]] || { echo "$output"; return 1; }
+  printf '# Task\n[TASK_SIZE] = [git: 1, disk: 1]\n' >"$TASK/Task.md"
+  run "$SIZE" report "$TASK" --set task_size.git=0 --set task_size.disk=0
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 1 ] || { echo "$output"; return 1; }
+  run "$SIZE" report "$TASK" --set task_size.disk=x; [ "$status" -eq 2 ]
+  run "$SIZE" report "$PROJ"; [ "$status" -eq 2 ]
+}
