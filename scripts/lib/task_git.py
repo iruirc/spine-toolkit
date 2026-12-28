@@ -24,10 +24,10 @@ SUBMODULE = "160000"
 LOG_CONFIG = ("-c", "log.diffMerges=separate", "-c", "log.showRoot=true", "-c", "log.showSignature=false")
 
 
-def git(*args, stdin=None):
-    """git with its arguments and stdin (bytes), run without the variables that point it at another repository
-    and without fetching an object a partial clone lacks."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_VARIABLES}
+def git(*args, stdin=None, env=None):
+    """git with its arguments and stdin (bytes), run in env, this process's environment when not given, without the
+    variables that point it at another repository and without fetching an object a partial clone lacks."""
+    env = {k: v for k, v in (os.environ if env is None else env).items() if k not in GIT_VARIABLES}
     env["GIT_NO_LAZY_FETCH"] = "1"
     return subprocess.run(["git", *args], input=stdin, capture_output=True, env=env)
 

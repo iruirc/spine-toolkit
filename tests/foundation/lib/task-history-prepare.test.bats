@@ -1,13 +1,14 @@
 #!/usr/bin/env bats
 # A cleanup replaces the whole history, so what somebody else is at work on, or what a rewritten copy could not carry,
-# stops it. prepare names every such thing at once and leaves the task repository as it is.
+# stops it. prepare names every such thing at once. With nothing in the way it builds a backup and a rewritten copy, and
+# gives them only when they pass its check. Either way the task repository stays as it is.
 
 bats_require_minimum_version 1.5.0
 load "$(dirname "$BATS_TEST_FILENAME")/../helpers/task-history"
 
 setup() {
   hist_setup
-  # A stand-in, so that a machine without git-filter-repo gives the same refusals.
+  # A stand-in, so that a machine without git-filter-repo gives the same refusals; past them prepare ends with exit 2.
   mkdir "$BATS_TEST_TMPDIR/bin"; printf '#!/bin/sh\nexit 1\n' >"$BATS_TEST_TMPDIR/bin/git-filter-repo"
   chmod +x "$BATS_TEST_TMPDIR/bin/git-filter-repo"
   PATH="$BATS_TEST_TMPDIR/bin:$PATH"
@@ -47,11 +48,6 @@ exec(sys.argv[2])' "$ROOT/scripts/lib" "$1"
 gives() {
   driver 'for refusal in p.refusals(repo): print("refuse code=%s text=%s" % refusal)'
   [ "$status" -eq 0 ] && [ "$(codes)" = "${*:+$* }" ] || { echo "$status $output"; return 1; }
-}
-
-@test "with nothing in the way prepare passes every check, and makes nothing yet" {
-  prepare
-  [ "$status" -eq 2 ] && [[ "$output" == *"not available yet"* ]] && [ -z "$(codes)" ] && [ -z "$(made)" ] || { echo "$status $output"; return 1; }
 }
 
 @test "prepare needs --linked, take or keep, once" {
@@ -274,4 +270,276 @@ os.rename(os.path.join(repo.top, "tasks"), os.path.join(repo.top, "away")); prin
   prepare; local code="$status" said="$output"; cd "$PROJ"; run "$HIST" report; chmod 755 "$WORK/tasks/ACTIVE/042-b/shut"
   [ "$status" -eq 0 ]; says '^recent task=\.$'; says '^recent task=041-a$'; says '^mentions n='
   output="$said"; [ "$code" -eq 1 ]; says '^recent task=\.$'; says '^recent task=041-a$'
+}
+
+# --- the work folder
+
+real() { PATH="${PATH#"$BATS_TEST_TMPDIR/bin:"}"; need_filter_repo; }   # git-filter-repo itself, not the stand-in
+g() { git -C "$WORK" "$@"; }
+id_of() { g rev-parse "$1:tasks/$2"; }   # <commit> <path below tasks>
+builds() {   # <argument>…: prepare succeeds and changes nothing; NEW and OLD are then its two copies
+  local before; before="$(snapshot)"
+  prepare "$@"
+  [ "$status" -eq 0 ] && [ "$before" = "$(snapshot)" ] || { echo "$status $output"; return 1; }
+  MADE="$(sed -n 's/^work path=//p' <<<"$output")"; NEW="$MADE/rewritten.git"; OLD="$MADE/backup.git"
+  made | grep -q "/$(basename "$MADE")\$" && [ -d "$NEW" ] || { made; return 1; }
+}
+fails() {   # <exit code> <pattern>: prepare ends so, leaves no work folder and changes nothing
+  local before; before="$(snapshot)"
+  prepare --sessions-closed; [ "$status" -eq "$1" ] && [ -z "$(made)" ] && [ "$before" = "$(snapshot)" ] || { echo "$status $output"; made; return 1; }
+  says "$2"
+}
+gone_from_new() { ! git -C "$NEW" cat-file -e "$1" 2>/dev/null || { echo "still there: $1"; return 1; }; }
+new_of() { awk -v c="$(g rev-parse "$1")" '$1 == c { print $2 }' "$MADE/commit-map.tsv"; }
+numbers() { sed -n "s/^$1 //p" <<<"$output"; }
+
+@test "prepare: a moved task, a merge, an annotated tag and a commit of a big file alone" {
+  real
+  local first gone alone; first="$(id_of HEAD DONE/041-a/x.png)"
+  g mv tasks/DONE/041-a tasks/ACTIVE/; save moved; g mv tasks/ACTIVE/041-a tasks/DONE/; save back
+  g checkout -q -b side; blob DONE/041-a/side.png 200000; save side; gone="$(id_of HEAD DONE/041-a/side.png)"; g rm -q tasks/DONE/041-a/side.png; save cleared
+  g checkout -q main; blob DONE/041-a/only.png 150000; save 'only a file'; alone="$(id_of HEAD DONE/041-a/only.png)"
+  g -c user.email=m@example.invalid merge -q --no-ff -m merged side; g tag -a v1 -m 'the tag'; g tag light side
+  builds --sessions-closed
+  for id in "$first" "$gone" "$alone"; do gone_from_new "$id"; done
+  [ "$(git -C "$NEW" rev-list --all --count)" -eq "$(g rev-list --all --count)" ]
+  [ "$(git -C "$NEW" for-each-ref --format='%(objecttype) %(refname)')" = "$(g for-each-ref --format='%(objecttype) %(refname)')" ]
+  [ "$(git -C "$NEW" log --all --format='%s %an %ae %at %ct' | sort)" = "$(g log --all --format='%s %an %ae %at %ct' | sort)" ]
+  [ "$(git -C "$NEW" rev-parse 'v1^{commit}')" = "$(new_of main)" ]; [ "$(git -C "$NEW" ls-tree -r --name-only main)" = tasks/DONE/041-a/Task.md ]
+  # The numbers, and what report had estimated.
+  [ "$(numbers 'removed')" = "versions=3 bytes=$(awk -F'\t' '!seen[$1]++ { n += $2 } END { print n }' "$MADE/removed.tsv")" ]
+  local changed; changed="$(numbers commits)"; [ "$(numbers after | cut -d= -f2)" -lt 60000 ]; [ "$(numbers before | cut -d= -f2)" -gt 600000 ]
+  cd "$PROJ"; run "$HIST" report; says "^commits linked=take $changed\$"
+}
+
+@test "prepare: a file that was small once leaves the commits where it is big, and no older content takes its place" {
+  real
+  printf 'small\n' >"$WORK/tasks/DONE/041-a/log.txt"; save small; blob DONE/041-a/log.txt 200000; save big; printf 'y\n' >"$WORK/tasks/DONE/041-a/y"; save after
+  printf 'small\n' >"$WORK/tasks/DONE/041-a/log.txt"; save again
+  builds
+  at() { git -C "$NEW" ls-tree --name-only "$(new_of "$1")" tasks/DONE/041-a/log.txt; }
+  [ -n "$(at HEAD~3)" ]; [ -z "$(at HEAD~2)" ]; [ -z "$(at HEAD~1)" ]; [ -n "$(at HEAD)" ]
+}
+
+@test "prepare: an id in a message names the new commit, as long as it was" {
+  real
+  local old; old="$(g rev-parse HEAD)"
+  save "after ${old:0:9}, $old and ${old:0:8}x, 1234567"; builds
+  local new; new="$(new_of HEAD~1)"; [ "$new" != "$old" ]
+  [ "$(git -C "$NEW" log -1 --format=%s main)" = "after ${new:0:9}, $new and ${old:0:8}x, 1234567" ]
+  # Two branches that name each other's commits: one of the ids is written before the commit it names, and stays.
+  save here; old="$(g rev-parse HEAD)"; g checkout -q -b side HEAD~1; save "picked from $old"; old="$(g rev-parse HEAD)"
+  g checkout -q main; save "see $old"; builds --sessions-closed
+}
+
+@test "prepare: linked files stay with keep and go with take; the work folders do not meet; removed.tsv and state" {
+  real
+  local linked; linked="$(id_of HEAD DONE/041-a/x.png)"
+  printf 'x.png\n' >"$WORK/tasks/DONE/041-a/Done.md"; blob DONE/041-a/other.bin 120000; blob "DONE/041-a/a$(printf '\t')b" 110000; save two
+  rm "$WORK/tasks/DONE/041-a/a$(printf '\t')b"; save three
+  cd "$PROJ"; run "$HIST" prepare --linked keep; [ "$status" -eq 0 ]
+  local kept; kept="$(sed -n 's/^work path=//p' <<<"$output")"
+  git -C "$kept/rewritten.git" cat-file -e "$linked"
+  builds; gone_from_new "$linked"; [ "$MADE" != "$kept" ]; [ -d "$kept" ]
+  [[ "$MADE" == */Work-history-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]* ]] || return 1
+  cut -f1,3,4 "$MADE/removed.tsv" >"$BATS_TEST_TMPDIR/removed"
+  grep -q '	gone	"tasks/DONE/041-a/a\\tb"$' "$BATS_TEST_TMPDIR/removed"
+  grep -qx "$linked	linked	tasks/DONE/041-a/x.png" "$BATS_TEST_TMPDIR/removed"; grep -q '	unlinked	tasks/DONE/041-a/other.bin$' "$BATS_TEST_TMPDIR/removed"
+  python3 - "$MADE/state" "$(cd "$WORK" && pwd -P)" "$(g rev-parse HEAD)" <<'PY'
+import json, os, sys
+s = json.load(open(sys.argv[1]))
+assert os.path.realpath(s.pop("top")) == sys.argv[2] and os.path.basename(s.pop("project")) == "Proj"
+assert s == {"version": 1, "head": "refs/heads/main", "refs": {"refs/heads/main": sys.argv[3]}, "lock": None, "written": [],
+             "commit_base": None, "done": [], "hold": ["tasks/DONE/041-a/other.bin", "tasks/DONE/041-a/x.png"]}, s
+PY
+}
+
+@test "prepare: a submodule in a closed task keeps its entry in every commit" {
+  real
+  g update-index --add --cacheinfo "160000,$(g rev-parse HEAD),tasks/DONE/041-a/lib"; mkdir "$WORK/tasks/DONE/041-a/lib"
+  GIT_AUTHOR_DATE="@$HIST_AT +0000" GIT_COMMITTER_DATE="@$HIST_AT +0000" g commit -qm sub; printf 'y\n' >"$WORK/tasks/DONE/041-a/y"; g add tasks/DONE/041-a/y
+  GIT_AUTHOR_DATE="@$HIST_AT +0000" GIT_COMMITTER_DATE="@$HIST_AT +0000" g commit -qm more
+  builds --sessions-closed
+  for commit in HEAD HEAD~1; do
+    [ "$(git -C "$NEW" ls-tree "$(new_of "$commit")" tasks/DONE/041-a/lib)" = "$(g ls-tree "$commit" tasks/DONE/041-a/lib)" ]
+  done
+  [[ "$(git -C "$NEW" ls-tree main tasks/DONE/041-a/lib)" == 160000* ]] || return 1
+}
+
+@test "prepare: names with a space, brackets, a leading -- and Cyrillic letters" {
+  real
+  local n=0; for name in 'a b.png' 'a[1]*.png' '--force.png' "$(printf '\320\271.png')"; do blob "DONE/041-a/$name" $((110000 + n)); n=$((n + 1)); done
+  save names; builds
+  [ "$(git -C "$NEW" ls-tree -r --name-only main)" = tasks/DONE/041-a/Task.md ]; [ "$(numbers removed | cut -d' ' -f1)" = versions=5 ]
+}
+
+@test "prepare: backup.git is the repository as it was, hooks and settings too, and none of them counts" {
+  real
+  g checkout -q -b side; save side; g checkout -q main; g tag -a v1 -m tag; g update-ref refs/remotes/origin/theirs side; g branch -q -D side; g branch keeps v1; g update-ref refs/heads/also refs/remotes/origin/theirs
+  g symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/theirs; g config remote.origin.url /nowhere
+  mkdir "$BATS_TEST_TMPDIR/hooks"
+  for hook in reference-transaction post-checkout pre-auto-gc post-rewrite; do
+    printf '#!/bin/sh\n: >"%s/hooked"\nexit 1\n' "$BATS_TEST_TMPDIR" >"$BATS_TEST_TMPDIR/hooks/$hook"; chmod +x "$BATS_TEST_TMPDIR/hooks/$hook"
+  done
+  cp "$BATS_TEST_TMPDIR/hooks/"* "$WORK/.git/hooks/"; g config transfer.hideRefs refs/heads/also; g config core.worktree "$WORK"
+  mkfifo "$WORK/.git/monitor.ipc"
+  printf '[core]\n\thooksPath = %s/hooks\n[safe]\n\tbareRepository = explicit\n[transfer]\n\tfsckObjects = true\n' "$BATS_TEST_TMPDIR" >"$BATS_TEST_TMPDIR/global"
+  export GIT_CONFIG_GLOBAL="$BATS_TEST_TMPDIR/global"; builds --sessions-closed; unset GIT_CONFIG_GLOBAL
+  [ ! -e "$BATS_TEST_TMPDIR/hooked" ]; g fsck --connectivity-only
+  [ "$(git -C "$OLD" for-each-ref)" = "$(g for-each-ref)" ]; git -C "$OLD" fsck --connectivity-only
+  [ "$(git -C "$OLD" config core.bare)" = true ]; [ -x "$OLD/hooks/post-checkout" ]; [ "$(g config core.worktree)" = "$WORK" ]
+  run git -C "$OLD" config core.worktree; [ "$status" -eq 1 ]
+  # A remote's branch with no local one of its name does not become one.
+  [ "$(git -C "$NEW" for-each-ref --format='%(refname)' | tr '\n' ' ')" = "refs/heads/also refs/heads/keeps refs/heads/main refs/tags/v1 " ]
+}
+
+@test "prepare: how many of the changed commits the server has" {
+  real
+  g update-ref refs/remotes/origin/main HEAD; save two; builds; [ "$(numbers commits)" = "changed=2 pushed=1" ]
+}
+
+@test "prepare: signatures go, of a commit, a tag and a merged tag, and the check lets them" {
+  real
+  local signed
+  signed="$(g cat-file commit HEAD | awk '/^committer/ { print; print "gpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\nmergetag object 1\n type commit\n tag v0"; next } { print }' | g hash-object -t commit -w --stdin)"
+  g update-ref refs/heads/main "$signed"
+  { printf 'object %s\ntype commit\ntag v1\ntagger t <t@example.invalid> %s +0000\n\nthe tag\n' "$signed" "$HIST_AT"
+    printf -- '-----BEGIN PGP SIGNATURE-----\n\nabc\n-----END PGP SIGNATURE-----\n'; } | g mktag >"$BATS_TEST_TMPDIR/tag"
+  g update-ref refs/tags/v1 "$(cat "$BATS_TEST_TMPDIR/tag")"
+  builds; [ "$(git -C "$NEW" cat-file tag v1 | tail -1)" = 'the tag' ]
+  output="$(git -C "$NEW" cat-file commit main)"; lacks 'gpgsig|mergetag'; says '^committer '
+  cd "$PROJ"; run "$HIST" report; says '^signed commits=1 tags=1$'
+}
+
+# <python>: runs it with old, new, the map m and the chosen ids, and verify as v(); says "failed" when that fails.
+checking() {
+  python3 -B - "$ROOT/scripts/lib" "$MADE" "$1" <<'PY'
+import os, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import history_prepare as p
+work = sys.argv[2]
+old, new = work + "/backup.git", work + "/rewritten.git"
+m = dict(line.split() for line in open(work + "/commit-map.tsv"))
+ids = {line.split("\t")[0] for line in open(work + "/removed.tsv")}
+def git(*args, stdin=None):
+    return subprocess.run(["git", "-C", new, *args], input=stdin, stdout=subprocess.PIPE, check=True).stdout
+def put(raw):
+    """Makes raw the commit main is at, in the copy and in the map."""
+    tip = git("rev-parse", "main").decode().strip()
+    now = git("hash-object", "-t", "commit", "-w", "--stdin", stdin=raw).decode().strip()
+    m[next(o for o, n in m.items() if n == tip)] = now
+    git("update-ref", "refs/heads/main", now)
+raw = git("cat-file", "commit", "main")
+def v():
+    try:
+        p.verify(old, new, m, ids)
+        print("passed")
+    except p.Failed as e:
+        print("failed:", e)
+exec(sys.argv[3])
+PY
+}
+
+@test "verify: fails for each thing that differs" {
+  real
+  printf 'y\n' >"$WORK/tasks/DONE/041-a/y"; save two; g tag -a v1 -m 'the tag' HEAD~1; builds --sessions-closed
+  cp -R "$NEW" "$BATS_TEST_TMPDIR/good"
+  bad() {   # <pattern> <python that changes the copy or the map>
+    run checking "$2
+v()"
+    says "^failed: .*$1" || return 1; rm -rf "$NEW"; cp -R "$BATS_TEST_TMPDIR/good" "$NEW"
+  }
+  run checking 'put(raw); v()'; [ "$output" = passed ] || { echo "$output"; return 1; }
+  bad 'at tasks' 'put(raw.replace(raw[5:45], git("mktree", stdin=b"").strip()))'
+  bad 'at extra' 'b = git("hash-object", "-w", "--stdin", stdin=b"x").strip()
+put(raw.replace(raw[5:45], git("mktree", stdin=git("ls-tree", "main") + b"100644 blob %s\textra\n" % b).strip()))'
+  bad 'at tasks/DONE/041-a/y' 'subprocess.run("""export GIT_INDEX_FILE=changed; git read-tree main
+git update-index --add --cacheinfo 100755,$(git rev-parse main:tasks/DONE/041-a/y),tasks/DONE/041-a/y""", shell=True, cwd=new, check=True)
+os.environ["GIT_INDEX_FILE"] = "changed"; put(raw.replace(raw[5:45], git("write-tree").strip()))'
+  bad 'author' 'put(raw.replace(b"author tester", b"author another"))'
+  bad 'committer' 'at = raw.index(b"committer"); put(raw[:at] + raw[at:].replace(b"+0000", b"+0100", 1))'
+  bad 'another message' 'put(raw.replace(b"two", b"six"))'
+  bad 'other parents' 'put(b"\n".join(l for l in raw.split(b"\n") if not l.startswith(b"parent")))'
+  bad 'list of rewritten commits' 'm.popitem()'
+  bad 'branches or tags: refs/heads/more' 'git("branch", "more", "main")'
+  bad 'refs/tags/v1 is at another object' 'git("update-ref", "refs/tags/v1", "main")'
+  bad 'refs/tags/v1 has another tagger or message' 'git("update-ref", "refs/tags/v1", git("mktag", stdin=git("cat-file", "tag", "v1").replace(b"the tag", b"a tag")).decode().strip())'
+  bad 'still holds a version' 'git("hash-object", "-w", "--stdin", stdin=subprocess.run(["git", "-C", old, "cat-file", "blob", list(ids)[0]], stdout=subprocess.PIPE).stdout)'
+}
+
+@test "prepare: two commits that only a big file told apart would become one, so it is an error" {
+  real
+  g checkout -q -b side; blob DONE/041-a/one.png 110000; save same; g checkout -q main; g tag one side; g branch -q -D side; blob DONE/041-a/two.png 110000; save same
+  fails 2 'two commits became one'
+}
+
+@test "prepare: a git-filter-repo that fails, at once or half way, or writes nothing" {
+  fails 2 'git-filter-repo failed: exit 1'
+  printf '#!/bin/sh\ngit update-ref -d refs/heads/main\nmkdir filter-repo; echo half >filter-repo/commit-map\necho "No space left on device" >&2\nexit 1\n' >"$BATS_TEST_TMPDIR/bin/git-filter-repo"
+  fails 2 'git-filter-repo failed: No space left on device'
+  printf '#!/bin/sh\nexit 0\n' >"$BATS_TEST_TMPDIR/bin/git-filter-repo"; fails 2 'left no list'
+}
+
+@test "prepare: SIGINT and SIGTERM remove the work folder and stop git-filter-repo" {
+  printf '#!/bin/sh\nsleep 30 &\necho $! >"%s/child"\necho $$ >"%s/started"\nwait\n' "$BATS_TEST_TMPDIR" "$BATS_TEST_TMPDIR" >"$BATS_TEST_TMPDIR/bin/git-filter-repo"
+  local before; before="$(snapshot)"
+  cd "$PROJ"
+  for name in SIGINT SIGTERM; do
+    rm -f "$BATS_TEST_TMPDIR/started"
+    run python3 - "$HIST" "$BATS_TEST_TMPDIR/started" "$name" <<'PY'
+import os, signal, subprocess, sys, time
+# A job in the background would hand on an ignored SIGINT.
+run = subprocess.Popen([sys.argv[1], "prepare", "--linked", "take"], stderr=subprocess.PIPE,
+                       preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))
+until = time.time() + 20
+while not os.path.exists(sys.argv[2]) and time.time() < until and run.poll() is None:
+    time.sleep(0.05)
+run.send_signal(getattr(signal, sys.argv[3]))
+said = run.communicate(timeout=20)[1].decode()
+print(run.returncode, said)
+PY
+    [[ "$output" == "2 "*"interrupted"* ]] && [ -z "$(made)" ] || { echo "$name: $output"; made; return 1; }
+    for _try in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$(cat "$BATS_TEST_TMPDIR/child")" 2>/dev/null || break; sleep 0.2; done
+    ! kill -0 "$(cat "$BATS_TEST_TMPDIR/child")" 2>/dev/null || { echo "$name: git-filter-repo goes on"; return 1; }
+  done
+  [ "$before" = "$(snapshot)" ]
+}
+
+@test "prepare: a change while the backup is made is a refusal" {
+  meanwhile() {   # <python>: builds with it done right after the copy
+    driver "import shutil, subprocess
+def g(*a): subprocess.run(['git', '-C', repo.top, *a], check=True, stdout=subprocess.DEVNULL)
+before = p.snapshot(repo.top); groups = s.group(repo, s.read_versions(repo), [], []); real = shutil.copytree
+def copying(*a, **k): real(*a, **k); $1
+shutil.copytree = copying
+try:
+    with p.new_work_folder(repo) as work: p.build(repo, work, before, groups, 'take')
+except p.InTheWay as e: print([code for code, text in e.found])
+except p.Refused as e: print('refused:', e)"
+    [ "$status" -eq 0 ] && [ -z "$(made)" ] || { echo "$status $output"; made; return 1; }
+  }
+  meanwhile 'open(repo.top + "/new", "w").close()'; [ "$output" = "['dirty']" ] || { echo "$output"; return 1; }
+  rm "$WORK/new"; meanwhile 'g("commit", "-q", "--allow-empty", "-m", "x")'; [[ "$output" == "refused: "*changed* ]] || { echo "$output"; return 1; }
+}
+
+@test "prepare: a .git folder that is no whole copy: an object is missing, or its storage is a link" {
+  local blob; blob="$(id_of HEAD DONE/041-a/Task.md)"
+  mv "$WORK/.git/objects/${blob:0:2}/${blob:2}" "$BATS_TEST_TMPDIR/object"; fails 2 'git fsck does not pass in .*backup.git.*missing'
+  mv "$BATS_TEST_TMPDIR/object" "$WORK/.git/objects/${blob:0:2}/${blob:2}"
+  mv "$WORK/.git/objects" "$BATS_TEST_TMPDIR/objects"; ln -s "$BATS_TEST_TMPDIR/objects" "$WORK/.git/objects"; fails 2 'objects in the .git folder is a link'
+}
+
+@test "discard: a work folder goes; one that apply has begun with, and one that is none, stay" {
+  real
+  builds; local state="$MADE/state"
+  drop() { run "$HIST" discard "$1"; [ "$status" -eq "$2" ] || { echo "$status $output"; return 1; }; }
+  for begun in '"done": ["transfer"]' '"lock": "abc"'; do
+    python3 -c 'import json, sys
+s = json.load(open(sys.argv[1])); s.update(json.loads("{%s}" % sys.argv[2])); json.dump(s, open(sys.argv[1] + "2", "w"))' "$state" "$begun"
+    cp "$state" "$state.kept"; mv "${state}2" "$state"; drop "$MADE" 1; [ -d "$OLD" ]; mv "$state.kept" "$state"
+  done
+  mv "$state" "$BATS_TEST_TMPDIR/state"; drop "$MADE" 2; [ -d "$OLD" ]
+  sed 's/"version": 1/"version": 2/' "$BATS_TEST_TMPDIR/state" >"$state"; drop "$MADE" 2; [ -d "$OLD" ]
+  mv "$BATS_TEST_TMPDIR/state" "$state"; drop "$MADE/" 0; [ -z "$(made)" ]
+  run "$HIST" discard; [ "$status" -eq 2 ]; drop "$WORK" 2; [ -d "$WORK/.git" ]
 }

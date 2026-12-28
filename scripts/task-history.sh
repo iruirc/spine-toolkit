@@ -43,9 +43,19 @@
 #          in git's quotes.
 #          `refuse code=nothing text=<…>`: the last line, when no version may go, linked or not.
 #        scripts/task-history.sh prepare --linked take|keep [--task <id>]… [--skip <path or task>]… [--sessions-closed]
-#          Looks for what is in the way of a cleanup; building the copy is not available yet, so with nothing in the way
-#          it is exit 2. It will build a backup and a rewritten copy in a work folder beside the task repository, check
-#          the copy, and say what it saves. The task repository stays as it is.
+#          Makes a backup and a rewritten copy in a new work folder beside the task repository, checks the copy commit
+#          by commit, and says what it saves. The task repository stays as it is, and after a refusal, an error or an
+#          interruption no work folder is left. In it, `<name of the task repository>-history-<YYYY-MM-DD-HHMM>`:
+#          backup.git      the .git folder as it was, hooks and settings too; only core.bare and core.worktree differ.
+#          rewritten.git   the branches and the tags without the versions that go. Every commit is there, one that held
+#                          nothing else too, with its author, dates and message; an id of a commit in a message is
+#                          the new one, unless that commit was written later. Signatures are gone.
+#          commit-map.tsv  `<old id>\t<new id>` for every commit.
+#          removed.tsv     `<id>\t<bytes>\t<gone|linked|unlinked>\t<path>` for every path of every version that goes.
+#          state           what apply needs to know.
+#          Prints `work path=<folder>`; `before bytes=<n>` and `after bytes=<n>`, the .git folder and the rewritten one;
+#          `commits changed=<n> pushed=<n>`, those with another id and how many of them the server has, as far as this
+#          repository knows; `removed versions=<n> bytes=<n>`, sizes as git stores them.
 #          --linked, needed, says whether the linked files go (take) or stay in git (keep); --task and --skip are those
 #          of report.
 #          Refuses, exit 1, with a `refuse code=<code> text=<what is in the way>` line for each of these:
@@ -70,15 +80,16 @@
 #          root is less than 30 minutes old: somebody may be at work on that task. `.` is a change outside every
 #          task, or a folder or a history that cannot be read.
 #          --sessions-closed says that nobody is, and leaves out these lines and no other.
+#          All but `space` is looked at again when the backup is made; a commit made meanwhile is a refusal too.
 #        scripts/task-history.sh apply <work folder>
 #          Not available yet. Moves the rewritten history into the task repository, and hides the files that left git, so
 #          that they stay on this disk. After exit 3 run it again: it goes on where it stopped.
 #        scripts/task-history.sh discard <work folder>
-#          Not available yet. Deletes a work folder whose history was not moved.
+#          Deletes a work folder of prepare, the backup too. Once apply has begun it refuses, exit 1.
 # No subcommand uses the network or pushes.
 # Exit: 0: done. 1: refused, the reason is named and the task repository is unchanged. 2: usage, no project config, a
-#       task or a --skip value that names nothing, a git command that failed, or any other error. 3: only from apply: the
-#       history was moved and the rest did not finish.
+#       task or a --skip value that names nothing, a git command that failed, a copy that did not pass its check, an
+#       interruption, or any other error. 3: only from apply: the history was moved and the rest did not finish.
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
@@ -211,18 +222,40 @@ def prepare(args):
     refused = print_refusals(preparing.refusals(repo))
     if not repo.top:
         return 1
+    # Before the history is read, so that a commit made while it is read is seen as a change.
+    before = preparing.snapshot(repo.top)
     if not given["--sessions-closed"]:
         refused |= print_recent(repo)
     groups = history.group(repo, history.read_versions(repo), given["--task"], given["--skip"])
     refused |= print_refusals(preparing.nothing_chosen(groups, given["--linked"][0]))
-    return 1 if refused else not_yet(args)
+    if refused:
+        return 1
+    try:
+        with preparing.new_work_folder(repo) as work:
+            made = preparing.build(repo, work, before, groups, given["--linked"][0])
+            print("work path=%s" % quoted(work))
+            print("before bytes=%d\nafter bytes=%d" % (made.before, made.after))
+            print("commits changed=%d pushed=%d" % (made.changed, made.pushed))
+            print("removed versions=%d bytes=%d" % (made.versions, made.bytes))
+            sys.stdout.flush()
+    except preparing.InTheWay as e:
+        print_refusals(e.found)
+        return 1
+    return 0
+
+
+def discard(args):
+    if len(args) != 1 or args[0].startswith("-"):
+        usage("discard needs one work folder")
+    preparing.discard(args[0])
+    return 0
 
 
 def not_yet(args):
     stop(2, "%s is not available yet" % cmd)
 
 
-COMMANDS = {"report": report, "prepare": prepare, "apply": not_yet, "discard": not_yet}
+COMMANDS = {"report": report, "prepare": prepare, "apply": not_yet, "discard": discard}
 cmd = ARGS[0] if ARGS else ""
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd if cmd else "a subcommand is needed")
@@ -233,6 +266,8 @@ except history.Refused as e:
     stop(1, e)
 except (history.Failed, OSError) as e:
     stop(2, e)
+except KeyboardInterrupt:
+    stop(2, "%s: interrupted" % cmd)
 except Exception as e:
     # Python's own exit 1 would read as a refusal.
     stop(2, "%s: unexpected %s: %s" % (cmd, type(e).__name__, e))

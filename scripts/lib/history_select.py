@@ -25,9 +25,9 @@ class Failed(Exception):
     """A wrong call, or an answer git or a script did not give: exit 2."""
 
 
-def asked(repo_dir, *args, stdin=None):
+def asked(repo_dir, *args, stdin=None, env=None):
     """What git, run at repo_dir, prints; an answer git does not give raises Failed."""
-    run = git("-C", repo_dir, *args, stdin=stdin)
+    run = git("-C", repo_dir, *args, stdin=stdin, env=env)
     if run.returncode != 0:
         name = next(a for a in args if not a.startswith("-") and "=" not in a)
         raise Failed("git %s failed in %s: %s" % (name, repo_dir, run.stderr.decode("utf-8", "replace").strip()))
@@ -129,10 +129,10 @@ def tree_files(repo, tree):
     return found
 
 
-def contents(repo, ids):
-    """(id, bytes) of each of ids the repository holds, each once."""
+def objects(folder, ids, env=None):
+    """(id, kind, bytes) of each of ids the repository in folder holds, each once."""
     ids = sorted(set(ids))
-    out = asked(repo.top, "cat-file", "--batch", stdin="".join(i + "\n" for i in ids).encode()) if ids else b""
+    out = asked(folder, "cat-file", "--batch", stdin="".join(i + "\n" for i in ids).encode(), env=env) if ids else b""
     at = 0
     while at < len(out):
         end = out.index(b"\n", at)
@@ -140,8 +140,13 @@ def contents(repo, ids):
         at = end + 1
         if rest != ["missing"]:
             size = int(rest[1])
-            yield name, out[at:at + size]
+            yield name, rest[0], out[at:at + size]
             at += size + 1
+
+
+def contents(repo, ids):
+    """(id, bytes) of each of ids the repository holds, each once."""
+    return ((name, content) for name, _kind, content in objects(repo.top, ids))
 
 
 def folder_bytes(folder):
@@ -372,9 +377,9 @@ def selection(groups, linked):
 
 
 def signed_commits(repo):
-    """The commits that carry a signature."""
+    """The commits that carry a signature: their own, or the tag they merged, which git keeps for its signature."""
     return {name for name, content in contents(repo, repo.history.parents)
-            if re.search(rb"^gpgsig(-sha256)? ", content.partition(b"\n\n")[0], re.M)}
+            if re.search(rb"^(gpgsig(-sha256)?|mergetag) ", content.partition(b"\n\n")[0], re.M)}
 
 
 def signed_tags(repo):
