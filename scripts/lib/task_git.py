@@ -16,6 +16,12 @@ GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
 # The lines around the block `task-size.sh hold` writes into a task folder's .gitignore.
 SIZE_BEGIN = "# spine task_size: begin"
 SIZE_END = "# spine task_size: end"
+# A file under this many compressed bytes is never big: with the limit used up by the history alone, the small excerpts
+# and screenshots of a task are still committed.
+FLOOR = 100000
+SUBMODULE = "160000"
+# Settings of the owner's git config that change what `git log --raw` prints.
+LOG_CONFIG = ("-c", "log.diffMerges=separate", "-c", "log.showRoot=true", "-c", "log.showSignature=false")
 
 
 def git(*args, stdin=None):
@@ -234,6 +240,13 @@ def files_below(folder, enter=lambda entry: True):
             yield from files_below(entry.path)
 
 
+def readings(text):
+    """text, of a document, spelled in the four ways a path in it may be read: as it is, without Markdown's backslash
+    before punctuation, and each of the two percent-decoded; the ways that differ, joined by a line break."""
+    bare = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", text)
+    return "\n".join({spelled(t) for p in (text, bare) for t in (p, urllib.parse.unquote(p, errors="surrogateescape"))})
+
+
 def linked_docs(task):
     """A function that gives, for a path from task, the sorted absolute paths of the .md files below the topmost task
     folder that name the file, or a folder above it by its path from the task folder the file belongs to; [] when none
@@ -246,10 +259,7 @@ def linked_docs(task):
     for path in files_below(root):
         if path.lower().endswith(".md") and os.path.isfile(path):
             with open(path, encoding="utf-8", errors="surrogateescape") as fh:
-                plain = fh.read()
-            bare = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", plain)
-            read = {spelled(t) for p in (plain, bare) for t in (p, urllib.parse.unquote(p, errors="surrogateescape"))}
-            docs.append((path, "\n".join(read)))
+                docs.append((path, readings(fh.read())))
 
     @functools.lru_cache(maxsize=None)
     def folder_named(folder):

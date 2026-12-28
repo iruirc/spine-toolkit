@@ -80,13 +80,7 @@ import os, re, stat, sys, zlib
 SCRIPT = sys.argv[1]
 ARGS = sys.argv[2:]
 MB = 1000000
-# A file under this many compressed bytes is never picked: with the limit used up by the history alone, the small
-# excerpts and screenshots of a task are still committed.
-FLOOR = 100000
 CHUNK = 1 << 20
-SUBMODULE = "160000"
-# Settings of the owner's git config that change what `git log --raw` prints.
-LOG_CONFIG = ("-c", "log.diffMerges=separate", "-c", "log.showRoot=true", "-c", "log.showSignature=false")
 
 
 def usage_text():
@@ -118,9 +112,10 @@ def usage(msg, full=False):
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
 try:
-    from task_git import (SIZE_BEGIN, SIZE_END, files_below, folder_ignored, git, held, ignore_line, ignore_lines,
-                          ignore_text, ignored_whole, is_repo, line_name, linked_docs, nfc, pickable, quoted,
-                          settings_of, size_lines, spelled, split_block, step_parts, work_tree, write_ignore)
+    from task_git import (FLOOR, LOG_CONFIG, SIZE_BEGIN, SIZE_END, SUBMODULE, files_below, folder_ignored, git, held,
+                          ignore_line, ignore_lines, ignore_text, ignored_whole, is_repo, line_name, linked_docs, nfc,
+                          pickable, quoted, settings_of, size_lines, spelled, split_block, step_parts, work_tree,
+                          write_ignore)
 except Exception as e:
     # Python's own exit 1 would read as a picked file.
     usage("scripts/lib/task_git.py cannot be loaded: %s: %s" % (type(e).__name__, e))

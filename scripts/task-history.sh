@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Takes the big files of closed tasks, and the big file versions that are long gone, out of the history of a task
+# repository, so that a clone gets small again. The files of the tasks stay on this disk. [TASK_SIZE] stops the growth;
+# this makes what is already committed smaller.
+#
+# Usage: scripts/task-history.sh report [--task <id>]… [--skip <path or task>]… [--list]
+#          Reads only. Says what the task repository of the project in the current folder could lose. A version is one
+#          content of a file, whatever paths it has lain under; a big one takes 100 000 bytes or more in git, and is not
+#          a .md file, kept.txt or .gitignore. Every version is in one group:
+#          gone      at the tip of no branch, whatever task it was of: after a cleanup only the backup holds it.
+#          linked    files of the chosen tasks that a document names: one of the task, its epic or a step as `linked`
+#                    of task-size.sh, any other .md file at HEAD by the task folder's name, a `/` and the file's name
+#                    with no whitespace and no `)` between them.
+#          unlinked  the other files of the chosen tasks.
+#          kept      what stays in git, and why: `skipped`; `other-task`, a task not chosen has it at HEAD;
+#                    `outside-tasks`, a path at HEAD in no task folder; `other-branch`, the tip of another branch has it
+#                    where HEAD does not, so the disk does not hold that file; `name`, a control character or bytes that
+#                    are not UTF-8, which no .gitignore line could hide.
+#          Chosen are the tasks directly in DONE/, their steps too, and each --task, an id as task-dir.sh takes it.
+#          --skip keeps files in git, gone ones too: with a `/` a file or a folder, its path from the top of the task
+#          repository; without one a task, by the name of its folder or the id before its first `-`. It counts for
+#          every path a version has had; a value that names nothing in the history is an error.
+#          Prints, in this order:
+#          `size git=<bytes>`: the .git folder.
+#          `group name=<gone|linked|unlinked|kept> versions=<n> bytes=<bytes>`: the four, sizes as git stores them.
+#          `task name=<folder> status=<STATUS> gone=<bytes> linked=<bytes> unlinked=<bytes>`: the same by task, the
+#          biggest first; `name=. status=none` for gone versions of no task folder, `status=none` also for a task
+#          directly in the task root.
+#          `file group=<name> bytes=<bytes> [why=<reason>] path=<path>`: the ten biggest of each group, with --list all.
+#          A version with several paths has one line; the path of a gone one is its last. After a linked one,
+#          `doc of=<path> path=<document>` for each document that names it.
+#          `commits linked=<take|keep> changed=<n> pushed=<n>`: how many commits get another id when the linked files go
+#          (take) or stay (keep), and how many of them the server has, as far as this repository knows.
+#          `signed commits=<n> tags=<n>`: the signatures a cleanup drops.
+#          `fetched at=<ISO time|never>`: the last git fetch.
+#          `mentions n=<n>`: the places in .md files that name one commit of this repository, by 7 to 40 digits.
+#          Paths are from the top of the task repository; one with a control character or bytes that are not UTF-8 is
+#          in git's quotes.
+#        scripts/task-history.sh prepare --linked take|keep [--task <id>]… [--skip <path or task>]… [--sessions-closed]
+#          Not available yet. Builds a backup and a rewritten copy in a work folder beside the task repository, checks
+#          the copy, and says what it saves. The task repository stays as it is.
+#        scripts/task-history.sh apply <work folder>
+#          Not available yet. Moves the rewritten history into the task repository, and hides the files that left git, so
+#          that they stay on this disk. After exit 3 run it again: it goes on where it stopped.
+#        scripts/task-history.sh discard <work folder>
+#          Not available yet. Deletes a work folder whose history was not moved.
+# No subcommand uses the network or pushes.
+# Exit: 0: done. 1: refused, the reason is named and the task repository is unchanged. 2: usage, no project config, a
+#       task or a --skip value that names nothing, a git command that failed, or any other error. 3: only from apply: the
+#       history was moved and the rest did not finish.
+set -uo pipefail
+
+exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
+import datetime, os, sys
+
+SCRIPT = sys.argv[1]
+ARGS = sys.argv[2:]
+SHOWN = 10
+
+
+def usage_text():
+    """The header's usage: from the `# Usage:` line to the end of the `# Exit:` block, without the `#`."""
+    out, exit_seen = [], False
+    with open(SCRIPT, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not out and not line.startswith("# Usage:"):
+                continue
+            if exit_seen and not line.startswith("#  "):
+                break
+            exit_seen = exit_seen or line.startswith("# Exit:")
+            out.append(line[2:])
+    return "\n".join(out)
+
+
+def stop(code, msg):
+    print("task-history: %s" % msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def usage(msg):
+    stop(2, "%s\n%s" % (msg, usage_text()))
+
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
+try:
+    import history_select as history
+    from task_git import quoted
+except Exception as e:
+    stop(2, "scripts/lib/history_history.py cannot be loaded: %s: %s" % (type(e).__name__, e))
+
+
+def options(args, valued, flags):
+    """{option: its values, or True or False for a flag} of a subcommand that takes nothing else."""
+    given = {**{o: [] for o in valued}, **{o: False for o in flags}}
+    while args:
+        a = args.pop(0)
+        if a in flags:
+            given[a] = True
+        elif a in valued:
+            if not args:
+                usage(a + " needs a value")
+            given[a].append(args.pop(0))
+        else:
+            usage("%s takes no %s" % (cmd, a))
+    return given
+
+
+def print_files(groups, name, whole):
+    """Prints the file lines of one group, and after each the documents that name the file."""
+    versions = getattr(groups, name)
+    for version in versions if whole else versions[:SHOWN]:
+        why, path = groups.why.get(version.id, ("", min(version.current) if version.current else version.last))
+        print("file group=%s bytes=%d %spath=%s"
+              % (name, version.size, "why=%s " % why if why else "", quoted(path)))
+        for doc in groups.docs.get(version.id, ()):
+            print("doc of=%s path=%s" % (quoted(path), quoted(doc)))
+
+
+def fetched(repo):
+    """The time of the last git fetch in this repository, or "never"."""
+    try:
+        at = os.stat(os.path.join(repo.git_dir, "FETCH_HEAD")).st_mtime
+    except FileNotFoundError:
+        return "never"
+    return datetime.datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
+
+
+def report(args):
+    given = options(args, ("--task", "--skip"), ("--list",))
+    repo = history.open_repo(os.getcwd())
+    if not repo.top:
+        raise history.Refused("no git repository holds the task root")
+    groups = history.group(repo, history.read_versions(repo), given["--task"], given["--skip"])
+    names = ("gone", "linked", "unlinked", "kept")
+    print("size git=%d" % history.folder_bytes(repo.git_dir))
+    for name in names:
+        versions = getattr(groups, name)
+        print("group name=%s versions=%d bytes=%d" % (name, len(versions), sum(v.size for v in versions)))
+    for task, status, sizes in history.task_sizes(repo, groups):
+        print("task name=%s status=%s gone=%d linked=%d unlinked=%d"
+              % (quoted(task), quoted(status), sizes["gone"], sizes["linked"], sizes["unlinked"]))
+    for name in names:
+        print_files(groups, name, given["--list"])
+    signed = history.signed_commits(repo)
+    for linked in ("take", "keep"):
+        print("commits linked=%s changed=%d pushed=%d"
+              % (linked, *history.changed_commits(repo, history.selection(groups, linked), signed)))
+    print("signed commits=%d tags=%d" % (len(signed), history.signed_tags(repo)))
+    print("fetched at=%s" % fetched(repo))
+    commits = sorted(repo.history.parents)
+    print("mentions n=%d" % sum(1 for _path, text in repo.documents for _m in history.mentions(text, commits)))
+    return 0
+
+
+def not_yet(args):
+    stop(2, "%s is not available yet" % cmd)
+
+
+COMMANDS = {"report": report, "prepare": not_yet, "apply": not_yet, "discard": not_yet}
+cmd = ARGS[0] if ARGS else ""
+if cmd not in COMMANDS:
+    usage("unknown subcommand " + cmd if cmd else "a subcommand is needed")
+try:
+    code = COMMANDS[cmd](ARGS[1:])
+    sys.stdout.flush()
+except history.Refused as e:
+    stop(1, e)
+except (history.Failed, OSError) as e:
+    stop(2, e)
+except Exception as e:
+    # Python's own exit 1 would read as a refusal.
+    stop(2, "%s: unexpected %s: %s" % (cmd, type(e).__name__, e))
+sys.exit(code)
+PY
