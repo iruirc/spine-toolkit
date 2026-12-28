@@ -523,9 +523,21 @@ except p.Refused as e: print('refused:', e)"
   rm "$WORK/new"; meanwhile 'g("commit", "-q", "--allow-empty", "-m", "x")'; [[ "$output" == "refused: "*changed* ]] || { echo "$output"; return 1; }
 }
 
+@test "prepare: an object that is damaged where nothing reaches it stops it too, and is named" {
+  real
+  loose() { echo "$WORK/.git/objects/${1:0:2}/${1:2}"; }
+  local one two; one="$(echo one | g hash-object -w --stdin)"; two="$(echo two | g hash-object -w --stdin)"
+  cp "$(loose "$two")" "$BATS_TEST_TMPDIR/object"; cp -f "$(loose "$one")" "$(loose "$two")"
+  fails 2 "$(basename "$WORK") itself is damaged.*${two:2}"
+  rm -f "$(loose "$two")"; : >"$(loose "$two")"; fails 2 "itself is damaged.*${two:2}"
+  # One that is whole and only badly formed does not.
+  cp -f "$BATS_TEST_TMPDIR/object" "$(loose "$two")"; printf '120000 blob %s\t.gitmodules\n' "$two" | g mktree >/dev/null
+  run g fsck; [ "$status" -ne 0 ]; builds
+}
+
 @test "prepare: a .git folder that is no whole copy: an object is missing, or its storage is a link" {
   local blob; blob="$(id_of HEAD DONE/041-a/Task.md)"
-  mv "$WORK/.git/objects/${blob:0:2}/${blob:2}" "$BATS_TEST_TMPDIR/object"; fails 2 'git fsck does not pass in .*backup.git.*missing'
+  mv "$WORK/.git/objects/${blob:0:2}/${blob:2}" "$BATS_TEST_TMPDIR/object"; fails 2 'itself is damaged.*missing'
   mv "$BATS_TEST_TMPDIR/object" "$WORK/.git/objects/${blob:0:2}/${blob:2}"
   mv "$WORK/.git/objects" "$BATS_TEST_TMPDIR/objects"; ln -s "$BATS_TEST_TMPDIR/objects" "$WORK/.git/objects"; fails 2 'objects in the .git folder is a link'
 }

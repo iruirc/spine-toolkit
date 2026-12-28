@@ -57,7 +57,7 @@ UPLOAD_PACK = "git -c 'transfer.hideRefs=!refs/' upload-pack"
 SIGNATURES = (b"gpgsig", b"gpgsig-sha256", b"mergetag")
 SIGNATURE = re.compile(rb"-----BEGIN (PGP SIGNATURE|PGP MESSAGE|SSH SIGNATURE|SIGNED MESSAGE)-----")
 TREE = b"40000"
-BAD_FORM = re.compile(rb"(error|warning) in [a-z]+ [0-9a-f]+: \w+: ")
+BAD_FORM = re.compile(rb"notice: |(error|warning) in [a-z]+ [0-9a-f]+: \w+: ")
 
 
 def shown(names):
@@ -478,7 +478,16 @@ def back_up(repo, backup, before):
     found = refusals(repo, leave_out=("space",))
     if found:
         raise InTheWay(found)
-    check_sound(backup)
+    # As apply looks at it before it destroys the old history: what would stop it there has to stop here.
+    try:
+        check_contents(backup)
+    except Failed:
+        try:
+            check_contents(repo.git_dir)
+        except Failed as e:
+            raise Failed("the repository %s itself is damaged, and has to be repaired first: %s"
+                         % (quoted(repo.top), e))
+        raise
 
 
 def last_lines(*outputs):
@@ -494,7 +503,8 @@ def check_contents(folder):
     said = b"\n".join((run.stdout, run.stderr)).splitlines()
     # 1 is an object with an error; the form of one is told with a name for what is wrong.
     if run.returncode != 0 and not (run.returncode == 1 and all(BAD_FORM.match(line) for line in said if line)):
-        raise Failed("git fsck does not pass in %s: %s" % (quoted(folder), last_lines(run.stdout, run.stderr)))
+        raise Failed("git fsck does not pass in %s: %s"
+                     % (quoted(folder), last_lines(*(line for line in said if not BAD_FORM.match(line)))))
 
 
 def check_sound(folder, env=None):

@@ -81,6 +81,7 @@
 #          task, or a folder or a history that cannot be read.
 #          --sessions-closed says that nobody is, and leaves out these lines and no other.
 #          All but `space` is looked at again when the backup is made; a commit made meanwhile is a refusal too.
+#          A damaged object, one that no commit reaches too, is exit 2: git fsck has to pass before anything is moved.
 #        scripts/task-history.sh apply <work folder>
 #          Moves the rewritten history into the task repository: all branches and tags in one transaction, and the
 #          index with them. The files on the disk stay as they are, and task-size.sh hold hides those that left git, so

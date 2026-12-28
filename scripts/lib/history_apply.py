@@ -632,13 +632,6 @@ def commit_paths(repo, paths):
         raise Failed("git commit failed: %s" % (said or "exit %d" % run.returncode))
 
 
-def commit_made(repo, state):
-    """The last commit made here, None when there is none."""
-    out = asked(repo.top, "log", "-z", "--format=%H %s", state["commit_base"] + "..HEAD").decode("utf-8", "replace")
-    made = [line.split(" ", 1) for line in out.split("\0") if line]
-    return next((at for at, subject in made if subject == COMMIT_MESSAGE), None)
-
-
 # --- free
 
 def free(repo, work, state):
