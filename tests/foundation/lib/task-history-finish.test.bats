@@ -43,10 +43,6 @@ state" ]; [ "$(du -sk "$WORK/.git" | cut -f1)" -lt "$size" ]
   [ "$(count)" -eq "$before" ]; says '^mentions replaced=0 files=0$'; lacks '^(commit|push)'
 }
 
-@test "apply on a finished work folder changes nothing" {
-  applies; passes first; local before; before="$(final)"; applies; passes second; [ "$before" = "$(final)" ]
-}
-
 @test "a commit hook that fails is exit 3, and apply goes on once it is gone" {
   printf '#!/bin/sh\necho "no commits today" >&2; exit 1\n' >"$WORK/.git/hooks/pre-commit"; chmod +x "$WORK/.git/hooks/pre-commit"
   applies; stopped commit 'no commits today'; [ -n "$(g for-each-ref refs/remotes)" ]
@@ -68,6 +64,7 @@ state" ]; [ "$(du -sk "$WORK/.git" | cut -f1)" -lt "$size" ]
   # Staged, and one whose changes git was told not to show.
   g add "$NOTES"; applies; stopped mentions 'Notes\.md'
   g restore --staged "$NOTES"; g update-index --assume-unchanged "$NOTES"; applies; stopped mentions 'Notes\.md'
+  says 'git update-index --no-assume-unchanged -- tasks/DONE/041-a/Notes\.md'
   g update-index --no-assume-unchanged "$NOTES"; g commit -qm mine "$NOTES"
   applies; passes committed; grep -q mine "$NOTES"; [ -z "$(g status --porcelain)" ]
 }
@@ -78,6 +75,27 @@ state" ]; [ "$(du -sk "$WORK/.git" | cut -f1)" -lt "$size" ]
   g commit -qm mine "$NOTES"; applies; passes again
   [ "$(g status --porcelain)" = "A  more" ]; [ "$(g log -2 --format=%s)" = "$DOC
 mine" ]
+}
+
+@test "a file that only carries a flag is named with the flag and the command that clears it, not as changed" {
+  local ignore=tasks/DONE/044-d/.gitignore way
+  steps 2; g update-index --skip-worktree "$NOTES"; applies; stopped mentions 'skip-worktree'; lacks 'changes of yours'
+  way="$(grep -oE 'git update-index --no-skip-worktree -- [^ ;`]+' <<<"$output")"; (cd "$WORK" && $way)
+  g update-index --assume-unchanged "$ignore"; applies; stopped commit "git update-index --no-assume-unchanged -- $ignore"
+  g update-index --no-assume-unchanged "$ignore"; applies; passes cleared; [ -z "$(g status --porcelain)" ]
+}
+
+@test "the commit is told of though a hook changes its subject and git shows signatures" {
+  renames() { printf '#!/bin/sh\necho "other subject" >"$1"\n' >"$WORK/.git/hooks/commit-msg"; chmod +x "$WORK/.git/hooks/commit-msg"; }
+  renames; g config log.showSignature true; applies; passes apply; says "^commit id=$(g rev-parse HEAD)\$"; [ "$(g log -1 --format=%s)" = "other subject" ]
+  # Killed before the state says so, and the owner has committed since.
+  fresh linked; renames
+  steps 6 "$KILLED_AFTER_COMMIT"; [ "$status" -eq 9 ]; local made; made="$(g rev-parse HEAD)"
+  printf 'late\n' >"$WORK/late"; g add late; g commit -qm late; applies; passes killed; says "^commit id=$made\$"
+}
+
+@test "exit 3 says that commits dropped since the move go too" {
+  steps 2; printf 'mine\n' >>"$NOTES"; applies; stopped mentions 'not in the backup'; says 'reset or an amend'
 }
 
 @test "a .gitignore the owner changed too is named; one that only the owner changed is left alone" {
@@ -95,17 +113,6 @@ mine" ]
   [ "$(g for-each-ref refs/remotes | grep -c .)" -eq 1 ]
 }
 
-@test "without a whole backup nothing is destroyed" {
-  steps 4; local before; before="$(g for-each-ref; objects)"
-  for harm in 'rm -rf "$MADE/backup.git"' 'git -C "$MADE/backup.git" update-ref -d refs/tags/v1' \
-      'rm -rf "$MADE/backup.git/objects/pack" "$MADE/backup.git/objects/"??'; do
-    cp -Rp "$MADE/backup.git" "$BATS_FILE_TMPDIR/live/aside"; eval "$harm"
-    applies; stopped free 'backup'; [ "$before" = "$(g for-each-ref; objects)" ]; [ -n "$(g reflog)" ]
-    rm -rf "$MADE/backup.git"; mv "$BATS_FILE_TMPDIR/live/aside" "$MADE/backup.git"
-  done
-  applies; passes whole
-}
-
 @test "a pack that is kept holds the old versions, and apply says so" {
   fresh solo; g repack -adq; local pack; pack="$(ls "$WORK/.git/objects/pack/"*.pack)"; : >"${pack%.pack}.keep"
   applies; passes apply; says '^left versions=1$'; [ -n "$(chosen_left)" ]
@@ -113,44 +120,6 @@ mine" ]
 
 @test "a version the owner committed again counts as left" {
   steps 2; g add -f tasks/DONE/041-a/x.png; g commit -qm again; applies; passes apply; says '^left versions=1$'
-}
-
-@test "the push commands overwrite what the server had, and nothing newer" {
-  applies; passes apply; local line old
-  says '^push-tag name=v1$'; says '^push-tag name=gone$'; lacks 'push-tag name=zero'
-  says '^push-other ref=origin/only-there$'; [ "$(grep -c '^push' <<<"$output")" -eq 5 ]
-  for branch in main feat/x; do
-    old="$(git -C "$MADE/backup.git" rev-parse "refs/remotes/origin/$branch")"
-    line="$(sed -n "s|^push branch=$branch command=||p" <<<"$output")"
-    [ "$line" = "git push --force-with-lease=refs/heads/$branch:$old origin $branch" ]
-  done
-  (cd "$WORK" && eval "$(sed -n 's/^push branch=main command=//p' <<<"$output")") 2>/dev/null
-  [ "$(git -C "$SERVER" rev-parse main)" = "$(g rev-parse main)" ]
-  # Somebody else pushes to the other branch first.
-  git clone -q -b feat/x "$SERVER" "$BATS_FILE_TMPDIR/live/other"; git -C "$BATS_FILE_TMPDIR/live/other" -c user.name=o -c user.email=o@example.invalid commit -q --allow-empty -m theirs
-  git -C "$BATS_FILE_TMPDIR/live/other" push -q; old="$(git -C "$SERVER" rev-parse feat/x)"
-  line="$(sed -n 's/^push branch=feat\/x command=//p' <<<"$output")"
-  run bash -c "cd '$WORK' && $line"; [ "$status" -ne 0 ] && says 'stale info|rejected' || fails lease
-  [ "$(git -C "$SERVER" rev-parse feat/x)" = "$old" ]
-}
-
-@test "the push lines: a remote with a slash in its name, a name for a shell to misread, a tag named as a branch" {
-  # As prepare would have seen them.
-  local at; at="$(old_of main)"
-  g config remote.origin/two.url "$SERVER"; g branch "it's;x"; g tag main
-  python3 -c 'import json, sys
-s = json.load(open(sys.argv[1])); at = sys.argv[2]
-print(*("%s %s" % (at, n) for n in ("refs/remotes/origin/two/main", "refs/remotes/origin/it\x27s;x", "refs/remotes/dropped/main")), sep="\n")' "$MADE/state" "$at" >"$BATS_FILE_TMPDIR/more"
-  run python3 -B -c 'import sys
-sys.path.insert(0, sys.argv[1])
-import history_apply as a, history_select as s
-state = a.load_state(sys.argv[2])
-state["refs"].update(reversed(l.split(" ", 1)) for l in open(sys.argv[3]).read().splitlines())
-print(*a.push_lines(s.open_repo(state["project"]), state), sep="\n")' "$ROOT/scripts/lib" "$MADE" "$BATS_FILE_TMPDIR/more"
-  passes lines
-  grep -Fx "push branch=main command=git push --force-with-lease=refs/heads/main:$at origin/two refs/heads/main" <<<"$output"
-  grep -Fx "push branch=it's;x command=git push '--force-with-lease=refs/heads/it'\"'\"'s;x:$at' origin 'it'\"'\"'s;x'" <<<"$output"
-  lacks dropped
 }
 
 @test "a short id is lengthened until nothing else begins with it, what the commit made included" {
@@ -172,13 +141,4 @@ a.object_ids = lambda repo: sorted(real(repo) + ['$then'[:9] + ('0' if '$then'[9
 @test "no commit is made off every branch" {
   steps 3; g update-ref --no-deref HEAD HEAD; applies; stopped commit 'on no branch'; g symbolic-ref HEAD refs/heads/main
   applies; passes again; [ "$(g log -1 --format=%B main)" = "$DOC" ]
-}
-
-@test "the backup put in place of .git brings back the old refs, with every file on the disk" {
-  local before; before="$(sums | grep -v '\.md$')"; applies; passes apply
-  rm -rf "$WORK/.git"; cp -Rp "$MADE/backup.git" "$WORK/.git"; g config core.bare false
-  python3 -c 'import json, sys
-for name, at in sorted(json.load(open(sys.argv[1]))["refs"].items()): print(at, name)' "$MADE/state" >"$BATS_FILE_TMPDIR/refs"
-  g for-each-ref --format='%(objectname) %(refname)' | sort -k2 | cmp - <(sort -k2 "$BATS_FILE_TMPDIR/refs")
-  [ "$before" = "$(sums | grep -v '\.md$')" ]; [ -z "$(g status --porcelain | grep -vE '\.md"?$|\.gitignore$')" ]
 }

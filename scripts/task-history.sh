@@ -91,17 +91,23 @@
 #          commit    One commit, `docs: point task documents at the rewritten history`, of those files and of each
 #                    .gitignore in git that got lines; none when nothing changed. The hooks of the repository run, and
 #                    whatever else is staged stays staged.
-#          free      When backup.git still has all that goes, it deletes the remote-tracking refs, ORIG_HEAD, FETCH_HEAD
-#                    and the reflogs of HEAD, the branches and the tags, and runs git gc --prune=now. A ref made since
-#                    the move stays, a stash too, and so does a remote-tracking ref that has changed since prepare.
+#          free      When backup.git passes a full git fsck and still has all that goes, it deletes the remote-tracking
+#                    refs, ORIG_HEAD, FETCH_HEAD and the reflogs of HEAD, the branches and the tags, and runs git gc
+#                    --prune=now. A ref made since the move stays, a stash too, and so does a remote-tracking ref that
+#                    has changed since prepare. A commit made since the move and dropped, by a reset or an amend, is in
+#                    no backup, and goes.
 #          finish    Checks the repository with git fsck and deletes rewritten.git. The rest of the work folder stays.
 #          Prints `mentions replaced=<n> files=<n>`; `commit id=<id>`, when there is one; `after bytes=<n>`, the .git
 #          folder now; `left versions=<n>`, only when versions that had to go are still in git: a pack with a .keep,
 #          a ref made since, or a new commit holds them; `backup path=<backup.git> bytes=<n>`. With a remote also:
 #          `push branch=<name> command=<command>` for each branch that is here and, as far as this repository knows, on
-#          the server; run in the task repository, the command overwrites it there unless somebody has pushed since.
+#          the server, and differs; run in the task repository, the command overwrites it there unless somebody has
+#          pushed since, or is a plain git push when the history of the branch has not changed.
+#          `push-behind branch=<name> remote=<remote>` instead, when the branch here lacks a commit the server had: to
+#          push it would take that commit away there.
 #          `push-tag name=<tag>` for each tag with another id than before; `push-other ref=<remote>/<branch>` for each
-#          branch that only the server has. A second run prints only what it still had to do.
+#          branch that only the server has. A second run prints only what it still had to do; one after the end
+#          changes nothing, and prints the lines from `after` on again.
 #          Refuses, exit 1, when anything changed since prepare: a branch, a tag or another ref, HEAD, or one of the
 #          `refuse` lines of prepare, all but no-filter-repo, space and nothing; also when a hook of the repository
 #          turns the transaction down, or another apply or discard is at work with the folder.

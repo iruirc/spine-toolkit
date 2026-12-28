@@ -57,6 +57,7 @@ UPLOAD_PACK = "git -c 'transfer.hideRefs=!refs/' upload-pack"
 SIGNATURES = (b"gpgsig", b"gpgsig-sha256", b"mergetag")
 SIGNATURE = re.compile(rb"-----BEGIN (PGP SIGNATURE|PGP MESSAGE|SSH SIGNATURE|SIGNED MESSAGE)-----")
 TREE = b"40000"
+BAD_FORM = re.compile(rb"(error|warning) in [a-z]+ [0-9a-f]+: \w+: ")
 
 
 def shown(names):
@@ -94,14 +95,18 @@ def with_code(repo):
 
 
 def not_committed(repo):
-    """(the paths with changes no commit has, new files too, those whose changes git does not show)."""
+    """(the paths with changes no commit has, new files too, {path: its flags} of those whose changes git does not
+    show)."""
     # What a submodule holds is not of this repository; the commit it is at is.
     out = asked(repo.top, *QUIET, "status", "--porcelain", "-z", "--no-renames",
                 "--untracked-files=all", "--ignore-submodules=dirty")
     paths = [os.fsdecode(entry[3:]) for entry in out.split(b"\0") if entry]
     # Status says nothing about these, changed or not.
     entries = [os.fsdecode(entry) for entry in asked(repo.top, *QUIET, "ls-files", "-v", "-z").split(b"\0")]
-    return paths, [entry[2:] for entry in entries if entry and (entry[0].islower() or entry[0] == "S")]
+    flags = {entry[2:]: [flag for flag, there in (("assume-unchanged", entry[0].islower()),
+                                                  ("skip-worktree", entry[0] in "Ss")) if there]
+             for entry in entries if entry}
+    return paths, {path: there for path, there in flags.items() if there}
 
 
 def dirty(repo):
@@ -109,7 +114,7 @@ def dirty(repo):
     found = ["%d not committed: %s" % (len(paths), shown(paths))] if paths else []
     if hidden:
         found.append("%d whose changes git does not show, flagged assume-unchanged or skip-worktree: %s"
-                     % (len(hidden), shown(hidden)))
+                     % (len(hidden), shown(list(hidden))))
     return "; ".join(found) or None
 
 
@@ -418,7 +423,8 @@ def build(repo, work, before, groups, linked):
     save_state(work, {
         "version": STATE_VERSION, "top": repo.top, "project": repo.project, "head": before[0], "refs": before[1],
         "hold": sorted({path for version in chosen for path in version.current}),
-        "lock": None, "moving": None, "written": {}, "commit_base": None, "done": []})
+        "lock": None, "moving": None, "written": {}, "commit_base": None, "committing": [],
+        "commit": None, "done": []})
     changed = {old for old, new in commit_map.items() if old != new}
     pushed = asked(backup, "rev-list", "--remotes", env=alone()).decode("ascii").split()
     return Made(size, folder_bytes(copy), len(changed), len(changed.intersection(pushed)),
@@ -479,6 +485,16 @@ def last_lines(*outputs):
     """The end of what a command printed, as one line."""
     lines = b"\n".join(outputs).decode("utf-8", "replace").splitlines()
     return "; ".join([line.strip() for line in lines if line.strip()][-3:])
+
+
+def check_contents(folder):
+    """As check_sound, and every object holds what its id says. One that is only badly formed, as an old git may have
+    left it, passes: a copy of it is whole."""
+    run = git("-C", folder, "fsck", "--no-dangling", "--no-progress", env={**alone(), "LC_ALL": "C"})
+    said = b"\n".join((run.stdout, run.stderr)).splitlines()
+    # 1 is an object with an error; the form of one is told with a name for what is wrong.
+    if run.returncode != 0 and not (run.returncode == 1 and all(BAD_FORM.match(line) for line in said if line)):
+        raise Failed("git fsck does not pass in %s: %s" % (quoted(folder), last_lines(run.stdout, run.stderr)))
 
 
 def check_sound(folder, env=None):
@@ -727,7 +743,9 @@ STATE = {
     "lock": lambda v: v is None or isinstance(v, str),
     "moving": lambda v: v is None or isinstance(v, str),
     "written": named_strings,  # {a document apply rewrites: the SHA-256 of what it puts there}
-    "commit_base": lambda v: v is None or isinstance(v, str),
+    "commit_base": lambda v: v is None or isinstance(v, str),  # HEAD before the commit apply makes
+    "committing": strings,  # the paths of that commit, from before it is made until its id is known
+    "commit": lambda v: v is None or isinstance(v, str),
     "done": strings,
 }
 
