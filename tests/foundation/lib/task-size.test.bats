@@ -158,6 +158,18 @@ b.png" ] || { echo "$status $output"; return 1; }
   [ "$status" -eq 1 ] && [ "$(picked)" = 1-s.step/2-t.step/b.png ] || { echo "$status $output"; return 1; }
 }
 
+@test "linked_docs names the documents that point at a file" {
+  blob shots/a.png 10; printf '# Task\n![x](shots/a.png)\n' >"$TASK/Task.md"; printf 'see shots/\n' >"$TASK/Done.md"
+  printf 'nothing\n' >"$TASK/Plan.md"
+  run python3 -B - "$ROOT/scripts/lib" "$TASK" <<'PY'
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from task_git import linked_docs
+print(*[os.path.basename(p) for p in linked_docs(sys.argv[2])("shots/a.png")])
+PY
+  [ "$status" -eq 0 ] && [ "$output" = "Done.md Task.md" ] || { echo "$status $output"; return 1; }
+}
+
 @test "linked says whether a document of the task, its epic or its steps names the file" {
   # The letter U+0439, composed and decomposed.
   local composed decomposed

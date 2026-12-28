@@ -1,4 +1,5 @@
-"""What the scripts that read a task folder share about git and its ignore files. Standard library only."""
+"""What the scripts that read a task folder share about its files, git and its ignore files. Standard library
+only."""
 import functools
 import json
 import os
@@ -6,6 +7,7 @@ import re
 import shutil
 import subprocess
 import unicodedata
+import urllib.parse
 
 RESOLVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resolve-settings.sh")
 GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
@@ -220,6 +222,54 @@ def write_ignore(path, text):
         if os.path.lexists(temp):
             os.unlink(temp)
         raise
+
+
+def files_below(folder, enter=lambda entry: True):
+    """The paths of the files below folder, a link being one of them. Enters no link, no repository, and no folder
+    directly in folder that enter turns down. A folder that cannot be listed stops the run."""
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        if not entry.is_dir(follow_symlinks=False):
+            yield entry.path
+        elif enter(entry) and not is_repo(entry.path):
+            yield from files_below(entry.path)
+
+
+def linked_docs(task):
+    """A function that gives, for a path from task, the sorted absolute paths of the .md files below the topmost task
+    folder that name the file, or a folder above it by its path from the task folder the file belongs to; [] when none
+    does. Percent-encoding and Markdown's backslash before punctuation are read too, and case does not count: on many
+    a disk a link in another case opens."""
+    root = os.path.abspath(task)
+    while root.endswith(".step"):
+        root = os.path.dirname(root)
+    docs = []
+    for path in files_below(root):
+        if path.lower().endswith(".md") and os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="surrogateescape") as fh:
+                plain = fh.read()
+            bare = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", plain)
+            read = {spelled(t) for p in (plain, bare) for t in (p, urllib.parse.unquote(p, errors="surrogateescape"))}
+            docs.append((path, "\n".join(read)))
+
+    @functools.lru_cache(maxsize=None)
+    def folder_named(folder):
+        link = re.compile(re.escape(folder) + r"/?(?:[)>#?\"'`\s]|\Z)")
+        return [doc for doc, text in docs if link.search(text)]
+
+    def docs_of(path):
+        parts = [spelled(p) for p in step_parts(path)]
+        found = {doc for doc, text in docs if parts[-1] in text}
+        for n in range(1, len(parts)):
+            found.update(folder_named("/".join(parts[:n])))
+        return sorted(found)
+    return docs_of
+
+
+def pickable(path):
+    """True when the file at path may be left out of a commit for its size; a document and the lists the evidence
+    folders are read by go with every commit."""
+    name = os.path.basename(path)
+    return not name.lower().endswith(".md") and name not in ("kept.txt", ".gitignore")
 
 
 def settings_of(folder, run_set=()):

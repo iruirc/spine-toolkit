@@ -75,7 +75,7 @@
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
-import os, re, stat, sys, urllib.parse, zlib
+import os, re, stat, sys, zlib
 
 SCRIPT = sys.argv[1]
 ARGS = sys.argv[2:]
@@ -118,9 +118,9 @@ def usage(msg, full=False):
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
 try:
-    from task_git import (SIZE_BEGIN, SIZE_END, folder_ignored, git, held, ignore_line, ignore_lines, ignore_text,
-                          ignored_whole, is_repo, line_name, nfc, quoted, settings_of, size_lines, spelled,
-                          split_block, step_parts, work_tree, write_ignore)
+    from task_git import (SIZE_BEGIN, SIZE_END, files_below, folder_ignored, git, held, ignore_line, ignore_lines,
+                          ignore_text, ignored_whole, is_repo, line_name, linked_docs, nfc, pickable, quoted,
+                          settings_of, size_lines, spelled, split_block, step_parts, work_tree, write_ignore)
 except Exception as e:
     # Python's own exit 1 would read as a picked file.
     usage("scripts/lib/task_git.py cannot be loaded: %s: %s" % (type(e).__name__, e))
@@ -220,16 +220,6 @@ def folders(task, run_set, taken=(), ignored=False):
 
     visit(task, ".", None)
     return found
-
-
-def files_below(folder, enter=lambda entry: True):
-    """The paths of the files below folder, a link being one of them. Enters no link, no repository, and no folder
-    directly in folder that enter turns down. A folder that cannot be listed stops the run."""
-    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
-        if not entry.is_dir(follow_symlinks=False):
-            yield entry.path
-        elif enter(entry) and not is_repo(entry.path):
-            yield from files_below(entry.path)
 
 
 def own_files(folder):
@@ -370,40 +360,9 @@ def weights(top, paths, known):
 
 
 def linked(task):
-    """A function that says of a path from task whether a .md file below the topmost task folder names the file, or a
-    folder above it by its path from the task folder the file belongs to. Percent-encoding and Markdown's backslash
-    before punctuation are read too, and case does not count: on many a disk a link in another case opens."""
-    root = task
-    while root.endswith(".step"):
-        root = os.path.dirname(root)
-    texts = []
-    for path in files_below(root):
-        if path.lower().endswith(".md") and os.path.isfile(path):
-            with open(path, encoding="utf-8", errors="surrogateescape") as fh:
-                texts.append(fh.read())
-    plain = "\n".join(texts)
-    bare = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", plain)
-    texts = {spelled(t) for p in (plain, bare) for t in (p, urllib.parse.unquote(p, errors="surrogateescape"))}
-    named = {}
-
-    def folder_named(folder):
-        if folder not in named:
-            link = re.compile(re.escape(folder) + r"/?(?:[)>#?\"'`\s]|\Z)")
-            named[folder] = any(link.search(t) for t in texts)
-        return named[folder]
-
-    def is_linked(path):
-        parts = [spelled(p) for p in step_parts(path)]
-        return (any(parts[-1] in t for t in texts)
-                or any(folder_named("/".join(parts[:n])) for n in range(1, len(parts))))
-    return is_linked
-
-
-def pickable(path):
-    """True when the file at path may be left out of a commit for its size; a document and the lists the evidence
-    folders are read by go with every commit."""
-    name = os.path.basename(path)
-    return not name.lower().endswith(".md") and name not in ("kept.txt", ".gitignore")
+    """A function that says of a path from task whether a document of the task names it, as linked_docs finds them."""
+    docs_of = linked_docs(task)
+    return lambda path: bool(docs_of(path))
 
 
 def index_paths(top):
