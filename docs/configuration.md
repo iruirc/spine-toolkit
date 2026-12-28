@@ -529,11 +529,11 @@ general one such as `*.log`, or one that ignores the evidence folder whole. The 
 such a file (an excerpt, a kept screenshot, its `kept.txt`, a document, a script), and git holds no copy of
 it. The one exception is an ignored `.gitignore`: it goes last, once nothing is left beside or below it. A log
 that cannot be read stays too, and so do the screenshots of a `kept.txt` that cannot be read. `clean`
-also keeps what git tracks, a file git neither tracks nor ignores (for instance one the owner left out of the
-commit), a repository inside an evidence folder, and everything outside the evidence folders: `Attachments/`,
+also keeps a file that the size limit holds back from git ([`[TASK_SIZE]`](#task_size)). It keeps what git
+tracks, a file git neither tracks nor ignores (for instance one the owner left out of the commit), a
+repository inside an evidence folder, and everything outside the evidence folders: `Attachments/`,
 `experiment/`, `_archive/`. Nothing is deleted when the task folder is outside git or ignored whole, when the
 commit failed, or when the task's settings cannot be read.
-It also keeps a file the size limit holds on disk ([`[TASK_SIZE]`](#task_size)).
 
 An epic's step run on its own is cleaned after its own Done, and the epic after its own, its steps included,
 except a step whose own `Task.md` says `[EVIDENCE_CLEANUP] = [keep]`: it is left whole, its steps with it,
@@ -587,7 +587,8 @@ What the two evidence settings do in each folder of a task:
 | any other folder | nothing: only documents (`.md`) may be committed | nothing |
 
 The table leaves out the lines of your project's own `.gitignore`: a file they hide is not committed, whatever
-the value.
+the value. It leaves out the size limit too: in any of these folders a big file that takes the task over its
+[`[TASK_SIZE]`](#task_size) limit may stay out of git.
 
 **A file that must not be committed.** `scripts/evidence.sh check` names such a file in an evidence folder: a
 log that was not scrubbed or still holds a secret, a screenshot nobody kept, a script, and any other file that
@@ -625,9 +626,13 @@ epic's keys reach its steps, and a step's own `Task.md` may override them. Each 
 own files, and the epic's folder without them.
 
 **What `git` counts.** Every version of the folder's files that the repository's history holds, plus what the
-next commit of the task's documents would add, both compressed as git stores them. A file under Git LFS (Large
-File Storage, which keeps file contents outside the repository) weighs nothing where LFS is set up. The history
-is looked up by the folder's name, so a renamed task is counted under its new name only.
+next commit of the task's documents would add, both compressed as git stores them. A new or changed file
+under Git LFS (Large File Storage, which keeps file contents outside the repository) weighs nothing where LFS
+is set up; a version that was committed whole, before LFS took the file, still counts in full. The history is
+looked up by the folder's name, so a renamed task is counted under its new name only.
+
+**What `disk` counts.** Every file in the folder, committed or not: `raw/`, `_archive/` and whatever git ignores
+are included. A nested repository is not counted, and a link counts as itself, not as what it points at.
 
 **Before that commit**, when a folder is over its `git` limit, the biggest new or changed files are picked
 until the rest fits. Documents (`.md`) and files under 100 KB compressed are never picked, nor are `.gitignore`
@@ -638,15 +643,27 @@ own words. At `auto` nothing is asked and every picked file is kept on disk.
 
 **A kept file.** A file git does not hold yet is written into a marked block (`# spine task_size`) of the
 `.gitignore` of its task or step folder, so it is not picked again, and the evidence cleanup does not delete it.
-A file git already holds stays there in its older version; the new one is only left out of this commit. A kept
-file exists on this machine alone: a link to it leads nowhere in another clone, and `git worktree remove` and
-`git clean -fdX` delete it without a warning. To commit a held file later, first raise the limit in the task's
-`Task.md`, then delete the file's line from that block.
+Such a file exists on this machine alone: a link to it leads nowhere in another clone, and `git worktree remove`
+and `git clean -fdX` delete it without a warning.
 
-**On disk.** The final report says how much the task takes on disk and in git. For a folder over its `disk`
-limit it names the biggest files and folders, and the files that can be deleted because git does not hold them
-and no document names them. It deletes nothing itself. Deleting files frees the disk but does not shrink the
-repository: what was once committed stays in its history.
+A file git already holds stays there in its older version, and another clone sees that one. The new version is
+left out of this commit only, and nothing is written into the `.gitignore`. The next commit of the task's
+documents weighs it again, and while the folder is over the limit it is picked again: `manual` asks again, and
+`auto` leaves it out again.
+
+To commit a file from the block later, first raise the limit, then delete the file's line from the block: the
+next commit of the task's documents takes the file if it now fits. With the line alone deleted the file is
+picked again. The limit to raise is the one in the task's `Task.md`; for a file of a step whose own `Task.md`
+sets `git`, it is the step's.
+
+**The final report** says how much the task takes on disk and in git. Its git figure is the history alone: a
+file not committed yet, a kept one too, is not in it. It warns about each folder whose history is over the
+`git` limit or whose files are over the `disk` limit. For a folder over its `disk` limit it names the biggest
+files and folders, and the files that can be deleted: git does not hold them, and no document of this task
+names them. A file in the block above is not among these. Only the documents in the task's folder are
+checked, for a step those of its epic too; before you delete a file, make sure that no other document needs
+it. The report deletes nothing itself. Deleting files frees the disk but does not shrink the repository: what
+was once committed stays in its history.
 
 ### [REPORT]
 

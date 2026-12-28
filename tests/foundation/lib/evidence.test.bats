@@ -503,6 +503,13 @@ EOF2
   [ -z "$output" ]
 }
 
+@test "an install without the shared module is exit 2 with the reason, not the findings code" {
+  mkdir -p "$BATS_TEST_TMPDIR/scripts"; cp "$EV" "$BATS_TEST_TMPDIR/scripts/"
+  run "$BATS_TEST_TMPDIR/scripts/evidence.sh" check "$TASK"
+  [ "$status" -eq 2 ] && [ "${#lines[@]}" -eq 1 ] && [[ "$output" == "evidence: scripts/lib/task_git.py cannot be loaded: "* ]] \
+    || { echo "$status $output"; return 1; }
+}
+
 @test "a file check cannot read stops it with exit 2, not the findings code" {
   [ "$(id -u)" -ne 0 ] || skip "root reads any file"
   mkdir -p "$OUT"

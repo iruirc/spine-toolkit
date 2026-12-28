@@ -192,6 +192,15 @@ codex_section() { awk -v h="$1" '$0==h{on=1; next} on && /^## /{exit} on' "$ROOT
   done
 }
 
+# `.` and the excludes of that commit are read from the working directory: from the top of the repository `.` takes
+# the whole repository, and an exclude misses the big file it names.
+@test "the Codex map runs the task documents commit from the task folder" {
+  sec="$(codex_section '## Git' | tr '\n' ' ' | tr -s ' ')"
+  for s in 'For the commit of a task'"'"'s documents the working directory is `<task dir>`' 'relative to it'; do
+    grep -qF -- "$s" <<<"$sec" || { echo "missing: $s"; false; }
+  done
+}
+
 @test "the Codex map says Claude model names read as session" {
   grep -qF '`opus`, `sonnet`, `haiku`, `fable`' "$ROOT/runtimes/codex-cli.md"
   ! grep -qF 'any model name is accepted, and' "$ROOT/runtimes/codex-cli.md"

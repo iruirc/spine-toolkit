@@ -113,10 +113,13 @@ In the sandbox the project's `.git` is read-only. When `setup` wrote `.codex/rul
 `git commit …` from the repository's own folder, without `-C`, one command per call: that is what
 the rule matches. Codex matches plain words only, so set the call's working directory to the
 repository instead of `cd … &&`, and pass the message as `-m '<subject>' -m '<body>'` in single
-quotes — no `$(…)`, no heredoc. Without the rule, or when the command is refused, run the same command with
-escalation. A task root that is a repository of its own (`<tasks_root>` with its own `.git`) is writable: its
-documents commit there, inside the sandbox, even when the project's `.gitignore` lists it. The
-`git -C <task dir> reset -q -- .` the orchestrator runs before it commits a task's documents is outside the rule.
+quotes — no `$(…)`, no heredoc. For the commit of a task's documents the working directory is `<task dir>`, not
+the top of the repository: `.` and every exclude in its `git add` and `git commit` are relative to it. Run from
+the top, `.` takes the whole repository, and an exclude misses the file it names. Without the rule, or when the
+command is refused, run the same command with escalation. A task root that is a repository of its own
+(`<tasks_root>` with its own `.git`) is writable: its documents commit there, inside the sandbox, even when the
+project's `.gitignore` lists it. The `git -C <task dir> reset -q -- .` the orchestrator runs before it commits a
+task's documents is outside the rule.
 When the documents go to the project's own repository, first run
 `git -C <task dir> diff --cached --ita-visible-in-index --quiet -- .`, which only reads and needs no escalation.
 Exit 0 means the reset has nothing to take back: skip it. On any other exit, an unknown option included, run the

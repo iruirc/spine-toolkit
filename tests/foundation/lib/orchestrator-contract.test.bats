@@ -1112,6 +1112,18 @@ task_size_hold_failed {reason}
 KEYS
 }
 
+# task-size.sh reads the documents of the task folder alone, and a deleted file cannot be restored.
+@test "the list of files that may go says which documents were checked" {
+  python3 - "$ROOT/skills/orchestrator/locales" <<'PY' || return 1
+import re, sys
+said = {"en": "Other documents were not checked", "ru": "\u0414\u0440\u0443\u0433\u0438\u0435 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b \u043d\u0435 \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u043b\u0438\u0441\u044c"}
+for lang, phrase in said.items():
+    text = open("%s/%s.md" % (sys.argv[1], lang), encoding="utf-8").read()
+    if phrase not in re.search(r"^## task_size_free\n(.*)", text, re.M).group(1):
+        sys.exit(lang + ".md does not say that other documents were not checked")
+PY
+}
+
 @test "every task-docs foreign key exists in both locales" {
   for key in task_docs_foreign_file task_docs_foreign_prompt task_docs_foreign_option_exclude \
              task_docs_foreign_option_remove task_docs_foreign_option_commit_all; do

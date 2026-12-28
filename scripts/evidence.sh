@@ -112,8 +112,13 @@ HERE = os.path.dirname(SCRIPT)
 ARGS = sys.argv[2:]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "lib"))
-from task_git import (folder_ignored, git, held, ignore_lines, ignore_text, ignored_whole, is_repo, nfc, quoted,
-                      settings_of, spelled, split_block, step_parts, task_repo, work_tree, write_ignore)
+try:
+    from task_git import (folder_ignored, git, held, ignore_lines, ignore_text, ignored_whole, is_repo, nfc, quoted,
+                          settings_of, spelled, split_block, step_parts, task_repo, work_tree, write_ignore)
+except Exception as e:
+    # Python's own exit 1 would read as a finding of check.
+    print("evidence: scripts/lib/task_git.py cannot be loaded: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+    sys.exit(2)
 
 HEADER = "# evidence excerpt v1 — raw: raw/%s.log"
 TAIL = 20

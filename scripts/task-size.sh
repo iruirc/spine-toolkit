@@ -11,20 +11,22 @@
 #          says. --exclude names a file or a folder, from <task dir>, that the commit already leaves out.
 #          The size of a folder is its history plus the addition. History: every version of its files that any ref
 #          reaches, at the size git stores it, the folder looked up by its name wherever it lies in the repository,
-#          a step by its epic's name and its own. An object this copy of the repository lacks counts 0, and stderr
-#          says how many. Addition: the new and changed files a commit would take, at the size zlib gives. A file
-#          whose content a ref already reaches weighs 0, and so does one that Git LFS keeps elsewhere: it has the
-#          attribute filter=lfs, and the git config gives filter.lfs.clean or filter.lfs.process a command (without
-#          one git commits the whole file). Run.json, a nested repository and a submodule are not counted. A step
-#          git ignores whole is measured only when the commit would take a changed tracked file from it.
+#          a step by its epic's name and its own. A version whose content this copy of the repository lacks counts 0,
+#          and stderr says how many; a clone that lacks the folder listings too (`--filter=tree:0`) has no history to
+#          read, and the exit code is 2. Addition: the new and changed files a commit would take, at the size zlib
+#          gives. A file whose content a ref already reaches weighs 0, and so does one that Git LFS keeps elsewhere:
+#          it has the attribute filter=lfs, and the git config gives filter.lfs.clean or filter.lfs.process a command
+#          (without one git commits the whole file). Run.json, a nested repository and a submodule are not counted. A
+#          step git ignores whole is measured only when the commit would take a changed tracked file from it.
 #          Prints, for each folder over its limit, in path order,
 #          `over root=<folder> history=<bytes> add=<bytes> limit=<bytes> left=<bytes>`, `.` for <task dir> itself,
 #          left the size without the files picked, then those files, biggest first, until the rest fits:
 #          `pick bytes=<n> linked=<yes|no> tracked=<yes|no> path=<path>`, the path from <task dir>. linked=yes: a
-#          .md file of the task, its epic or a step names the file or a folder it lies in, in any case. tracked=yes:
-#          the index holds the path, so a .gitignore line would not hide it. Never picked: a .md file, kept.txt,
-#          .gitignore, a file under 100 000 compressed bytes, and a name with a control character or bytes that are
-#          not UTF-8, which stderr names. Outside git, or with the task folder itself ignored, prints nothing.
+#          .md file of the task, its epic or a step names the file or a folder it lies in, in any case, with Markdown's
+#          backslashes or percent-encoding too; no other document is read. tracked=yes: the index holds the path, so a
+#          .gitignore line would not hide it. Never picked: a .md file, kept.txt, .gitignore, a file under 100 000
+#          compressed bytes, and a name with a control character or bytes that are not UTF-8, which stderr names.
+#          Outside git, or with the task folder itself ignored, prints nothing.
 #        scripts/task-size.sh hold <task dir> <path>…
 #          Hides files from git for good, so that they stay on this disk only. Each <path> is one plan prints, from
 #          <task dir>, taken as it is, a leading `--` too. It goes into the .gitignore of the task folder it belongs
@@ -59,8 +61,9 @@
 #          biggest folders, whose paths end in `/`; one of them may lie in another. git=yes: the index holds the
 #          file, for a folder every file in it. linked=yes: as in plan, for a folder one file in it is enough.
 #          `free files=<n> bytes=<n>` and the ten biggest as `free path=<path>`: the files the owner may delete, none
-#          of them in the index or linked. Never among them: a link, a file in an Attachments/ folder, a .md file,
-#          kept.txt, .gitignore, Run.json and .DS_Store. Without such files there is no free line.
+#          of them in the index, linked, or kept out of git by the block of hold; outside git that block is not read.
+#          Never among them: a link, a file in an Attachments/ folder, a .md file, kept.txt, .gitignore, Run.json and
+#          .DS_Store. Without such files there is no free line.
 #          Paths are from <task dir>; one with a control character or bytes that are not UTF-8 is in git's quotes.
 # Exit: 0: done, no file picked. 1: plan picked a file. 2: usage, a folder without Task.md, a --set the resolver
 #       does not take, settings or a file that cannot be read, a git command that failed, a repository git does not
@@ -114,7 +117,7 @@ def usage(msg, full=False):
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
 try:
-    from task_git import (SIZE_BEGIN, SIZE_END, folder_ignored, git, ignore_line, ignore_lines, ignore_text,
+    from task_git import (SIZE_BEGIN, SIZE_END, folder_ignored, git, held, ignore_line, ignore_lines, ignore_text,
                           ignored_whole, is_repo, line_name, nfc, quoted, settings_of, size_lines, spelled,
                           split_block, step_parts, work_tree, write_ignore)
 except Exception as e:
@@ -367,8 +370,8 @@ def weights(top, paths, known):
 
 def linked(task):
     """A function that says of a path from task whether a .md file below the topmost task folder names the file, or a
-    folder above it by its path from the task folder the file belongs to. Percent-encoding is read too, and
-    case does not count: on many a disk a link in another case opens."""
+    folder above it by its path from the task folder the file belongs to. Percent-encoding and Markdown's backslash
+    before punctuation are read too, and case does not count: on many a disk a link in another case opens."""
     root = task
     while root.endswith(".step"):
         root = os.path.dirname(root)
@@ -378,7 +381,8 @@ def linked(task):
             with open(path, encoding="utf-8", errors="surrogateescape") as fh:
                 texts.append(fh.read())
     plain = "\n".join(texts)
-    texts = [spelled(plain), spelled(urllib.parse.unquote(plain, errors="surrogateescape"))]
+    bare = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", plain)
+    texts = {spelled(t) for p in (plain, bare) for t in (p, urllib.parse.unquote(p, errors="surrogateescape"))}
     named = {}
 
     def folder_named(folder):
@@ -588,12 +592,13 @@ def exclude(args):
 
 def may_go(parts):
     """True when the file, given as the components of its path from its task folder, may be offered for deletion once
-    git does not hold it and no document names it: it is not the owner's own and not a file the scripts read."""
+    git does not hold it and no document of the task names it: it is not the owner's own and not a file the scripts
+    read."""
     return (pickable(parts[-1]) and parts[-1] not in ("Run.json", ".DS_Store")
             and not any(p.casefold() == "attachments" for p in parts[:-1]))
 
 
-def print_biggest(task, rel, sizes, committed, in_index, is_linked):
+def print_biggest(task, rel, sizes, committed, in_index, is_linked, is_held):
     """Prints the big and the free lines of rel, a task folder of task; sizes is {path from the task: bytes} of its files,
     committed is False where no commit takes the task folder."""
     lead = 0 if rel == "." else len(rel) + 1
@@ -615,7 +620,7 @@ def print_biggest(task, rel, sizes, committed, in_index, is_linked):
                      "yes" if any(map(is_linked, files)) else "no", quoted(path)))
     free = {p: size for p, size in sizes.items()
             if may_go(p[lead:].split("/")) and not os.path.islink(os.path.join(task, p))
-            and not in_index(p) and not is_linked(p)}
+            and not in_index(p) and not is_linked(p) and not is_held(p)}
     if free:
         print("free files=%d bytes=%d" % (len(free), sum(free.values())))
         for path in biggest(free, 10):
@@ -647,9 +652,12 @@ def report(args):
 
         def in_index(path):
             return tree is not None and spelled(os.path.join(tree[1], path)) in index
+
+        def is_held(path):
+            return tree is not None and held(task, path)
     for rel in over:
         print("disk-over root=%s disk=%d limit=%d" % (quoted(rel), disk[rel], limits[rel]["disk"]))
-        print_biggest(task, rel, sizes[rel], repo is not None, in_index, is_linked)
+        print_biggest(task, rel, sizes[rel], repo is not None, in_index, is_linked, is_held)
     return 0
 
 

@@ -1032,7 +1032,7 @@ The task takes {disk} on disk; git does not hold its folder.
 `{path}`, {size}
 
 ## task_size_free
-No document names these files, so they can be deleted: {files} files, {size}. Git does not hold them, so they cannot be restored: {paths}
+No document of this task names these files, so they can be deleted: {files} files, {size}. Other documents were not checked. Git does not hold them, so they cannot be restored: {paths}
 
 ## task_size_failed
 The task's size was not checked: {reason}.

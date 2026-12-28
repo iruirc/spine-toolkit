@@ -622,3 +622,27 @@ g3.bin' ] || { echo "$output"; return 1; }
   [ "$(grep '^free' <<<"$output")" = "free files=1 bytes=9
 free path=lone.mov" ] || { echo "$output"; return 1; }
 }
+
+@test "a name a document writes with Markdown escapes counts as named" {
+  # Markdown reads a backslash before punctuation as nothing.
+  disk_limit 1; blob big.md 1500000
+  blob shot_1.png 9; blob "a_b c.mov" 9; blob my_shots/in.mov 9; blob 'back\_slash.png' 9; blob lone_1.png 9
+  printf '%s\n' '![s](shot\_1.png) [m](a\_b%20c.mov) [d](my\_shots/) back\_slash.png lone\x1.png' >"$TASK/Plan.md"
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && [ "$(frees)" = lone_1.png ] || { echo "$status $output"; return 1; }
+}
+
+@test "report frees no file the size block keeps on this disk" {
+  mkdir -p "$TASK/1-a.step"; disk_limit 1; disk_limit 1 "$TASK/1-a.step"
+  blob a.mov 1500000; blob clips/b.mov 9; blob lone.mov 9; blob 1-a.step/c.mov 1500000
+  "$SIZE" hold "$TASK" a.mov 1-a.step/c.mov
+  # A pattern the owner wrote in the block holds its files too.
+  sed -i.bak 's|^# spine task_size: end$|clips/\n&|' "$TASK/.gitignore"; rm "$TASK/.gitignore.bak"
+  run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && grep -q '^big .* path=a\.mov$' <<<"$output" || { echo "$status $output"; return 1; }
+  [ "$(grep '^free' <<<"$output")" = "free files=1 bytes=9
+free path=lone.mov" ] || { echo "$output"; return 1; }
+  # Outside git nothing is kept back from it, and the report still comes whole.
+  rm -rf "$PROJ/.git"; run "$SIZE" report "$TASK"
+  [ "$status" -eq 0 ] && grep -qxF 'free path=a.mov' <<<"$output" || { echo "$status $output"; return 1; }
+}
