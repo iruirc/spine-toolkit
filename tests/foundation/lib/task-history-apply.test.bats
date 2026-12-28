@@ -5,24 +5,28 @@
 bats_require_minimum_version 1.5.0
 load "$(dirname "$BATS_TEST_FILENAME")/../helpers/task-history"
 
-# One prepared repository for the file. Each test gets it at the same path, since the work folder names that path.
+# Two prepared repositories for the file: base, and solo with one branch and no tag. Each test gets one at the same path,
+# since the work folder names that path.
 setup_file() {
   command -v git-filter-repo >/dev/null || return 0
-  local live="$BATS_FILE_TMPDIR/live"; mkdir "$live"
-  BATS_TEST_TMPDIR="$live" hist_setup
-  export ROOT HIST PROJ WORK HIST_AT HIST_STAMP
-  fixture
-  mv "$live" "$BATS_FILE_TMPDIR/base"
+  local live="$BATS_FILE_TMPDIR/live"
+  for kind in base solo; do
+    mkdir "$live"; BATS_TEST_TMPDIR="$live" hist_setup
+    export ROOT HIST PROJ WORK HIST_AT HIST_STAMP
+    "$kind"; cd "$PROJ"; "$HIST" prepare --linked take --sessions-closed >"$BATS_FILE_TMPDIR/prepared"
+    cd "$BATS_FILE_TMPDIR"; mv "$live" "$BATS_FILE_TMPDIR/$kind"
+  done
 }
 
 setup() { need_filter_repo; fresh; }
 
-fresh() {
-  rm -rf "$BATS_FILE_TMPDIR/live"; cp -Rp "$BATS_FILE_TMPDIR/base" "$BATS_FILE_TMPDIR/live"
+fresh() {   # [base|solo]
+  rm -rf "$BATS_FILE_TMPDIR/live"; cp -Rp "$BATS_FILE_TMPDIR/${1:-base}" "$BATS_FILE_TMPDIR/live"
   MADE="$(find "$(dirname "$WORK")" -maxdepth 1 -name 'Work-history-*')"; NEW="$MADE/rewritten.git"
 }
 
-fixture() {
+solo() { task DONE/041-a; blob DONE/041-a/x.png 120000; save one; printf 'two\n' >"$WORK/two"; save two; }
+base() {
   # A letter in two code points, as a disk may hold it; git lists it as one.
   task DONE/041-a; blob DONE/041-a/x.png 120000; blob "DONE/041-a/$(printf '\320\270\314\206').png" 110000; blob 'DONE/041-a/a [1] b.png' 110000
   task DONE/050-epic; task DONE/050-epic/1.step; blob DONE/050-epic/1.step/shot.png 110000
@@ -33,7 +37,6 @@ fixture() {
   printf 'two\n' >"$WORK/two"; save two; g tag -a v1 -m 'the tag'; g tag light side
   # Two branches that are names for another ref, one of them for a ref that is not moved.
   g symbolic-ref refs/heads/alias refs/heads/main; g symbolic-ref refs/heads/far refs/remotes/origin/main
-  cd "$PROJ"; "$HIST" prepare --linked take --sessions-closed >"$BATS_FILE_TMPDIR/prepared"
 }
 
 g() { git -C "$WORK" "$@"; }
@@ -62,9 +65,23 @@ exec(sys.argv[3])
 sys.exit(a.apply(sys.argv[2]))' "$ROOT/scripts/lib" "$MADE" "${1:-}"
 }
 # Killed when git had moved one branch of the transaction.
-HALF='def half(repo, state, new):
-    s.asked(repo.top, "update-ref", "refs/heads/side", new["refs/heads/side"]); os._exit(9)
-a.move_refs = half'
+HALF='real = a.git
+def half(*args, **how):
+    if "update-ref" not in args or "--stdin" not in args or "-m" not in args: return real(*args, **how)
+    new = a.rewritten_refs(sys.argv[2], a.load_state(sys.argv[2]))
+    real("-C", args[1], "update-ref", "refs/heads/%s" % MOVED, new["refs/heads/%s" % MOVED]); os._exit(9)
+a.git = half'
+half() { printf 'MOVED = "%s"\n%s' "$1" "$HALF"; }   # <branch that moves>
+# Killed when the state says that the refs may move, and before they do.
+ANNOUNCED='real = a.save_state
+def announced(work, state): real(work, state); state["moving"] and os._exit(9)
+a.save_state = announced'
+# Killed when all of it is done and only the state is not written.
+UNSAVED='real = a.save_state
+def unsaved(work, state):
+    if state["done"]: os._exit(9)
+    real(work, state)
+a.save_state = unsaved'
 # As it must be when transfer and hold are done.
 result() { snapshot; locks; in_state done; in_state lock; }
 
@@ -145,7 +162,7 @@ except p.InTheWay as e: print([code for code, text in e.found]); sys.exit(1)'
   local whole; upto_hold; [ "$status" -eq 0 ] || fails apply; whole="$(result)"
   # <what the lock must do to a commit>:<python>
   for case in 'open:die("fetch")' 'open:die("fetch", "after")' 'open:die("build_index", "after")' 'open:die("take_lock")' \
-      'open:die("link", at=os)' 'held:die("link", "after", at=os)' 'held:die("check")' 'held:die("move_refs")' "held:$HALF" \
+      'open:die("link", at=os)' 'held:die("link", "after", at=os)' 'held:die("check")' 'held:die("move_refs")' "held:$ANNOUNCED" "held:$(half side)" "held:$(half main)" "open:$UNSAVED" \
       'held:die("move_refs", "after")' 'held:die("swap_index")' 'open:die("swap_index", "after")' 'open:die("hold")' \
       'open:die("hold", "after")'; do
     fresh; upto_hold "${case#*:}"; [ "$status" -eq 9 ] || fails "$case"
@@ -166,17 +183,120 @@ except p.InTheWay as e: print([code for code, text in e.found]); sys.exit(1)'
   run "$HIST" discard "$MADE"; [ "$status" -eq 1 ] || fails discard
   upto_hold; [ "$status" -eq 0 ] && [ "$whole" = "$(result)" ] || fails again
   # The same with one branch moved and that of HEAD waiting.
-  fresh; upto_hold "$HALF"; [ "$status" -eq 9 ]; rm "$WORK/.git/index.lock"
+  fresh; upto_hold "$(half side)"; [ "$status" -eq 9 ]; rm "$WORK/.git/index.lock"
   upto_hold; [ "$status" -eq 0 ] && [ "$whole" = "$(result)" ] || fails half
 }
 
-@test "a git command of the run that was cut off moves the refs only when the next one has begun" {
-  local whole; upto_hold; whole="$(result)"
-  fresh; upto_hold 'die("move_refs")'; [ "$status" -eq 9 ]
-  upto_hold 'real = a.take_lock
-def late(repo, work, state): real(repo, work, state); a.move_refs(repo, state, a.rewritten_refs(work, state))
-a.take_lock = late'
-  [ "$status" -eq 0 ] && [ "$whole" = "$(result)" ] || fails late
+@test "a git command that outlives its apply keeps the next one out until it ends" {
+  local gate="$BATS_FILE_TMPDIR/gate" whole; upto_hold; whole="$(result)"; fresh; : >"$gate"
+  printf '#!/bin/sh\n[ "$1" = prepared ] || exit 0\n: >"%s.in"; while [ -e "%s" ]; do sleep 0.1; done\n' "$gate" "$gate" >"$WORK/.git/hooks/reference-transaction"
+  chmod +x "$WORK/.git/hooks/reference-transaction"
+  python3 -B -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import history_apply as a
+a.apply(sys.argv[2])' "$ROOT/scripts/lib" "$MADE" >/dev/null 2>&1 3>&- & local pid=$!
+  until [ -e "$gate.in" ]; do sleep 0.1; done; kill -9 "$pid"; wait "$pid" || true
+  applies; local code="$status" said="$output"; rm "$gate" "$gate.in"
+  [ "$code" -eq 3 ] && [[ "$said" == *"another apply"* ]] || { echo "$code $said"; return 1; }
+  rm "$WORK/.git/hooks/reference-transaction"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do upto_hold; [ "$status" -ne 0 ] || break; sleep 0.2; done
+  [ "$status" -eq 0 ] && [ "$whole" = "$(result)" ] || fails after
+}
+
+# <when>: apply ends with exit 0 now, and the old history is in no branch, no tag and not in the index.
+ends_well() {
+  upto_hold; [ "$status" -eq 0 ] || fails "$1"
+  [ -z "$(locks)" ] && [ -z "$(g ls-files | grep x.png)" ] && [ -z "$(g for-each-ref refs/spine-history/moved)" ] || fails "$1: left"
+  [ -z "$(old_left)" ] || fails "$1: old history"
+}
+old_left() { g rev-list --branches --tags | grep -Fxf <(awk '$1 != $2 { print $1 }' "$MADE/commit-map.tsv"); }
+kept() { run "$HIST" discard "$MADE"; [ "$status" -eq 1 ] && [ -d "$MADE/backup.git" ] || fails discard; }
+
+@test "a branch renamed or a commit amended after the refs moved does not read as nothing moved" {
+  fresh solo; upto_hold 'die("swap_index")'; g branch -m main master; kept; ends_well renamed; [ "$(g symbolic-ref HEAD)" = refs/heads/master ]
+  fresh solo; upto_hold "$UNSAVED"; g commit -q --amend -m other; kept; ends_well amended; [ "$(g log -1 --format=%s)" = other ]
+  fresh solo; upto_hold 'real = a.save_state
+def full(work, state):
+    if state["done"]: raise OSError(28, "No space left on device")
+    real(work, state)
+a.save_state = full'; [ "$status" -eq 3 ] && says 'No space' || fails full
+  g branch -m main master; kept; ends_well full
+}
+
+late_commit() {   # <branch>: python that puts a commit on it with no index, as another program would
+  printf 'def late(top):
+    tip = s.asked(top, "commit-tree", "-p", "%s", "-m", "late", "%s^{tree}").decode().strip()
+    s.asked(top, "update-ref", "refs/heads/%s", tip)\n' "$1" "$1" "$1"
+}
+AFTER_CHECK='real = a.check
+def checking(repo, state): real(repo, state); late(repo.top)
+a.check = checking
+try: a.apply(sys.argv[2])
+except a.Refused as e: print(e); sys.exit(1)'
+
+@test "a branch that changes after the last look stops the whole transaction" {
+  for branch in only main side; do
+    if [ "$branch" = only ]; then fresh solo; branch=main; else fresh; fi
+    upto_hold "$(late_commit "$branch")
+$AFTER_CHECK"
+    [ "$status" -eq 1 ] && says "refs/heads/$branch" && [ -z "$(locks)" ] && [ "$(in_state moving)" = None ] || fails "$branch"
+    [ "$(g log -1 --format=%s "$branch")" = late ]; [ -z "$(g for-each-ref refs/spine-history)" ]; [ -n "$(g ls-files | grep x.png)" ]
+    for other in $(g for-each-ref --format="%(refname:short)" refs/heads/main refs/heads/side); do [ "$(g rev-parse "$other")" = "$(git -C "$MADE/backup.git" rev-parse "$other")" ] || [ "$other" = "$branch" ] || fails "$other"; done
+  done
+}
+
+onto_new() {   # <branch>: its last commit goes onto the new history, in a working copy of its own
+  g worktree add -q --detach "$BATS_FILE_TMPDIR/live/aside" "refs/spine-history/heads/$1"
+  git -C "$BATS_FILE_TMPDIR/live/aside" cherry-pick --allow-empty "$1" >/dev/null
+  g update-ref "refs/heads/$1" "$(git -C "$BATS_FILE_TMPDIR/live/aside" rev-parse HEAD)"
+  g worktree remove "$BATS_FILE_TMPDIR/live/aside"
+}
+
+@test "a commit on a branch that still waited is named, exit 3, until it is on the new history" {
+  local plumb='late(os.environ["WORK"]); sys.exit(0)'
+  # The branch of HEAD waits: the index waits too, and the lock stays.
+  upto_hold "$(half side)"; upto_hold "$(late_commit main)
+$plumb"
+  applies; [ "$status" -eq 3 ] && says 'refs/heads/main' && [ -e "$WORK/.git/index.lock" ] || fails main; kept
+  onto_new main; ends_well main; [ "$(g log -1 --format=%s)" = late ]; [ "$(g status --porcelain)" = " M tasks/DONE/044-d/.gitignore" ]
+  # Another one waits: git can be used again, and the transfer has still not ended.
+  fresh; upto_hold "$(half main)"; upto_hold "$(late_commit side)
+$plumb"
+  applies; [ "$status" -eq 3 ] && says 'refs/heads/side' && [ -z "$(locks)" ] && [ -z "$(g ls-files | grep x.png)" ] || fails side; kept
+  onto_new side; ends_well side; [ "$(g log -1 --format=%s side)" = late ]
+  # Committed as usual, once the lock was deleted by hand.
+  fresh; upto_hold "$(half side)"; rm "$WORK/.git/index.lock"; printf 'late\n' >"$WORK/late"; g add late; g commit -qm late
+  applies; [ "$status" -eq 3 ] && says 'refs/heads/main' || fails usual
+  onto_new main; ends_well usual; [ "$(g show HEAD:late)" = late ]; [ "$(g status --porcelain)" = " M tasks/DONE/044-d/.gitignore" ]
+}
+
+@test "a new branch on the old history after the transaction was announced is a doubt, so it is exit 3 until it is gone" {
+  upto_hold "$ANNOUNCED"
+  [ "$status" -eq 9 ]; g branch late; g tag -a old -m old; g tag thing HEAD:two; kept
+  applies; [ "$status" -eq 3 ] && says 'old history: refs/heads/late, refs/tags/old\.' || fails late
+  g branch -D late; g tag -d old; ends_well late
+}
+
+@test "what is staged when the lock was deleted by hand is named, and not dropped" {
+  upto_hold 'die("swap_index")'; rm "$WORK/.git/index.lock"; printf 'more\n' >"$WORK/more"; g add more
+  applies; [ "$status" -eq 3 ] && says 'staged.*more' && [ -n "$(g ls-files more)" ] && [ -z "$(locks)" ] || fails staged
+  lacks_png() { ! grep 'x\.png' <<<"$output"; }; lacks_png
+  g restore --staged more; ends_well staged; [ -f "$WORK/more" ]
+}
+
+@test "a file that git holds again is named by hold, exit 3, until git lets go of it" {
+  upto_hold 'die("hold")'; g add tasks/DONE/041-a/x.png; g commit -qm again
+  applies; [ "$status" -eq 3 ] && says '^step name=hold$' && says 'tasks/DONE/041-a/x\.png' || fails again
+  g check-ignore -q 'tasks/DONE/041-a/a [1] b.png'
+  g rm -q --cached tasks/DONE/041-a/x.png; g commit -qm gone; upto_hold; [ "$status" -eq 0 ] || fails gone
+  g check-ignore -q tasks/DONE/041-a/x.png
+}
+
+@test "the mark of a cleanup that has not ended stops another one, and says what to do" {
+  g update-ref refs/spine-history/moved HEAD
+  applies; [ "$status" -eq 1 ] && says 'refs/spine-history/moved' || fails foreign
+  [ -n "$(g for-each-ref refs/spine-history/moved)" ]; run "$HIST" discard "$MADE"
+  [ "$status" -eq 0 ] && [ -n "$(g for-each-ref refs/spine-history/moved)" ] || fails discard
 }
 
 @test "cut off after the swap: what the owner staged or committed since stays" {
@@ -211,7 +331,7 @@ a.hold = broken'
 @test "SIGTERM while the refs move waits for the index" {
   upto_hold 'import signal
 real = a.move_refs
-def struck(*args): os.kill(os.getpid(), signal.SIGTERM); real(*args)
+def struck(*args, **how): os.kill(os.getpid(), signal.SIGTERM); real(*args, **how)
 a.move_refs = struck'
   [ "$status" -eq 3 ] && says 'interrupted' || fails struck
   [ -z "$(locks)" ]; [ "$(tips "$WORK")" = "$(tips "$NEW")" ]; [ -z "$(g ls-files | grep x.png)" ]
@@ -240,9 +360,10 @@ fd = os.open(sys.argv[1], os.O_RDONLY); fcntl.flock(fd, fcntl.LOCK_EX); print("h
   [ "$status" -eq 3 ] && says '^step name=hold$' || fails begun
 }
 
-@test "a chosen file that is gone from the disk is named and passed over" {
+@test "a chosen file that is gone from the disk is named and passed over; what a hold that was cut off left is named and stays" {
   upto_hold 'die("hold")'; rm "$WORK/tasks/DONE/041-a/x.png"; : >"$WORK/tasks/DONE/041-a/.gitignore.77.tmp"
   upto_hold; [ "$status" -eq 0 ] && says 'not on the disk.*tasks/DONE/041-a/x\.png' || fails apply
+  says 'tasks/DONE/041-a/\.gitignore\.77\.tmp'; rm "$WORK/tasks/DONE/041-a/.gitignore.77.tmp"
   g check-ignore -q 'tasks/DONE/041-a/a [1] b.png'; [ "$(g status --porcelain)" = " M tasks/DONE/044-d/.gitignore" ]
 }
 

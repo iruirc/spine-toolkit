@@ -37,6 +37,8 @@ STAGED = ("new-index", "new-index.lock")
 WORK_ENTRIES = (*WORK_FOLDERS, "commit-map.tsv", "removed.tsv", *STAGED, "state.tmp", ".DS_Store", "state")
 # For what is no business of the owner's hooks.
 NO_HOOKS = ("-c", "core.hooksPath=" + os.devnull)
+# In the repository while a transfer has begun and not ended: made in one transaction with the moved refs.
+MARK = "refs/spine-history/moved"
 INTERRUPTS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # What follows the name of the task repository in that of a work folder.
 WORK_NAME = r"-history-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?"
@@ -411,7 +413,7 @@ def build(repo, work, before, groups, linked):
     save_state(work, {
         "version": STATE_VERSION, "top": repo.top, "project": repo.project, "head": before[0], "refs": before[1],
         "hold": sorted({path for version in chosen for path in version.current}),
-        "lock": None, "written": [], "commit_base": None, "done": []})
+        "lock": None, "moving": None, "written": [], "commit_base": None, "done": []})
     changed = {old for old, new in commit_map.items() if old != new}
     pushed = asked(backup, "rev-list", "--remotes", env=alone()).decode("ascii").split()
     return Made(size, folder_bytes(copy), len(changed), len(changed.intersection(pushed)),
@@ -714,6 +716,7 @@ STATE = {
     "refs": lambda v: isinstance(v, dict) and strings(list(v.values())),
     "hold": strings,
     "lock": lambda v: v is None or isinstance(v, str),
+    "moving": lambda v: v is None or isinstance(v, str),
     "written": strings,
     "commit_base": lambda v: v is None or isinstance(v, str),
     "done": strings,
@@ -746,9 +749,11 @@ def load_state(work):
 
 @contextlib.contextmanager
 def only_one(work):
-    """Refuses while another apply or discard has the work folder. The system lets go of it with the process."""
+    """Refuses while another apply or discard has the work folder. The system lets go of it with the process, and with
+    a git command that got it by inherit and lives on."""
     fd = os.open(work, os.O_RDONLY)
     try:
+        os.set_inheritable(fd, True)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -764,8 +769,8 @@ def own_index(top, work):
 
 
 def drop_transfer(top, work):
-    """Deletes from the repository at top what an apply of work has made there for itself, refs and a file. The lock is
-    not among it."""
+    """Deletes from the repository at top what an apply of work has made there for itself, refs and a file. The lock
+    and MARK are not among it."""
     with contextlib.suppress(FileNotFoundError):
         os.unlink(own_index(top, work))
     # A git command that was cut off leaves its locks, and nobody else writes these refs.
@@ -773,10 +778,22 @@ def drop_transfer(top, work):
     for path in list(files_below(folder)) if os.path.isdir(folder) else ():
         if path.endswith(".lock"):
             os.unlink(path)
-    refs = refs_of(top, "refs/spine-history/")
+    refs = refs_of(top, "refs/spine-history/").keys() - {MARK}
     if refs:
         asked(top, *NO_HOOKS, "update-ref", "--no-deref", "--stdin",
               stdin=b"".join(b"delete %s\n" % os.fsencode(name) for name in refs))
+
+
+def has_moved(top, state):
+    """Whether a transfer has moved a branch or a tag of the repository at top, or may have. state["moving"], the id MARK
+    is put at, is there from before the transaction. A git command that was killed may have done any part of that, MARK
+    or not, and the owner may have changed a ref since: only when all are where prepare saw them has nothing moved."""
+    if state["moving"] is None:
+        return False
+    if refs_of(top, MARK).get(MARK) == state["moving"]:
+        return True
+    then = {name: at for name, at in state["refs"].items() if name.startswith(("refs/heads/", "refs/tags/"))}
+    return refs_of(top, "refs/heads/", "refs/tags/") != then
 
 
 def discard(work):
@@ -786,7 +803,7 @@ def discard(work):
     load_state(work)
     with only_one(work):
         state = load_state(work)
-        if state["done"] or state["lock"]:
+        if state["done"] or state["lock"] or has_moved(state["top"], state):
             raise Refused("apply has begun with %s: its backup is the only copy of the old history" % quoted(work))
         there = os.listdir(work)
         other = sorted(name for name in there if name not in WORK_ENTRIES or name not in WORK_FOLDERS

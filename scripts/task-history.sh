@@ -91,7 +91,10 @@
 #          turns the transaction down, or another apply or discard is at work with the folder.
 #          Once the history has moved, whatever stops it is exit 3, with the line `step name=<step>` and the reason on
 #          stderr. Run it again then: it goes on where it stopped. So it does after it was killed. If that was while
-#          the history moved, index.lock stays and git refuses to commit: do not delete it, apply knows its own.
+#          the history moved, index.lock stays and git refuses to commit: do not delete it, apply knows its own. Then
+#          refs/spine-history/moved is there too, until the transfer has ended. A branch or a tag that got commits on
+#          the old history meanwhile, a new one there, what was staged meanwhile, and a file that is in git again are
+#          named, with what to do about them.
 #        scripts/task-history.sh discard <work folder>
 #          Deletes a work folder of prepare, the backup too, and what an apply that was cut off early left in the task
 #          repository. Once apply has begun to move the history it refuses, exit 1. Nothing is deleted
