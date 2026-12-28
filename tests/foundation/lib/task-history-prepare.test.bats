@@ -349,7 +349,7 @@ numbers() { sed -n "s/^$1 //p" <<<"$output"; }
 import json, os, sys
 s = json.load(open(sys.argv[1]))
 assert os.path.realpath(s.pop("top")) == sys.argv[2] and os.path.basename(s.pop("project")) == "Proj"
-assert s == {"version": 1, "head": "refs/heads/main", "refs": {"refs/heads/main": sys.argv[3]}, "lock": None, "moving": None, "written": [],
+assert s == {"version": 1, "head": "refs/heads/main", "refs": {"refs/heads/main": sys.argv[3]}, "lock": None, "moving": None, "written": {},
              "commit_base": None, "done": [], "hold": ["tasks/DONE/041-a/other.bin", "tasks/DONE/041-a/x.png"]}, s
 PY
 }

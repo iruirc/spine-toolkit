@@ -33,7 +33,19 @@ def git(*args, stdin=None, env=None, index=None, inherit=False):
     env["GIT_NO_LAZY_FETCH"] = "1"
     if index:
         env["GIT_INDEX_FILE"] = index
-    return subprocess.run(["git", *args], input=stdin, capture_output=True, env=env, close_fds=not inherit)
+    with subprocess.Popen(["git", *args], stdin=None if stdin is None else subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, env=env, close_fds=not inherit) as run:
+        try:
+            out, err = run.communicate(stdin)
+        except BaseException:
+            # Killed at once, git would leave its locks in the repository.
+            run.terminate()
+            try:
+                run.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                run.kill()
+            raise
+    return subprocess.CompletedProcess(run.args, run.returncode, out, err)
 
 
 def spelled(path):

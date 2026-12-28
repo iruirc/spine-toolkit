@@ -1,18 +1,24 @@
-"""What `task-history.sh apply` does: moves the rewritten history of a work folder into the task repository, and hides
-the files that left git. The only module that changes the repository. Standard library only."""
+"""What `task-history.sh apply` does: moves the rewritten history of a work folder into the task repository, hides the
+files that left git, points the documents at the new commits, frees the space and says how to push. The only module that
+changes the repository. Standard library only."""
+import bisect
 import contextlib
 import hashlib
 import os
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 
-from history_prepare import (INTERRUPTS, MARK, NO_HOOKS, QUIET, STAGED, UPLOAD_PACK, InTheWay, alone, drop_transfer,
-                             has_moved, interruptible, load_state, locked, only_one, own_git_dir, own_index, refs_of,
-                             refusals, save_state, settle, shown, snapshot)
-from history_select import Failed, Refused, asked, open_repo, task_folders, task_of, tree_files
-from task_git import RESOLVER, git, quoted, spelled
+from history_prepare import (INTERRUPTS, MARK, NO_HOOKS, QUIET, STAGED, UPLOAD_PACK, InTheWay, alone, check_sound,
+                             detached, drop_transfer, has_moved, interruptible, load_state, locked, not_committed,
+                             only_one, own_git_dir, own_index, refs_of, refusals, remove, save_state, settle, shown,
+                             snapshot)
+from history_select import (Failed, Refused, asked, folder_bytes, folders_above, open_repo, task_folders, task_of,
+                            tree_files)
+from history_select import mentions as ids_in
+from task_git import RESOLVER, SIZE_BEGIN, SIZE_END, git, ignore_line, ignore_text, quoted, spelled, split_block
 
 # Each is a function of this module, fn(repo, work, state). One that was cut off is run again from its start.
 STEPS = ["transfer", "hold", "mentions", "commit", "free", "finish"]
@@ -21,6 +27,7 @@ HELD_AT_ONCE = 500  # paths in one call of task-size.sh
 # What the owner's settings could change in a fetch from the folder next door.
 FETCH = ("-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "fetch.prune=false", "-c", "fetch.pruneTags=false",
          "-c", "fetch.fsckObjects=false", "-c", "transfer.fsckObjects=false", "-c", "core.fsync=all")
+COMMIT_MESSAGE = "docs: point task documents at the rewritten history"
 
 
 def apply(work):
@@ -87,6 +94,9 @@ def transfer(repo, work, state):
             move_refs(repo, work, state, new)
             end(repo, work, state)
     else:
+        if state["moving"] is not None:
+            state["moving"] = None  # else a commit the owner makes from here on would read as a move
+            save_state(work, state)
         try:
             if MARK in refs_of(repo.top, MARK):
                 raise Refused("another cleanup of this repository has begun and not ended, %s says: run apply with its "
@@ -258,16 +268,27 @@ def end(repo, work, state):
             state["lock"] = None
             save_state(work, state)
     if left:
+        way = ""
+        if "HEAD" in left and snapshot(repo.top)[0] not in state["refs"]:
+            way = ("; to leave the old history with HEAD, `git symbolic-ref HEAD %s`, which touches no file, while git "
+                   "checkout would delete those that left git"
+                   % (shlex.quote(state["head"]) if state["head"] in refs_of(repo.top, "refs/heads/")
+                      else "refs/heads/<branch>"))
         raise Refused("still on the old history: %s. Put the commits made since onto the new one: git cherry-pick them "
                       "onto refs/spine-history/heads/<branch> in a separate git worktree, so that no file here is "
                       "touched, and git update-ref the branch to the result; delete a ref nobody needs, the backup has "
-                      "the old history" % shown(left))
+                      "the old history%s" % (shown(left), way))
+
+
+def commit_map(work):
+    """{old commit: new commit} of all of them."""
+    with open(os.path.join(work, "commit-map.tsv"), encoding="ascii") as fh:
+        return dict(line.split() for line in fh)
 
 
 def on_old_history(repo, work):
     """The branches and tags that reach a commit whose rewritten one has another id, and "HEAD" first if it does."""
-    with open(os.path.join(work, "commit-map.tsv"), encoding="ascii") as fh:
-        old = {was for was, now in (line.split() for line in fh) if was != now}
+    old = {was for was, now in commit_map(work).items() if was != now}
 
     def reaches(*what):
         return not old.isdisjoint(asked(repo.top, "rev-list", *what, "--").decode("ascii").split())
@@ -401,17 +422,263 @@ def name_unfinished(repo, folder, paths):
                       % quoted(os.path.relpath(os.path.join(folder, below, name), repo.top)), file=sys.stderr)
 
 
-def mentions(_repo, _work, _state):
-    pass
+# --- mentions
+
+def mentions(repo, work, state):
+    """Points the documents at the rewritten commits: a word that begins the id of one old commit gets as many digits of
+    the new id, more when another object begins with them."""
+    all_ids = commit_map(work)
+    then = {old: new for old, new in all_ids.items() if old != new}
+    named = {path: n for path, text in repo.documents
+             for n in [sum(at in then for _word, at in ids_in(text, all_ids))] if n}
+    rewrite_documents(repo, work, state, set(named), all_ids, then)
+    print("mentions replaced=%d files=%d" % (sum(named.values()), len(named)), flush=True)
 
 
-def commit(_repo, _work, _state):
-    pass
+def rewrite_documents(repo, work, state, paths, ids, then):
+    """Replaces in the files at paths each word that begins just one of ids by the id then has for it. Raises Refused,
+    with nothing written, for one that has changes of the owner. What a file will hold is in the state before the first
+    is written, so that a later run tells what was written here from what the owner changed. True when it wrote any."""
+    # Read before git is asked, so that a change made in between is seen.
+    now = {path: read_file(repo, path) for path in paths | state["written"].keys()}
+    changed = set().union(*not_committed(repo))
+    check_ours(state, now, changed)
+    todo = [path for path in sorted(paths) if path not in changed]
+    used = object_ids(repo) if todo else []
+    new = {path: pointed(now[path], ids, then, used) for path in todo}
+    new = {path: text for path, text in new.items() if text != now[path]}
+    if not new:
+        return False
+    state["written"].update({path: hashlib.sha256(text).hexdigest() for path, text in new.items()})
+    save_state(work, state)
+    for path, text in new.items():
+        replace(repo, work, path, now[path], text)
+    for folder in {os.path.dirname(os.path.join(repo.top, path)) for path in new}:
+        settle(folder)
+    return True
 
 
-def free(_repo, _work, _state):
-    pass
+def read_file(repo, path):
+    """The bytes of the file at path; None when no regular file is there."""
+    full = os.path.join(repo.top, path)
+    if os.path.islink(full) or not os.path.isfile(full):
+        return None
+    with open(full, "rb") as fh:
+        return fh.read()
 
 
-def finish(_repo, _work, _state):
-    pass
+def check_ours(state, now, changed):
+    """Raises Refused for the documents of now, {path: its bytes}, that are in changed and are not as written here."""
+    theirs = [path for path, text in sorted(now.items()) if path in changed
+              and (text is None or hashlib.sha256(text).hexdigest() != state["written"].get(path))]
+    if theirs:
+        raise Refused("these documents have changes of yours, commit them or take them back: %s" % shown(theirs))
+
+
+def object_ids(repo):
+    """The sorted ids of all objects that stay: what the refs reach, but for the remote-tracking ones."""
+    return sorted(asked(repo.top, "rev-list", "--objects", "--no-object-names", "--exclude=refs/remotes/*", "--all",
+                        "HEAD").decode("ascii").split())
+
+
+def pointed(text, ids, then, used):
+    """text with each word that begins just one of ids replaced by the id then has for it, cut to the word's length, or
+    to the length at which it begins no other id of used, which is sorted. An id then does not have stays."""
+    out, at = [], 0
+    for word, found in ids_in(text, ids):
+        if found in then:
+            new = then[found]
+            n = bisect.bisect_left(used, new)
+            beside = used[max(n - 1, 0):n] + [other for other in used[n:n + 2] if other != new][:1]
+            unique = max((len(os.path.commonprefix([new, other])) + 1 for other in beside), default=0)
+            out += text[at:word.start()], new[:max(unique, word.end() - word.start())].encode("ascii")
+            at = word.end()
+    return b"".join(out) + text[at:]
+
+
+def replace(repo, work, path, before, text):
+    """Puts text in place of before, what the file at path held, in one step; its mode stays."""
+    full, temp = os.path.join(repo.top, path), os.path.join(work, "document.tmp")
+    with open(temp, "wb") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    shutil.copymode(full, temp)
+    if read_file(repo, path) != before:
+        raise Refused("%s changed meanwhile" % quoted(path))
+    os.replace(temp, full)
+
+
+# --- commit
+
+def commit(repo, work, state):
+    """Commits the documents rewritten here and each .gitignore in git that hold changed, and nothing else. A new object
+    may begin as an id in a document does; that id is then lengthened, and committed too."""
+    if state["commit_base"] is None:
+        state["commit_base"] = asked(repo.top, "rev-parse", "HEAD").decode("ascii").strip()
+        save_state(work, state)
+    ids = {new for old, new in commit_map(work).items() if old != new}
+    while True:
+        paths = to_commit(repo, state)
+        if paths:
+            commit_paths(repo, paths)
+            repo = task_repository(state)  # HEAD has moved
+        documents = {path for path, _text in repo.documents if path in state["written"]}
+        if not rewrite_documents(repo, work, state, documents, ids, {new: new for new in ids}):
+            break
+    made = commit_made(repo, state)
+    if made:
+        print("commit id=%s" % made, flush=True)
+
+
+def to_commit(repo, state):
+    """The paths that differ from HEAD by what was done here. Raises Refused for one the owner has changed too."""
+    now = {path: read_file(repo, path) for path in state["written"]}
+    ignores = {path: ignore_text(os.path.join(repo.top, path)) for path in ignore_files(repo, state)}
+    changed = set().union(*not_committed(repo))
+    check_ours(state, now, changed)
+    paths = [path for path in now if path in changed]
+    mixed = []
+    for path, text in ignores.items():
+        ours = only_ours(repo, state, path, text) if path in changed else None
+        if ours:
+            paths.append(path)
+        elif ours is False:
+            mixed.append(path)
+    if mixed:
+        raise Refused("apply has changed these, and so have you; commit them: %s" % shown(sorted(mixed)))
+    return sorted(paths)
+
+
+def ignore_files(repo, state):
+    """The .gitignore files in git where task-size.sh hold may have put its lines."""
+    above = {folder for path in state["hold"] for folder in folders_above(path)}
+    return [path for path in (folder + "/.gitignore" for folder in sorted(above)) if path in repo.head_files]
+
+
+def only_ours(repo, state, path, text):
+    """True when the .gitignore at path, which holds text, differs from HEAD only by the lines hold wrote for the files
+    of this cleanup; False when something else changed too, None when nothing of it is ours."""
+    # As git would write it to the disk, line ends too.
+    was = os.fsdecode(asked(repo.top, "cat-file", "--filters", "HEAD:" + path))
+    folder = os.path.dirname(path)
+    lines = {spelled(ignore_line(p[len(folder) + 1:])) for p in state["hold"] if p.startswith(folder + "/")}
+    (own_then, block_then, *_), (own, block, *_) = (split_block(t, SIZE_BEGIN, SIZE_END) for t in (was, text))
+    added = {spelled(line) for line in set(block) - set(block_then)}
+    # hold ends the last line, and drops blank ones when there is nothing else.
+    own_then = own_then + "\n" if own_then.strip() and not own_then.endswith("\n") else own_then
+    if (own_then == own or not own_then.strip() and not own) and added <= lines:
+        return True
+    return False if added & lines else None
+
+
+def commit_paths(repo, paths):
+    """Commits the files at paths as they are on the disk; whatever else is staged stays so. The owner's hooks run."""
+    where = detached(repo)
+    if where:
+        raise Refused("%s; go back to a branch with git symbolic-ref HEAD refs/heads/<branch>" % where)
+    run = git("--literal-pathspecs", "-C", repo.top, "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c",
+              "maintenance.auto=false", "commit", "--quiet", "--only", "-m", COMMIT_MESSAGE, "--pathspec-from-file=-",
+              "--pathspec-file-nul", stdin=b"".join(os.fsencode(path) + b"\0" for path in paths))
+    if run.returncode != 0:
+        said = b"\n".join((run.stdout, run.stderr)).decode("utf-8", "replace").strip()
+        raise Failed("git commit failed: %s" % (said or "exit %d" % run.returncode))
+
+
+def commit_made(repo, state):
+    """The last commit made here, None when there is none."""
+    out = asked(repo.top, "log", "-z", "--format=%H %s", state["commit_base"] + "..HEAD").decode("utf-8", "replace")
+    made = [line.split(" ", 1) for line in out.split("\0") if line]
+    return next((at for at, subject in made if subject == COMMIT_MESSAGE), None)
+
+
+# --- free
+
+def free(repo, work, state):
+    """Takes away what still holds the old history, and the history itself. No ref the owner has made since goes."""
+    check_backup(work, state)
+    drop_transfer(repo.top, work)
+    at = refs_of(repo.top, "refs/remotes/")
+    # One that is elsewhere now is newer than the backup.
+    known = [name for name in at if state["refs"].get(name) == at[name]]
+    asked(repo.top, "update-ref", "--no-deref", "--stdin",
+          stdin=b"".join(b"delete %s %s\n" % (os.fsencode(name), at[name].encode("ascii")) for name in known))
+    asked(repo.top, "update-ref", "-d", "ORIG_HEAD")
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(os.path.join(own_git_dir(repo.top), "FETCH_HEAD"))
+    expire_reflogs(repo)
+    # A graph of the commits that git did not write anew would name some that are gone.
+    # What it starts and leaves running when it is cut off keeps the next apply out.
+    run = git("-C", repo.top, "-c", "gc.bigPackThreshold=0", "-c", "gc.writeCommitGraph=true", "gc", "--prune=now",
+              "--quiet", inherit=True)
+    if run.returncode != 0:
+        raise Failed("git gc failed: " + run.stderr.decode("utf-8", "replace").strip())
+
+
+def check_backup(work, state):
+    """Raises Failed unless backup.git has the old refs, their commits and every version that has left git."""
+    backup = os.path.join(work, "backup.git")
+    if not os.path.isdir(backup):
+        raise Failed("%s is not there, so the old history stays" % quoted(backup))
+    if refs_of(backup, env=alone()) != state["refs"]:
+        raise Failed("%s does not have the refs from before the cleanup, so the old history stays" % quoted(backup))
+    lost = missing(backup, commit_map(work).keys() | removed_ids(work), env=alone())
+    if lost:
+        raise Failed("%s lacks %d objects, so the old history stays: %s" % (quoted(backup), len(lost), shown(lost)))
+
+
+def missing(folder, ids, env=None):
+    """Those of ids that the repository in folder does not hold, sorted."""
+    out = asked(folder, "cat-file", "--batch-check", stdin="".join(i + "\n" for i in sorted(ids)).encode(), env=env)
+    return [line.split(" ")[0] for line in out.decode("ascii").splitlines() if line.endswith(" missing")]
+
+
+def expire_reflogs(repo):
+    """Empties the reflogs of HEAD, the branches and the tags. The list of the stashes is a reflog too, and stays."""
+    for name in ("HEAD", *refs_of(repo.top, "refs/heads/", "refs/tags/")):
+        if git("-C", repo.top, "reflog", "exists", name).returncode == 0:
+            asked(repo.top, "reflog", "expire", "--expire=now", "--expire-unreachable=now", name)
+
+
+# --- finish
+
+def finish(repo, work, state):
+    """Checks the repository, deletes the rewritten copy, and says what is left and how to push."""
+    check_sound(repo.top, env=os.environ)
+    ids = removed_ids(work)
+    left = len(ids) - len(missing(repo.top, ids))
+    copy, backup = (os.path.join(work, name) for name in ("rewritten.git", "backup.git"))
+    if not remove(copy):
+        raise Failed("%s could not be deleted whole" % quoted(copy))
+    lines = ["after bytes=%d" % folder_bytes(repo.git_dir)]
+    if left:
+        lines.append("left versions=%d" % left)
+    lines.append("backup path=%s bytes=%d" % (quoted(backup), folder_bytes(backup)))
+    print(*lines, *push_lines(repo, state), sep="\n", flush=True)
+
+
+def push_lines(repo, state):
+    """The lines that say what to push: the branches the server had, each only over what it was at there, the tags that
+    have another id now, and the branches that only the server has. [] without a remote."""
+    # The longest first: one may be called `a`, and another one `a/b`.
+    remotes = sorted(os.fsdecode(asked(repo.top, "remote")).split("\n")[:-1], key=len, reverse=True)
+    if not remotes:
+        return []
+    now = refs_of(repo.top, "refs/heads/", "refs/tags/")
+    pushes, others = [], []
+    for name, old in sorted(state["refs"].items()):
+        rest = name[len("refs/remotes/"):] if name.startswith("refs/remotes/") else ""
+        remote = next((r for r in remotes if rest.startswith(r + "/")), None)
+        branch = rest[len(remote) + 1:] if remote else ""
+        if not remote or branch == "HEAD":
+            continue
+        if "refs/heads/" + branch in now:
+            # Git does not push a name that is both a branch and a tag.
+            what = "refs/heads/" + branch if "refs/tags/" + branch in now else branch
+            command = ("git", "push", "--force-with-lease=refs/heads/%s:%s" % (branch, old), remote, what)
+            pushes.append("push branch=%s command=%s" % (quoted(branch), quoted(" ".join(map(shlex.quote, command)))))
+        else:
+            others.append("push-other ref=%s" % quoted(rest))
+    tags = ["push-tag name=%s" % quoted(name[len("refs/tags/"):]) for name, at in sorted(now.items())
+            if name.startswith("refs/tags/") and at != state["refs"].get(name, at)]
+    return pushes + tags + others

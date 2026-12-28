@@ -93,15 +93,20 @@ def with_code(repo):
     return None
 
 
-def dirty(repo):
+def not_committed(repo):
+    """(the paths with changes no commit has, new files too, those whose changes git does not show)."""
     # What a submodule holds is not of this repository; the commit it is at is.
     out = asked(repo.top, *QUIET, "status", "--porcelain", "-z", "--no-renames",
                 "--untracked-files=all", "--ignore-submodules=dirty")
     paths = [os.fsdecode(entry[3:]) for entry in out.split(b"\0") if entry]
-    found = ["%d not committed: %s" % (len(paths), shown(paths))] if paths else []
     # Status says nothing about these, changed or not.
     entries = [os.fsdecode(entry) for entry in asked(repo.top, *QUIET, "ls-files", "-v", "-z").split(b"\0")]
-    hidden = [entry[2:] for entry in entries if entry and (entry[0].islower() or entry[0] == "S")]
+    return paths, [entry[2:] for entry in entries if entry and (entry[0].islower() or entry[0] == "S")]
+
+
+def dirty(repo):
+    paths, hidden = not_committed(repo)
+    found = ["%d not committed: %s" % (len(paths), shown(paths))] if paths else []
     if hidden:
         found.append("%d whose changes git does not show, flagged assume-unchanged or skip-worktree: %s"
                      % (len(hidden), shown(hidden)))
@@ -413,7 +418,7 @@ def build(repo, work, before, groups, linked):
     save_state(work, {
         "version": STATE_VERSION, "top": repo.top, "project": repo.project, "head": before[0], "refs": before[1],
         "hold": sorted({path for version in chosen for path in version.current}),
-        "lock": None, "moving": None, "written": [], "commit_base": None, "done": []})
+        "lock": None, "moving": None, "written": {}, "commit_base": None, "done": []})
     changed = {old for old, new in commit_map.items() if old != new}
     pushed = asked(backup, "rev-list", "--remotes", env=alone()).decode("ascii").split()
     return Made(size, folder_bytes(copy), len(changed), len(changed.intersection(pushed)),
@@ -476,8 +481,8 @@ def last_lines(*outputs):
     return "; ".join([line.strip() for line in lines if line.strip()][-3:])
 
 
-def check_sound(folder):
-    run = git("-C", folder, "fsck", "--connectivity-only", "--no-dangling", env=alone())
+def check_sound(folder, env=None):
+    run = git("-C", folder, "fsck", "--connectivity-only", "--no-dangling", env=env or alone())
     if run.returncode != 0:
         raise Failed("git fsck does not pass in %s: %s" % (quoted(folder), last_lines(run.stdout, run.stderr)))
 
@@ -707,17 +712,21 @@ def strings(value):
     return isinstance(value, list) and all(isinstance(v, str) for v in value)
 
 
+def named_strings(value):
+    return isinstance(value, dict) and strings(list(value.values()))
+
+
 # What save_state writes, and what each value must be.
 STATE = {
     "version": lambda v: type(v) is int and v == STATE_VERSION,  # True is no version, though it equals 1
     "top": lambda v: isinstance(v, str),
     "project": lambda v: isinstance(v, str),
     "head": lambda v: isinstance(v, str),
-    "refs": lambda v: isinstance(v, dict) and strings(list(v.values())),
+    "refs": named_strings,
     "hold": strings,
     "lock": lambda v: v is None or isinstance(v, str),
     "moving": lambda v: v is None or isinstance(v, str),
-    "written": strings,
+    "written": named_strings,  # {a document apply rewrites: the SHA-256 of what it puts there}
     "commit_base": lambda v: v is None or isinstance(v, str),
     "done": strings,
 }

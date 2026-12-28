@@ -85,7 +85,23 @@
 #          Moves the rewritten history into the task repository: all branches and tags in one transaction, and the
 #          index with them. The files on the disk stay as they are, and task-size.sh hold hides those that left git, so
 #          that no commit takes them again; one that is gone from the disk is named on stderr. May be run from any
-#          folder. While it moves the history it holds index.lock, so nobody can commit.
+#          folder. While it moves the history it holds index.lock, so nobody can commit. Then, in this order:
+#          mentions  In the .md files in git a word of 7 to 40 digits that begins the id of just one old commit gets the
+#                    new id, cut to the same length, or longer when another object begins like that.
+#          commit    One commit, `docs: point task documents at the rewritten history`, of those files and of each
+#                    .gitignore in git that got lines; none when nothing changed. The hooks of the repository run, and
+#                    whatever else is staged stays staged.
+#          free      When backup.git still has all that goes, it deletes the remote-tracking refs, ORIG_HEAD, FETCH_HEAD
+#                    and the reflogs of HEAD, the branches and the tags, and runs git gc --prune=now. A ref made since
+#                    the move stays, a stash too, and so does a remote-tracking ref that has changed since prepare.
+#          finish    Checks the repository with git fsck and deletes rewritten.git. The rest of the work folder stays.
+#          Prints `mentions replaced=<n> files=<n>`; `commit id=<id>`, when there is one; `after bytes=<n>`, the .git
+#          folder now; `left versions=<n>`, only when versions that had to go are still in git: a pack with a .keep,
+#          a ref made since, or a new commit holds them; `backup path=<backup.git> bytes=<n>`. With a remote also:
+#          `push branch=<name> command=<command>` for each branch that is here and, as far as this repository knows, on
+#          the server; run in the task repository, the command overwrites it there unless somebody has pushed since.
+#          `push-tag name=<tag>` for each tag with another id than before; `push-other ref=<remote>/<branch>` for each
+#          branch that only the server has. A second run prints only what it still had to do.
 #          Refuses, exit 1, when anything changed since prepare: a branch, a tag or another ref, HEAD, or one of the
 #          `refuse` lines of prepare, all but no-filter-repo, space and nothing; also when a hook of the repository
 #          turns the transaction down, or another apply or discard is at work with the folder.
@@ -93,8 +109,8 @@
 #          stderr. Run it again then: it goes on where it stopped. So it does after it was killed. If that was while
 #          the history moved, index.lock stays and git refuses to commit: do not delete it, apply knows its own. Then
 #          refs/spine-history/moved is there too, until the transfer has ended. A branch or a tag that got commits on
-#          the old history meanwhile, a new one there, what was staged meanwhile, and a file that is in git again are
-#          named, with what to do about them.
+#          the old history meanwhile, a new one there, what was staged meanwhile, a file that is in git again, and a
+#          document or a .gitignore to commit that the owner has changed too are named, with what to do about them.
 #        scripts/task-history.sh discard <work folder>
 #          Deletes a work folder of prepare, the backup too, and what an apply that was cut off early left in the task
 #          repository. Once apply has begun to move the history it refuses, exit 1. Nothing is deleted
