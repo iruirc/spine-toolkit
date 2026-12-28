@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Measures what a task folder takes in git against its [TASK_SIZE] limit, before a commit makes the size
-# permanent: a file once committed stays in the history when it is deleted later.
+# permanent: a file once committed stays in the history when it is deleted later. Keeps the files the owner
+# leaves out of git on this disk.
 #
 # Usage: scripts/task-size.sh plan <task dir> [--set task_size.git=<n>] [--exclude <path>]…
 #          Reads only. Measures <task dir> and each of its *.step/ folders, any depth, each on its own files, the
@@ -24,8 +25,20 @@
 #          holds the path, so a .gitignore line would not hide it. Never picked: a .md file, kept.txt,
 #          .gitignore, a file under 100 000 compressed bytes, and a name with a control character or bytes that are
 #          not UTF-8, which stderr names. Outside git, or with the task folder itself ignored, prints nothing.
-# Exit: 0: done, no file picked. 1: a file is picked. 2: usage, a folder without Task.md, a --set the resolver does
-#       not take, settings or a file that cannot be read, a git command that failed, or any other error.
+#        scripts/task-size.sh hold <task dir> <path>…
+#          Hides files from git for good, so that they stay on this disk only. Each <path> is one plan prints, from
+#          <task dir>, taken as it is, a leading `--` too. It goes into the .gitignore of the task folder it belongs
+#          to, <task dir> or the *.step/ it lies in, as a line of the block between `# spine task_size: begin` and
+#          `# spine task_size: end`, after the owner's lines, which stay; without such lines the block hides the
+#          .gitignore too, unless the index holds it. The block is not built anew: the names already in it stay,
+#          and a name whose file is gone goes. A file the index holds is not written, since the line would not hide
+#          it. evidence.sh clean keeps the files of the block, and evidence.sh local names them. All is decided
+#          before the first file is written. Outside git, or with the task folder itself ignored, writes nothing.
+#          Prints nothing.
+# Exit: 0: done, no file picked. 1: plan picked a file. 2: usage, a folder without Task.md, a --set the resolver does
+#       not take, settings or a file that cannot be read, a git command that failed, a path given to hold that is
+#       outside <task dir>, no file, below a link or a repository, of a kind plan never picks or with a line break
+#       in its name, a .gitignore that is no regular file or cannot be written, or any other error.
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
@@ -72,7 +85,9 @@ def usage(msg, full=False):
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
 try:
-    from task_git import folder_ignored, git, is_repo, nfc, quoted, settings_of, spelled, step_parts, task_repo
+    from task_git import (SIZE_BEGIN, SIZE_END, folder_ignored, git, ignore_line, ignore_lines, ignore_text, is_repo,
+                          line_name, nfc, quoted, settings_of, size_lines, spelled, split_block, step_parts, task_repo,
+                          write_ignore)
 except Exception as e:
     # Python's own exit 1 would read as a picked file.
     usage("scripts/lib/task_git.py cannot be loaded: %s: %s" % (type(e).__name__, e))
@@ -334,6 +349,11 @@ def pickable(path):
     return not name.lower().endswith(".md") and name not in ("kept.txt", ".gitignore")
 
 
+def index_paths(top):
+    """Every path the index holds, spelled, from the top of the work tree."""
+    return {spelled(os.fsdecode(p)) for p in asked(top, "ls-files", "-z").split(b"\0") if p}
+
+
 def plan(args):
     task, run_set, given = task_args(args, ("git",), ("--exclude",))
     repo = task_repo(task)
@@ -385,7 +405,7 @@ def plan(args):
              % quoted(path))
     if picks:
         is_linked = linked(task)
-        index = {spelled(os.fsdecode(p)) for p in asked(top, "ls-files", "-z").split(b"\0")}
+        index = index_paths(top)
     for over, chosen in lines:
         print(over)
         for path, size in chosen:
@@ -395,10 +415,99 @@ def plan(args):
     return 1 if picks else 0
 
 
+def on_disk(root, rel):
+    """rel, a path from root, in the spelling the disk holds, or None when no file lies there. Git prints a path
+    composed, and a disk may hold it decomposed or, where case does not matter, in another case."""
+    here, out = root, []
+    for part in rel.split("/"):
+        try:
+            names = os.listdir(here)
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        same = [n for n in names if n == part] or [n for n in names if nfc(n) == nfc(part)]
+        if not same and os.path.lexists(os.path.join(here, part)):
+            same = [n for n in names if spelled(n) == spelled(part)]
+        if not same:
+            return None
+        out.append(same[0])
+        here = os.path.join(here, same[0])
+    return None if os.path.isdir(here) and not os.path.islink(here) else "/".join(out)
+
+
+def holdable(task, given):
+    """given, a path from task, as the disk spells it. A path no line of the task's .gitignore files could hide, or a
+    file that goes with every commit, stops the run."""
+    path = os.path.normpath(given)
+    if os.path.isabs(path) or path.split("/")[0] in (".", ".."):
+        usage("hold: %s is not a path inside the task folder, nothing written" % (quoted(given) or "''"))
+    rel = on_disk(task, path)
+    if rel is None:
+        usage("hold: no file at %s, nothing written" % quoted(given))
+    if "\n" in rel or "\r" in rel:
+        usage("hold: a name with a line break cannot be hidden: %s, nothing written" % quoted(given))
+    if not pickable(rel):
+        usage("hold: %s goes with every commit, nothing written" % quoted(given))
+    folder = task
+    for part in rel.split("/")[:-1]:
+        folder = os.path.join(folder, part)
+        if os.path.islink(folder) or is_repo(folder):
+            usage("hold: %s lies below a link or a repository, nothing written" % quoted(given))
+    return rel
+
+
+def still_held(root, line):
+    """False for a line of the block in root's .gitignore that names a file which is gone. A line hold does not write,
+    a pattern of the owner's, stays."""
+    name = line_name(line)
+    return name is None or ignore_line(name) != line or on_disk(root, name) is not None
+
+
+def hold(args):
+    if len(args) < 2 or args[0].startswith("--"):
+        usage("hold takes <task dir> and the paths to keep out of git", full=True)
+    task = os.path.abspath(args[0])
+    if not os.path.isfile(os.path.join(task, "Task.md")):
+        usage("%s is not a task folder (no Task.md in it)" % args[0])
+    paths = [holdable(task, p) for p in args[1:]]
+    repo = task_repo(task)
+    if repo is None:
+        return 0
+    top, prefix = repo
+    index = index_paths(top)
+    new = {}
+    for rel in paths:
+        if spelled(os.path.join(prefix, rel)) not in index:
+            own = "/".join(step_parts(rel))
+            new.setdefault(rel[:len(rel) - len(own)], []).append(own)
+    writes = []
+    for step, files in new.items():
+        root = os.path.join(task, step)
+        ignore = os.path.join(root, ".gitignore")
+        if os.path.islink(ignore) or (os.path.lexists(ignore) and not os.path.isfile(ignore)):
+            usage("hold: %s is not a regular file, nothing written" % ignore)
+        old = ignore_text(ignore)
+        own, _block, _first, _last = split_block(old, SIZE_BEGIN, SIZE_END)
+        lines = {l for l in size_lines(old) if l.strip() and l != "/.gitignore" and still_held(root, l)}
+        for rel in files:
+            lines.update(ignore_lines(root, rel))
+        if not own.strip():
+            own = ""
+        elif not own.endswith("\n"):
+            own += "\n"
+        # A .gitignore the owner committed is in git whatever it says.
+        hides_itself = not own and spelled(os.path.join(prefix, step, ".gitignore")) not in index
+        text = own + "\n".join([SIZE_BEGIN, *(["/.gitignore"] if hides_itself else []), *sorted(lines), SIZE_END]) + "\n"
+        if text != old:
+            writes.append((ignore, text))
+    for ignore, text in writes:
+        write_ignore(ignore, text)
+    return 0
+
+
 if not ARGS:
     usage("a subcommand is needed", full=True)
 cmd = ARGS.pop(0)
-COMMANDS = {"plan": plan}
+COMMANDS = {"plan": plan, "hold": hold}
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd, full=True)
 try:

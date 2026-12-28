@@ -1392,3 +1392,45 @@ local files=6 by=.gitignore:1:*.mp4
 local path=build/ by=.gitignore:2:build/
 $(for i in 1 2 3 4 5 6 7; do echo "local path=n$i.txt by=uncommitted reason=other"; done)" ] || { echo "$output"; return 1; }
 }
+
+@test "clean keeps an unkept screenshot the size limit holds, and local names it" {
+  mkdir -p "$OUT"; printf 'x' >"$OUT/unseen.png"; printf 'x' >"$TASK/demo.mov"
+  "$ROOT/scripts/task-size.sh" hold "$TASK" validation-evidence/t/unseen.png demo.mov; commit_task
+  "$EV" clean "$TASK"; [ -f "$OUT/unseen.png" ] || return 1
+  run "$EV" local "$TASK"
+  [ "$output" = "local path=demo.mov by=size
+local path=validation-evidence/t/unseen.png by=size" ] || { echo "$output"; return 1; }
+}
+
+@test "clean keeps what the size limit holds in a step and in raw, takes the drafts beside, and local names it" {
+  mkdir -p "$TASK/1.step/phase-evidence/raw"; cd "$TASK/1.step/phase-evidence"; : >raw/a.log; : >b.png; : >c.png; cd "$ROOT"
+  "$ROOT/scripts/task-size.sh" hold "$TASK" 1.step/phase-evidence/raw/a.log 1.step/phase-evidence/b.png
+  "$EV" raw "$TASK/1.step/phase-evidence" >/dev/null; : >"$TASK/1.step/phase-evidence/raw/d.log"; printf 'c.png\n' >"$PROJ/.gitignore"; commit_task
+  run "$EV" clean "$TASK"
+  [ "$(cd "$TASK/1.step" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "./.gitignore ./phase-evidence/b.png ./phase-evidence/raw/.gitignore ./phase-evidence/raw/a.log " ] || { echo "$output"; find "$TASK"; return 1; }
+  run "$EV" local "$TASK"
+  [ "$output" = "local path=1.step/phase-evidence/b.png by=size
+local path=1.step/phase-evidence/raw/a.log by=size" ] || { echo "$output"; return 1; }
+}
+
+@test "local names each file the size limit holds, however many, and counts none of them by rule" {
+  printf '*.mp4\n' >"$PROJ/.gitignore"; for i in 1 2 3 4 5 6; do : >"$TASK/$i.mp4"; done
+  mkdir -p "$OUT"; for i in 1 2 3 4 5 6 7; do : >"$TASK/h$i.mov"; done; : >"$OUT/e.mp4"; : >"$TASK/a.txt"
+  "$ROOT/scripts/task-size.sh" hold "$TASK" h1.mov h2.mov h3.mov h4.mov h5.mov h6.mov h7.mov 6.mp4 validation-evidence/t/e.mp4
+  run "$EV" local "$TASK"
+  [ "$status" -eq 0 ] && [ "$output" = "local path=6.mp4 by=size
+$(for i in 1 2 3 4 5 6 7; do echo "local path=h$i.mov by=size"; done)
+local path=validation-evidence/t/e.mp4 by=size
+$(for i in 1 2 3 4 5; do echo "local path=$i.mp4 by=.gitignore:1:*.mp4"; done)
+local path=Task.md by=uncommitted reason=other
+local path=a.txt by=uncommitted reason=other" ] || { echo "$output"; return 1; }
+}
+
+@test "clean removes nothing and exits 2 when it cannot read what the size limit holds, and local still answers" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads any file"
+  keep_fixture; : >"$TASK/demo.mov"; "$ROOT/scripts/task-size.sh" hold "$TASK" demo.mov; commit_task; chmod 000 "$TASK/.gitignore"
+  run "$EV" clean "$TASK"; local cleaned=$status
+  run "$EV" local "$TASK"
+  chmod 644 "$TASK/.gitignore"
+  [ "$cleaned" -eq 2 ] && [ -f "$OUT/raw/app.log" ] && [ "$status" -eq 0 ] || { echo "$cleaned $status $output"; return 1; }
+}

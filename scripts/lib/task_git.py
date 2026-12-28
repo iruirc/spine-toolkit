@@ -1,4 +1,5 @@
 """What the scripts that read a task folder share about git and its ignore files. Standard library only."""
+import functools
 import json
 import os
 import re
@@ -10,6 +11,9 @@ RESOLVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
                  "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
                  "GIT_CEILING_DIRECTORIES")
+# The lines around the block `task-size.sh hold` writes into a task folder's .gitignore.
+SIZE_BEGIN = "# spine task_size: begin"
+SIZE_END = "# spine task_size: end"
 
 
 def git(*args, stdin=None):
@@ -122,6 +126,17 @@ def ignore_text(path):
         return ""
 
 
+def ignore_line(name):
+    """The .gitignore line that hides the path name, from the folder of the .gitignore, and no other."""
+    bare = name.rstrip(" ")
+    return "/" + re.sub(r"([\\*?\[])", r"\\\1", bare) + "\\ " * (len(name) - len(bare))
+
+
+def line_name(line):
+    """The path that line, one of ignore_line, hides; None for a line that is not tied to its folder by a `/`."""
+    return re.sub(r"\\(.)", r"\1", line[1:]) if line.startswith("/") else None
+
+
 def ignore_lines(root, rel):
     """The .gitignore lines that hide the file rel of root and no other. Git may compose a name the disk holds
     decomposed, so such a name gets a line in each spelling, unless the composed one is another file."""
@@ -131,11 +146,33 @@ def ignore_lines(root, rel):
         there = os.path.join(root, composed)
         if not os.path.lexists(there) or os.path.samestat(os.lstat(there), os.lstat(os.path.join(root, rel))):
             names.append(composed)
+    return [ignore_line(name) for name in names]
+
+
+def size_lines(text):
+    """The lines between SIZE_BEGIN and SIZE_END in a .gitignore, of every such block: a merge may leave two."""
     out = []
-    for name in names:
-        bare = name.rstrip(" ")
-        out.append("/" + re.sub(r"([\\*?\[])", r"\\\1", bare) + "\\ " * (len(name) - len(bare)))
-    return out
+    while True:
+        _own, block, first, _last = split_block(text, SIZE_BEGIN, SIZE_END)
+        if not first:
+            return out
+        out += block
+        text = "".join(re.findall(r"[^\n]*\n", text)[:first - 1])
+
+
+@functools.lru_cache(maxsize=None)
+def held_names(root):
+    """The paths, spelled, that the size limit's block in root's .gitignore names; read once per run."""
+    names = map(line_name, size_lines(ignore_text(os.path.join(root, ".gitignore"))))
+    return frozenset(spelled(n) for n in names if n not in (None, ".gitignore"))
+
+
+def held(task, rel):
+    """True when the size limit keeps rel, a file's path from task, on this disk: the block in the .gitignore of the
+    task folder that owns the file, task or one of its steps, names it. A .gitignore that is there and cannot be read
+    raises OSError: it may name the file."""
+    own = "/".join(step_parts(rel))
+    return spelled(own) in held_names(os.path.join(task, rel[:len(rel) - len(own)].rstrip("/")))
 
 
 def write_ignore(path, text):

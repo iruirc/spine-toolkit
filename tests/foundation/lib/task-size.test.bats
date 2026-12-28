@@ -260,3 +260,97 @@ b.png" ] || { echo "$status $output"; return 1; }
   [ "$status" -eq 1 ] && [ "$(picked)" = '"q" \.png' ] || { echo "$status $output"; return 1; }
   [[ "$stderr" == *'"a\nb.png"'* ]] || { echo "$stderr"; return 1; }
 }
+
+@test "hold hides a file and itself for good, and plan does not ask again" {
+  limit 1; blob Attachments/a.mov 1500000; "$SIZE" hold "$TASK" Attachments/a.mov
+  run "$SIZE" plan "$TASK"; [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+  commit_all; [ -z "$(git -C "$PROJ" status --porcelain)" ]
+  ! git -C "$PROJ" -c core.quotePath=false ls-files | grep -q 'a.mov\|042-a/.gitignore' || return 1
+  mkdir -p "$PROJ/Tasks/DONE"; mv "$TASK" "$PROJ/Tasks/DONE/"; TASK="$PROJ/Tasks/DONE/042-a"
+  run "$SIZE" plan "$TASK"; [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; return 1; }
+}
+
+@test "a second hold adds to the block, drops a file that is gone and keeps the owner's lines" {
+  printf 'mine\n' >"$TASK/.gitignore"; blob a.mov 9; blob b.mov 9; blob c.mov 9
+  "$SIZE" hold "$TASK" a.mov b.mov; rm "$TASK/a.mov"; "$SIZE" hold "$TASK" c.mov
+  [ "$(cat "$TASK/.gitignore")" = "mine
+# spine task_size: begin
+/b.mov
+/c.mov
+# spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
+}
+
+@test "hold keeps what every block of the file says, a line the owner wrote in it too" {
+  blob a.mov 9; blob b.mov 9; blob c.mov 9
+  printf '%s\n' '# spine task_size: begin' '/a.mov' '# spine task_size: end' mine \
+    '# spine task_size: begin' '/b.mov' '/shots/*.mov' '# spine task_size: end' >"$TASK/.gitignore"
+  "$SIZE" hold "$TASK" c.mov
+  [ "$(cat "$TASK/.gitignore")" = "mine
+# spine task_size: begin
+/a.mov
+/b.mov
+/c.mov
+/shots/*.mov
+# spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
+}
+
+@test "hold escapes names, and hides a decomposed one given in either spelling" {
+  # The letter U+0439, composed and decomposed.
+  local composed decomposed names n
+  composed="$(printf '\320\271.mov')"; decomposed="$(printf '\320\270\314\206.mov')"
+  names=('a b ' 'x*[1].mov' '#h.mov' '!n.mov' '--v.mov' "$decomposed")
+  for n in "${names[@]}"; do blob "$n" 9; done; blob xy1.mov 9
+  run "$SIZE" hold "$TASK" "${names[@]}"; silent
+  [ "$(git -C "$TASK" -c core.quotePath=false ls-files --others --exclude-standard)" = "Task.md
+xy1.mov" ] || { git -C "$TASK" -c core.quotePath=false ls-files --others --exclude-standard; cat "$TASK/.gitignore"; return 1; }
+  before="$(cat "$TASK/.gitignore")"; "$SIZE" hold "$TASK" "$composed"; [ "$before" = "$(cat "$TASK/.gitignore")" ]
+  rm "$TASK/.gitignore"; "$SIZE" hold "$TASK" "$composed"
+  ! git -C "$TASK" -c core.quotePath=false ls-files --others --exclude-standard | grep -qF "$composed" || return 1
+  ! git -C "$TASK" -c core.quotePath=false ls-files --others --exclude-standard | grep -qF "$decomposed"
+}
+
+@test "hold writes a step's file into the step's own .gitignore" {
+  mkdir -p "$TASK/1.step/2.step"; blob 1.step/Attachments/a.mov 9; blob 1.step/2.step/b.mov 9; blob shots/x.step/c.mov 9
+  "$SIZE" hold "$TASK" 1.step/Attachments/a.mov 1.step/2.step/b.mov
+  [ ! -e "$TASK/.gitignore" ] && [ "$(cat "$TASK/1.step/.gitignore")" = "# spine task_size: begin
+/.gitignore
+/Attachments/a.mov
+# spine task_size: end" ] && grep -qx '/b.mov' "$TASK/1.step/2.step/.gitignore" || { find "$TASK"; return 1; }
+  "$SIZE" hold "$TASK" shots/x.step/c.mov; grep -qx '/shots/x.step/c.mov' "$TASK/.gitignore"
+}
+
+@test "hold leaves out a file the index holds, and a .gitignore in the index stays in git" {
+  blob a.mov 9; commit_all; blob b.mov 9
+  run "$SIZE" hold "$TASK" a.mov; silent; [ ! -e "$TASK/.gitignore" ]
+  run "$SIZE" hold "$TASK" a.mov b.mov; silent
+  [ "$(cat "$TASK/.gitignore")" = "# spine task_size: begin
+/.gitignore
+/b.mov
+# spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
+  git -C "$TASK" add -f .gitignore; blob c.mov 9; "$SIZE" hold "$TASK" c.mov
+  [ "$(cat "$TASK/.gitignore")" = "# spine task_size: begin
+/b.mov
+/c.mov
+# spine task_size: end" ] || { cat "$TASK/.gitignore"; return 1; }
+}
+
+@test "hold refuses a path it cannot hide, and writes nothing at all" {
+  mkdir -p "$TASK/1.step" "$TASK/dir" "$BATS_TEST_TMPDIR/away"; blob a.mov 9; blob 1.step/b.mov 9; blob $'n\nl.mov' 9
+  : >"$PROJ/out.mov"; : >"$BATS_TEST_TMPDIR/away/f.mov"; ln -s "$BATS_TEST_TMPDIR/away" "$TASK/link"
+  git init -q "$TASK/clone"; : >"$TASK/clone/f.mov"
+  for bad in ../../../out.mov "$PROJ/out.mov" "" . gone.mov dir link/f.mov clone/f.mov $'n\nl.mov' Task.md; do
+    run "$SIZE" hold "$TASK" a.mov "$bad"
+    [ "$status" -eq 2 ] && [[ "$output" == "task-size: hold: "* ]] && [ ! -e "$TASK/.gitignore" ] || { echo "[$bad] $status $output"; return 1; }
+  done
+  ln -s "$BATS_TEST_TMPDIR/away/ignore" "$TASK/1.step/.gitignore"
+  run "$SIZE" hold "$TASK" a.mov 1.step/b.mov
+  [ "$status" -eq 2 ] && [ ! -e "$TASK/.gitignore" ] && [ ! -e "$BATS_TEST_TMPDIR/away/ignore" ] || { echo "$status $output"; return 1; }
+  run "$SIZE" hold "$TASK"; [ "$status" -eq 2 ]
+  run "$SIZE" hold "$TASK/dir" a.mov; [ "$status" -eq 2 ]
+}
+
+@test "hold writes nothing outside git and in an ignored task folder" {
+  blob a.mov 9; printf 'Tasks/\n' >"$PROJ/.gitignore"
+  run "$SIZE" hold "$TASK" a.mov; silent; [ ! -e "$TASK/.gitignore" ]
+  rm -rf "$PROJ/.git"; run "$SIZE" hold "$TASK" a.mov; silent; [ ! -e "$TASK/.gitignore" ]
+}

@@ -62,19 +62,21 @@
 #          once nothing is left beside or below it. A .log or a kept.txt that cannot be read, a kept.txt that is a
 #          link to nothing included, is no draft either, and stderr says so. Keeps a file git tracks, a file git
 #          neither tracks nor ignores, a repository inside an evidence folder, and everything outside the evidence
-#          folders: Attachments/, experiment/, _archive/. Removes a symbolic link that is a draft, never what it
-#          points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's folder, a *.step/
-#          folder that is a repository, that git ignores whole or whose own Task.md says `[EVIDENCE_CLEANUP] = [keep]`
-#          (a keep it only inherits from its epic or the project does not count, the steps below it stay with it, and
-#          a step whose settings cannot be read, or whose own [EVIDENCE_CLEANUP] line gives the resolver no value
-#          ([kept], keep without brackets, an indented line), stays too, which stderr says, the exit code unchanged;
-#          the folder given on the command line is the caller's decision, not asked, except that settings that cannot
-#          be read at all, a missing project config included, or a line in its own Task.md the resolver took no value
-#          from keep it too: nothing removed, stderr says why, exit 0), a path the index holds in another spelling of
-#          case or Unicode, and a .gitignore while a file beside or below it remains. Takes no git variable from the
-#          environment. Where no commit takes the folder, outside git or with the task folder itself ignored, nothing
-#          is removed and stderr says which. Prints `cleaned files=<n> bytes=<n>` when it removed a file or a folder,
-#          nothing otherwise.
+#          folders: Attachments/, experiment/, _archive/. Keeps a file the block of `task-size.sh hold` names, a
+#          draft and one in raw/ too: the owner chose to leave it on this disk. When the .gitignore with that block
+#          cannot be read, nothing is removed and the exit code is 2. Removes a symbolic link that is a draft,
+#          never what it points at, and enters none. Keeps a repository of any kind, bare ones too, a submodule's
+#          folder, a *.step/ folder that is a repository, that git ignores whole or whose own Task.md says
+#          `[EVIDENCE_CLEANUP] = [keep]` (a keep it only inherits from its epic or the project does not count, the
+#          steps below it stay with it, and a step whose settings cannot be read, or whose own [EVIDENCE_CLEANUP] line
+#          gives the resolver no value ([kept], keep without brackets, an indented line), stays too, which stderr
+#          says, the exit code unchanged; the folder given on the command line is the caller's decision, not asked,
+#          except that settings that cannot be read at all, a missing project config included, or a line in its own
+#          Task.md the resolver took no value from keep it too: nothing removed, stderr says why, exit 0), a path the
+#          index holds in another spelling of case or Unicode, and a .gitignore while a file beside or below it
+#          remains. Takes no git variable from the environment. Where no commit takes the folder, outside git or with
+#          the task folder itself ignored, nothing is removed and stderr says which. Prints `cleaned files=<n>
+#          bytes=<n>` when it removed a file or a folder, nothing otherwise.
 #        scripts/evidence.sh local <task dir>
 #          Names the files of <task dir> that are on this disk only, and why; writes nothing. In this order:
 #          `local evidence files=<n> by=setting`, the evidence files the block of hide ignores;
@@ -82,6 +84,8 @@
 #          rule, <file> as git names it from the top of the work tree;
 #          `local files=<n> by=<file>:<line>:<pattern>`, a rule that hides more than 5 entries outside the evidence
 #          folders, their number in place of their paths, a folder ignored whole counted as one;
+#          `local path=<path> by=size`, a file `task-size.sh hold` keeps out of git for its size, in an evidence folder
+#          or outside, on a line of its own however many there are, and in none of the counts above;
 #          `local path=<path> by=<file>:<line>:<pattern>`, anything else git ignores, a folder ignored whole as one
 #          `<folder>/`, the evidence in it not counted again; `local path=<path> by=uncommitted reason=<reason>`, an
 #          untracked file git does not ignore (a staged one is not listed), the reason
@@ -106,8 +110,8 @@ HERE = os.path.dirname(SCRIPT)
 ARGS = sys.argv[2:]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "lib"))
-from task_git import (folder_ignored, git, ignore_lines, ignore_text, ignored_whole, is_repo, nfc, quoted, settings_of,
-                      spelled, split_block, step_parts, task_repo, work_tree, write_ignore)
+from task_git import (folder_ignored, git, held, ignore_lines, ignore_text, ignored_whole, is_repo, nfc, quoted,
+                      settings_of, spelled, split_block, step_parts, task_repo, work_tree, write_ignore)
 
 HEADER = "# evidence excerpt v1 — raw: raw/%s.log"
 TAIL = 20
@@ -940,6 +944,8 @@ def clean(args):
     roots = list(clean_roots(task))
     tracked, links = tracked_in(top)
     found = clean_files(task, top, prefix, tracked, roots)
+    # What the size limit keeps on this disk is no draft, in raw/ too. A block that cannot be read stops the run here.
+    found = [e for e in found if not held(task, e)]
     # In raw/ everything goes, outside it only drafts. A .gitignore outside raw/ is left to the last loop below.
     # Decided for every file before any of them is removed.
     unread = set()
@@ -1050,6 +1056,15 @@ def by_setting(top, prefix, rule):
     return first < line < last
 
 
+def held_here(task, entry):
+    """held, for a list that only names files: a .gitignore that cannot be read hides nothing from git, and git has
+    said on stderr that it could not read it."""
+    try:
+        return held(task, entry)
+    except OSError:
+        return False
+
+
 def tracked_changes(task):
     """[(path, reason)] for each file of the last commit whose content on disk differs from it and which check names,
     in path order. other is no reason here: the kind of a file was settled when it was committed. The path is as git
@@ -1132,7 +1147,11 @@ def local_files(args):
     evidence = []
     if roots:
         evidence = [e for e in untracked(top, prefix, tracked, warned, ignored,
-                                          [os.path.join(prefix, r) for r in roots]) if not passed_over(e, True)]
+                                          [os.path.join(prefix, r) for r in roots])
+                    if held_here(task, e) or not passed_over(e, True)]
+    by_size = {e for e in [*rules, *evidence] if held_here(task, e)}
+    rules = {e: rule for e, rule in rules.items() if e not in by_size}
+    evidence = [e for e in evidence if e not in by_size]
     setting, counts = 0, {}
     for rule in ignore_rules(top, prefix, evidence).values():
         if by_setting(top, prefix, rule):
@@ -1152,6 +1171,8 @@ def local_files(args):
     for rule in sorted(hidden):
         if hidden[rule] > NAMED:
             print("local files=%d by=%s" % (hidden[rule], quoted("%s:%d:%s" % rule)))
+    for entry in sorted(by_size):
+        print("local path=%s by=size" % quoted(entry))
     for entry in sorted(e for e in rules if hidden[rules[e]] <= NAMED):
         print("local path=%s by=%s" % (quoted(entry), quoted("%s:%d:%s" % rules[entry])))
     for entry in sorted(visible):
