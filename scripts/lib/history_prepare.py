@@ -4,6 +4,7 @@ drop_transfer, which deletes there what apply had made for itself. Standard libr
 import bisect
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -81,22 +82,54 @@ def setting(repo, *args):
 
 # Each check gives the text of its refusal, or None. An answer git does not give raises Failed.
 
-def unfinished(repo):
+def work_folders(repo):
+    """(path, its state, None when that cannot be read) of each work folder beside the repository that is named after it
+    and is not one of another repository."""
     above, base = os.path.split(repo.top)
-    begun = []
     for name in sorted(os.listdir(above)):
         work = os.path.join(above, name)
-        if not re.fullmatch(re.escape(nfc(base)) + WORK_NAME, nfc(name)):
+        if not re.fullmatch(re.escape(nfc(base)) + WORK_NAME, nfc(name)) or not os.path.isdir(work):
             continue
         try:
             state = load_state(work)
             ours = os.path.samefile(state["top"], repo.top)
         except (Failed, OSError):
-            continue  # nothing apply could go on with
-        # The first and the last step of apply.
-        if ours and "finish" not in state["done"] and ("transfer" in state["done"] or has_moved(repo.top, state)):
-            begun.append(work)
-    return "a cleanup has begun and not ended, its work folder: %s" % shown(begun) if begun else None
+            yield work, None
+            continue
+        if ours:
+            yield work, state
+
+
+def begun(repo, state):
+    """Whether the history has begun to move by the state of a work folder, the names being those of apply's steps."""
+    return "transfer" in state["done"] or has_moved(repo.top, state)
+
+
+def put_back(repo, state):
+    """Whether the owner has put the backup in place of a history that had begun to move: it has no rewritten commit."""
+    return (state["moving"] is not None
+            and git("-C", repo.top, "cat-file", "-e", state["moving"] + "^{commit}").returncode != 0)
+
+
+def unfinished(repo):
+    begun_with = [work for work, state in work_folders(repo)
+                  if state and "finish" not in state["done"] and begun(repo, state) and not put_back(repo, state)]
+    return "a cleanup has begun and not ended, its work folder: %s" % shown(begun_with) if begun_with else None
+
+
+def leftovers(repo):
+    """[(path, whether discard would take it)] of the work folders that no apply has to go on with and that are not of a
+    cleanup that has ended."""
+    found = []
+    for work, state in work_folders(repo):
+        if state is None:
+            found.append((work, False))
+        elif "finish" not in state["done"]:
+            if not begun(repo, state):
+                found.append((work, not foreign_entries(work)))
+            elif put_back(repo, state):
+                found.append((work, False))
+    return found
 
 
 def with_code(repo):
@@ -823,6 +856,23 @@ def only_one(work):
         os.close(fd)
 
 
+def content_id(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def lock_path(top):
+    return os.path.join(own_git_dir(top), "index.lock")
+
+
+def own_lock(top, state):
+    """True when index.lock is the one the state tells of."""
+    try:
+        return content_id(lock_path(top)) == state["lock"]
+    except FileNotFoundError:
+        return False
+
+
 def own_index(top, work):
     """Where apply writes its index.lock before it gives it that name."""
     return os.path.join(own_git_dir(top), "index." + os.path.basename(work))
@@ -856,21 +906,27 @@ def has_moved(top, state):
     return refs_of(top, "refs/heads/", "refs/tags/") != then
 
 
+def foreign_entries(work):
+    """The names in a work folder that prepare and apply did not make, sorted."""
+    return sorted(name for name in os.listdir(work) if name not in WORK_ENTRIES or name not in WORK_FOLDERS
+                  and os.path.isdir(os.path.join(work, name)) and not os.path.islink(os.path.join(work, name)))
+
+
 def discard(work):
-    """Deletes a work folder of prepare, and what an apply that was cut off early left in the repository; Refused once
-    apply has begun. Something else in the folder raises Failed, and all of it stays."""
+    """Deletes a work folder of prepare, and what an apply that was cut off early left in the repository, its lock too;
+    Refused once the history has begun to move. Something else in the folder raises Failed, and all of it stays."""
     work = os.path.realpath(work)
     load_state(work)
     with only_one(work):
         state = load_state(work)
-        if state["done"] or state["lock"] or has_moved(state["top"], state):
+        if state["done"] or has_moved(state["top"], state):
             raise Refused("apply has begun with %s: its backup is the only copy of the old history" % quoted(work))
-        there = os.listdir(work)
-        other = sorted(name for name in there if name not in WORK_ENTRIES or name not in WORK_FOLDERS
-                       and os.path.isdir(os.path.join(work, name)) and not os.path.islink(os.path.join(work, name)))
+        there, other = os.listdir(work), foreign_entries(work)
         if other:
             raise Failed("%s holds what prepare did not make, so nothing was deleted: %s"
                          % (quoted(work), shown(other)))
+        if own_lock(state["top"], state):
+            os.unlink(lock_path(state["top"]))
         drop_transfer(state["top"], work)
         # The state goes last, so that a discard that was cut off can be repeated.
         for path in (os.path.join(work, name) for name in WORK_ENTRIES if name in there):

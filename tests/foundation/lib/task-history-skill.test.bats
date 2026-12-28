@@ -114,7 +114,16 @@ has_keys() {   # <prefix>, names on stdin: both locales have a text for each, a 
     # Before it says when to pull, it says when not to.
     value "$lang" refuse_remote_ahead | head -1 | grep -qF '{script} apply' || { echo "$lang: no way to push"; return 1; }
     if value "$lang" report_done | grep -F '{mentions}'; then return 1; fi
+    value "$lang" report_left | grep -qF 'git gc --prune=now' || { echo "$lang: no way to free the space"; return 1; }
   done
+}
+
+@test "an earlier work folder is deleted only after the owner's answer" {
+  asked="$(grep -nF '`auq_leftover`' "$SKILL/SKILL.md" | head -1)"
+  grep -qF 'Only the first option (delete) → `task-history.sh discard <folder>`' <<<"$asked"
+  # The back way that apply_unfinished speaks of is shown with it.
+  grep -F 'key `apply_unfinished`' "$SKILL/SKILL.md" | grep -qF 'after it key `report_restore`'
+  grep -F 'key `report_rerun_failed`' "$SKILL/SKILL.md" | head -2 | grep -qF 'key `report_push_warnings`'
 }
 
 @test "the settings say that the size limit does not shrink a history, and what does" {

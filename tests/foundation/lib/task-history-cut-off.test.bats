@@ -112,3 +112,32 @@ state = json.load(open(sys.argv[1])); state["top"] = sys.argv[2]; json.dump(stat
   mkdir "$MADE"; printf '{' >"$MADE/state"; : >"$MADE-2"
   cd "$PROJ"; run "$HIST" report; [ "$status" -eq 0 ] && lacks 'code=unfinished' || fails other
 }
+
+@test "discard after an apply cut off with its lock and nothing moved takes the lock away too" {
+  local before; before="$(snapshot)"
+  for cut in 'die("link", "after", at=os)' 'die("check")' 'die("move_refs")' "$ANNOUNCED"; do
+    fresh; upto_hold "$cut"; [ "$status" -eq 9 ] && [ -e "$WORK/.git/index.lock" ] || fails "$cut"
+    run "$HIST" discard "$MADE"; [ "$status" -eq 0 ] && [ ! -e "$MADE" ] && [ -z "$(locks)" ] && [ "$before" = "$(snapshot)" ] || fails "$cut: discard"
+  done
+  fresh; upto_hold 'die("swap_index")'; kept; [ -e "$WORK/.git/index.lock" ]
+}
+
+@test "report names the work folders nothing goes on with, and which of them discard takes" {
+  left() { cd "$PROJ"; run "$HIST" report; [ "$status" -eq 0 ] || fails report; [ "$(grep '^leftover ' <<<"$output" | sed 's:path=.*/:path=:')" = "$1" ] || fails "$2: not $1"; }
+  local name="${MADE##*/}"
+  left "leftover path=$name discard=yes" prepared
+  upto_hold 'die("move_refs")'; left "leftover path=$name discard=yes" 'nothing moved'
+  printf 'mine\n' >"$MADE/notes.txt"; left "leftover path=$name discard=no" 'something else in it'
+  fresh; steps 1; left '' unfinished; applies; [ "$status" -eq 0 ] || fails apply; left '' finished
+  mkdir "$WORK-history-2020-01-02-0304" "$WORK-history-mine"; : >"$WORK-history-2020-01-02-0305"
+  left 'leftover path=Work-history-2020-01-02-0304 discard=no' 'no state'
+}
+
+@test "the backup put back while a cleanup has not ended ends that cleanup" {
+  for n in 1 2 4; do
+    fresh; steps "$n"; [ "$status" -eq 0 ] || fails steps
+    mv "$WORK/.git" "$MADE/after-cleanup.git"; cp -Rp "$MADE/backup.git" "$WORK/.git"; g config core.bare false
+    g commit -q --allow-empty -m later
+    cd "$PROJ"; run "$HIST" report; [ "$status" -eq 0 ] && lacks 'code=unfinished' && says "^leftover path=.*/${MADE##*/} discard=no\$" || fails "$n"
+  done
+}

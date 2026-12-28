@@ -117,14 +117,14 @@ def open_repo(start):
     return Repo(project, top, nfc(prefix), os.path.normpath(os.path.join(top, git_dir)))
 
 
-def tree_files(repo, tree):
-    """{path: (mode, blob)} of the files of tree, submodules left out."""
+def tree_files(repo, tree, submodules=False):
+    """{path: (mode, blob)} of the files of tree; submodules, whose blob is a commit, only when asked for."""
     found = {}
     for entry in asked(repo.top, "ls-tree", "-r", "-z", "--full-tree", tree).split(b"\0"):
         if entry:
             head, path = entry.split(b"\t", 1)
             mode, _kind, blob = head.decode("ascii").split(" ")
-            if mode != SUBMODULE:
+            if submodules or mode != SUBMODULE:
                 found[os.fsdecode(path)] = (mode, blob)
     return found
 
@@ -170,6 +170,9 @@ class Version:
     current: set = field(default_factory=set)  # the paths at HEAD
     # At the tip of another branch, at a path where HEAD does not have it: the disk does not hold that file.
     elsewhere: bool = False
+    # Its path at HEAD that another branch has something else at, above or below, "" when there is none. A checkout of
+    # that branch would write over the file, which git ignores by then, and the checkout back would delete it.
+    crossed: str = ""
     commits: set = field(default_factory=set)  # those that added a file with it or changed one to it
     last: str = ""                             # its last path in the history
 
@@ -195,11 +198,26 @@ def read_versions(repo):
     for path, (_mode, blob) in repo.head_files.items():
         if blob in found:
             found[blob].current.add(path)
+    # As a disk may spell them: {the path of a file: [(its version, its path)]}, {a folder: those of the files below it}.
+    here, below = collections.defaultdict(list), collections.defaultdict(list)
+    for version in found.values():
+        for path in version.current:
+            here[spelled(path)].append((version, path))
+            for folder in folders_above(spelled(path)):
+                below[folder].append((version, path))
     tips = asked(repo.top, "for-each-ref", "--format=%(tree)", "refs/heads/").decode("ascii").split()
     for tree in sorted(set(tips)):
-        for path, (_mode, blob) in tree_files(repo, tree).items():
+        for path, (mode, blob) in tree_files(repo, tree, submodules=True).items():
             if blob in found and path not in found[blob].current:
                 found[blob].elsewhere = True
+            if repo.head_files.get(path) == (mode, blob):
+                continue  # it lies beside the files of HEAD
+            name = spelled(path)
+            at = [(version, p) for version, p in here.get(name, ()) if version.id != blob] + below.get(name, [])
+            for folder in folders_above(name):
+                at += here.get(folder, ())
+            for version, p in at:
+                version.crossed = min(version.crossed or p, p)
     return found
 
 
@@ -295,6 +313,8 @@ def kept_reason(version, chosen, folders, skipped):
             return "other-task", path
     if outside:
         return "outside-tasks", outside[0]
+    if version.crossed:
+        return "other-branch", version.crossed
     if version.elsewhere:
         return "other-branch", current[0] if current else version.last
     # task-size.sh hold could not hide such a file.

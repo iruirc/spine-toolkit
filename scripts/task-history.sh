@@ -15,8 +15,9 @@
 #          unlinked  the other files of the chosen tasks.
 #          kept      what stays in git, and why: `skipped`; `other-task`, a task not chosen has it at HEAD;
 #                    `outside-tasks`, a path at HEAD in no task folder; `other-branch`, the tip of another branch has it
-#                    where HEAD does not, so the disk does not hold that file; `name`, a control character or bytes that
-#                    are not UTF-8, which no .gitignore line could hide.
+#                    where HEAD does not, so the disk does not hold that file, or has something else at its path, above
+#                    or below it, in any case of the letters: a checkout of that branch would write over the hidden file;
+#                    `name`, a control character or bytes that are not UTF-8, which no .gitignore line could hide.
 #          Chosen are the tasks directly in DONE/, their steps too, and each --task, an id as task-dir.sh takes it.
 #          --skip keeps files in git, gone ones too: with a `/` a file or a folder, its path from the top of the task
 #          repository; without one a task, by the name of its folder or the id before its first `-`. It counts for
@@ -26,6 +27,10 @@
 #          Prints, in this order:
 #          `refuse code=<code> text=<what is in the way>` for each thing prepare would refuse for, and
 #          `recent task=<folder>` for each task it would ask about, as under prepare. No line follows `code=no-git`.
+#          `leftover path=<folder> discard=<yes|no>` for each work folder beside the task repository, named after it,
+#          that no apply goes on with and that is not of a cleanup that has ended. yes: the history has not begun to move
+#          with it, and discard takes it. no: its state cannot be read, it holds something else too, or the backup was
+#          put back in place of .git. A prepare that is at work makes one too.
 #          `size git=<bytes>`: the .git folder.
 #          `group name=<gone|linked|unlinked|kept> versions=<n> bytes=<bytes>`: the four, sizes as git stores them.
 #          `task name=<folder> status=<STATUS> gone=<bytes> linked=<bytes> unlinked=<bytes>`: the same by task, the
@@ -61,8 +66,8 @@
 #          Refuses, exit 1, with a `refuse code=<code> text=<what is in the way>` line for each of these:
 #          no-git          no commit takes the task root: it is outside git, or ignored whole. No other is looked for.
 #          unfinished      a work folder beside the task repository whose apply has begun to move the history and has not
-#                          ended: run apply with it. dirty, locked, refs and remote-ahead are then not told, since such
-#                          a cleanup causes them itself.
+#                          ended, the backup not being put back since: run apply with it. dirty, locked, refs and
+#                          remote-ahead are then not told, since such a cleanup causes them itself.
 #          with-code       the project config lies in the task repository.
 #          dirty           changes not committed, new files too, and files flagged assume-unchanged or skip-worktree,
 #                          changed or not: git does not show their changes.
@@ -98,7 +103,7 @@
 #          free      When backup.git passes a full git fsck and still has all that goes, it deletes the remote-tracking
 #                    refs, ORIG_HEAD, FETCH_HEAD and the reflogs of HEAD, the branches and the tags, and runs git gc
 #                    --prune=now. A ref made since the move stays, a stash too, and so does a remote-tracking ref that
-#                    has changed since prepare. A commit made since the move and dropped, by a reset or an amend, is in
+#                    has changed since prepare. A commit made since prepare and dropped, by a reset or an amend, is in
 #                    no backup, and goes.
 #          finish    Checks the repository with git fsck and deletes rewritten.git. The rest of the work folder stays.
 #          Prints `mentions replaced=<n> files=<n>`; `commit id=<id>`, when there is one; `after bytes=<n>`, the .git
@@ -123,9 +128,9 @@
 #          document or a .gitignore to commit that the owner has changed too are named, with what to do about them.
 #        scripts/task-history.sh discard <work folder>
 #          Deletes a work folder of prepare, the backup too, and what an apply that was cut off early left in the task
-#          repository. Once apply has begun to move the history it refuses, exit 1. Nothing is deleted
-#          and it is exit 2 when the folder was moved or renamed, its state is not whole, or it holds anything else than
-#          the above; a .DS_Store goes with it.
+#          repository, its index.lock too; any other lock stays. Once apply has begun to move the history it refuses,
+#          exit 1. Nothing is deleted and it is exit 2 when the folder was moved or renamed, its state is not whole, or
+#          it holds anything else than the above; a .DS_Store goes with it.
 # No subcommand uses the network or pushes.
 # Exit: 0: done. 1: refused, the reason is named and the task repository is unchanged. 2: usage, no project config, a
 #       task or a --skip value that names nothing, a git command that failed, a copy that did not pass its check, an
@@ -133,7 +138,7 @@
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
-import datetime, os, sys, time
+import contextlib, datetime, os, sys, time
 
 SCRIPT = sys.argv[1]
 ARGS = sys.argv[2:]
@@ -232,6 +237,10 @@ def report(args):
     if not repo.top:
         return 0
     print_recent(repo)
+    # When it cannot be told, the check for "unfinished" has said so.
+    with contextlib.suppress(history.Failed, OSError):
+        for work, goes in preparing.leftovers(repo):
+            print("leftover path=%s discard=%s" % (quoted(work), "yes" if goes else "no"))
     groups = history.group(repo, history.read_versions(repo), given["--task"], given["--skip"])
     names = ("gone", "linked", "unlinked", "kept")
     print("size git=%d" % history.folder_bytes(repo.git_dir))

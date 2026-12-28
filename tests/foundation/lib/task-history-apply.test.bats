@@ -7,7 +7,7 @@ load "$(dirname "$BATS_TEST_FILENAME")/../helpers/task-history"
 
 # Two prepared repositories for the file: base, and solo with one branch and no tag. Each test gets one at the same path,
 # since the work folder names that path.
-setup_file() { prepare_repos base solo; }
+setup_file() { prepare_repos base solo crossed; }
 setup() { need_filter_repo; fresh; }
 
 @test "the refs move, the files stay on the disk, and git neither lists nor takes them" {
@@ -240,4 +240,16 @@ fd = os.open(sys.argv[1], os.O_RDONLY); fcntl.flock(fd, fcntl.LOCK_EX); print("h
   g config fetch.pruneTags true; g config submodule.recurse true; g update-index --split-index
   upto_hold; [ "$status" -eq 0 ] || fails apply
   [ "$(tips "$WORK")" = "$(tips "$NEW")" ]; [ "$(g status --porcelain)" = " M tasks/DONE/044-d/.gitignore" ]
+}
+
+# Another branch has other content where main has x.png, and none where it has free.png.
+crossed() {
+  task DONE/041-a; save one; g checkout -q -b side; blob DONE/041-a/x.png 120000; save side
+  g checkout -q main; blob DONE/041-a/x.png 130000; blob DONE/041-a/free.png 140000; save two
+}
+
+@test "a checkout of another branch and back leaves every big file on the disk" {
+  fresh crossed; local before; before="$(sums)"; applies; [ "$status" -eq 0 ] || fails apply
+  [ -z "$(g ls-files | grep free.png)" ]; g checkout -q side; g checkout -q main
+  [ "$before" = "$(sums)" ] || { diff <(echo "$before") <(sums); return 1; }
 }

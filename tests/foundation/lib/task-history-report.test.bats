@@ -148,13 +148,28 @@ move() { mv "$WORK/tasks/$1" "$WORK/tasks/$2"; }
   done
 }
 
-@test "a file only another branch has is kept, and so is its version of a file HEAD has changed" {
+@test "a file only another branch has is kept, and so are both versions of a file HEAD has changed" {
   task DONE/041-a; blob DONE/041-a/y.png 200000; save one; git -C "$WORK" checkout -qb side
   blob DONE/041-a/x.png 300000; save two; git -C "$WORK" checkout -q main; blob DONE/041-a/y.png 150000; save three
   report
   has 'file group=kept bytes=30[0-9]{4} why=other-branch path=tasks/DONE/041-a/x.png' \
     'file group=kept bytes=20[0-9]{4} why=other-branch path=tasks/DONE/041-a/y.png' \
-    'file group=unlinked bytes=15[0-9]{4} path=tasks/DONE/041-a/y.png' 'group name=gone versions=0 bytes=0'
+    'file group=kept bytes=15[0-9]{4} why=other-branch path=tasks/DONE/041-a/y.png' 'group name=gone versions=0 bytes=0'
+}
+
+@test "a file is kept when another branch has something else where it lies, small or not, whatever the spelling" {
+  task DONE/041-a; task DONE/044-d; save one; g branch side
+  for f in x y case-a same; do blob "DONE/041-a/$f.png" 300000; done; blob DONE/041-a/shots/z.png 300000; blob DONE/041-a/folder.png 300000
+  blob DONE/041-a/mod/m.png 300000; blob DONE/044-d/free.png 300000; save two
+  # `same` is there with the content it has here: it leaves that branch too. A file, a folder and a submodule can lie in the way.
+  local same; same="$(g rev-parse main:tasks/DONE/041-a/same.png)"; g checkout -q side
+  g update-index --add --cacheinfo "100644,$same,tasks/DONE/041-a/same.png" --cacheinfo "160000,$(g rev-parse HEAD),tasks/DONE/041-a/mod"
+  blob DONE/041-a/x.png 200000; printf 'small\n' >"$WORK/tasks/DONE/041-a/y.png"; printf 'c\n' >"$WORK/tasks/DONE/041-a/CASE-A.png"
+  printf 'f\n' >"$WORK/tasks/DONE/041-a/Shots"; mkdir "$WORK/tasks/DONE/041-a/folder.png"; printf 'n\n' >"$WORK/tasks/DONE/041-a/folder.png/n"
+  g add tasks/DONE/041-a/{x.png,y.png,CASE-A.png,Shots,folder.png}; g commit -qm side; g checkout -qf main
+  report
+  for f in x.png y.png case-a.png shots/z.png folder.png mod/m.png; do has "file group=kept bytes=30[0-9]{4} why=other-branch path=tasks/DONE/041-a/$f"; done
+  has 'file group=unlinked bytes=30[0-9]{4} path=tasks/DONE/041-a/same.png' 'file group=unlinked bytes=30[0-9]{4} path=tasks/DONE/044-d/free.png' 'group name=unlinked versions=2 bytes=[0-9]+'
 }
 
 @test "a name no .gitignore line could hide is kept, and printed in quotes" {

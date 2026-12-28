@@ -475,6 +475,7 @@ def held_file(root, line):
     return True, on_disk(root, name) is not None
 
 
+# only_ours in lib/history_apply.py tells the lines written here from the owner's: what changes here changes there.
 def hold(args):
     if len(args) < 2 or args[0].startswith("--"):
         usage("hold takes <task dir> and the paths to keep out of git", full=True)

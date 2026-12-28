@@ -55,7 +55,7 @@ a task that is not chosen needs it
 it lies outside the task folders
 
 ## kept_other_branch
-only another branch has it, it is not on this disk
+another branch has this version, or has something else in its place
 
 ## kept_name
 its name holds characters that `.gitignore` cannot take
@@ -75,6 +75,25 @@ Other files of the chosen tasks
 
 ## file_documents
 named in: {documents}
+
+## report_leftover
+Work folders of earlier cleanups are still beside the task repository, and each takes disk space:
+{folders}
+
+## leftover_yes
+a copy that was made and never used; the repository does not depend on it
+
+## leftover_no
+I cannot tell what it is good for. Look inside: `backup.git` there may be the only copy of an old history. If you do not need it, delete the folder by hand.
+
+## auq_leftover
+Delete the folder `{folder}`? Its cleanup changed nothing in the task repository. If that cleanup is running now, or waits for your answer in another session, keep it.
+
+## auq_leftover_options
+Delete it | Keep it
+
+## report_leftover_deleted
+The folder `{folder}` is deleted.
 
 ## report_refused
 The cleanup cannot start yet. Settle this first:
@@ -96,7 +115,7 @@ An earlier cleanup of this repository has begun and not ended. Do not start this
 {command}
 ```
 
-If the command stops again, it says what to do. Until it ends, make no commits in the task repository and do not run `git pull`: both can bring the old history back. Details: {text}
+If the command stops again, it says what to do. Until it ends, make no commits in the task repository and do not run `git pull`: both can bring the old history back. When it has ended, tell me: I will say how to take it back and what to send to the server. Details: {text}
 
 ## refuse_with_code
 The tasks lie in the same repository as the project. This command cleans only a separate task repository, so that the history of the code stays as it is. Details: {text}
@@ -127,6 +146,8 @@ This copy of the repository is not whole. If it is only shallow, `git fetch --un
 
 ## refuse_remote_ahead
 The server has commits that you do not have here. If you have cleaned this repository before and have not sent the result to the server yet, these are the old history: do not run `git pull`, send the new history instead. The commands for that are printed again by `{script} apply <folder>`, where the folder is the one beside the task repository whose name has `-history-` and the date of the cleanup in it.
+
+If it was cleaned in another copy and sent to the server from there, do not run `git pull` either: clone this copy anew.
 
 Otherwise a cleanup would lose these commits. Run `git pull` on that branch. If you have no such branch, create it: `git branch <branch> <server>/<branch>`. Details: {text}
 
@@ -211,6 +232,8 @@ When the reason is settled, tell me and I will go on from this step. You can als
 {command}
 ```
 
+If you would rather go back, the commands below do that now too, as long as you have made no commits since the cleanup began.
+
 ## step_transfer
 replacing the history
 
@@ -255,7 +278,7 @@ Not all of the space is free: {n} old versions are still in the repository. One 
 - A record of a server's branch that has changed since the copy was made. It is renewed when you send the new history.
 - A branch, a tag or a commit made during the cleanup. Do not delete it if it holds new work: the old versions then simply stay.
 
-Once nothing holds them, git frees the space itself in one of its later cleanups.
+Once nothing holds them, free the space with `git gc --prune=now` in the task repository. It also deletes for good what git keeps so that you can undo things, such as commits you have dropped.
 
 ## report_restore
 You can take the cleanup back until you send the new history to the server:

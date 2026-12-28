@@ -12,9 +12,9 @@ import subprocess
 import sys
 
 from history_prepare import (INTERRUPTS, MARK, NO_HOOKS, QUIET, SHOWN, STAGED, UPLOAD_PACK, InTheWay, alone,
-                             check_contents, check_sound, detached, drop_transfer, has_moved, interruptible,
-                             load_state, locked, not_committed, only_one, own_git_dir, own_index, refs_of, refusals,
-                             remove, save_state, settle, shown, snapshot)
+                             check_contents, check_sound, content_id, detached, drop_transfer, has_moved,
+                             interruptible, load_state, lock_path, locked, not_committed, only_one, own_git_dir,
+                             own_index, own_lock, refs_of, refusals, remove, save_state, settle, shown, snapshot)
 from history_select import (Failed, Refused, asked, folder_bytes, folders_above, open_repo, task_folders, task_of,
                             tree_files)
 from history_select import mentions as ids_in
@@ -58,7 +58,7 @@ def apply(work):
             print("step name=%s" % name, flush=True)
         with contextlib.suppress(OSError):
             lost = "" if "free" in state["done"] else (
-                "\ntask-history: apply: a commit made since the move and dropped by a reset or an amend is not in the "
+                "\ntask-history: apply: a commit made since prepare and dropped by a reset or an amend is not in the "
                 "backup, and goes when apply ends; give it a branch to keep it")
             print("task-history: apply: the history %s, the rest has not finished; run apply again: %s%s"
                   % ("has moved" if state["done"] else "has moved, or a part of it",
@@ -109,9 +109,9 @@ def transfer(repo, work, state):
             if MARK in refs_of(repo.top, MARK):
                 raise Refused("another cleanup of this repository has begun and not ended, %s says: run apply with its "
                               "work folder; if that is gone, `git update-ref -d %s` takes the mark away" % (MARK, MARK))
-            if own_lock(repo, state):
-                os.unlink(lock_path(repo))
-            if os.path.lexists(lock_path(repo)):
+            if own_lock(repo.top, state):
+                os.unlink(lock_path(repo.top))
+            if os.path.lexists(lock_path(repo.top)):
                 raise InTheWay([("locked", locked(repo))])
             fetch(repo, work, new)
             build_index(repo, work, new[state["head"]])
@@ -133,13 +133,13 @@ def undo(repo, work, state):
     """Takes back what transfer did, unless a ref has moved: then all stays, and the next run goes on from there."""
     if has_moved(repo.top, state):
         return
-    ours = own_lock(repo, state)
+    ours = own_lock(repo.top, state)
     state["moving"] = None
     # What stops it is worth telling, not this: the next run, or discard, takes away what is left.
     with contextlib.suppress(OSError):
         save_state(work, state)
     if ours:
-        os.unlink(lock_path(repo))
+        os.unlink(lock_path(repo.top))
     state["lock"] = None
     with contextlib.suppress(Failed, OSError):
         drop_transfer(repo.top, work)
@@ -153,18 +153,6 @@ def rewritten_refs(work, state):
     if other:
         raise Failed("rewritten.git is not as prepare left it: %s" % shown(sorted(other)))
     return new
-
-
-def lock_path(repo):
-    return os.path.join(own_git_dir(repo.top), "index.lock")
-
-
-def own_lock(repo, state):
-    """True when index.lock is the one the state tells of."""
-    try:
-        return content_id(lock_path(repo)) == state["lock"]
-    except FileNotFoundError:
-        return False
 
 
 def fetch(repo, work, new):
@@ -211,7 +199,7 @@ def take_lock(repo, work, state):
         os.fsync(fh.fileno())
     shutil.copymode(os.path.join(folder, "index"), own)
     try:
-        os.link(own, lock_path(repo))
+        os.link(own, lock_path(repo.top))
     except FileExistsError:
         raise InTheWay([("locked", locked(repo) or "another git command had an index.lock")])
     finally:
@@ -313,13 +301,13 @@ def on_old_history(repo, work):
 
 def put_index(repo, work, state):
     """Puts the index of HEAD's commit in place of the one from before the transfer, unless that is done."""
-    if own_lock(repo, state):
-        if index_changes(repo, lock_path(repo)):  # HEAD has moved on since the lock was made
-            os.unlink(lock_path(repo))
+    if own_lock(repo.top, state):
+        if index_changes(repo, lock_path(repo.top)):  # HEAD has moved on since the lock was made
+            os.unlink(lock_path(repo.top))
             renew_lock(repo, work, state)
     elif stale(repo, work):
         renew_lock(repo, work, state)  # somebody deleted the lock
-    if own_lock(repo, state):
+    if own_lock(repo.top, state):
         swap_index(repo)
 
 
@@ -335,13 +323,8 @@ def renew_lock(repo, work, state):
     build_index(repo, work, "HEAD")
     take_lock(repo, work, state)
     if content_id(index) != before:
-        os.unlink(lock_path(repo))
+        os.unlink(lock_path(repo.top))
         raise Refused("the index changed meanwhile")
-
-
-def content_id(path):
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
 
 
 def index_changes(repo, index=None):
@@ -379,7 +362,7 @@ def staged_since(repo, work, state):
 def swap_index(repo):
     """Puts index.lock in place of the index."""
     folder = own_git_dir(repo.top)
-    os.replace(lock_path(repo), os.path.join(folder, "index"))
+    os.replace(lock_path(repo.top), os.path.join(folder, "index"))
     settle(folder)
     # Only saves the next git status some work.
     git("-C", repo.top, *NO_HOOKS, "-c", "core.fsmonitor=false", "update-index", "-q", "--refresh")
@@ -601,6 +584,7 @@ def ignore_files(repo, state):
     return [path for path in (folder + "/.gitignore" for folder in sorted(above)) if path in repo.head_files]
 
 
+# task-size.sh hold writes the block that this takes apart: what changes there changes here.
 def only_ours(repo, state, path, text):
     """True when the .gitignore at path, which holds text, differs from HEAD only by the lines hold wrote for the files
     of this cleanup; False when something else changed too, None when nothing of it is ours."""

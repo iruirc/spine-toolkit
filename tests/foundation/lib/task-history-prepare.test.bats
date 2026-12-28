@@ -547,11 +547,15 @@ drop() { run "$HIST" discard "$1"; [ "$status" -eq "$2" ] || { echo "$status $ou
 @test "discard: a work folder goes; one that apply has begun with, and one that is none, stay" {
   real
   builds; local state="$MADE/state"
-  for begun in '"done": ["transfer"]' '"lock": "abc"'; do
+  for begun in '"done": ["transfer"]'; do
     python3 -c 'import json, sys
 s = json.load(open(sys.argv[1])); s.update(json.loads("{%s}" % sys.argv[2])); json.dump(s, open(sys.argv[1] + "2", "w"))' "$state" "$begun"
     cp "$state" "$state.kept"; mv "${state}2" "$state"; drop "$MADE" 1; [ -d "$OLD" ]; mv "$state.kept" "$state"
   done
+  # A lock on the disk that is not the one the state names is somebody else's, and stays.
+  sed 's/"lock": null/"lock": "abc"/' "$state" >"$state.tmp"; mv "$state.tmp" "$state"; grep -q '"abc"' "$state"
+  printf 'x' >"$WORK/.git/index.lock"; cp -R "$MADE" "$BATS_TEST_TMPDIR/again"; drop "$MADE" 0; [ "$(cat "$WORK/.git/index.lock")" = x ]
+  rm "$WORK/.git/index.lock"; mv "$BATS_TEST_TMPDIR/again" "$MADE"
   mv "$state" "$BATS_TEST_TMPDIR/state"; drop "$MADE" 2; [ -d "$OLD" ]
   sed 's/"version": 1/"version": 2/' "$BATS_TEST_TMPDIR/state" >"$state"; drop "$MADE" 2; [ -d "$OLD" ]
   mv "$BATS_TEST_TMPDIR/state" "$state"; drop "$MADE/" 0; [ -z "$(made)" ]

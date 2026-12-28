@@ -94,8 +94,8 @@ mine" ]
   printf 'late\n' >"$WORK/late"; g add late; g commit -qm late; applies; passes killed; says "^commit id=$made\$"
 }
 
-@test "exit 3 says that commits dropped since the move go too" {
-  steps 2; printf 'mine\n' >>"$NOTES"; applies; stopped mentions 'not in the backup'; says 'reset or an amend'
+@test "exit 3 says that commits made since prepare and dropped go too" {
+  steps 2; printf 'mine\n' >>"$NOTES"; applies; stopped mentions 'not in the backup'; says 'made since prepare and dropped by a reset or an amend'
 }
 
 @test "a .gitignore the owner changed too is named; one that only the owner changed is left alone" {
