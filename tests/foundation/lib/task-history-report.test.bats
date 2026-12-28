@@ -219,17 +219,15 @@ move() { mv "$WORK/tasks/$1" "$WORK/tasks/$2"; }
   [ "$before" = "$(snapshot; shasum "$WORK/.git/index")" ]
 }
 
-@test "a wrong call prints the usage, and a task root outside git is refused" {
+@test "a wrong call prints the usage" {
   for args in '' nope 'report --wat' 'report --task' 'report 041'; do
     cd "$PROJ"; run "$HIST" $args
     [ "$status" -eq 2 ] && [[ "$output" == *"Usage: scripts/task-history.sh report"* ]] || { echo "$args: $status $output"; return 1; }
   done
-  rm -rf "$WORK/.git"; report
-  [ "$status" -eq 1 ] || { echo "$status $output"; return 1; }
 }
 
 @test "a module that cannot be loaded is named" {
   mkdir -p "$BATS_TEST_TMPDIR/s/lib"; cp "$HIST" "$BATS_TEST_TMPDIR/s/"
   run "$BATS_TEST_TMPDIR/s/task-history.sh" report
-  [ "$status" -eq 2 ] && [[ "$output" == *"scripts/lib/history_select.py cannot be loaded"* ]] || { echo "$status $output"; return 1; }
+  [ "$status" -eq 2 ] && [[ "$output" == *"scripts/lib cannot be loaded"*"history_prepare"* ]] || { echo "$status $output"; return 1; }
 }

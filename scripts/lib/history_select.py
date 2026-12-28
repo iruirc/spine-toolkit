@@ -83,6 +83,17 @@ class Repo:
         return [(path, content[blob]) for path, blob in blobs.items() if blob in content]
 
 
+def repository_above(folder):
+    """The nearest folder with a .git, folder itself or one above it, whether git reads that repository or not; None
+    when there is none."""
+    here = os.path.realpath(folder)
+    while not os.path.lexists(os.path.join(here, ".git")):
+        if here == os.path.dirname(here):
+            return None
+        here = os.path.dirname(here)
+    return here
+
+
 def open_repo(start):
     """The task repository of the project start lies in. No project config, a task root the config does not give, or a
     repository git does not read raises Failed."""
@@ -95,10 +106,8 @@ def open_repo(start):
     project = os.path.dirname(find_config(start))
     found = work_tree(root)
     if found is None:
-        here = os.path.realpath(root)
-        while here != os.path.dirname(here) and not os.path.lexists(os.path.join(here, ".git")):
-            here = os.path.dirname(here)
-        if os.path.lexists(os.path.join(here, ".git")):
+        here = repository_above(root)
+        if here:
             said = git("-C", root, "rev-parse", "--show-toplevel").stderr.decode("utf-8", "replace").strip()
             raise Failed("git does not read the repository in %s: %s" % (here, said or "no work tree"))
     if found is None or ignored_whole(root):

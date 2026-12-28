@@ -4,9 +4,10 @@
 # this makes what is already committed smaller.
 #
 # Usage: scripts/task-history.sh report [--task <id>]… [--skip <path or task>]… [--list]
-#          Reads only. Says what the task repository of the project in the current folder could lose. A version is one
-#          content of a file, whatever paths it has lain under; a big one takes 100 000 bytes or more in git, and never
-#          was a .md file, kept.txt or .gitignore. Every version is in one group:
+#          Reads only, and goes on whatever is in the way of a cleanup. Says what that is, and what the task repository
+#          of the project in the current folder could lose. A version is one content of a file, whatever paths it has
+#          lain under; a big one takes 100 000 bytes or more in git, and never was a .md file, kept.txt or .gitignore.
+#          Every version is in one group:
 #          gone      at the tip of no branch, whatever task it was of: after a cleanup only the backup holds it.
 #          linked    files of the chosen tasks that a document names: one of the task, its epic or a step as `linked`
 #                    of task-size.sh, any other .md file at HEAD by the task folder's name, a `/` and the file's path
@@ -23,6 +24,8 @@
 #          the task has been in: `--skip tasks/DONE/041-a` also keeps a gone version of tasks/ACTIVE/041-a/old.png. A
 #          value that names nothing in the history is an error.
 #          Prints, in this order:
+#          `refuse code=<code> text=<what is in the way>` for each thing prepare would refuse for, and
+#          `recent task=<folder>` for each task it would ask about, as under prepare. No line follows `code=no-git`.
 #          `size git=<bytes>`: the .git folder.
 #          `group name=<gone|linked|unlinked|kept> versions=<n> bytes=<bytes>`: the four, sizes as git stores them.
 #          `task name=<folder> status=<STATUS> gone=<bytes> linked=<bytes> unlinked=<bytes>`: the same by task, the
@@ -38,9 +41,33 @@
 #          `mentions n=<n>`: the places in .md files that name one commit of this repository, by 7 to 40 digits.
 #          Paths are from the top of the task repository; one with a control character or bytes that are not UTF-8 is
 #          in git's quotes.
+#          `refuse code=nothing text=<…>`: the last line, when no version may go, linked or not.
 #        scripts/task-history.sh prepare --linked take|keep [--task <id>]… [--skip <path or task>]… [--sessions-closed]
-#          Not available yet. Builds a backup and a rewritten copy in a work folder beside the task repository, checks
-#          the copy, and says what it saves. The task repository stays as it is.
+#          Looks for what is in the way of a cleanup; building the copy is not available yet, so with nothing in the way
+#          it is exit 2. It will build a backup and a rewritten copy in a work folder beside the task repository, check
+#          the copy, and say what it saves. The task repository stays as it is.
+#          --linked, needed, says whether the linked files go (take) or stay in git (keep); --task and --skip are those
+#          of report.
+#          Refuses, exit 1, with a `refuse code=<code> text=<what is in the way>` line for each of these:
+#          no-git          no commit takes the task root: it is outside git, or ignored whole. No other is looked for.
+#          with-code       the project config lies in the task repository.
+#          dirty           changes not committed, new files too.
+#          worktree        another working copy of the repository, or its .git is a file.
+#          operation       a merge, rebase, cherry-pick, revert or bisect not finished.
+#          detached        HEAD is on no branch, or on one with no commit.
+#          locked          an index.lock.
+#          run-json        a Run.json in the task root: a run has not ended.
+#          refs            a ref other than a branch, a tag and a remote-tracking one: a stash, notes, a replacement.
+#          incomplete      a shallow, partial or sparse copy, or one that borrows objects of another.
+#          remote-ahead    a remote-tracking ref has a commit that no local branch or tag has.
+#          no-filter-repo  git-filter-repo is not in PATH.
+#          space           less is free on the disk than three times the .git folder.
+#          work-folder     the folder above the task repository cannot be written, or lies in another git repository.
+#          nothing         no version may go.
+#          A check git gives no answer to refuses with its code too, its text beginning `not known:`.
+#          Also refuses, with a `recent task=<folder>` line for each, when a commit of any branch or a file in the task
+#          root is less than 30 minutes old: somebody may be at work on that task, `.` for a change outside every task.
+#          --sessions-closed says that nobody is, and leaves out these lines and no other.
 #        scripts/task-history.sh apply <work folder>
 #          Not available yet. Moves the rewritten history into the task repository, and hides the files that left git, so
 #          that they stay on this disk. After exit 3 run it again: it goes on where it stopped.
@@ -53,7 +80,7 @@
 set -uo pipefail
 
 exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
-import datetime, os, sys
+import datetime, os, sys, time
 
 SCRIPT = sys.argv[1]
 ARGS = sys.argv[2:]
@@ -87,10 +114,11 @@ def usage(msg):
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
 try:
+    import history_prepare as preparing
     import history_select as history
     from task_git import quoted
 except Exception as e:
-    stop(2, "scripts/lib/history_select.py cannot be loaded: %s: %s" % (type(e).__name__, e))
+    stop(2, "a module in scripts/lib cannot be loaded: %s: %s" % (type(e).__name__, e))
 
 
 def options(args, valued, flags):
@@ -129,11 +157,27 @@ def fetched(repo):
     return datetime.datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
 
 
+def print_refusals(found):
+    for code, text in found:
+        print("refuse code=%s text=%s" % (code, text))
+    return bool(found)
+
+
+def print_recent(repo):
+    tasks = preparing.recent(repo, time.time())
+    for task in tasks:
+        print("recent task=%s" % quoted(task))
+    return bool(tasks)
+
+
 def report(args):
     given = options(args, ("--task", "--skip"), ("--list",))
     repo = history.open_repo(os.getcwd())
+    # First, so that they are printed even when git cannot read the history of such a repository.
+    print_refusals(preparing.refusals(repo))
     if not repo.top:
-        raise history.Refused("no git repository holds the task root")
+        return 0
+    print_recent(repo)
     groups = history.group(repo, history.read_versions(repo), given["--task"], given["--skip"])
     names = ("gone", "linked", "unlinked", "kept")
     print("size git=%d" % history.folder_bytes(repo.git_dir))
@@ -153,14 +197,30 @@ def report(args):
     print("fetched at=%s" % fetched(repo))
     commits = sorted(repo.history.parents)
     print("mentions n=%d" % sum(1 for _path, text in repo.documents for _m in history.mentions(text, commits)))
+    print_refusals(preparing.nothing_chosen(groups, "take"))
     return 0
+
+
+def prepare(args):
+    given = options(args, ("--linked", "--task", "--skip"), ("--sessions-closed",))
+    if given["--linked"] not in (["take"], ["keep"]):
+        usage("prepare needs --linked take or --linked keep, once")
+    repo = history.open_repo(os.getcwd())
+    refused = print_refusals(preparing.refusals(repo))
+    if not repo.top:
+        return 1
+    groups = history.group(repo, history.read_versions(repo), given["--task"], given["--skip"])
+    refused |= print_refusals(preparing.nothing_chosen(groups, given["--linked"][0]))
+    if not given["--sessions-closed"]:
+        refused |= print_recent(repo)
+    return 1 if refused else not_yet(args)
 
 
 def not_yet(args):
     stop(2, "%s is not available yet" % cmd)
 
 
-COMMANDS = {"report": report, "prepare": not_yet, "apply": not_yet, "discard": not_yet}
+COMMANDS = {"report": report, "prepare": prepare, "apply": not_yet, "discard": not_yet}
 cmd = ARGS[0] if ARGS else ""
 if cmd not in COMMANDS:
     usage("unknown subcommand " + cmd if cmd else "a subcommand is needed")
