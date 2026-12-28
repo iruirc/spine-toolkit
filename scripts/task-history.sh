@@ -85,7 +85,9 @@
 #          Not available yet. Moves the rewritten history into the task repository, and hides the files that left git, so
 #          that they stay on this disk. After exit 3 run it again: it goes on where it stopped.
 #        scripts/task-history.sh discard <work folder>
-#          Deletes a work folder of prepare, the backup too. Once apply has begun it refuses, exit 1.
+#          Deletes a work folder of prepare, the backup too. Once apply has begun it refuses, exit 1. Nothing is deleted
+#          and it is exit 2 when the folder was moved or renamed, its state is not whole, or it holds anything else than
+#          the above; a .DS_Store goes with it.
 # No subcommand uses the network or pushes.
 # Exit: 0: done. 1: refused, the reason is named and the task repository is unchanged. 2: usage, no project config, a
 #       task or a --skip value that names nothing, a git command that failed, a copy that did not pass its check, an

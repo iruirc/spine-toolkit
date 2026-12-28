@@ -529,10 +529,11 @@ except p.Refused as e: print('refused:', e)"
   mv "$WORK/.git/objects" "$BATS_TEST_TMPDIR/objects"; ln -s "$BATS_TEST_TMPDIR/objects" "$WORK/.git/objects"; fails 2 'objects in the .git folder is a link'
 }
 
+drop() { run "$HIST" discard "$1"; [ "$status" -eq "$2" ] || { echo "$status $output"; return 1; }; }
+
 @test "discard: a work folder goes; one that apply has begun with, and one that is none, stay" {
   real
   builds; local state="$MADE/state"
-  drop() { run "$HIST" discard "$1"; [ "$status" -eq "$2" ] || { echo "$status $output"; return 1; }; }
   for begun in '"done": ["transfer"]' '"lock": "abc"'; do
     python3 -c 'import json, sys
 s = json.load(open(sys.argv[1])); s.update(json.loads("{%s}" % sys.argv[2])); json.dump(s, open(sys.argv[1] + "2", "w"))' "$state" "$begun"
@@ -542,4 +543,56 @@ s = json.load(open(sys.argv[1])); s.update(json.loads("{%s}" % sys.argv[2])); js
   sed 's/"version": 1/"version": 2/' "$BATS_TEST_TMPDIR/state" >"$state"; drop "$MADE" 2; [ -d "$OLD" ]
   mv "$BATS_TEST_TMPDIR/state" "$state"; drop "$MADE/" 0; [ -z "$(made)" ]
   run "$HIST" discard; [ "$status" -eq 2 ]; drop "$WORK" 2; [ -d "$WORK/.git" ]
+}
+
+@test "discard: only a folder whose state is whole, beside the task repository, under the name prepare gives" {
+  real
+  builds; local kept="$BATS_TEST_TMPDIR/kept" there; cp "$MADE/state" "$kept"; there="$(find "$MADE" | sort)"
+  stays() {   # <python on s, the state>: with it discard is an error, and nothing goes
+    python3 -c 'import json, sys
+s = json.load(open(sys.argv[1])); exec(sys.argv[3]); json.dump(s, open(sys.argv[2], "w"))' "$kept" "$MADE/state" "$1"
+    drop "$MADE" 2 && [ "$there" = "$(find "$MADE" | sort)" ] || { echo "$1"; return 1; }
+  }
+  stays 's = {"version": 1, "serial": 4}'; stays 's["version"] = True'; stays 's["version"] = 1.0'
+  for key in top project head refs hold lock written commit_base done; do stays "del s['$key']"; done
+  stays 's["done"] = "transfer"'; stays 's["lock"] = 0'; stays 's["hold"] = [1]'; stays 's["refs"] = {"refs/heads/main": 1}'; stays 's["top"] += "2"'
+  cp "$kept" "$MADE/state"
+  mkdir "$BATS_TEST_TMPDIR/else"; cp -R "$MADE" "$BATS_TEST_TMPDIR/else/"; drop "$BATS_TEST_TMPDIR/else/$(basename "$MADE")" 2
+  cp -R "$MADE" "$WORK-history-mine"; drop "$WORK-history-mine" 2; [ -d "$WORK-history-mine/backup.git" ]; [ -d "$BATS_TEST_TMPDIR/else/$(basename "$MADE")/backup.git" ]
+  drop "$MADE" 0; [ ! -e "$MADE" ]
+}
+
+@test "discard: what prepare did not make stops it before anything goes; .DS_Store does not" {
+  real
+  builds; printf 'mine\n' >"$MADE/notes.txt"; : >"$MADE/.DS_Store"; local there; there="$(find "$MADE" | sort)"
+  drop "$MADE" 2; says 'notes\.txt'; [ "$there" = "$(find "$MADE" | sort)" ]
+  rm "$MADE/notes.txt"; : >"$MADE/state.tmp"; drop "$MADE" 0; [ ! -e "$MADE" ]
+}
+
+@test "prepare: an annotated tag with no tagger is named before the backup is made, one behind another tag too" {
+  local tag; tag="$(printf 'object %s\ntype commit\ntag old\n\nthe tag\n' "$(g rev-parse HEAD)" | g hash-object -t tag -w --stdin --literally)"
+  g update-ref refs/tags/old "$tag"; fails 2 'refs/tags/old .*no tagger'
+  g tag -a outer -m outer old; g update-ref -d refs/tags/old
+  driver 'p.back_up = lambda *a: print("a backup")
+before = p.snapshot(repo.top); groups = s.group(repo, s.read_versions(repo), [], [])
+try:
+    with p.new_work_folder(repo) as work: p.build(repo, work, before, groups, "take")
+except s.Failed as e: print("failed:", e)'
+  says '^failed: refs/tags/outer .*no tagger'; lacks 'a backup'
+}
+
+@test "prepare: a mode git no longer writes is what the message names" {
+  real
+  local blob file; blob="$(id_of HEAD DONE/041-a/Task.md)"
+  file="$(python3 -c 'import sys; sys.stdout.buffer.write(b"100664 f\0" + bytes.fromhex(sys.argv[1]))' "$blob" >"$BATS_TEST_TMPDIR/tree"; g hash-object -t tree -w --literally "$BATS_TEST_TMPDIR/tree")"
+  g update-ref refs/heads/old "$(g commit-tree -m old "$file")"
+  prepare --sessions-closed; [ "$status" -eq 2 ]; says 'at f: .*mode 100664.*100644'
+}
+
+@test "prepare: an error of the clone is one line" {
+  local blob; blob="$(id_of HEAD DONE/041-a/Task.md)"
+  cp -R "$WORK/.git" "$BATS_TEST_TMPDIR/backup.git"; rm -f "$BATS_TEST_TMPDIR/backup.git/objects/${blob:0:2}/${blob:2}"
+  driver 'try: p.rewrite("'"$BATS_TEST_TMPDIR"'/backup.git", "'"$BATS_TEST_TMPDIR"'/rewritten.git")
+except s.Failed as e: print("failed:", e)'
+  says '^failed: git clone failed: .*; '; [ "${#lines[@]}" -eq 1 ]
 }

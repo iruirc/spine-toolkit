@@ -29,6 +29,10 @@ OPERATION_REFS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 # Neither starts the file monitor of the owner's config nor writes the index.
 QUIET = ("-c", "core.fsmonitor=false", "--no-optional-locks")
 STATE_VERSION = 1
+# What a work folder may hold, in the order discard deletes it; .DS_Store is the Finder's.
+WORK_ENTRIES = ("rewritten.git", "backup.git", "commit-map.tsv", "removed.tsv", "state.tmp", ".DS_Store", "state")
+# What follows the name of the task repository in that of a work folder.
+WORK_NAME = r"-history-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?"
 # Run by git-filter-repo for each commit, in rewritten.git. Its own --strip-blobs-with-ids only passes over the change
 # that brings such a version, so the file would stay with what it held before; here the file goes.
 STRIP = """
@@ -379,6 +383,7 @@ def build(repo, work, before, groups, linked):
     chosen = selection(groups, linked)
     ids = {version.id for version in chosen}
     size = folder_bytes(repo.git_dir)
+    check_taggers(repo, before[1])
     back_up(repo, backup, before)
     with open(os.path.join(work, "removed.tsv"), "w", encoding="utf-8", newline="\n") as fh:
         for name in ("gone", "linked", "unlinked"):
@@ -397,6 +402,21 @@ def build(repo, work, before, groups, linked):
     pushed = asked(backup, "rev-list", "--remotes", env=alone()).decode("ascii").split()
     return Made(size, folder_bytes(copy), len(changed), len(changed.intersection(pushed)),
                 len(chosen), sum(version.size for version in chosen))
+
+
+def check_taggers(repo, refs):
+    """Raises Failed for an annotated tag with no tagger: git-filter-repo would make one up."""
+    tags = {at: name for name, at in refs.items() if name.startswith("refs/tags/")}
+    while tags:
+        below = {}
+        for found, kind, content in objects(repo.top, tags):
+            if kind == "tag":
+                headers = dict(parsed(content)[0])
+                if b"tagger" not in headers:
+                    raise Failed("%s is an annotated tag with no tagger, and git-filter-repo would make one up; "
+                                 "tag that commit anew or delete the tag" % quoted(tags[found]))
+                below[headers[b"object"].decode("ascii")] = tags[found]
+        tags = below
 
 
 def back_up(repo, backup, before):
@@ -449,8 +469,10 @@ def check_sound(folder):
 def rewrite(backup, copy):
     """Clones backup to copy, takes the versions named in removed.tsv beside it out of its branches and tags, and gives
     {old commit: new commit}."""
-    asked(os.path.dirname(copy), "clone", "--quiet", "--mirror", "--no-local", "--template=",
-          "--upload-pack", UPLOAD_PACK, backup, copy, env=alone())
+    run = git("clone", "--quiet", "--mirror", "--no-local", "--template=", "--upload-pack", UPLOAD_PACK, backup, copy,
+              env=alone())
+    if run.returncode != 0:
+        raise Failed("git clone failed: %s" % last_lines(run.stderr))
     asked(copy, "config", "--remove-section", "remote.origin", env=alone())
     # git-filter-repo would make a local branch of each remote-tracking one. A local ref reaches all their commits.
     other = refs_of(copy, "refs/remotes/", "refs/spine-history/", env=alone())
@@ -593,8 +615,9 @@ def check_trees(old_dir, new_dir, pairs, chosen):
         new = whole(new_dir, (now for _was, now in level if now))
         below = {}
         for (was, now), (commit, folder) in level.items():
-            def differs(name):
-                return Failed("commit %s differs in the copy at %s" % (commit, quoted(folder + os.fsdecode(name))))
+            def differs(name, how=""):
+                return Failed("commit %s differs in the copy at %s%s"
+                              % (commit, quoted(folder + os.fsdecode(name)), how))
             # A folder that is gone must have held nothing else than versions that go.
             there = entries(new[now][1], len(now) // 2) if now else {}
             for name, (mode, at) in entries(old[was][1], len(was) // 2).items():
@@ -607,7 +630,9 @@ def check_trees(old_dir, new_dir, pairs, chosen):
                         seen.add(pair)
                         below[pair] = (commit, folder + os.fsdecode(name) + "/")
                 elif other != (None if mode != submodule and at in chosen else (mode, at)):
-                    raise differs(name)
+                    only_mode = other and other[1] == at and at not in chosen
+                    raise differs(name, ": it has mode %s, and %s there"
+                                  % (mode.decode("ascii"), other[0].decode("ascii")) if only_mode else "")
             for name in there:
                 raise differs(name)
         level = below
@@ -652,24 +677,61 @@ def save_state(work, state):
     os.replace(path + ".tmp", path)
 
 
+def strings(value):
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+# What save_state writes, and what each value must be.
+STATE = {
+    "version": lambda v: type(v) is int and v == STATE_VERSION,  # True is no version, though it equals 1
+    "top": lambda v: isinstance(v, str),
+    "project": lambda v: isinstance(v, str),
+    "head": lambda v: isinstance(v, str),
+    "refs": lambda v: isinstance(v, dict) and strings(list(v.values())),
+    "hold": strings,
+    "lock": lambda v: v is None or isinstance(v, str),
+    "written": strings,
+    "commit_base": lambda v: v is None or isinstance(v, str),
+    "done": strings,
+}
+
+
 def load_state(work):
-    """The state save_state wrote; a folder that has none raises Failed."""
+    """The state save_state wrote. A folder that prepare did not make raises Failed: one whose state is not whole, or
+    that does not lie beside the task repository under the name prepare gives."""
     try:
         with open(os.path.join(work, "state"), encoding="ascii") as fh:
             state = json.load(fh)
     except (OSError, ValueError) as e:
         raise Failed("%s is no work folder of prepare: %s" % (quoted(work), e))
-    if not isinstance(state, dict) or state.get("version") != STATE_VERSION:
-        raise Failed("%s is no work folder of this version of prepare" % quoted(work))
+    wrong = [key for key, fits in STATE.items() if not (isinstance(state, dict) and key in state and fits(state[key]))]
+    if wrong:
+        raise Failed("%s is no work folder of this version of prepare: its state has no right %s"
+                     % (quoted(work), ", ".join(wrong)))
+    above, name = os.path.split(os.path.realpath(work))
+    beside, top = os.path.split(os.path.realpath(state["top"]))
+    if above != beside or not re.fullmatch(re.escape(nfc(top)) + WORK_NAME, nfc(name)):
+        raise Failed("%s is not where prepare made it, beside %s and under the name it gave"
+                     % (quoted(work), quoted(state["top"])))
     return state
 
 
 def discard(work):
-    """Deletes a work folder of prepare; Refused once apply has begun."""
+    """Deletes a work folder of prepare; Refused once apply has begun. Something else in it raises Failed, and all of
+    it stays."""
     work = os.path.realpath(work)
     state = load_state(work)
-    if state.get("done") or state.get("lock"):
+    if state["done"] or state["lock"]:
         raise Refused("apply has begun with %s: its backup is the only copy of the old history" % quoted(work))
+    there = os.listdir(work)
+    other = sorted(set(there) - set(WORK_ENTRIES))
+    if other:
+        raise Failed("%s holds what prepare did not make, so nothing was deleted: %s" % (quoted(work), shown(other)))
     # The state goes last, so that a discard that was cut off can be repeated.
-    if not all(remove(os.path.join(work, name)) for name in ("rewritten.git", "backup.git")) or not remove(work):
-        raise Failed("%s could not be deleted whole" % quoted(work))
+    for path in (os.path.join(work, name) for name in WORK_ENTRIES if name in there):
+        if os.path.isdir(path) and not os.path.islink(path):
+            if not remove(path):
+                raise Failed("%s could not be deleted whole" % quoted(path))
+        else:
+            os.unlink(path)
+    os.rmdir(work)
