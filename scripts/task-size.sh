@@ -1,0 +1,401 @@
+#!/usr/bin/env bash
+# Measures what a task folder takes in git against its [TASK_SIZE] limit, before a commit makes the size
+# permanent: a file once committed stays in the history when it is deleted later.
+#
+# Usage: scripts/task-size.sh plan <task dir> [--set task_size.git=<n>] [--exclude <path>]…
+#          Reads only. Measures <task dir> and each of its *.step/ folders, any depth, each on its own files, the
+#          steps below it left out, against its own `git` limit in MB (1 MB is 1 000 000 bytes; 0 turns the check
+#          off; a step without a Task.md takes the limit of the folder above). --set is this run's own word: it
+#          goes to resolve-settings.sh as its --set for the task folder and every step, and beats what any of them
+#          says. --exclude names a file or a folder, from <task dir>, that the commit already leaves out.
+#          The size of a folder is its history plus the addition. History: every version of its files that any ref
+#          reaches, at the size git stores it, the folder looked up by its name wherever it lies in the repository,
+#          a step by its epic's name and its own. An object this copy of the repository lacks counts 0, and stderr
+#          says how many. Addition: the new and changed files a commit would take, at the size zlib gives. A file
+#          whose content a ref already reaches, or that Git LFS keeps elsewhere (the attribute filter=lfs),
+#          weighs 0. Run.json, a nested repository and a submodule are not counted.
+#          Prints, for each folder over its limit, in path order,
+#          `over root=<folder> history=<bytes> add=<bytes> limit=<bytes> left=<bytes>`, `.` for <task dir> itself,
+#          left the size without the files picked, then those files, biggest first, until the rest fits:
+#          `pick bytes=<n> linked=<yes|no> tracked=<yes|no> path=<path>`, the path from <task dir>. linked=yes: a
+#          .md file of the task, its epic or a step names the file or a folder it lies in. tracked=yes: the index
+#          holds the path, so a .gitignore line would not hide it. Never picked: a .md file, kept.txt,
+#          .gitignore, a file under 100 000 compressed bytes, and a name with a control character or bytes that are
+#          not UTF-8, which stderr names. Outside git, or with the task folder itself ignored, prints nothing.
+# Exit: 0: done, no file picked. 1: a file is picked. 2: usage, a folder without Task.md, a --set the resolver does
+#       not take, settings or a file that cannot be read, a git command that failed, or any other error.
+set -uo pipefail
+
+exec python3 - "$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")" "$@" <<'PY'
+import os, re, stat, sys, urllib.parse, zlib
+
+SCRIPT = sys.argv[1]
+ARGS = sys.argv[2:]
+MB = 1000000
+# A file under this many compressed bytes is never picked: with the limit used up by the history alone, the small
+# excerpts and screenshots of a task are still committed.
+FLOOR = 100000
+CHUNK = 1 << 20
+SUBMODULE = "160000"
+# Settings of the owner's git config that change what `git log --raw` prints.
+LOG_CONFIG = ("-c", "log.diffMerges=separate", "-c", "log.showRoot=true", "-c", "log.showSignature=false")
+
+
+def usage_text():
+    """The header's usage: from the `# Usage:` line to the end of the `# Exit:` block, without the `#`."""
+    out, exit_seen = [], False
+    with open(SCRIPT, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not out and not line.startswith("# Usage:"):
+                continue
+            if exit_seen and not line.startswith("#  "):
+                break
+            exit_seen = exit_seen or line.startswith("# Exit:")
+            out.append(line[2:])
+    return "\n".join(out)
+
+
+def warn(msg):
+    print("task-size: " + msg, file=sys.stderr)
+
+
+def usage(msg, full=False):
+    warn(msg)
+    if full:
+        print(usage_text(), file=sys.stderr)
+    sys.exit(2)
+
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT), "lib"))
+try:
+    from task_git import folder_ignored, git, is_repo, nfc, quoted, settings_of, spelled, step_parts, task_repo
+except Exception as e:
+    # Python's own exit 1 would read as a picked file.
+    usage("scripts/lib/task_git.py cannot be loaded: %s: %s" % (type(e).__name__, e))
+
+
+def asked(top, *args, stdin=None):
+    """What git, run at top, prints; an answer git does not give stops the run."""
+    run = git("--no-literal-pathspecs", "-C", top, *args, stdin=stdin)
+    if run.returncode != 0:
+        name = next(a for a in args if not a.startswith("-") and "=" not in a)
+        usage("git %s failed in %s: %s" % (name, top, run.stderr.decode("utf-8", "replace").strip()))
+    return run.stdout
+
+
+def task_args(args, keys, options=()):
+    """(the task folder, the resolver's --set arguments, {option: its values}) of a subcommand that takes
+    <task dir>, --set for the keys of task_size named in keys, and options, each with a value."""
+    pos, run_set, given = [], [], {o: [] for o in options}
+    while args:
+        a = args.pop(0)
+        if a == "--set":
+            pair = args.pop(0) if args else ""
+            if not re.fullmatch(r"task_size\.(?:%s)=\S(.*\S)?" % "|".join(keys), pair):
+                usage("--set %s: %s takes %s" % (pair, cmd, ", ".join("task_size.%s=<n>" % k for k in keys)))
+            run_set += ["--set", pair]
+        elif a in given:
+            if not args:
+                usage(a + " needs a value")
+            given[a].append(args.pop(0))
+        elif a.startswith("--"):
+            usage("unknown option " + a)
+        else:
+            pos.append(a)
+    if len(pos) != 1:
+        usage(cmd + " takes <task dir>", full=True)
+    task = os.path.abspath(pos[0])
+    if not os.path.isfile(os.path.join(task, "Task.md")):
+        usage("%s is not a task folder (no Task.md in it)" % pos[0])
+    if run_set:
+        answer, _said = settings_of(task, run_set)
+        for pair in run_set[1::2]:
+            # Unreadable settings stop folders().
+            if answer is not None and answer["sources"].get(pair.split("=")[0]) != "run":
+                usage("--set %s: not a value the resolver takes" % pair)
+    return task, run_set, given
+
+
+def folders(task, run_set):
+    """[(path from task, {"git": bytes, "disk": bytes})] for task, as ".", and its *.step/ folders, any depth, in path
+    order; run_set is the --set of this run, for every one of them. Not entered: a link, a repository, a folder that
+    is ignored itself. Settings that cannot be read stop the run."""
+    found, said_before = [], set()
+
+    def visit(folder, rel, above):
+        limits = above
+        if above is None or os.path.lexists(os.path.join(folder, "Task.md")):
+            answer, said = settings_of(folder, run_set)
+            sizes = (answer or {}).get("task_size")
+            if not isinstance(sizes, dict) or not all(isinstance(sizes.get(k), int) for k in ("git", "disk")):
+                sys.stderr.write(said)
+                usage("the settings of %s cannot be read" % folder)
+            for line in said.splitlines():
+                # A step's answer repeats what the files above it were told.
+                if "TASK_SIZE" in line and line not in said_before:
+                    said_before.add(line)
+                    print(line, file=sys.stderr)
+            limits = {k: sizes[k] * MB for k in ("git", "disk")}
+        found.append((rel, limits))
+        for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+            if (entry.name.endswith(".step") and entry.is_dir(follow_symlinks=False) and not is_repo(entry.path)
+                    and not folder_ignored(entry.path)):
+                visit(entry.path, entry.name if rel == "." else rel + "/" + entry.name, limits)
+
+    visit(task, ".", None)
+    return found
+
+
+def files_below(folder, enter=lambda entry: True):
+    """The paths of the files below folder, a link being one of them. Enters no link, no repository, and no folder
+    directly in folder that enter turns down. A folder that cannot be listed stops the run."""
+    for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        if not entry.is_dir(follow_symlinks=False):
+            yield entry.path
+        elif enter(entry) and not is_repo(entry.path):
+            yield from files_below(entry.path)
+
+
+def own_files(folder):
+    """The paths of the files of a task folder without those of its steps, as files_below has them."""
+    return files_below(folder, lambda entry: not entry.name.endswith(".step"))
+
+
+def raw_entries(out):
+    """(mode, object id, path as bytes) of the new side of each entry of git's `--raw -z` output."""
+    tokens = iter(out.split(b"\0"))
+    for token in tokens:
+        head = token.strip(b"\n")
+        if head.startswith(b":"):
+            _old_mode, mode, _old_id, new_id, _status = head[1:].decode("ascii").split(" ")
+            yield mode, new_id, next(tokens)
+
+
+def objects(top, ids, fields):
+    """{id: the fields cat-file gives for it} for those of ids the repository has as an object."""
+    if not ids:
+        return {}
+    out = asked(top, "cat-file", "--batch-check=%(objectname) " + fields,
+                stdin="".join(i + "\n" for i in sorted(ids)).encode())
+    found = {}
+    for line in out.decode("ascii").splitlines():
+        name, *rest = line.split(" ")
+        if rest != ["missing"]:
+            found[name] = rest
+    return found
+
+
+def versions(top, chain):
+    """The ids of every version of the files of a task folder that a ref reaches. chain is the folder's name, for a
+    step the names from its topmost task folder down; it is looked up anywhere in the repository, so a move from
+    one status folder to another keeps the count."""
+    names = [re.sub(r"([\\*?\[])", r"\\\1", nfc(c)) for c in chain]
+    out = asked(top, *LOG_CONFIG, "log", "--all", "--full-history", "-m", "--raw", "--no-abbrev", "--no-renames",
+                "--format=", "-z", "--", ":(top,glob)" + "/".join(["**", *names, "**"]),
+                ":(top,exclude,glob)" + "/".join(["**", *names, "*.step", "**"]))
+    return {new_id for mode, new_id, _path in raw_entries(out) if mode != SUBMODULE and new_id.strip("0")}
+
+
+def stored_size(top, ids):
+    """The bytes git stores for the blobs ids; one this copy of the repository lacks counts 0."""
+    found = objects(top, ids, "%(objecttype) %(objectsize:disk)")
+    if len(found) < len(ids):
+        warn("file versions this copy of the repository lacks, counted as 0: %d" % (len(ids) - len(found)))
+    return sum(int(size) for kind, size in found.values() if kind == "blob")
+
+
+def history(top, chain):
+    """The bytes that every version of the files of a task folder takes in git; chain as versions has it."""
+    return stored_size(top, versions(top, chain))
+
+
+def chain_of(prefix, rel):
+    """The names from the topmost task folder down to the task folder rel: prefix is the path of the task given on the
+    command line from the top of the work tree, and rel is from that task. Empty when the work tree is the task."""
+    parts = [c for c in prefix.split("/") if c]
+    first = len(parts) - 1
+    while first > 0 and parts[first].endswith(".step"):
+        first -= 1
+    return parts[max(first, 0):] + ([] if rel == "." else rel.split("/"))
+
+
+def added_paths(top, prefix):
+    """The paths, from top, of the files below prefix a commit would add or change, staged or not."""
+    spec = ["--", *([":(top,literal)" + prefix] if prefix else [])]
+    # A folder that is a repository is listed as `<folder>/`.
+    paths = {os.fsdecode(p) for p in asked(top, "ls-files", "--others", "--exclude-standard", "-z", *spec).split(b"\0")
+             if p and not p.endswith(b"/")}
+    head = "HEAD"
+    if git("-C", top, "rev-parse", "--verify", "-q", "HEAD").returncode != 0:
+        # Before the first commit everything in the index is new: compared with the empty tree, whose id depends on
+        # the repository's hash.
+        head = asked(top, "hash-object", "-t", "tree", "--stdin", stdin=b"").decode("ascii").strip()
+    out = asked(top, "diff-index", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT", "-z", head, *spec)
+    paths.update(os.fsdecode(path) for mode, _id, path in raw_entries(out) if mode != SUBMODULE)
+    return sorted(paths)
+
+
+def in_lfs(top, paths):
+    """Those of paths, from top, whose content Git LFS keeps outside the repository."""
+    if not paths:
+        return set()
+    out = asked(top, "check-attr", "-z", "--stdin", "filter", stdin=b"".join(os.fsencode(p) + b"\0" for p in paths))
+    values = out.split(b"\0")[2::3]
+    return {path for path, value in zip(paths, values) if value == b"lfs"}
+
+
+def content_ids(top, paths):
+    """The object id a commit would give the content of each of paths, in their order; nothing is written."""
+    if not paths:
+        return []
+    # One path per line, each in the quotes git reads: a name may hold a line break or begin with a quote.
+    escaped = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r"}
+    lines = "".join('"%s"\n' % "".join(escaped.get(c, c) for c in p) for p in paths)
+    return asked(top, "hash-object", "--stdin-paths", stdin=os.fsencode(lines)).decode("ascii").split()
+
+
+def zlib_size(path):
+    """The size of the file at path compressed as git compresses a new object."""
+    packer, size = zlib.compressobj(), 0
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(CHUNK), b""):
+            size += len(packer.compress(chunk))
+    return size + len(packer.flush())
+
+
+def weights(top, paths, known):
+    """{path: the bytes a commit of it adds} for paths, from top; known holds the ids of the history already read."""
+    modes = {p: os.lstat(os.path.join(top, p)).st_mode for p in paths}
+    # Git stores a link as the few bytes of its target.
+    out = {p: len(os.fsencode(os.readlink(os.path.join(top, p)))) for p in paths if stat.S_ISLNK(modes[p])}
+    files = [p for p in paths if stat.S_ISREG(modes[p])]
+    # An LFS file is not hashed: its filter would copy it into the LFS store.
+    lfs = in_lfs(top, files)
+    out.update((p, 0) for p in lfs)
+    files = [p for p in files if p not in lfs]
+    ids = content_ids(top, files)
+    # An object that a `git add` left behind, taken back before a commit, is in the repository, but no ref reaches it:
+    # the commit would make it permanent, so its content is weighed as new.
+    held = set(known)
+    unsure = objects(top, set(ids) - held, "%(objecttype)")
+    if unsure:
+        reached = asked(top, "rev-list", "--objects", "--no-object-names", "--missing=allow-any", "--all")
+        held.update(unsure.keys() & set(reached.decode("ascii").split()))
+    out.update((p, 0 if i in held else zlib_size(os.path.join(top, p))) for p, i in zip(files, ids))
+    return out
+
+
+def linked(task):
+    """A function that says of a path from task whether a .md file below the topmost task folder names the file, or a
+    folder above it by its path from the task folder the file belongs to. Percent-encoding is read too."""
+    root = task
+    while root.endswith(".step"):
+        root = os.path.dirname(root)
+    texts = []
+    for path in files_below(root):
+        if path.lower().endswith(".md") and os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="surrogateescape") as fh:
+                texts.append(fh.read())
+    plain = "\n".join(texts)
+    texts = [nfc(plain), nfc(urllib.parse.unquote(plain, errors="surrogateescape"))]
+    named = {}
+
+    def folder_named(folder):
+        if folder not in named:
+            link = re.compile(re.escape(folder) + r"/?(?:[)\"'`\s]|\Z)")
+            named[folder] = any(link.search(t) for t in texts)
+        return named[folder]
+
+    def is_linked(path):
+        parts = step_parts(nfc(path))
+        return (any(parts[-1] in t for t in texts)
+                or any(folder_named("/".join(parts[:n])) for n in range(1, len(parts))))
+    return is_linked
+
+
+def pickable(path):
+    """True when the file at path may be left out of a commit for its size; a document and the lists the evidence
+    folders are read by go with every commit."""
+    name = os.path.basename(path)
+    return not name.lower().endswith(".md") and name not in ("kept.txt", ".gitignore")
+
+
+def plan(args):
+    task, run_set, given = task_args(args, ("git",), ("--exclude",))
+    repo = task_repo(task)
+    if repo is None:
+        return 0
+    top, prefix = repo
+    limits = {rel: sizes["git"] for rel, sizes in folders(task, run_set) if sizes["git"]}
+    if not limits:
+        return 0
+    out_of_commit = {nfc(os.path.normpath(p)) for p in given["--exclude"]}
+    lead = len(prefix) + 1 if prefix else 0
+    # Git prints a path composed, a disk may hold it decomposed: the folders are told apart in one spelling.
+    folder_of = {nfc(rel): rel for rel in limits}
+    added = {rel: [] for rel in limits}
+    for full in added_paths(top, prefix):
+        path = full[lead:]
+        parts = nfc(path).split("/")
+        own = step_parts(nfc(path))
+        rel = folder_of.get("/".join(parts[:len(parts) - len(own)]) or ".")
+        if (rel is None or own == ["Run.json"]
+                or any("/".join(parts[:n]) in out_of_commit for n in range(1, len(parts) + 1))):
+            continue
+        added[rel].append(path)
+    past = {rel: versions(top, chain_of(prefix, rel)) for rel in limits}
+    weight = weights(top, [os.path.join(prefix, p) for paths in added.values() for p in paths],
+                     set().union(*past.values()))
+    lines, picks, unnamed = [], [], []
+    for rel, limit in limits.items():
+        sizes = {p: weight.get(os.path.join(prefix, p), 0) for p in added[rel]}
+        before, add = stored_size(top, past[rel]), sum(sizes.values())
+        left, chosen = before + add, []
+        if left <= limit:
+            continue
+        for path in sorted(sizes, key=lambda p: (-sizes[p], p)):
+            if left <= limit or sizes[path] < FLOOR:
+                break
+            if not pickable(path):
+                continue
+            if quoted(path) != path:
+                unnamed.append(path)
+                continue
+            chosen.append((path, sizes[path]))
+            left -= sizes[path]
+        lines.append(("over root=%s history=%d add=%d limit=%d left=%d" % (quoted(nfc(rel)), before, add, limit, left),
+                      chosen))
+        picks += chosen
+    for path in unnamed:
+        warn("%s is big, but a name with a control character or bytes that are not UTF-8 cannot be picked"
+             % quoted(path))
+    if picks:
+        is_linked = linked(task)
+        index = {spelled(os.fsdecode(p)) for p in asked(top, "ls-files", "-z").split(b"\0")}
+    for over, chosen in lines:
+        print(over)
+        for path, size in chosen:
+            print("pick bytes=%d linked=%s tracked=%s path=%s"
+                  % (size, "yes" if is_linked(path) else "no",
+                     "yes" if spelled(os.path.join(prefix, path)) in index else "no", path))
+    return 1 if picks else 0
+
+
+if not ARGS:
+    usage("a subcommand is needed", full=True)
+cmd = ARGS.pop(0)
+COMMANDS = {"plan": plan}
+if cmd not in COMMANDS:
+    usage("unknown subcommand " + cmd, full=True)
+try:
+    code = COMMANDS[cmd](ARGS)
+    sys.stdout.flush()
+except OSError as e:
+    usage("%s: %s" % (cmd, e))
+except Exception as e:
+    # Python's own exit 1 would read as a picked file.
+    usage("%s: unexpected %s: %s" % (cmd, type(e).__name__, e))
+sys.exit(code)
+PY
