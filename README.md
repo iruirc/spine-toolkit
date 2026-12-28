@@ -39,6 +39,9 @@ From there, tasks are managed with `/spine-toolkit:task-new`, `:task-run`, `:tas
 `:direction-new` and `:direction-assign`, or the equivalent natural-language
 phrases ("create task: …", "run 001", "status 001").
 
+`/spine-toolkit:task-history-clean` takes big files out of the git history of a separate task repository, and starts
+only when you type it ([`docs/configuration.md`](docs/configuration.md#task_size)).
+
 Write the `spine-toolkit:` prefix and you are always right. The short form (`/task-run`, `/task-new`,
 `/setup`) works too, because each of these is a skill. In Codex write `$spine-toolkit:task-run`.
 

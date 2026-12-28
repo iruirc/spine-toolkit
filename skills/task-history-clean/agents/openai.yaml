@@ -1,0 +1,5 @@
+interface:
+  display_name: "Task History Clean"
+  short_description: "Take big files out of a task repository's history"
+policy:
+  allow_implicit_invocation: false

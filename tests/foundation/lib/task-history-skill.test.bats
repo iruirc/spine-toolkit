@@ -1,0 +1,109 @@
+#!/usr/bin/env bats
+# changed: sweep skills workflows
+# task-history-clean rewrites the history of the owner's task repository. Only the owner starts it, it applies nothing
+# before the measured result is confirmed, and it has a text for all that task-history.sh may refuse or stop at.
+
+bats_require_minimum_version 1.5.0
+load "$(dirname "$BATS_TEST_FILENAME")/../helpers/task-history"
+
+setup() {
+  ROOT="$(cd -- "$(dirname -- "$BATS_TEST_FILENAME")/../../.." && pwd)"
+  SKILL="$ROOT/skills/task-history-clean"
+}
+
+value() { awk -v key="## $2" '/^## / { on = ($0 == key); next } on' "$SKILL/locales/$1.md"; }   # <lang> <key>
+listed() {   # <module> <name>: the strings of a list or a tuple of scripts/lib, one per line
+  python3 -B -c 'import importlib, sys
+sys.path.insert(0, sys.argv[1])
+print(*getattr(importlib.import_module(sys.argv[2]), sys.argv[3]), sep="\n")' "$ROOT/scripts/lib" "$1" "$2"
+}
+has_keys() {   # <prefix>, names on stdin: both locales have a text for each, a `-` of the name being a `_` of the key
+  local name lang n=0
+  while IFS= read -r name; do
+    n=$((n + 1))
+    for lang in en ru; do
+      [ -n "$(value "$lang" "$1${name//-/_}")" ] || { echo "$lang: no $1${name//-/_}"; return 1; }
+    done
+  done
+  [ "$n" -gt 0 ] || { echo "nothing to look for"; return 1; }
+}
+
+@test "nothing else in the plugin starts a cleanup" {
+  [ -f "$SKILL/SKILL.md" ]
+  run grep -rl 'task-history' "$ROOT/skills" "$ROOT/workflows" "$ROOT/workflow-src" "$ROOT/hooks"
+  [ "$(grep -v "^$SKILL/" <<<"$output")" = "" ] || { echo "$output"; return 1; }
+}
+
+@test "the description names the command and has no phrase that would start it" {
+  description="$(sed -n '2,/^---$/p' "$SKILL/SKILL.md")"
+  grep -qF '/spine-toolkit:task-history-clean' <<<"$description"
+  if grep -qi 'use when' <<<"$description"; then return 1; fi
+}
+
+@test "every refusal, reason to keep a file and step of apply has a text in both languages" {
+  listed history_prepare CODES | has_keys refuse_
+  listed history_apply STEPS | has_keys step_
+  # The reasons stand in the header of the script alone.
+  sed -n '/^#          kept /,/^#          Chosen are/p' "$ROOT/scripts/task-history.sh" | grep -oE '`[a-z-]+`[;,]' \
+    | tr -d '`;,' | has_keys kept_
+}
+
+@test "a refusal text shows what the script found, and the shown texts keep the same placeholders" {
+  while IFS= read -r code; do
+    for lang in en ru; do
+      case "$code" in no-git|nothing) continue ;; esac
+      value "$lang" "refuse_${code//-/_}" | grep -qF '{text}' || { echo "$lang: $code"; return 1; }
+    done
+  done < <(listed history_prepare CODES)
+  while IFS= read -r key; do
+    [ "$(value en "$key" | grep -oE '\{[a-z_]+\}' | sort -u)" = "$(value ru "$key" | grep -oE '\{[a-z_]+\}' | sort -u)" ] \
+      || { echo "placeholders differ: $key"; return 1; }
+  done < <(sed -n 's/^## //p' "$SKILL/locales/en.md")
+}
+
+@test "each key is named in the skill, and each question has as many options in both languages" {
+  [ -f "$SKILL/locales/en.md" ]
+  while IFS= read -r key; do
+    case "$key" in refuse_*|kept_*|step_*) continue ;; esac
+    grep -qF "\`$key\`" "$SKILL/SKILL.md" || { echo "no reference: $key"; return 1; }
+    case "$key" in *_options)
+      [ "$(value en "$key" | grep -o ' | ' | wc -l)" -eq "$(value ru "$key" | grep -o ' | ' | wc -l)" ] || { echo "$key"; return 1; } ;;
+    esac
+  done < <(sed -n 's/^## //p' "$SKILL/locales/en.md")
+}
+
+@test "the skill confirms before it applies, and neither pushes nor stashes" {
+  [ -f "$SKILL/SKILL.md" ]
+  if grep -nE 'git (push|stash)' "$SKILL/SKILL.md"; then return 1; fi
+  asked="$(grep -nF 'auq_confirm' "$SKILL/SKILL.md" | head -1 | cut -d: -f1)"
+  applied="$(grep -nF 'task-history.sh apply' "$SKILL/SKILL.md" | head -1 | cut -d: -f1)"
+  [ -n "$asked" ] && [ -n "$applied" ] && [ "$asked" -lt "$applied" ] || { echo "asked $asked, applied $applied"; return 1; }
+}
+
+@test "the confirmation names what is rewritten, what was pushed, the sizes and the backup" {
+  for lang in en ru; do
+    for name in changed pushed before after backup_only backup; do
+      value "$lang" auq_confirm | grep -qF "{$name}" || { echo "$lang: no {$name}"; return 1; }
+    done
+  done
+}
+
+@test "the commands that take a cleanup back give the old repository again" {
+  need_filter_repo
+  commands() { value "$1" report_restore | sed -n '/^```/,/^```/p' | grep -v '^```'; }
+  [ -n "$(commands en)" ] && [ "$(commands en)" = "$(commands ru)" ]
+  prepare_repos solo; fresh solo
+  before="$(git -C "$MADE/backup.git" for-each-ref; cat "$MADE/backup.git/HEAD")"
+  applies; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  text="$(commands en)"; text="${text//'{top}'/$(printf %q "$WORK")}"; text="${text//'{work}'/$(printf %q "$MADE")}"
+  if grep -F '{' <<<"$text"; then return 1; fi
+  run bash -e -c "$text"; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$before" = "$(g for-each-ref; cat "$WORK/.git/HEAD")" ]
+  [ -z "$(g status --porcelain | grep -v .gitignore)" ]; g fsck; [ -d "$(find "$MADE" -maxdepth 1 -name 'after-*')" ]
+}
+
+@test "the settings say that the size limit does not shrink a history, and what does" {
+  section="$(awk '/^### / { on = ($0 == "### [TASK_SIZE]") } on' "$ROOT/docs/configuration.md")"
+  grep -qF '/spine-toolkit:task-history-clean' <<<"$section"
+  grep -qF 'git-filter-repo' <<<"$section"
+}

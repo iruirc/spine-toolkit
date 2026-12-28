@@ -30,7 +30,9 @@ en
   `scripts/sync-workflow-prelude.sh`
 - there is no commands folder: every slash command is a skill of its own, `/spine-toolkit:<name>`.
   `task-run`, `task-continue`, `task-redo` and `task-restart` are thin entries into the orchestrator:
-  their descriptions carry no trigger phrases, so a request in plain words goes to the orchestrator
+  their descriptions carry no trigger phrases, so a request in plain words goes to the orchestrator.
+  `task-history-clean` rewrites the git history of a task repository: only the owner starts it, by typing
+  the command, and no other skill, profile or hook may name it
 - `conventions/` — `i18n.md`, `stage-dispatch.md`, `platform-contract.md`, `driver-contract.md`,
   `docs-components.md` and the rest
 - `docs/` — `building-a-platform.md`, `building-a-driver.md`, the how-tos for platform and driver
@@ -107,7 +109,7 @@ en
   `workflow-src/` are Claude Code only.
 - In Codex the orchestrator runs through `runtimes/codex-cli.md`, the host's half of every step
   Claude Code does with its own tools.
-- A skill only the orchestrator drives, and a thin entry into the orchestrator (`task-run` and the
-  other three), carries `policy.allow_implicit_invocation: false` in its
-  `skills/<name>/agents/openai.yaml` and no `default_prompt`. This prevents automatic selection but
-  does not disable explicit `$skill` use.
+- A skill only the orchestrator drives, a thin entry into the orchestrator (`task-run` and the
+  other three), and `task-history-clean`, which only the owner starts, carries
+  `policy.allow_implicit_invocation: false` in its `skills/<name>/agents/openai.yaml` and no
+  `default_prompt`. This prevents automatic selection but does not disable explicit `$skill` use.

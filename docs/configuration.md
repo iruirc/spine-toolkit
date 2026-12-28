@@ -665,6 +665,23 @@ checked, for a step those of its epic too; before you delete a file, make sure t
 it. The report deletes nothing itself. Deleting files frees the disk but does not shrink the repository: what
 was once committed stays in its history.
 
+**What is already committed.** The limit stops the growth and does not shrink a history. To shrink it, type
+`/spine-toolkit:task-history-clean`: nothing else starts it. It takes out of the history the big files, 100 KB or
+more as git stores them, of the tasks in `DONE/`, and the big old versions of files that no branch holds any more.
+Documents (`.md`) stay. The files of the tasks stay on this disk, hidden from git by the same block; an old
+version is left in the backup alone. You choose whether files that a document names go too, and may keep any file
+or task in git.
+
+It needs two things: the tasks in a git repository of their own, apart from the project's, and the program
+`git-filter-repo`. It first makes a backup and a cleaned copy beside the repository and checks the copy, which takes
+free disk space of three times the `.git` folder. Then it shows the result and asks before it replaces anything. A run
+in progress or a change not committed stops it.
+
+The commits that held such files, and all the later ones, get new ids; the ids in the documents are corrected. The
+command never pushes: it prints the commands that overwrite the history on the server, and you run them. Other
+copies of the repository have to be cloned anew. Until you push, the backup can be put back, and the command
+says how.
+
 ### [REPORT]
 
 **Values:** `auto` `on` `off` · **Default:** `auto` — stays `auto` for `TEST`, `FEATURE`, `RESEARCH` and `EPIC`, `off` for `QUICK`, `BUG` and `REFACTOR`, always `off` for `REVIEW` ·
