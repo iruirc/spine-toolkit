@@ -585,7 +585,7 @@ The same file holds `## Stack` (resolved axis values), `## Modules` (per-module 
 core's own: the blocks `## Platform`, `## EstimationDeltas`, `## DeliveryMode`, `## AILeverage`,
 `## Paths`, plus every `[FIELD] = [value]` line of `## Project settings` and `## Task defaults`
 (`conventions/task-settings.md` lists them all). Of those fields, `[SCALE]`, `[BUDGETS]`, `[MODELS]`,
-`[EFFORT]` and the four `[DOCS…]` ones are core's alone — a platform neither declares them nor reads
+`[EFFORT]`, `[TASK_SIZE]` and the four `[DOCS…]` ones are core's alone — a platform neither declares them nor reads
 them, and nothing in your manifest changes because of it.
 
 ## 8. Release checklist

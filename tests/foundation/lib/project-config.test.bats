@@ -298,3 +298,11 @@ mk_task() {
   grep -qF 'drive_app=auto' <<<"$sec" || { echo "off does not say a run can turn the driver on"; return 1; }
   ! grep -qF 'nothing to drive' <<<"$sec" || { echo "off is still described as nothing to drive"; return 1; }
 }
+
+@test "the doc lets a task override TASK_SIZE and says how a held file is committed later" {
+  config_doc_offers TASK_SIZE || { echo "no overridable [TASK_SIZE] in the doc"; return 1; }
+  text="$(config_doc_section TASK_SIZE | tr '\n' ' ' | tr -s ' ')"
+  for t in '`[TASK_SIZE] = [<key>: <MB>, …]`' '`git: 10, disk: 200`' '`0` turns' 'raise the limit' 'git clean -fdX' 'git worktree remove' 'does not shrink the repository'; do
+    grep -qF -- "$t" <<<"$text" || { echo "the section does not say: $t"; return 1; }
+  done
+}

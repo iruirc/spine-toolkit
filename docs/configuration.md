@@ -533,6 +533,7 @@ also keeps what git tracks, a file git neither tracks nor ignores (for instance 
 commit), a repository inside an evidence folder, and everything outside the evidence folders: `Attachments/`,
 `experiment/`, `_archive/`. Nothing is deleted when the task folder is outside git or ignored whole, when the
 commit failed, or when the task's settings cannot be read.
+It also keeps a file the size limit holds on disk ([`[TASK_SIZE]`](#task_size)).
 
 An epic's step run on its own is cleaned after its own Done, and the epic after its own, its steps included,
 except a step whose own `Task.md` says `[EVIDENCE_CLEANUP] = [keep]`: it is left whole, its steps with it,
@@ -615,10 +616,37 @@ at `text` the excerpts would stay out of git. To move, remove the line and set t
 
 **Values:** `git` and `disk`, each a whole number of MB, `0` for off · **Default:** `git: 10, disk: 200` ·
 **Task override:** `[TASK_SIZE] = [<key>: <MB>, …]` ·
-**Defined by:** [`../conventions/task-settings.md`](../conventions/task-settings.md)
+**Defined by:** [`../skills/orchestrator/SKILL.md`](../skills/orchestrator/SKILL.md) → **The task's documents.**
+and **The task's size.**
 
 How much a task folder may take in git (`git`) and on disk (`disk`). 1 MB is 1 000 000 bytes. A `Task.md`
-overrides the project's value key by key.
+overrides the value key by key: `[TASK_SIZE] = [git: 50]` leaves `disk` as it was. `0` turns a key off. An
+epic's keys reach its steps, and a step's own `Task.md` may override them. Each step folder is measured on its
+own files, and the epic's folder without them.
+
+**What `git` counts.** Every version of the folder's files that the repository's history holds, plus what the
+next commit of the task's documents would add, both compressed as git stores them. A file under Git LFS (Large
+File Storage, which keeps file contents outside the repository) weighs nothing where LFS is set up. The history
+is looked up by the folder's name, so a renamed task is counted under its new name only.
+
+**Before that commit**, when a folder is over its `git` limit, the biggest new or changed files are picked
+until the rest fits. Documents (`.md`) and files under 100 KB compressed are never picked, nor are `.gitignore`
+and `kept.txt`, the list of kept screenshots, so a folder can stay over the limit. At
+[`[WORKFLOW_MODE]`](#workflow_mode) `manual` you are asked what to do with the picked files: keep them on this
+disk only (recommended), delete those not in git yet, or commit them as they are. You can also answer in your
+own words. At `auto` nothing is asked and every picked file is kept on disk.
+
+**A kept file.** A file git does not hold yet is written into a marked block (`# spine task_size`) of the
+`.gitignore` of its task or step folder, so it is not picked again, and the evidence cleanup does not delete it.
+A file git already holds stays there in its older version; the new one is only left out of this commit. A kept
+file exists on this machine alone: a link to it leads nowhere in another clone, and `git worktree remove` and
+`git clean -fdX` delete it without a warning. To commit a held file later, first raise the limit in the task's
+`Task.md`, then delete the file's line from that block.
+
+**On disk.** The final report says how much the task takes on disk and in git. For a folder over its `disk`
+limit it names the biggest files and folders, and the files that can be deleted because git does not hold them
+and no document names them. It deletes nothing itself. Deleting files frees the disk but does not shrink the
+repository: what was once committed stays in its history.
 
 ### [REPORT]
 
