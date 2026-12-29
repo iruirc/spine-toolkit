@@ -28,6 +28,8 @@ en
 - `workflows/` — one `profile-*.js` orchestration script per profile
 - `workflow-src/` — `prelude.js`, the prelude every `profile-*.js` shares; edit it here, then
   `scripts/sync-workflow-prelude.sh`
+- `agents-src/validators/shared/` — the fragments the platforms' validators share; a platform's
+  `scripts/build-agents.sh` runs `scripts/build-agents.sh` here, which puts them into its `agents/`
 - there is no commands folder: every slash command is a skill of its own, `/spine-toolkit:<name>`.
   `task-run`, `task-continue`, `task-redo` and `task-restart` are thin entries into the orchestrator:
   their descriptions carry no trigger phrases, so a request in plain words goes to the orchestrator.
@@ -87,6 +89,10 @@ en
   their suites turn red the moment this one lands and stay red until they re-vendor. Core cannot do
   that for them and should not try, but the release notes should say which of the six moved —
   otherwise each platform discovers it by failing.
+- Changing a fragment in `agents-src/validators/shared/`: it changes the validators of every platform.
+  Run `scripts/build-agents.sh` in `spine-platform-swift` and `spine-platform-kotlin` beside this
+  checkout, read `git diff agents/` there and commit the built files; a platform's suite is red until
+  then. A fragment names no platform's tool: such a word is a `{{slot}}` the platform fills.
 - Changing the contract in `conventions/driver-contract.md`: update `tests/fixtures/fixture-driver/`
   in the same commit, for the same reason the platform contract carries that rule — the fixture is
   the contract's only executable copy. `docs/building-a-driver.md` is the third copy, and the one
