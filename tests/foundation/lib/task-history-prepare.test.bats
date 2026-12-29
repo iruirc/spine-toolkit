@@ -512,7 +512,8 @@ PY
     driver "import shutil, subprocess
 def g(*a): subprocess.run(['git', '-C', repo.top, *a], check=True, stdout=subprocess.DEVNULL)
 before = p.snapshot(repo.top); groups = s.group(repo, s.read_versions(repo), [], []); real = shutil.copytree
-def copying(*a, **k): real(*a, **k); $1
+# Once: copytree calls itself for every folder below, and would find this in its place there too.
+def copying(*a, **k): shutil.copytree = real; real(*a, **k); $1
 shutil.copytree = copying
 try:
     with p.new_work_folder(repo) as work: p.build(repo, work, before, groups, 'take')

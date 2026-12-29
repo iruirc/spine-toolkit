@@ -25,6 +25,9 @@ hist_repo() {   # <folder>: a repository on main that needs nothing of the user'
   git -C "$1" config user.name tester
   git -C "$1" config user.email tester@example.invalid
   git -C "$1" config commit.gpgsign false
+  # A commit may start git maintenance in the background, which packs the objects while a test copies or counts them.
+  git -C "$1" config gc.auto 0
+  git -C "$1" config maintenance.auto false
 }
 
 # <path below $WORK/tasks> <bytes>: random bytes, which do not compress.
