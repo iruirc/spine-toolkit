@@ -15,4 +15,3 @@ you write into the user's project and for your final report:
 
 English prose under English headings when `lang=ru`, or translated headings, is
 a defect.
-
