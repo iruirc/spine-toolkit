@@ -29,7 +29,8 @@ en
 - `workflow-src/` — `prelude.js`, the prelude every `profile-*.js` shares; edit it here, then
   `scripts/sync-workflow-prelude.sh`
 - `agents-src/validators/shared/` — the fragments the platforms' validators share; a platform's
-  `scripts/build-agents.sh` runs `scripts/build-agents.sh` here, which puts them into its `agents/`
+  `scripts/build-agents.sh` runs `scripts/build-agents.sh` here, which puts them into its
+  built agents
 - there is no commands folder: every slash command is a skill of its own, `/spine-toolkit:<name>`.
   `task-run`, `task-continue`, `task-redo` and `task-restart` are thin entries into the orchestrator:
   their descriptions carry no trigger phrases, so a request in plain words goes to the orchestrator.
