@@ -59,6 +59,7 @@ SHARED = f'{SRC}/shared'
 MARK = '<!-- include'
 OPEN = re.compile(r'<!-- include: ([a-z0-9-]+)( -->)?')
 VALUE = re.compile(r'([a-z0-9_]+):(?: (.*))?')
+INCLUDE = re.compile(r'<!--\s*include')
 SLOT = re.compile(r'\{\{([a-z0-9_]+)\}\}')
 
 errors = []
@@ -131,6 +132,11 @@ own = read_fragments(SHARED)
 for name, (path, text) in shared.items():
     if any(line.startswith(MARK) for line in text.split('\n')):
         error(path, 'include inside a core fragment')
+    # A misspelled one would pass here and be blamed on the source that takes the fragment in.
+    elif INCLUDE.search(text):
+        error(path, 'an include is left in the text')
+    if '{{' in SLOT.sub('', text):
+        error(path, 'unreadable slot')
 for name in sorted(own.keys() & shared.keys()):
     error(own[name][0], f"'{name}' is in core too")
 
@@ -148,7 +154,7 @@ def build(path):
     if '{{' in text:
         error(path, '{{ left in the text')
     # A misspelled or indented include is no include: without this the agent would lose the rule.
-    if re.search(r'<!--\s*include', text):
+    if INCLUDE.search(text):
         error(path, 'an include is left in the text')
     return text
 

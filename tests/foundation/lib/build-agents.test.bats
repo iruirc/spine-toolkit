@@ -213,7 +213,9 @@ wrap() {   # <the value one.md gives>
 }
 
 @test "a value from a source is not filled a second time" {
-  wrap '{{name}}'
+  printf '<!-- include: rule\napp: {{note}}\nnote: x\n-->\n' >"$S/one.md"
+  broken "one.md: {{ left in the text"
+  wrap '{{tool}}'
   broken "one.md: {{ left in the text"
 }
 
@@ -250,6 +252,20 @@ wrap() {   # <the value one.md gives>
 @test "a core fragment with no final newline is named by its path in core" {
   printf 'same' >"$F/core-rule.md"
   broken "$C/agents-src/validators/shared/core-rule.md: no newline at the end"
+}
+
+@test "a misspelled slot or include in a core fragment is named by its path in core" {
+  for line in 'Use {{Tool}}.' 'Use {{ tool }}.' '  <!-- include: other -->' '<!--include: other -->'; do
+    printf '%s\n' "$line" >"$F/core-rule.md"
+    broken "$C/agents-src/validators/shared/core-rule.md: " || { echo "for: $line"; return 1; }
+  done
+}
+
+@test "core's own fragments are whole" {
+  rm -r "$S/shared" "$S/two.md"
+  printf '<!-- include: output-language -->\n' >"$S/one.md"
+  run "$ROOT/scripts/build-agents.sh" "$R"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
 @test "a core fragment this platform does not use is not an error" {
