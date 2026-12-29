@@ -1,0 +1,5 @@
+### Regression set
+
+What Validation runs is the task's regression, defined by `spine-toolkit:phase-verification` → "Validation's regression": the {{units}} the task changed, every {{unit}} that depends on one of them, and the app that ships them. A {{unit}} outside that set is neither built nor tested. Find the set before the first build; every "{{named}}" below means what this section finds.
+
+The ranges: the brief names the task's commits per repository in `validation_ranges.task` and, when set, the commits since the last green Validation in `validation_ranges.rerun`. A brief without `validation_ranges` gets `scripts/task-ranges.sh ranges <task dir> --since base` of `spine-toolkit`, run by you, and a line in `## Scope` saying so. A repository with commits in `task`, or with uncommitted work outside the task folder, is changed; so is one whose range is `unknown` or `rewritten`, whole. The `git diff` of the project root never shows a {{checkout}} checkout beside it: "no {{unit}} file in the diff" proves nothing.
