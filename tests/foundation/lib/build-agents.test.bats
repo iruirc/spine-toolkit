@@ -186,6 +186,30 @@ broken() {   # <text>
   [ -f "$R/agents/one.md" ]
 }
 
+@test "a file that cannot be read is named, with no traceback" {
+  printf 'bad \377\n' >"$S/shared/plain.md"
+  mkdir "$F/folder.md"
+  printf 'bad \377\n' >"$S/two.md"
+  broken "agents-src/validators/shared/plain.md: not UTF-8"
+  broken "$F/folder.md: cannot be read"
+  broken "agents-src/validators/two.md: not UTF-8"
+  [ "$(wc -l <<<"$output")" -eq 3 ] || { echo "$output"; return 1; }
+}
+
+@test "a built file that is not UTF-8 differs from its source and is written anew" {
+  B
+  printf 'bad \377\n' >"$R/agents/one.md"
+  B --check
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  B
+  [ "$output" = $'built agents/one.md\nbuilt 1 of 2' ] || { echo "$output"; return 1; }
+}
+
+@test "a missing fragment is reported with the core folder it was looked for in" {
+  printf '<!-- include: nope -->\n' >"$S/one.md"
+  broken "one.md: no fragment 'nope' here or in $F"
+}
+
 # --- core's fragments ------------------------------------------------------
 
 core_rule() { printf 'Use {{tool}}.\n' >"$F/core-rule.md"; }

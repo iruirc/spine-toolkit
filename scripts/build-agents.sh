@@ -67,15 +67,33 @@ errors = []
 def error(path, reason):
     errors.append(f'build-agents: {path}: {reason}')
 
+def stop():
+    print('\n'.join(errors), file=sys.stderr)
+    sys.exit(2)
+
 def read(path):
-    with open(path, encoding='utf-8', newline='') as f:
-        return f.read()
+    """The text of a fragment or a source, or None after an error."""
+    try:
+        with open(path, encoding='utf-8', newline='') as f:
+            return f.read()
+    except UnicodeDecodeError:
+        error(path, 'not UTF-8')
+    except OSError as e:
+        error(path, f'cannot be read: {e.strerror}')
+
+def differs(path, text):
+    if not os.path.exists(path):
+        return True
+    with open(path, 'rb') as f:
+        return f.read() != text.encode('utf-8')
 
 def read_fragments(folder):
     """{name: (path, text)}"""
     found = {}
     for path in sorted(glob.glob(f'{glob.escape(folder)}/*.md')):
         text = read(path)
+        if text is None:
+            continue
         if not text.endswith('\n'):
             error(path, 'no newline at the end')
         found[os.path.basename(path)[:-3]] = (path, text)
@@ -84,7 +102,7 @@ def read_fragments(folder):
 def fill(path, name, values, fragments):
     """The fragment with its slots filled, or '' after an error."""
     if name not in fragments:
-        error(path, f"'{name}' is a platform fragment" if name in own else f"no fragment '{name}'")
+        error(path, f"'{name}' is a platform fragment" if name in own else f"no fragment '{name}' here or in {core}/{SHARED}")
         return ''
     slots = set(SLOT.findall(fragments[name]))
     for slot in sorted(slots - values.keys()):
@@ -129,6 +147,10 @@ def expand(path, text, fragments):
 
 shared = read_fragments(f'{core}/{SHARED}')
 own = read_fragments(SHARED)
+sources = {path: read(path) for path in sorted(glob.glob(f'{SRC}/*.md'))}
+# A file that cannot be read would only bring errors about what it holds after it.
+if errors:
+    stop()
 for name, (path, text) in shared.items():
     if any(line.startswith(MARK) for line in text.split('\n')):
         error(path, 'include inside a core fragment')
@@ -149,7 +171,7 @@ for name, (path, text) in own.items():
 used = set()
 
 def build(path):
-    text, names = expand(path, read(path), texts)
+    text, names = expand(path, sources[path], texts)
     used.update(names)
     if '{{' in text:
         error(path, '{{ left in the text')
@@ -158,17 +180,15 @@ def build(path):
         error(path, 'an include is left in the text')
     return text
 
-sources = sorted(glob.glob(f'{SRC}/*.md'))
 if not sources:
     error(SRC, 'no sources')
 built = {f'agents/{os.path.basename(path)}': build(path) for path in sources}
 for name in sorted(own.keys() - used):
     error(own[name][0], 'is included nowhere')
 if errors:
-    print('\n'.join(errors), file=sys.stderr)
-    sys.exit(2)
+    stop()
 
-plan = [p for p, text in built.items() if not os.path.exists(p) or read(p) != text]
+plan = [p for p, text in built.items() if differs(p, text)]
 if mode == 'check':
     for path in plan:
         why = 'differs from its source' if os.path.exists(path) else 'is missing'
