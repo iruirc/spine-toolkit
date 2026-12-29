@@ -59,7 +59,9 @@ def apply(work):
                     state["done"].append(name)
                     save_state(work, state)
                     if name == "finish":
+                        # Before the size is taken: a later run would give another one without the record.
                         drop_record(state["top"], state)
+                        tell(task_repository(state), work, state)
     except (Exception, KeyboardInterrupt) as e:
         # transfer takes "moving" back when nothing has moved.
         if ended or restored or not state["done"] and state["moving"] is None:
@@ -682,12 +684,11 @@ def expire_reflogs(repo):
 # --- finish
 
 def finish(repo, work, state):
-    """Checks the repository, deletes the rewritten copy, and says what is left and how to push."""
+    """Checks the repository and deletes the rewritten copy."""
     check_sound(repo.top, env=os.environ)
     copy = os.path.join(work, "rewritten.git")
     if not remove(copy):
         raise Failed("%s could not be deleted whole" % quoted(copy))
-    tell(repo, work, state)
 
 
 def tell(repo, work, state):
