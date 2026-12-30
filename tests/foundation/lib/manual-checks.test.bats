@@ -900,12 +900,41 @@ SMELL='{"walk": ["I look for the start"], "smells": [{"case": "1", "step": "2", 
     || { echo "## Brief does not say where a failing condition is named"; return 1; }
 }
 
-@test "the check's reader in brief knows the app, and tacit reaches only the task's scenes, data and conditions" {
+@test "## Brief makes the file explain what the task changed and what is asked of the tester" {
+  b="$(skill_section '## Brief')"
+  for token in 'what was wrong before' 'what changed for the user' 'what the tester does' 'why the rest needs a person' \
+               '**What the task made new is explained, once.**' 'what it is, where it is and when it is seen' \
+               'added, renamed or moved' 'a state of the system the cases depend on' \
+               'how it was before the change and how it must be now' \
+               '**A step says whose window it is.**' 'which screen the tester is back on'; do
+    grep -qF -- "$token" <<<"$b" || { echo "## Brief does not say: $token"; return 1; }
+  done
+  for token in 'Two or three sentences' 'the intent, in one line' 'does not explain the product'; do
+    ! grep -qF -- "$token" <<<"$b" || { echo "## Brief still says: $token"; return 1; }
+  done
+}
+
+@test "the collective pass keeps the explanations of what the steps made new" {
+  grep -qF "every explanation the steps' files give of something new" <<<"$(skill_section '## Collective pass')" \
+    || { echo "## Collective pass loses the explanations"; return 1; }
+}
+
+@test "the check's reader in brief names each unexplained element once, and the author sorts new from old" {
   c="$(skill_section '## Check')"
-  for token in 'knows the app but not the task' 'scenes, data and conditions' 'adds no explanation of the product' \
+  for token in 'knows the app but not the task' 'without saying what it is or where it is' 'once, at its first mention' \
+               'cannot tell what the task added' 'adds no explanation of what the app already had' \
+               'is not `redundant` for repeating what `## Scope` says' \
                'a tester with no access to the code'; do
     grep -qF -- "$token" <<<"$c" || { echo "## Check does not say $token"; return 1; }
   done
+  ! grep -qF 'never for the name of a screen or a button of the app' <<<"$c" \
+    || { echo "## Check still forbids naming a button"; return 1; }
+}
+
+@test "docs/configuration.md gives the brief reader the skill gives it" {
+  d="$(awk '/^### \[MANUAL_CHECKS_STYLE\]/{f=1;next} f&&/^### /{exit} f' "$ROOT/docs/configuration.md" | tr '\n' ' ')"
+  grep -qF 'knows the app but not the task' <<<"$d" || { echo "docs/configuration.md describes another reader"; return 1; }
+  ! grep -qF 'knows the product and the code' <<<"$d" || { echo "docs/configuration.md still gives the reader the code"; return 1; }
 }
 
 @test "two brief examples pass the lint, hold three cases, and one walks a table of conditions" {
@@ -951,14 +980,19 @@ PY
     pr="${V[0]}"
     grep -qF 'knows the app but not the task' <<<"$pr" || { echo "profile-$p: the brief reader is not the one who knows the app"; return 1; }
     ! grep -qF 'a tester with no access to the code' <<<"$pr" || { echo "profile-$p: brief got the full reader"; return 1; }
-    grep -qF 'tacit only for a scene, data or a condition of this task' <<<"$pr" || { echo "profile-$p: tacit is not narrowed in brief"; return 1; }
-    grep -qF 'Add no explanation of the product' <<<"${V[1]}" \
-      || { echo "profile-$p: the brief revision may explain the product"; return 1; }
+    for f in 'without saying what it is or where it is' 'once, at its first mention'; do
+      grep -qF -- "$f" <<<"$pr" || { echo "profile-$p: the brief reader is not asked: $f"; return 1; }
+    done
+    ! grep -qF 'never for the name of a screen or a button' <<<"$pr" || { echo "profile-$p: the brief reader may not name a button"; return 1; }
+    for f in 'added, renamed or moved' 'Add no explanation of what the app already had' 'return changed false'; do
+      grep -qF -- "$f" <<<"${V[1]}" || { echo "profile-$p: the brief revision is not told: $f"; return 1; }
+    done
     walk_rp "$p" ', "manual_checks_style": "full"' '' "$SMELL" 'o.calls[1].prompt' 'o.calls[2].prompt'
     pr="${V[0]}"
     grep -qF 'a tester with no access to the code' <<<"$pr" || { echo "profile-$p: full lost its reader"; return 1; }
     ! grep -qF 'knows the app but not the task' <<<"$pr" || { echo "profile-$p: full got the brief reader"; return 1; }
-    ! grep -qF 'Add no explanation of the product' <<<"${V[1]}" \
+    ! grep -qF 'without saying what it is or where it is' <<<"$pr" || { echo "profile-$p: full got the brief tacit"; return 1; }
+    ! grep -qF 'Add no explanation' <<<"${V[1]}" \
       || { echo "profile-$p: the full revision may not explain the product"; return 1; }
   done
 }

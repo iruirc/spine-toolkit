@@ -8,7 +8,10 @@
 
 ## Scope
 
-One pass over the cases of two steps: 01, the quantity stepper in the cart, and 02, the badge on the cart icon. The interface language is English. Five cases in two sessions, about fifteen minutes.
+One pass over the cases of two steps. Before step 01 a quantity could not be changed in the cart; now every row has a **stepper**: a minus button, the quantity and a plus button, at the right end of the row under the price. Before step 02 the badge on the cart icon counted rows; now it counts items.
+
+Walk five cases in two sessions, about fifteen minutes, on the build made from [COVERS], with the app in English. Write the result next to each case's number in the last line of the file.
+
 The agent walked the other cases of both steps on a simulator; 01/MC-1 came back from it, because the driver could not sign in.
 The two steps built their scenes differently. Step 01 signed in with cart.tester.1 and step 02 with cart.tester.2; the pass uses cart.tester.1 for both. Step 01 started with the cart open and step 02 with the home screen; the pass starts with the cart open.
 
@@ -25,7 +28,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 #### 01/MC-1. The plus button raises the quantity and the total
 
-**What it checks:** one tap on plus adds one item and the total grows by its price.
+**What it checks:** before, the cart had no plus button. Now one tap on plus must add one item and raise the total by its price.
 
 **Runner:** agent
 
@@ -40,7 +43,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 #### 02/MC-1. The badge counts items, not rows
 
-**What it checks:** the badge on the cart icon shows the number of items.
+**What it checks:** before, two packs of one tea showed as 1 on the badge. Now the badge must show the number of items.
 
 **Start:** S1 with two Green tea.
 
@@ -53,7 +56,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 #### 02/MC-2. The badge disappears with the last item
 
-**What it checks:** the badge goes away when the cart is emptied.
+**What it checks:** the minus button is a new way to empty the cart. The badge must go away with the last item, as it did after a swipe.
 
 **Start:** S1 with one Green tea.
 
@@ -66,7 +69,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 #### 02/MC-3. The badge survives a sign-out and sign-in
 
-**What it checks:** the badge shows the saved cart after signing in again.
+**What it checks:** the badge counts items now, and it must show that count again once the shopper signs back in.
 
 **Order:** last — it signs the test account out
 
@@ -83,7 +86,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 #### 01/MC-2. Pulling the cart down refreshes it with the finger's speed
 
-**What it checks:** a fast pull on the cart list refreshes it once and the spinner goes away.
+**What it checks:** not a check of the change. Pulling the list down refreshed the cart once before, and must do the same now that the stepper sits in the row.
 
 **Device:** real
 

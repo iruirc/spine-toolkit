@@ -6,9 +6,13 @@
 
 ## Scope
 
-A shopper now changes the quantity of an item right in the cart, and the total and the badge on the cart icon follow every change.
-Automated tests already checked that the total adds up and that a row stops at ten items.
-Four cases, about ten minutes, on the build made from [COVERS].
+Before this change a shopper could not change a quantity in the cart: they went back to the item's page and added it again. The badge on the cart icon counted rows, so two packs of one tea showed as 1.
+
+Now every row of the cart has a **stepper**: a minus button, the quantity and a plus button, at the right end of the row under the price. It is there whenever the cart holds an item. The total and the badge follow every tap, and the badge counts items. One row holds ten items at most; at ten a new line of text under the row, "Limit 10 per item", answers one more tap on plus.
+
+Walk four cases, about ten minutes, on the build made from [COVERS], with the app in English. Write PASS or FAIL next to each case's number in the last line of the file, and after a FAIL what you saw.
+
+Automated tests already checked that the total adds up and that a row stops at ten items. They do not see the screen: whether the numbers change together, and whether the limit text fits, needs a person's eye.
 
 ## Preparation
 
@@ -21,7 +25,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 ### MC-1. The plus button raises the quantity, the total and the badge
 
-**What it checks:** one tap on plus adds one item, the total grows by its price, and the badge counts items, not rows.
+**What it checks:** before, the cart had no plus button and the badge counted rows. Now one tap on plus must add one item, raise the total by its price and raise the badge by one.
 
 **Start:** S1 with one Green tea.
 
@@ -34,7 +38,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 ### MC-2. The plus button stops at ten items
 
-**What it checks:** the quantity of a row never goes above the limit of 10 per item, and the limit text reads whole in the light and the dark theme and at the largest text size.
+**What it checks:** the limit and its text are new. A row must never go above ten items, and the text must read whole in the light and the dark theme and at the largest text size.
 
 **Start:** S1 with nine Green tea.
 
@@ -57,7 +61,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 ### MC-3. Removing the last item empties the cart
 
-**What it checks:** the minus button at quantity 1 removes the row, and the empty cart says so.
+**What it checks:** before, a row could only be swiped away. Now the minus button at quantity 1 must remove it too, and the empty cart must say that it is empty.
 
 **Start:** S1 with one Green tea.
 
@@ -72,7 +76,7 @@ Add Green tea to the cart in the quantity the case's Start names, and open the c
 
 ### MC-4. Nothing broke: swiping a row away still removes it
 
-**What it checks:** not a check of the change — the row the stepper now sits in still gives way to a swipe, as it did before.
+**What it checks:** not a check of the change. Swiping a row away worked before and must work the same now that the stepper sits in the row.
 
 **Start:** S1 with one Green tea.
 

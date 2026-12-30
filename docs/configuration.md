@@ -489,8 +489,10 @@ and one more validator dispatch when it finds something.
 **Values:** `brief` `full` · **Default:** `brief` · **Task override:** `[MANUAL_CHECKS_STYLE] = [brief|full]` ·
 **Defined by:** the `manual-checks` skill
 
-Who walks `ManualChecks.md`: `brief` — the developer who made the change or another developer, who
-knows the product and the code; `full` — a separate tester, who knows the product but not the code.
+Who walks `ManualChecks.md`: `brief` — the developer who made the change or another developer. The
+file is written for someone who knows the app but not the task, so it explains what the task changed
+and what is new on the screen, and not the app itself. `full` — a separate tester, who knows the
+product but not the code; the file explains the product too and carries a run record.
 The field reaches the validator as `manual_checks_style` in the run's contract, and the skill says how
 the file reads in each style. `/setup` asks the question when it writes a config.
 

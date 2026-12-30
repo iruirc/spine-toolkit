@@ -1082,13 +1082,13 @@ const checkManualChecks = async (stage, role, agentType, path, readRole = role) 
   // Who the reader plays follows the run's style, as that section says.
   const reader =
     MANUAL_CHECKS_STYLE === 'brief'
-      ? 'a tester who knows the app but not the task: its screens, buttons and behaviour are known to you, and this task\'s scenes, data and conditions are not'
+      ? 'a tester who knows the app but not the task: its screens, buttons and behaviour before this task are known to you, and what the task made new, its scenes, data and conditions are not'
       : 'a tester with no access to the code, who knows the product but was not on this task'
   const tacit =
     MANUAL_CHECKS_STYLE === 'brief'
-      ? ' The file is written in the brief style, so name a place tacit only for a scene, data or a condition of this task, never for the name of a screen or a button of the app.'
+      ? ' The file is written in the brief style, so name a place tacit for a scene, data or a condition of this task, and for every element of the screen the file uses without saying what it is or where it is, once, at its first mention. You cannot tell what this task added from what the app already had: name both, and the author sorts them.'
       : ''
-  const noProduct = MANUAL_CHECKS_STYLE === 'brief' ? ' Add no explanation of the product: the reader knows the app.' : ''
+  const noProduct = MANUAL_CHECKS_STYLE === 'brief' ? ' The reader cannot tell a new element of the screen from an old one, so sort the elements named tacit against the diff: explain one this task added, renamed or moved, as the ## Brief section says, and leave one the app already had as it is. Add no explanation of what the app already had: the reader knows the app. When every place named is such an element and no step was retold wrongly, leave the file as it is and return changed false.' : ''
   const startLabel = MANUAL_CHECKS_STYLE === 'brief' ? '**Start:**' : '**Preconditions:**'
   const read = await agent(
     brief(
